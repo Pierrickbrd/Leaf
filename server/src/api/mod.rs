@@ -1,7 +1,17 @@
 //! The endpoints, and the shapes they answer with.
 
+pub mod bulk_import;
+pub mod cache_budget;
 pub mod dto;
 pub mod format;
+pub mod intake;
+pub mod keys;
+pub mod local_drop;
+pub mod pages;
+pub mod progress;
+pub mod records;
+pub mod routes;
+pub mod throttle;
 
 /// A fault in the request rather than in the server.
 ///
