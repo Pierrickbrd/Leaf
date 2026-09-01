@@ -25,3 +25,7 @@ __pycache__/
 
 # Qt et CMake — chaque bloc construit avec son outil.
 desktop/build/
+
+# The analyser's own instrumented build, rebuilt by one `cmake`/`ctest`/`gcovr` sequence — not
+# part of the tree any more than `desktop/build/` above is.
+desktop/coverage/

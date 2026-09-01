@@ -119,9 +119,75 @@ private slots:
             every << Words::medium(Api::Medium(i));
         for (int i = 0; i <= int(Api::ReadStatus::Read); ++i)
             every << Words::readStatus(Api::ReadStatus(i));
+        for (int i = 0; i <= int(Navigation::Destination::Settings); ++i)
+            every << Words::destination(Navigation::Destination(i));
+        for (int i = 0; i <= int(Widths::Band::Wide); ++i)
+            every << Words::band(Widths::Band(i));
 
         for (const QString &one : std::as_const(every))
             QVERIFY2(!one.contains(u'\''), qPrintable(u"straight apostrophe in: "_s + one));
+    }
+
+    /// The placeholder card's own name for each screen — the five strings first written
+    /// straight into `Main.qml`, where nothing tests them. `Navigation::label` returns exactly
+    /// this, so this is what a QML change to that property would actually be checked against.
+    void each_destination_names_itself()
+    {
+        QCOMPARE(Words::destination(Navigation::Destination::Shelf), u"Étagère"_s);
+        QCOMPARE(Words::destination(Navigation::Destination::Series), u"Série"_s);
+        QCOMPARE(Words::destination(Navigation::Destination::Reader), u"Lecteur"_s);
+        QCOMPARE(Words::destination(Navigation::Destination::Health), u"Santé"_s);
+        QCOMPARE(Words::destination(Navigation::Destination::Settings), u"Réglages"_s);
+    }
+
+    /// The card's second line — one label per band, the same three `Widths::bandFor` names.
+    void each_band_is_named_in_french()
+    {
+        QCOMPARE(Words::band(Widths::Band::Wide), u"Large"_s);
+        QCOMPARE(Words::band(Widths::Band::Medium), u"Moyenne"_s);
+        QCOMPARE(Words::band(Widths::Band::Narrow), u"Étroite"_s);
+    }
+
+    /// « Étagère » and « Étroite » are the two of these eight new words that open on an
+    /// accented capital. Nothing else here guards that: a straight "E" compiles, links, and
+    /// is wrong to nobody but a reader looking at the actual screen. Pinned to the code point
+    /// itself, not to another literal, since a copy-pasted "E" would match a wrong literal
+    /// just as happily as the right one.
+    void the_capitals_that_take_an_accent_keep_it()
+    {
+        QCOMPARE(Words::destination(Navigation::Destination::Shelf).at(0).unicode(),
+                 char16_t(0x00C9)); // É
+        QCOMPARE(Words::band(Widths::Band::Narrow).at(0).unicode(), char16_t(0x00C9)); // É
+    }
+
+    /// Each of `readStatus`, `medium`, `destination` and `band` switches exhaustively over its
+    /// own enum; the trailing `return {}` after every one of them is what an out-of-range
+    /// value — the shape an untrusted `int` cast from QML would take — reaches instead of
+    /// undefined behaviour. `Navigation::required()` is guarded the same way, for the same
+    /// reason: a switch with no `default:` is deliberate, and this is what the compiler-visible
+    /// gap after it is for.
+    void a_value_outside_its_enumeration_returns_nothing_rather_than_crashing()
+    {
+        QVERIFY(Words::readStatus(static_cast<Api::ReadStatus>(99)).isEmpty());
+        QVERIFY(Words::medium(static_cast<Api::Medium>(99)).isEmpty());
+        QVERIFY(Words::destination(static_cast<Navigation::Destination>(99)).isEmpty());
+        QVERIFY(Words::band(static_cast<Widths::Band>(99)).isEmpty());
+    }
+
+    /// A page number with nothing behind it — `pageCount` at zero — is left out exactly like
+    /// no page at all, not printed as "Page 3/0".
+    void a_page_with_no_page_count_is_left_out_too()
+    {
+        QCOMPARE(Words::where(Api::UpNext::Kind::Volume, 5.0, 3, 0, std::nullopt), u"Tome 5"_s);
+    }
+
+    /// A chapter recorded as an empty string is the same fact as no chapter at all — the field
+    /// was present in the JSON and empty, not absent, and the two must read the same.
+    void a_blank_chapter_is_left_out_like_a_missing_one()
+    {
+        QCOMPARE(Words::where(Api::UpNext::Kind::Volume, 12.0, 47, 190,
+                              std::optional<QString>(QString())),
+                 u"Tome 12 · Page 47/190"_s);
     }
 };
 

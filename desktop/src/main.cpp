@@ -1,8 +1,13 @@
-// The Ubuntu client.
+// The Ubuntu client's entry point.
 //
-// Nothing here yet but a window: the point of this first pass is to find out whether Qt 6
-// with QML is pleasant to write, which is the one thing about the choice that no amount of
-// reasoning could settle.
+// What is left here is what cannot be anything but wiring: build the application, pick the
+// style, build the engine, hand both to `Boot::run`, and hand control to the event loop.
+// `Boot.h` carries the two decisions that used to live in this function — loading the fonts
+// before any QML runs, and resolving the `Theme` singleton only after it does — because
+// neither is reachable by a test once it is buried in `main`; see that file for why the order
+// is not a preference.
+
+#include "Boot.h"
 
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -20,14 +25,7 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle(QStringLiteral("Basic"));
 
     QQmlApplicationEngine engine;
-    // A window that fails to load must not leave a process running with nothing on screen.
-    QObject::connect(
-        &engine, &QQmlApplicationEngine::objectCreationFailed, &application,
-        []() { QCoreApplication::exit(1); }, Qt::QueuedConnection);
-    // `loadFromModule("Leaf", "Main")` says this better, and arrived in Qt 6.5. Ubuntu 24.04
-    // ships 6.4, so the module's own resource path is spelled out instead — it is the same
-    // path that call would have resolved to.
-    engine.load(QUrl(QStringLiteral("qrc:/qt/qml/Leaf/Main.qml")));
+    Boot::run(engine, application);
 
     return QGuiApplication::exec();
 }
