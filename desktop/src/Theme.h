@@ -7,17 +7,19 @@
 // enough to pass at a glance and never measured. Recopying that pair over the measured ones
 // is a regression that compiles.
 //
-// Two shadows are deliberately absent, though elevation was designed with them in mind —
+// The cover shadow is painted by CoverShadow.qml from a nine-slice texture: every delegate
+// shares two small decoded images instead of running a blur while the grid scrolls. Its values
+// are the measured card elevation —
 //   card: 0 1px 2px rgb(26 29 27 / .07), 0 8px 24px -6px rgb(26 29 27 / .14)
 //         dark: 0 1px 2px rgb(0 0 0 / .55), 0 10px 28px -8px rgb(0 0 0 / .65)
+// The bar's smaller shadow belongs to the bar itself, which is not drawn yet:
 //   bar:  0 1px 1px rgb(26 29 27 / .05)   dark: 0 1px 1px rgb(0 0 0 / .4)
-// — and nothing here can paint them: this is Qt 6.4.2, where MultiEffect (6.5) does not
-// exist and qml6-module-qt5compat-graphicaleffects is installed neither on the machine nor
-// in CI. The two routes are that compatibility module's shader, applied per item over a
-// scrolling grid of a hundred covers, or a nine-slice BorderImage with no shader at all.
-// That choice belongs to the first screen that draws one, in front of something scrolling.
-// It is written down here rather than dropped, because elevation and tone were designed as
-// coupled: a card carries a shadow, *therefore* its tone gap can stay small.
+// Qt 6.4.2 has no MultiEffect, and a blur recomputed by every delegate of a scrolling grid is
+// the cost the texture exists to avoid — two decoded images shared by all of them instead.
+// (This used to add that CI had no Qt5Compat GraphicalEffects module at all. It has, since
+// `qml6-module-qt5compat-graphicaleffects` joined the workflow's apt line, and the QML has
+// been importing it for a while; the reason above is the one that still holds.) Elevation and
+// tone stay coupled: a card carries a shadow, therefore its tone gap can stay small.
 
 #include "Fonts.h"
 
@@ -44,6 +46,10 @@ class Theme : public QObject
     Q_PROPERTY(QColor inkFaint READ inkFaint NOTIFY changed)
     Q_PROPERTY(QColor emerald READ emerald NOTIFY changed)
     Q_PROPERTY(QColor emeraldWash READ emeraldWash NOTIFY changed)
+    /// What is written on an emerald pill — the resume band's button. Emerald is dark in
+    /// the light theme and bright in the dark one, so its label turns over with it; a
+    /// single fixed tone is unreadable on one of the two.
+    Q_PROPERTY(QColor onEmerald READ onEmerald NOTIFY changed)
     Q_PROPERTY(QColor alert READ alert NOTIFY changed)
     Q_PROPERTY(QColor alertWash READ alertWash NOTIFY changed)
     /// The reader has paper of its own, deeper than the application's: a white page needs
@@ -83,6 +89,7 @@ public:
     QColor inkFaint() const;
     QColor emerald() const;
     QColor emeraldWash() const;
+    QColor onEmerald() const;
     QColor alert() const;
     QColor alertWash() const;
     QColor readerPaper() const;

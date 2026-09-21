@@ -150,13 +150,26 @@ fn fields_of<T: Serialize>(value: &T) -> Vec<String> {
 /// missing from what the server tells the applications the format is. It fails to compile.
 mod filled {
     use crate::metadata::sidecars::{
-        ArcJson, ChapterJson, EditionJson, EntryJson, UniverseJson, WorkJson, FORMAT_VERSION,
+        ArcJson, ChapterJson, EditionJson, EntryJson, OrderJson, StepJson, UniverseJson, WorkJson,
+        FORMAT_VERSION,
     };
 
     pub fn universe() -> UniverseJson {
         UniverseJson {
             leaf: Some(FORMAT_VERSION),
             name: Some(String::new()),
+            default_order: Some(String::new()),
+            orders: vec![OrderJson {
+                id: Some(String::new()),
+                name: Some(String::new()),
+                steps: vec![StepJson {
+                    work: Some(String::new()),
+                    unit: Some(String::new()),
+                    edition: Some(String::new()),
+                    from: Some(0.0),
+                    to: Some(0.0),
+                }],
+            }],
         }
     }
 
@@ -166,11 +179,17 @@ mod filled {
             title: Some(String::new()),
             medium: Some(String::new()),
             author: Some(String::new()),
+            authors: vec![String::new()],
+            artists: vec![String::new()],
             status: Some(String::new()),
             reading_direction: Some(String::new()),
             genres: vec![String::new()],
+            tags: vec![String::new()],
             summary: Some(String::new()),
+            age_rating: Some(String::new()),
             publisher: Some(String::new()),
+            collection: Some(String::new()),
+            colour: Some(false),
             volume_count: Some(0),
             format: Some(String::new()),
             language: Some(String::new()),
@@ -185,12 +204,14 @@ mod filled {
             name: Some(String::new()),
             medium: Some(String::new()),
             publisher: Some(String::new()),
+            collection: Some(String::new()),
             reading_direction: Some(String::new()),
             status: Some(String::new()),
             volume_count: Some(0),
             format: Some(String::new()),
             language: Some(String::new()),
             chapter_label: Some(String::new()),
+            colour: Some(false),
             arcs: vec![arc()],
         }
     }

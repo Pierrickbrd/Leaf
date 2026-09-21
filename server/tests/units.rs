@@ -9,7 +9,7 @@ use std::path::Path;
 mod common;
 use common::{read_only, writable};
 
-use leaf_server::api::dto::SeriesSort;
+use leaf_server::api::dto::{SeriesSort, SortDirection};
 use leaf_server::archive::images::media_type;
 use leaf_server::metadata::label::{compose, parse};
 use leaf_server::metadata::legacy_comic_info;
@@ -59,22 +59,119 @@ fn a_search_with_no_levels_left_finds_nothing() {
 
 // --------------------------------------------------------------------- the shelf
 
+const ORDERS: [SeriesSort; 4] = [
+    SeriesSort::Name,
+    SeriesSort::Added,
+    SeriesSort::Volumes,
+    SeriesSort::Read,
+];
+
 #[test]
 fn every_way_of_ordering_a_shelf_names_a_column() {
-    // Four orders, and each has to reach SQL as something the index can use.
-    for sort in [
-        SeriesSort::Name,
-        SeriesSort::Added,
-        SeriesSort::Updated,
-        SeriesSort::Volumes,
-    ] {
-        let sql = sort.sql();
-        assert!(!sql.is_empty(), "{sort:?}");
-        assert!(sql.contains("w.name"), "{sort:?}: {sql}");
+    // Four orders and two directions, and each has to reach SQL as something the index
+    // can use.
+    for sort in ORDERS {
+        for direction in [SortDirection::Ascending, SortDirection::Descending] {
+            let sql = sort.sql(direction);
+            assert!(!sql.is_empty(), "{sort:?} {direction:?}");
+            assert!(sql.contains("w.name"), "{sort:?} {direction:?}: {sql}");
+        }
     }
-    assert!(SeriesSort::Added.sql().starts_with("added_at DESC"));
-    assert!(SeriesSort::Updated.sql().starts_with("last_added_at DESC"));
-    assert!(SeriesSort::Volumes.sql().starts_with("entry_count DESC"));
+    let natural = |sort: SeriesSort| sort.sql(sort.natural_direction());
+    // `added` is the *latest* volume the series received, not the first: a tome added to a
+    // series already held is an arrival, and ordering on MIN left it where it was.
+    assert!(natural(SeriesSort::Added).contains("last_added_at DESC"));
+    assert!(natural(SeriesSort::Read).contains("last_read_at DESC"));
+    assert!(natural(SeriesSort::Volumes).starts_with("entry_count DESC"));
+}
+
+/// Page two of a shelf may not repeat or skip what page one held, and it will whenever the
+/// order leaves rows tied: LIMIT/OFFSET reruns the query, and SQLite is free to break a tie
+/// differently the second time. Every order therefore ends on a column that is unique.
+#[test]
+fn every_order_ends_on_something_that_cannot_tie() {
+    for sort in ORDERS {
+        for direction in [SortDirection::Ascending, SortDirection::Descending] {
+            let sql = sort.sql(direction);
+            assert!(
+                sql.contains("e.id"),
+                "{sort:?} {direction:?} can tie: {sql}"
+            );
+        }
+    }
+}
+
+/// A date that is not there sorts with the other absences rather than with the oldest: a
+/// series nobody dated is not a series added in 1970, and one never opened is not one read
+/// at the epoch.
+#[test]
+fn a_shelf_ordered_by_date_keeps_the_undated_together() {
+    for sort in [SeriesSort::Added, SeriesSort::Read] {
+        for direction in [SortDirection::Ascending, SortDirection::Descending] {
+            assert!(
+                sort.sql(direction).contains("IS NULL"),
+                "{sort:?} {direction:?}"
+            );
+        }
+    }
+}
+
+/// Each criterion has the direction a reader expects of it, so a client that names none
+/// still gets the shelf it knows.
+#[test]
+fn a_criterion_that_names_no_direction_keeps_its_familiar_one() {
+    assert_eq!(
+        SortDirection::Ascending,
+        SeriesSort::Name.natural_direction()
+    );
+    for sort in [SeriesSort::Added, SeriesSort::Volumes, SeriesSort::Read] {
+        assert_eq!(
+            SortDirection::Descending,
+            sort.natural_direction(),
+            "{sort:?}"
+        );
+    }
+}
+
+/// `updated` was a criterion of this shelf and is not one any more. It falls back like any
+/// other word the server does not know, so a client built before the change gets a shelf.
+#[test]
+fn the_criterion_this_shelf_dropped_falls_back_like_any_other_unknown_word() {
+    assert_eq!(SeriesSort::Name, SeriesSort::of(Some("updated")));
+    assert_eq!(SeriesSort::Read, SeriesSort::of(Some("read")));
+    assert_eq!(SeriesSort::Added, SeriesSort::of(Some("added")));
+}
+
+#[test]
+fn a_direction_nobody_knows_is_the_one_the_criterion_would_have_chosen() {
+    // Named, in either case and with the spaces a query string can carry.
+    assert_eq!(
+        SortDirection::Ascending,
+        SortDirection::of(Some("asc"), SeriesSort::Added)
+    );
+    assert_eq!(
+        SortDirection::Descending,
+        SortDirection::of(Some("DESC"), SeriesSort::Name)
+    );
+    assert_eq!(
+        SortDirection::Ascending,
+        SortDirection::of(Some(" Asc "), SeriesSort::Volumes)
+    );
+
+    // Absent, empty, or a word this server does not know: the criterion decides, which is
+    // what keeps `?sort=added` alone meaning what it has always meant.
+    for value in [None, Some(""), Some("   "), Some("ascending"), Some("↑")] {
+        assert_eq!(
+            SortDirection::Descending,
+            SortDirection::of(value, SeriesSort::Added),
+            "{value:?}"
+        );
+        assert_eq!(
+            SortDirection::Ascending,
+            SortDirection::of(value, SeriesSort::Name),
+            "{value:?}"
+        );
+    }
 }
 
 // -------------------------------------------------------------------- the labels
@@ -584,8 +681,10 @@ fn a_scan_that_fails_says_why_rather_than_only_writing_it_down() {
     loop {
         let status = runner.status();
         if status.state == "DONE" {
-            let said = status.summary.unwrap_or_default();
-            assert!(said.contains("failed:"), "{said}");
+            // Named on its own field rather than buried in a paragraph: a client shows a
+            // failure differently from a count, and cannot if it has to read prose to
+            // tell them apart.
+            let said = status.report.expect("a report").failure.unwrap_or_default();
             assert!(said.contains("the library is not there"), "{said}");
             return;
         }
@@ -748,4 +847,43 @@ fn only_0600_and_0400_shut_a_private_key_to_everyone_but_its_owner() {
             "{open:04o} must be reachable by others"
         );
     }
+}
+
+#[test]
+fn scan_findings_omit_empty_fields_and_serialize_nonzero_counts() {
+    use leaf_server::scan::report::ScanReport;
+    let empty = serde_json::to_value(ScanReport::default().findings()).unwrap();
+    assert!(empty.get("chaptersWithoutStartPage").is_none());
+    assert!(empty.get("findings").is_none());
+    assert!(empty.get("failure").is_none());
+
+    let report = ScanReport {
+        chapters_without_start_page: vec!["Tome 1 → Chapitre 1".into()],
+        errors: (0..20).map(|n| format!("file {n}")).collect(),
+        ..Default::default()
+    };
+    let found = serde_json::to_value(report.findings()).unwrap();
+    assert_eq!(found["chaptersWithoutStartPage"], 1);
+    assert_eq!(found["findings"][0]["total"], 20);
+    assert_eq!(found["findings"][0]["items"].as_array().unwrap().len(), 16);
+}
+
+#[test]
+fn a_database_parent_that_is_a_file_is_reported() {
+    use leaf_server::store::Db;
+    let dir = tempfile::tempdir().unwrap();
+    let parent = dir.path().join("file");
+    std::fs::write(&parent, "occupied").unwrap();
+    let error = Db::open(&parent.join("index.sqlite"))
+        .err()
+        .expect("not a directory");
+    assert!(error.to_string().contains("creating"), "{error:#}");
+}
+
+#[test]
+fn a_database_path_that_is_a_directory_is_reported() {
+    use leaf_server::store::Db;
+    let dir = tempfile::tempdir().unwrap();
+    let error = Db::open(dir.path()).err().expect("not a database file");
+    assert!(error.to_string().contains("opening"), "{error:#}");
 }

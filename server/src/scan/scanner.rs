@@ -23,7 +23,7 @@ use crate::archive::cbz;
 use crate::metadata::label;
 use crate::metadata::legacy_comic_info::{self as comic_info, LegacyRead};
 use crate::metadata::sidecars::{
-    self, ArcJson, ChapterJson, EditionJson, EntryJson, UniverseJson, WorkJson,
+    self, ArcJson, ChapterJson, EditionJson, EntryJson, StepJson, UniverseJson, WorkJson, UNITS,
 };
 use crate::scan::checks;
 use crate::scan::covers;
@@ -53,11 +53,13 @@ struct Seen {
 struct WorkDefaults {
     status: Option<String>,
     publisher: Option<String>,
+    collection: Option<String>,
     volume_count: Option<i32>,
     format: Option<String>,
     language: Option<String>,
     medium: Option<String>,
     reading_direction: Option<String>,
+    colour: Option<bool>,
     chapter_label: Option<String>,
     arcs: Vec<ArcJson>,
     work: Option<WorkJson>,
@@ -68,7 +70,7 @@ struct WorkDefaults {
 /// What the files turned out to know that `work.json` did not say.
 #[derive(Default, Clone)]
 struct Inherited {
-    author: Option<String>,
+    authors: Vec<String>,
     reading_direction: Option<String>,
     genres: Vec<String>,
 }
@@ -327,7 +329,7 @@ impl Scanner {
         seen: &mut Seen,
         report: &mut ScanReport,
     ) -> Result<()> {
-        let id = self.record_universe(cx, folder, seen, report)?;
+        let (id, meta) = self.record_universe(cx, folder, seen, report)?;
         let name = self.universe_name(cx, &id)?;
         for work in layout::sub_folders(folder) {
             // Universes do not nest: the model is universe, work, edition, and a fourth
@@ -345,7 +347,217 @@ impl Scanner {
             }
             self.visit_work(cx, &work, Some(&id), name.as_deref(), seen, report)?;
         }
+        // Last, and in the same transaction as the works it points at: an order names works
+        // by folder, and a step cannot be resolved against a work nobody has recorded yet.
+        self.record_orders(cx, folder, &id, meta.as_ref(), report)?;
         Ok(())
+    }
+
+    /// The named ways through this universe, rewritten whole.
+    ///
+    /// Derived and never authoritative: `universe.json` is the truth, these rows are what a
+    /// query can reach. So they are deleted and written again rather than reconciled — a
+    /// half-updated order is an order that reads wrong, where a rewritten one cannot.
+    fn record_orders(
+        &self,
+        cx: &Cx<'_>,
+        folder: &Path,
+        universe_id: &str,
+        meta: Option<&UniverseJson>,
+        report: &mut ScanReport,
+    ) -> Result<()> {
+        cx.execute(
+            "DELETE FROM reading_order WHERE universe_id = ?1",
+            [universe_id],
+        )?;
+        let Some(meta) = meta else {
+            return Ok(());
+        };
+        if meta.orders.is_empty() {
+            return Ok(());
+        }
+
+        let here = name_of(folder);
+        let mut declared_ids: Vec<String> = Vec::new();
+        for (at, order) in meta.orders.iter().enumerate() {
+            let declared = order
+                .id
+                .clone()
+                .filter(|one| !one.trim().is_empty())
+                .or_else(|| {
+                    order
+                        .name
+                        .as_deref()
+                        .map(search_key)
+                        .filter(|one| !one.is_empty())
+                })
+                .unwrap_or_else(|| (at + 1).to_string());
+            if declared_ids.contains(&declared) {
+                report.contradictions.push(format!(
+                    "{here}/universe.json — two orders are both called \"{declared}\"; the                      second is disregarded"
+                ));
+                continue;
+            }
+            declared_ids.push(declared.clone());
+
+            let order_id = id_of(&folder.join(&declared), "order");
+            let name = order
+                .name
+                .clone()
+                .filter(|one| !one.trim().is_empty())
+                .unwrap_or_else(|| declared.clone());
+            let is_default = meta.default_order.as_deref() == Some(declared.as_str());
+            cx.execute(
+                "INSERT INTO reading_order (id, universe_id, declared_id, name, position,
+                                            is_default)
+                 VALUES (?1,?2,?3,?4,?5,?6)",
+                rusqlite::params![
+                    order_id,
+                    universe_id,
+                    declared,
+                    name,
+                    at as i64,
+                    i64::from(is_default)
+                ],
+            )?;
+
+            let mut position = 0i64;
+            for (step_at, step) in order.steps.iter().enumerate() {
+                let complaint =
+                    self.record_step(cx, folder, &order_id, position, step, &declared)?;
+                match complaint {
+                    Some(why) => report.disregarded.push(format!(
+                        "{here}/universe.json — order \"{declared}\", step {}: {why}",
+                        step_at + 1
+                    )),
+                    None => position += 1,
+                }
+            }
+        }
+
+        if let Some(wanted) = meta.default_order.as_deref() {
+            if !declared_ids.iter().any(|one| one == wanted) {
+                report.contradictions.push(format!(
+                    "{here}/universe.json — defaultOrder is \"{wanted}\" and no order is                      called that; the first one is offered instead"
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// One step, or the reason it was left out. Returning the complaint rather than pushing
+    /// it here keeps the wording of "which order, which step" in one place.
+    fn record_step(
+        &self,
+        cx: &Cx<'_>,
+        folder: &Path,
+        order_id: &str,
+        position: i64,
+        step: &StepJson,
+        declared: &str,
+    ) -> Result<Option<String>> {
+        let Some(work) = step
+            .work
+            .as_deref()
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+        else {
+            return Ok(Some("no work named".to_string()));
+        };
+
+        // By path and not by hashing the folder name: a path that is not in the database is
+        // a work this universe does not hold, which is exactly what has to be reported.
+        let work_path = absolute(&folder.join(work));
+        let Some(work_id) = cx.query_one(
+            "SELECT id FROM work WHERE path = ?1",
+            [work_path.as_str()],
+            |r| r.get::<_, String>(0),
+        )?
+        else {
+            return Ok(Some(format!("\"{work}\" is not a work of this universe")));
+        };
+
+        let unit = step
+            .unit
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty());
+        let unit = match unit {
+            None => None,
+            Some(word) => {
+                let upper = word.to_uppercase();
+                if !UNITS.contains(&upper.as_str()) {
+                    return Ok(Some(format!(
+                        "\"{word}\" is not a unit; it is CHAPTER or VOLUME"
+                    )));
+                }
+                Some(upper)
+            }
+        };
+
+        let named_edition = step
+            .edition
+            .as_deref()
+            .map(str::trim)
+            .filter(|e| !e.is_empty());
+        let edition_id = match (unit.as_deref(), named_edition) {
+            // A range of volumes describes different content in a 42-volume edition and a
+            // 34-volume one, so it has to say which.
+            (Some("VOLUME"), None) => {
+                return Ok(Some(
+                    "a VOLUME range must name its edition, because volume numbers differ                      between editions of the same work"
+                        .to_string(),
+                ))
+            }
+            (Some("CHAPTER"), Some(_)) => {
+                return Ok(Some(
+                    "a CHAPTER range must not name an edition: a chapter number identifies                      the same story in every edition"
+                        .to_string(),
+                ))
+            }
+            (_, None) => None,
+            (_, Some(edition)) => {
+                let path = absolute(&folder.join(work).join(edition));
+                let found = cx.query_one(
+                    "SELECT id FROM edition WHERE path = ?1 AND work_id = ?2",
+                    rusqlite::params![path.as_str(), work_id.as_str()],
+                    |r| r.get::<_, String>(0),
+                )?;
+                match found {
+                    Some(id) => Some(id),
+                    None => {
+                        return Ok(Some(format!(
+                            "\"{edition}\" is not an edition of \"{work}\""
+                        )))
+                    }
+                }
+            }
+        };
+
+        if let (Some(from), Some(to)) = (step.from, step.to) {
+            if from > to {
+                return Ok(Some(format!(
+                    "the range runs from {from} to {to}, which is backwards"
+                )));
+            }
+        }
+
+        cx.execute(
+            "INSERT INTO reading_order_step (id, order_id, position, work_id, unit,
+                                             edition_id, from_number, to_number)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+            rusqlite::params![
+                id_of(&folder.join(declared), &format!("step{position}")),
+                order_id,
+                position,
+                work_id,
+                unit,
+                edition_id,
+                step.from,
+                step.to
+            ],
+        )?;
+        Ok(None)
     }
 
     fn visit_work(
@@ -366,13 +578,14 @@ impl Scanner {
         seen.works.insert(id.clone());
 
         cx.execute(
-            "INSERT INTO work (id, universe_id, name, path, title, medium, author, status,
-                               reading_direction, summary)
+            "INSERT INTO work (id, universe_id, name, path, title, medium, status,
+                               reading_direction, summary, age_rating)
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10)
              ON CONFLICT(id) DO UPDATE SET
                universe_id=excluded.universe_id, name=excluded.name, title=excluded.title,
-               medium=excluded.medium, author=excluded.author, status=excluded.status,
-               reading_direction=excluded.reading_direction, summary=excluded.summary",
+               medium=excluded.medium, status=excluded.status,
+               reading_direction=excluded.reading_direction, summary=excluded.summary,
+               age_rating=excluded.age_rating",
             rusqlite::params![
                 id,
                 universe_id,
@@ -380,10 +593,10 @@ impl Scanner {
                 absolute(folder),
                 meta.as_ref().and_then(|m| m.title.clone()),
                 meta.as_ref().and_then(|m| m.medium.clone()),
-                meta.as_ref().and_then(|m| m.author.clone()),
                 meta.as_ref().and_then(|m| m.status.clone()),
                 meta.as_ref().and_then(|m| m.reading_direction.clone()),
                 meta.as_ref().and_then(|m| m.summary.clone()),
+                meta.as_ref().and_then(|m| m.age_rating.clone()),
             ],
         )?;
         report.works += 1;
@@ -395,17 +608,34 @@ impl Scanner {
             &id,
             &meta.as_ref().map(|m| m.genres.clone()).unwrap_or_default(),
         )?;
+        self.record_authors(
+            cx,
+            &id,
+            &meta.as_ref().map(WorkJson::authors).unwrap_or_default(),
+        )?;
+        self.record_artists(
+            cx,
+            &id,
+            &meta.as_ref().map(|m| m.artists.clone()).unwrap_or_default(),
+        )?;
+        self.record_tags(
+            cx,
+            &id,
+            &meta.as_ref().map(|m| m.tags.clone()).unwrap_or_default(),
+        )?;
 
         // A single-edition work has no edition folder: its edition fields live in work.json
         // and come down here as defaults.
         let defaults = WorkDefaults {
             status: meta.as_ref().and_then(|m| m.status.clone()),
             publisher: meta.as_ref().and_then(|m| m.publisher.clone()),
+            collection: meta.as_ref().and_then(|m| m.collection.clone()),
             volume_count: meta.as_ref().and_then(|m| m.volume_count),
             format: meta.as_ref().and_then(|m| m.format.clone()),
             language: meta.as_ref().and_then(|m| m.language.clone()),
             medium: meta.as_ref().and_then(|m| m.medium.clone()),
             reading_direction: meta.as_ref().and_then(|m| m.reading_direction.clone()),
+            colour: meta.as_ref().and_then(|m| m.colour),
             chapter_label: meta.as_ref().and_then(|m| m.chapter_label.clone()),
             arcs: meta.as_ref().map(|m| m.arcs.clone()).unwrap_or_default(),
             work: meta.clone(),
@@ -460,18 +690,21 @@ impl Scanner {
         }
 
         // Whatever work.json does not say yet, we take from what is still in the files.
-        let Some(found) = inherited
-            .into_iter()
-            .find(|i| i.author.is_some() || i.reading_direction.is_some() || !i.genres.is_empty())
-        else {
+        let Some(found) = inherited.into_iter().find(|i| {
+            !i.authors.is_empty() || i.reading_direction.is_some() || !i.genres.is_empty()
+        }) else {
             return Ok(());
         };
         cx.execute(
-            "UPDATE work SET
-               author = COALESCE(author, ?1), reading_direction = COALESCE(reading_direction, ?2)
-             WHERE id = ?3",
-            rusqlite::params![found.author, found.reading_direction, id],
+            "UPDATE work SET reading_direction = COALESCE(reading_direction, ?1) WHERE id = ?2",
+            rusqlite::params![found.reading_direction, id],
         )?;
+        // The writer goes the same way as genres below — the files first, the legacy
+        // metadata only when work.json is silent about every one of them.
+        let declared_authors = meta.as_ref().map(WorkJson::authors).unwrap_or_default();
+        if declared_authors.is_empty() && !found.authors.is_empty() {
+            self.record_authors(cx, &id, &found.authors)?;
+        }
         // Genres go the same way as the rest — the files first, the legacy metadata only
         // when work.json is silent. They used to take a second route, into a column of their
         // own, and so were shown without ever being filterable.
@@ -513,13 +746,15 @@ impl Scanner {
 
         cx.execute(
             "INSERT INTO edition (id, work_id, name, path, implicit, publisher, status, medium,
-                                  cover_file, reading_direction, volume_count, format, language)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)
+                                  cover_file, reading_direction, volume_count, format, language,
+                                  collection, colour)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
              ON CONFLICT(id) DO UPDATE SET
                work_id=excluded.work_id, name=excluded.name, implicit=excluded.implicit,
                publisher=excluded.publisher, status=excluded.status, medium=excluded.medium,
                cover_file=excluded.cover_file, reading_direction=excluded.reading_direction,
-               volume_count=excluded.volume_count, format=excluded.format, language=excluded.language",
+               volume_count=excluded.volume_count, format=excluded.format, language=excluded.language,
+               collection=excluded.collection, colour=excluded.colour",
             rusqlite::params![
                 id,
                 work_id,
@@ -537,6 +772,11 @@ impl Scanner {
                 meta.as_ref().and_then(|m| m.volume_count).or(defaults.volume_count),
                 or_default(meta.as_ref().and_then(|m| m.format.clone()), &defaults.format),
                 or_default(meta.as_ref().and_then(|m| m.language.clone()), &defaults.language),
+                or_default(
+                    meta.as_ref().and_then(|m| m.collection.clone()),
+                    &defaults.collection
+                ),
+                meta.as_ref().and_then(|m| m.colour).or(defaults.colour),
             ],
         )?;
         report.editions += 1;
@@ -549,10 +789,15 @@ impl Scanner {
 
         // Neither a universe nor a work is a result of its own: you read an edition, you
         // never read Terres d'Arran and you never read "Parasite" in the abstract. So
-        // everything a reader half-remembers is indexed here — the work's title and author,
-        // the universe, the genres, the summary. The name column ranks tenfold; the rest
-        // sits in the low-weighted one, where a word met in a summary never outranks the
-        // same word in a title.
+        // everything a reader half-remembers is indexed here — the work's title, its writers
+        // and illustrators, the universe, the genres and tags, the summary. The name column
+        // ranks tenfold; the rest sits in the low-weighted one, where a word met in a summary
+        // never outranks the same word in a title.
+        //
+        // Authors, artists and tags join this the same way genres already did: as rows, not
+        // as a column, so a name buried in a list of thirteen illustrators is still a name
+        // this can find. Searching "Obata" and getting nothing on Death Note — its artist,
+        // credited nowhere a search could reach — is the failure this exists to fix.
         let work = defaults.work.as_ref();
         let names: Vec<String> = [
             work.and_then(|w| w.title.clone()),
@@ -564,9 +809,11 @@ impl Scanner {
         .flatten()
         .collect();
         let mut extra: Vec<String> = work.map(|w| w.genres.clone()).unwrap_or_default();
+        extra.extend(work.map(WorkJson::authors).unwrap_or_default());
+        extra.extend(work.map(|w| w.artists.clone()).unwrap_or_default());
+        extra.extend(work.map(|w| w.tags.clone()).unwrap_or_default());
         extra.extend(
             [
-                work.and_then(|w| w.author.clone()),
                 work.and_then(|w| w.summary.clone()),
                 or_default(
                     meta.as_ref().and_then(|m| m.publisher.clone()),
@@ -792,7 +1039,7 @@ impl Scanner {
             declared: own.or_else(|| legacy.as_ref().map(|l| l.entry.clone())),
             legacy_arc: legacy.as_ref().and_then(|l| l.arc.clone()),
             inherited: legacy.as_ref().map(|l| Inherited {
-                author: l.author.clone(),
+                authors: l.author.iter().cloned().collect(),
                 reading_direction: l.reading_direction.clone(),
                 genres: l.genres.clone(),
             }),
@@ -1246,13 +1493,49 @@ impl Scanner {
         Ok(())
     }
 
+    /// The same rewrite-whole rule as genres, for the writers.
+    fn record_authors(&self, cx: &Cx<'_>, work_id: &str, authors: &[String]) -> Result<()> {
+        cx.execute("DELETE FROM work_author WHERE work_id = ?1", [work_id])?;
+        for name in authors.iter().map(|a| a.trim()).filter(|a| !a.is_empty()) {
+            cx.execute(
+                "INSERT OR IGNORE INTO work_author (work_id, name, key) VALUES (?1,?2,?3)",
+                rusqlite::params![work_id, name, search_key(name)],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// The same rewrite-whole rule again, for the illustrators.
+    fn record_artists(&self, cx: &Cx<'_>, work_id: &str, artists: &[String]) -> Result<()> {
+        cx.execute("DELETE FROM work_artist WHERE work_id = ?1", [work_id])?;
+        for name in artists.iter().map(|a| a.trim()).filter(|a| !a.is_empty()) {
+            cx.execute(
+                "INSERT OR IGNORE INTO work_artist (work_id, name, key) VALUES (?1,?2,?3)",
+                rusqlite::params![work_id, name, search_key(name)],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// And again for the tags — beside genres, never merged into them.
+    fn record_tags(&self, cx: &Cx<'_>, work_id: &str, tags: &[String]) -> Result<()> {
+        cx.execute("DELETE FROM work_tag WHERE work_id = ?1", [work_id])?;
+        for name in tags.iter().map(|t| t.trim()).filter(|t| !t.is_empty()) {
+            cx.execute(
+                "INSERT OR IGNORE INTO work_tag (work_id, name, key) VALUES (?1,?2,?3)",
+                rusqlite::params![work_id, name, search_key(name)],
+            )?;
+        }
+        Ok(())
+    }
+
     fn record_universe(
         &self,
         cx: &Cx<'_>,
         folder: &Path,
         seen: &mut Seen,
         report: &mut ScanReport,
-    ) -> Result<String> {
+    ) -> Result<(String, Option<UniverseJson>)> {
         let meta: Option<UniverseJson> = read_json(folder, layout::UNIVERSE_FILE);
         let id = id_of(folder, "universe");
         seen.universes.insert(id.clone());
@@ -1261,12 +1544,16 @@ impl Scanner {
              ON CONFLICT(id) DO UPDATE SET name = excluded.name",
             rusqlite::params![
                 id,
-                meta.and_then(|m| m.name).unwrap_or_else(|| name_of(folder)),
+                meta.as_ref()
+                    .and_then(|m| m.name.clone())
+                    .unwrap_or_else(|| name_of(folder)),
                 absolute(folder)
             ],
         )?;
         report.universes += 1;
-        Ok(id)
+        // Handed back rather than read again: the orders in it name works, and no work of
+        // this universe is in the database yet.
+        Ok((id, meta))
     }
 
     fn universe_name(&self, cx: &Cx<'_>, id: &str) -> Result<Option<String>> {

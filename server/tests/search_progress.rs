@@ -21,7 +21,7 @@ impl Fixture {
         let db = Db::open(&dir.path().join("index.sqlite")).expect("opening");
         db.write(|cx| {
             cx.execute(
-                "INSERT INTO work (id, name, path, author) VALUES ('w', 'L''Attaque des Titans', '/w', 'Isayama')",
+                "INSERT INTO work (id, name, path) VALUES ('w', 'L''Attaque des Titans', '/w')",
                 [],
             )?;
             cx.execute(
@@ -33,7 +33,7 @@ impl Fixture {
                 [],
             )?;
             cx.execute(
-                "INSERT INTO work (id, name, path, author) VALUES ('w2', 'Erased', '/w2', 'Sanbe')",
+                "INSERT INTO work (id, name, path) VALUES ('w2', 'Erased', '/w2')",
                 [],
             )?;
             cx.execute(
@@ -43,7 +43,7 @@ impl Fixture {
             // A title in its own script. Under the old fold its search key was the empty
             // string, so it was in the library and unreachable at the same time.
             cx.execute(
-                "INSERT INTO work (id, name, path, author) VALUES ('w3', 'ハイキュー!!', '/w3', 'Furudate')",
+                "INSERT INTO work (id, name, path) VALUES ('w3', 'ハイキュー!!', '/w3')",
                 [],
             )?;
             cx.execute(
@@ -173,6 +173,50 @@ fn the_client_can_ask_for_one_level_only() {
     let editions = f.search("titans", &["EDITION".into()], &SeriesFilter::default());
     assert_eq!(1, editions.len());
     assert_eq!("EDITION", editions[0].kind);
+}
+
+#[test]
+fn a_paged_search_counts_the_whole_answer_and_describes_its_files() {
+    let f = Fixture::new();
+    let repository = Repository::new(&f.db);
+    let filter = SeriesFilter::default();
+
+    let first = repository
+        .search_page("titans", 1, 0, &[], &filter)
+        .expect("the first search page");
+    let second = repository
+        .search_page("titans", 1, 1, &[], &filter)
+        .expect("the second search page");
+
+    assert_eq!(3, first.total, "one series, one volume and one chapter");
+    assert_eq!(2, first.file_total, "only volume and chapter are files");
+    assert_eq!(0, first.page);
+    assert_eq!(1, first.size);
+    assert_eq!(1, first.items.len());
+    assert_eq!(1, second.items.len());
+    assert_ne!(first.items[0].id, second.items[0].id);
+
+    let all = repository
+        .search_page("titans", 40, 0, &[], &filter)
+        .expect("all the context");
+    let volume = all
+        .items
+        .iter()
+        .find(|hit| hit.kind == "ENTRY")
+        .expect("the volume hit");
+    assert_eq!(Some("VOLUME"), volume.entry_kind.as_deref());
+    assert_eq!(Some(1.0), volume.entry_number);
+    assert_eq!(Some(190), volume.entry_page_count);
+
+    let chapter = all
+        .items
+        .iter()
+        .find(|hit| hit.kind == "CHAPTER")
+        .expect("the chapter hit");
+    assert_eq!(Some("VOLUME"), chapter.entry_kind.as_deref());
+    assert_eq!(Some(1.0), chapter.entry_number);
+    assert_eq!(Some(2.0), chapter.chapter_number);
+    assert_eq!(Some(190), chapter.entry_page_count);
 }
 
 /// The guess answers about the level that was asked for, or not at all.

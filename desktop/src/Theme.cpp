@@ -31,6 +31,20 @@ void Theme::followSystem()
 {
     // Lightness, not a colour comparison: a desktop may tint its window colour, and what
     // decides a theme is whether it is dark, not which hue it is dark in.
+    //
+    // What this depends on, because no test can see it: Qt only puts the desktop's colours
+    // in this palette when a platform theme plugin is loaded — `qt6-gtk-platformtheme` on
+    // Ubuntu. Without one, Qt answers with its own default, which is light, and the client
+    // would come up light on a dark desktop with nothing to say about it. Both tests here
+    // set the palette themselves, so neither would notice.
+    //
+    // Measured on the machine this is built for, 4 September 2026, GNOME set to prefer-dark:
+    // the window colour comes back #323232, lightness 50 against the 128 threshold, and the
+    // dark theme is chosen. The plugin is installed and this works.
+    //
+    // Qt 6.5 answers the question directly with QStyleHints::colorScheme, which reads the
+    // XDG appearance portal and needs no plugin. When this moves past 6.4, prefer it — that
+    // is the fix, not a D-Bus reader written here for a case this machine does not have.
     setDark(QGuiApplication::palette().color(QPalette::Window).lightness() < 128);
 }
 
@@ -44,6 +58,7 @@ QColor Theme::inkSoft() const      { return pick(m_dark, 0x555C56u, 0x99A39Bu); 
 QColor Theme::inkFaint() const     { return pick(m_dark, 0x666C63u, 0x6B756Du); }
 QColor Theme::emerald() const      { return pick(m_dark, 0x0A6A55u, 0x2FB98Bu); }
 QColor Theme::emeraldWash() const  { return pick(m_dark, 0xC9DCD3u, 0x12241Du); }
+QColor Theme::onEmerald() const    { return pick(m_dark, 0xF0ECE3u, 0x08110Du); }
 QColor Theme::alert() const        { return pick(m_dark, 0x96400Au, 0xF59E0Bu); }
 QColor Theme::alertWash() const    { return pick(m_dark, 0xEBDCCCu, 0x2A1C08u); }
 QColor Theme::readerPaper() const  { return pick(m_dark, 0xDCD2BCu, 0x070908u); }

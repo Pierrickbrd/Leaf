@@ -79,6 +79,43 @@ def images_of(folder: Path) -> list[Path]:
     return sorted(found, key=lambda p: natural_key(p.name))
 
 
+def split_names(value: str | None) -> list[str]:
+    """A field that is already a list of names, packed into one string.
+
+    Writer and Penciller arrive this way, and the real library was prepared with two
+    different separators for the same kind of field, in two files for the same series:
+    Les Terres d'Arran : Elfes separates its five writers with ";", Les Terres d'Arran :
+    Mages separates its own with ",". Splitting on "," always would break a name that
+    carries one; splitting on ";" always would leave Mages's writers joined into one name.
+    So: split on ";" when the field carries one, on "," otherwise — and refuse a field
+    carrying both rather than silently keeping only the names on one side of it.
+    """
+    if not value:
+        return []
+    if ";" in value and "," in value:
+        raise SystemExit(
+            f'"{value}" mixes ";" and "," — which one separates the names here cannot be told apart'
+        )
+    separator = ";" if ";" in value else ","
+    return [part.strip() for part in value.split(separator) if part.strip()]
+
+
+def colour_of(black_and_white: str | None) -> bool | None:
+    """`BlackAndWhite` names the absence of colour; `colour` is the positive form of the
+    same fact, inverted here so nothing downstream has to remember which way the source
+    field points: "Yes" (it is black and white) becomes `colour: False`. "Unknown", "No" or
+    nothing at all says nothing worth writing, rather than a guessed `True`.
+    """
+    if not black_and_white:
+        return None
+    lowered = black_and_white.strip().lower()
+    if lowered == "yes":
+        return False
+    if lowered == "no":
+        return True
+    return None
+
+
 def reading_direction(manga: str | None) -> str:
     if not manga:
         return "LEFT_TO_RIGHT"
@@ -184,11 +221,17 @@ def work_of(data: dict, work_name: str, status: str) -> dict:
         "status": status,
         "readingDirection": reading_direction(data.get("Manga")),
     }
-    for key, field in (("Writer", "author"), ("Summary", "summary")):
+    if data.get("Writer"):
+        work["authors"] = split_names(data["Writer"])
+    if data.get("Penciller"):
+        work["artists"] = split_names(data["Penciller"])
+    for key, field in (("Summary", "summary"), ("AgeRating", "ageRating")):
         if data.get(key):
             work[field] = data[key]
     if data.get("Genre"):
         work["genres"] = [g.strip() for g in data["Genre"].split(",") if g.strip()]
+    if data.get("Tags"):
+        work["tags"] = split_names(data["Tags"])
     return work
 
 
@@ -200,9 +243,17 @@ def edition_of(data: dict, edition_name: str | None, status: str) -> dict:
         # What was published, and only the numbered volumes: a one-shot is not volume 7.
         "volumeCount": data.get("main_series_count") or data.get("Count"),
     }
-    for key, field in (("Publisher", "publisher"), ("LanguageISO", "language"), ("Format", "format")):
+    for key, field in (
+        ("Publisher", "publisher"),
+        ("LanguageISO", "language"),
+        ("Format", "format"),
+        ("Collection", "collection"),
+    ):
         if data.get(key):
             edition[field] = data[key]
+    colour = colour_of(data.get("BlackAndWhite"))
+    if colour is not None:
+        edition["colour"] = colour
     if edition_name:
         edition["name"] = edition_name
     label = chapter_label(data.get("chapter_name_template"), data.get("chapter_number_width"))
@@ -281,10 +332,14 @@ def write_sidecars(
     work: dict,
     edition: dict,
     existing_work: bool,
+    refresh: bool,
 ) -> None:
     edition_dir.mkdir(parents=True, exist_ok=True)
-    # A second edition must not rewrite what the first one settled about the work.
-    if not existing_work:
+    # A second edition must not rewrite what the first one settled about the work — which is
+    # also why refreshing one has to be asked for. `--refresh` says "this source's view of
+    # the work wins", and for a work with two editions that is a choice between them, not a
+    # detail: their tomes.json can disagree about the summary and the tags.
+    if refresh or not existing_work:
         write_json(work_file, work)
     if edition_file:
         write_json(edition_file, edition)
@@ -297,16 +352,22 @@ def announce(
     edition_name: str | None,
     arcs: list,
     existing_work: bool,
+    refresh: bool,
 ) -> None:
     """What is about to be written, in the order it will be read."""
+    # « laissé tel quel » se disait dans une branche et pas dans l'autre, si bien qu'une
+    # série à édition implicite annonçait un work.json qu'elle n'écrivait pas. Reconvertie
+    # après un changement de format, elle réécrivait ses archives et gardait ses anciens
+    # champs — et rien ne le disait. Vu le 03/09/2026, sur quatre gigaoctets récrits pour
+    # rien avant que les dates de modification ne le trahissent.
+    left = "  (already there, left alone — --refresh to rewrite it)" if existing_work and not refresh else ""
     if edition_name:
-        print(f"  work.json    → {work_name}: {work['medium']}, {work['status']}, {work['readingDirection']}"
-              + ("  (already there, left alone)" if existing_work else ""))
+        print(f"  work.json    → {work_name}: {work['medium']}, {work['status']}, {work['readingDirection']}{left}")
         print(f"  edition.json → {edition_name}: {edition['volumeCount']} volumes, "
               f"label {edition.get('chapterLabel', '—')}, {len(arcs)} arc(s)")
     else:
         print(f"  work.json    → {work_name}: {work['medium']}, {work['status']}, {work['readingDirection']}, "
-              f"{work['volumeCount']} volumes, label {work.get('chapterLabel', '—')}, {len(arcs)} arc(s)")
+              f"{work['volumeCount']} volumes, label {work.get('chapterLabel', '—')}, {len(arcs)} arc(s){left}")
 
 
 def write_volumes(
@@ -354,6 +415,7 @@ def build(
     work_name: str,
     edition_name: str | None,
     universe_name: str | None,
+    refresh: bool = False,
 ) -> None:
     """Writes one edition. Call it again for the next one, into the same work.
 
@@ -395,9 +457,9 @@ def build(
         print(f"  universe.json→ {universe_name}")
 
     existing_work = work_file.is_file()
-    announce(work, edition, work_name, edition_name, arcs, existing_work)
+    announce(work, edition, work_name, edition_name, arcs, existing_work, refresh)
     if not dry_run:
-        write_sidecars(edition_dir, work_file, edition_file, work, edition, existing_work)
+        write_sidecars(edition_dir, work_file, edition_file, work, edition, existing_work, refresh)
     write_volumes(source, edition_dir, data, work_name, edition_name, dry_run)
 
 
@@ -411,6 +473,12 @@ def main(argv=None) -> int:
     parser.add_argument(
         "--edition",
         help="the edition's name, or empty for a work that has only one (default: the source folder's name)",
+    )
+    parser.add_argument(
+        "--refresh",
+        action="store_true",
+        help="rewrite an existing work.json instead of leaving it — for a work with two "
+             "editions this chooses which source's view of it wins",
     )
     parser.add_argument(
         "--status",
@@ -443,6 +511,7 @@ def main(argv=None) -> int:
         work_name,
         edition_name,
         universe_name,
+        arguments.refresh,
     )
     return 0
 
