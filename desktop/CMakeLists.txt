@@ -27,7 +27,9 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     add_compile_options(-finput-charset=UTF-8 -fexec-charset=UTF-8)
 endif()
 
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Concurrent Test)
+# DBus is asked for by name although qtkeychain already pulls it in for the keyring: a
+# link that happens to work through somebody else's dependency breaks the day they drop it.
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Concurrent DBus Test)
 # The session keyring — GNOME's or KDE's, and the code never learns which.
 find_package(Qt6Keychain REQUIRED)
 # The archive reader unpacks one small member of a CBZ and never a page — see Cbz.h.
@@ -55,6 +57,7 @@ qt_add_executable(leaf-desktop
     src/Widths.cpp
     src/Navigation.h
     src/Navigation.cpp
+    src/Settling.h
     src/Shelf.h
     src/Rearrange.cpp
     src/Preferences.h
@@ -86,6 +89,24 @@ qt_add_executable(leaf-desktop
     src/Filters.cpp
     src/Resume.h
     src/Resume.cpp
+    src/Series.h
+    src/Series.cpp
+    src/Entries.h
+    src/Entries.cpp
+    src/SeriesCaptions.h
+    src/SeriesCaptions.cpp
+    src/Elsewhere.h
+    src/Elsewhere.cpp
+    src/Library.h
+    src/Library.cpp
+    src/Erasure.h
+    src/Erasure.cpp
+    src/Commands.h
+    src/Commands.cpp
+    src/Toasts.h
+    src/Toasts.cpp
+    src/Notifier.h
+    src/Notifier.cpp
     src/Covers.h
     src/Covers.cpp
 )
@@ -99,6 +120,9 @@ set(LEAF_QML
     qml/NavigationCursor.qml
     qml/CardAction.qml
     qml/FocusRing.qml
+    qml/Pill.qml
+    qml/ReadBar.qml
+    qml/ReadCheck.qml
     qml/ScrollVeil.qml
     qml/ActionButton.qml
     qml/BarButton.qml
@@ -107,6 +131,7 @@ set(LEAF_QML
     qml/LeafMenuItem.qml
     qml/AppBar.qml
     qml/FilterChip.qml
+    qml/GenrePill.qml
     qml/FilterPills.qml
     qml/LeafCheck.qml
     qml/LevelMark.qml
@@ -126,6 +151,7 @@ set(LEAF_QML
     qml/FilterAxis.qml
     qml/FilterValueRow.qml
     qml/LeafTextAction.qml
+    qml/LeafField.qml
     qml/LeafSearchLine.qml
     qml/SearchSeriesGrid.qml
     qml/FileResultRow.qml
@@ -136,6 +162,36 @@ set(LEAF_QML
     qml/CoverShadow.qml
     qml/ResumeBand.qml
     qml/ShelfView.qml
+    qml/SeriesView.qml
+    qml/SeriesHeader.qml
+    qml/SeriesTabs.qml
+    qml/SeriesDescription.qml
+    qml/SeriesSkeleton.qml
+    qml/FactColumn.qml
+    qml/VolumeRow.qml
+    qml/ArcRow.qml
+    qml/ChapterRange.qml
+    qml/VolumeState.qml
+    qml/ElsewhereTab.qml
+    qml/ElsewhereBlock.qml
+    qml/BlockHeading.qml
+    qml/TileShelf.qml
+    qml/MenuAction.qml
+    qml/CommandMenu.qml
+    qml/EraseDialog.qml
+    qml/VolumeTile.qml
+    qml/LeafSwitch.qml
+    qml/WarningLine.qml
+    qml/BubbleCorner.qml
+    qml/Toast.qml
+    qml/ToastStack.qml
+    qml/EditionSwitch.qml
+    qml/IconButton.qml
+    qml/CardLift.qml
+    qml/CoverSkin.qml
+    qml/Glyph.qml
+    qml/RoundedCover.qml
+    qml/MiniTile.qml
 )
 foreach(qml_file IN LISTS LEAF_QML)
     string(REGEX REPLACE "^qml/" "" alias "${qml_file}")
@@ -149,20 +205,32 @@ set(LEAF_IMAGES
     qml/assets/icons/book.svg
     qml/assets/icons/book_2.svg
     qml/assets/icons/bookmark.svg
+    qml/assets/icons/check.svg
+    qml/assets/icons/check_circle.svg
     qml/assets/icons/close.svg
     qml/assets/icons/cloud_done.svg
     qml/assets/icons/cloud_off.svg
     qml/assets/icons/collections_bookmark.svg
     qml/assets/icons/contrast.svg
     qml/assets/icons/dark_mode.svg
+    qml/assets/icons/delete.svg
+    qml/assets/icons/done_all.svg
+    qml/assets/icons/download.svg
+    qml/assets/icons/expand_more.svg
+    qml/assets/icons/grid_view.svg
+    qml/assets/icons/error.svg
+    qml/assets/icons/library_add.svg
     qml/assets/icons/light_mode.svg
+    qml/assets/icons/more_vert.svg
     qml/assets/icons/public.svg
     qml/assets/icons/refresh.svg
+    qml/assets/icons/remove_done.svg
     qml/assets/icons/search.svg
     qml/assets/icons/settings.svg
     qml/assets/icons/sort.svg
     qml/assets/icons/tune.svg
     qml/assets/icons/upload.svg
+    qml/assets/icons/view_list.svg
 )
 foreach(image_file IN LISTS LEAF_IMAGES)
     string(REGEX REPLACE "^qml/" "" alias "${image_file}")
@@ -219,6 +287,7 @@ qt_add_resources(leaf-desktop "leaf-fonts"
 
 target_link_libraries(leaf-desktop PRIVATE
     Qt6::Core
+    Qt6::DBus
     Qt6::Gui
     Qt6::Quick
     Qt6::QuickControls2
@@ -325,6 +394,15 @@ qt_add_executable(crosses-the-seam
     src/Scan.h src/Scan.cpp
     src/Preferences.h src/Preferences.cpp
     src/Resume.h src/Resume.cpp
+    src/Series.h src/Series.cpp
+    src/Entries.h src/Entries.cpp
+    src/SeriesCaptions.h src/SeriesCaptions.cpp
+    src/Elsewhere.h src/Elsewhere.cpp
+    src/Library.h src/Library.cpp
+    src/Erasure.h src/Erasure.cpp
+    src/Commands.h src/Commands.cpp
+    src/Toasts.h src/Toasts.cpp
+    src/Notifier.h src/Notifier.cpp
 )
 target_include_directories(crosses-the-seam PRIVATE src)
 qt_add_qml_module(crosses-the-seam
@@ -344,8 +422,8 @@ qt_add_resources(crosses-the-seam "leaf-fonts-for-the-seam-test"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts"
     FILES ${LEAF_FONTS})
 target_link_libraries(crosses-the-seam PRIVATE
-    Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Qml Qt6::Concurrent Qt6::Test
-    ZLIB::ZLIB ${QTKEYCHAIN_LIBRARIES})
+    Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Qml Qt6::Concurrent
+    Qt6::DBus Qt6::Test ZLIB::ZLIB ${QTKEYCHAIN_LIBRARIES})
 add_test(NAME crosses-the-seam COMMAND crosses-the-seam)
 
 # The shelf's model, against the same forty-line server. It holds rows, pages and says why it
@@ -409,6 +487,19 @@ target_link_libraries(keeps-a-preference PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Test)
 add_test(NAME keeps-a-preference COMMAND keeps-a-preference)
 
+# What warns, and the restraint that makes it worth reading: three at a time, a success that
+# goes and a failure that waits, and the desktop only when the window is not there.
+qt_add_executable(warns-once
+    tests/warns_once.cpp
+    src/Preferences.h src/Preferences.cpp src/Words.h src/Words.cpp
+    src/Api.h src/Api.cpp src/Navigation.h src/Navigation.cpp
+    src/Widths.h src/Widths.cpp src/Toasts.h src/Toasts.cpp
+    src/Notifier.h src/Notifier.cpp)
+target_include_directories(warns-once PRIVATE src)
+target_link_libraries(warns-once PRIVATE
+    Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Test)
+add_test(NAME warns-once COMMAND warns-once)
+
 qt_add_executable(holds-the-search
     tests/holds_the_search.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
@@ -433,6 +524,75 @@ target_include_directories(holds-the-resume PRIVATE src)
 target_link_libraries(holds-the-resume PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
 add_test(NAME holds-the-resume COMMAND holds-the-resume)
+
+# One series, as its own page draws it. Apart from the shelf's test because it answers a
+# different question: not « what does a grid of many look like » but « what does a page of
+# one say », which is where every French string of that screen is settled.
+qt_add_executable(holds-the-series
+    tests/holds_the_series.cpp tests/Pretend.h
+    src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
+    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
+    src/Series.h src/Series.cpp)
+target_include_directories(holds-the-series PRIVATE src)
+target_link_libraries(holds-the-series PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
+add_test(NAME holds-the-series COMMAND holds-the-series)
+
+# The volumes tab: two answers married into one list, and the gaps that belong to neither.
+qt_add_executable(holds-the-volumes
+    tests/holds_the_volumes.cpp tests/Pretend.h
+    src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
+    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
+    src/Entries.h src/Entries.cpp
+    # `SeriesCaptions` speaks for the universe block as well, so it carries that block with it
+    # wherever it is built: a caption bound to two models links against both.
+    src/SeriesCaptions.h src/SeriesCaptions.cpp
+    src/Elsewhere.h src/Elsewhere.cpp)
+target_include_directories(holds-the-volumes PRIVATE src)
+target_link_libraries(holds-the-volumes PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
+add_test(NAME holds-the-volumes COMMAND holds-the-volumes)
+
+# Where to go from a series that is not this series — and the ways through a universe, which
+# are steps of works and not a list of editions sorted differently.
+qt_add_executable(holds-elsewhere
+    tests/holds_elsewhere.cpp tests/Pretend.h
+    src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
+    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
+    src/Entries.h src/Entries.cpp src/SeriesCaptions.h src/SeriesCaptions.cpp
+    src/Elsewhere.h src/Elsewhere.cpp)
+target_include_directories(holds-elsewhere PRIVATE src)
+target_link_libraries(holds-elsewhere PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
+add_test(NAME holds-elsewhere COMMAND holds-elsewhere)
+
+# What a deletion would take, asked before it is done. The one path in this client that
+# unmakes a file, so every branch of it is walked here rather than on a screen.
+qt_add_executable(weighs-a-deletion
+    tests/weighs_a_deletion.cpp tests/Pretend.h
+    src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
+    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
+    src/Erasure.h src/Erasure.cpp)
+target_include_directories(weighs-a-deletion PRIVATE src)
+target_link_libraries(weighs-a-deletion PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
+add_test(NAME weighs-a-deletion COMMAND weighs-a-deletion)
+
+# What the three dots do: the marks, and the copy of an archive written to disk.
+qt_add_executable(commands-the-library
+    tests/commands_the_library.cpp tests/Pretend.h
+    src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
+    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
+    src/Commands.h src/Commands.cpp)
+target_include_directories(commands-the-library PRIVATE src)
+target_link_libraries(commands-the-library PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
+add_test(NAME commands-the-library COMMAND commands-the-library)
 
 # The two axes the bandeau offers, and the rule that decides whether an axis exists at all.
 # Headless like the shelf: a filter that is not offered is a decision, not a drawing.
@@ -499,6 +659,18 @@ add_test(NAME nothing-talks-to-the-console
 
 add_test(NAME words-stay-french
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/words_stay_french.py)
+
+add_test(NAME covers-stay-round
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/covers_stay_round.py)
+
+add_test(NAME tests-stay-off-the-bus
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/tests_stay_off_the_bus.py)
+
+add_test(NAME one-file-owns-it
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/one_file_owns_it.py)
+
+add_test(NAME taps-stay-where-they-land
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/taps_stay_where_they_land.py)
 
 # These tests never need a scene graph, so the software-only offscreen platform keeps them
 # independent of a desktop session.

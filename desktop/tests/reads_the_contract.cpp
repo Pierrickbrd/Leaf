@@ -451,6 +451,192 @@ private slots:
         QVERIFY(!got.ok());
     }
 
+    /// What a deletion took. `refused` is the field this answer exists for: a client reading
+    /// the two counts and not the list would report a clean deletion over a library that
+    /// still holds the file.
+    void a_deletion_says_what_went_and_what_would_not()
+    {
+        const Api::Read<Api::Erased> clean =
+            Api::erased({{u"files"_s, 29}, {u"bytes"_s, 1503238553}});
+        QVERIFY(clean.ok());
+        QCOMPARE(clean.value->files, 29);
+        // A count of bytes past two gigabytes is not an `int`: an edition of forty volumes
+        // passes that, and `toInt` would answer nought — a deletion that took nothing.
+        QCOMPARE(Api::erased({{u"files"_s, 40}, {u"bytes"_s, qint64(4294967296)}})
+                     .value->bytes,
+                 qint64(4294967296));
+        // Absent when every one of them went, which is the ordinary answer.
+        QVERIFY(clean.value->refused.isEmpty());
+
+        const Api::Read<Api::Erased> partly =
+            Api::erased({{u"files"_s, 1},
+                         {u"bytes"_s, 48000000},
+                         {u"refused"_s, QJsonArray{u"Tome 4.cbz"_s, u"Tome 9.cbz"_s}}});
+        QCOMPARE(partly.value->refused.size(), 2);
+        QCOMPARE(partly.value->refused.at(1), u"Tome 9.cbz"_s);
+
+        // Both counts are required, and an answer missing one is not an answer about what
+        // went — it is an answer about nothing, and saying nothing went would be worse.
+        QVERIFY(!Api::erased({{u"files"_s, 1}}).ok());
+    }
+
+    /// A range, with the unit its bounds are counted in. An unfamiliar unit makes a chapter
+    /// range — the format's ordinary one — and the arc still stands: a word this client has
+    /// not been taught is no reason to drop a stretch of the story.
+    void an_arc_is_a_range_and_keeps_its_place_when_its_unit_is_unfamiliar()
+    {
+        const QJsonObject range{{u"id"_s, u"a1"_s},      {u"name"_s, u"Baratié"_s},
+                                {u"unit"_s, u"VOLUME"_s}, {u"from"_s, 42.0},
+                                {u"to"_s, 68.5},          {u"position"_s, 1}};
+        const Api::Read<Api::Arc> got = Api::arc(range);
+        QVERIFY(got.ok());
+        QCOMPARE(got.value->name, u"Baratié"_s);
+        QCOMPARE(got.value->unit, Api::Arc::Unit::Volume);
+        QCOMPARE(got.value->to, 68.5);
+        QVERIFY(!got.value->parentId.has_value());
+
+        QJsonObject odd = range;
+        odd[u"unit"_s] = u"SAISON"_s;
+        QCOMPARE(Api::arc(odd).value->unit, Api::Arc::Unit::Chapter);
+
+        QJsonObject held = range;
+        held[u"parentId"_s] = u"east-blue"_s;
+        QCOMPARE(Api::arc(held).value->parentId, std::optional<QString>(u"east-blue"_s));
+
+        QJsonObject boundless = range;
+        boundless.remove(u"to"_s);
+        QVERIFY(!Api::arc(boundless).ok());
+    }
+
+    /// A step is a stretch of one work. `seriesId` is on a volume range and never on a
+    /// chapter one, because "volumes 1 to 7" is different content in two editions while a
+    /// chapter number identifies the same story in both.
+    void a_step_of_a_reading_order_names_the_work_and_sometimes_the_edition()
+    {
+        const QJsonObject whole{{u"workId"_s, u"elfes"_s}, {u"work"_s, u"Elfes"_s}};
+        const Api::Read<Api::ReadingStep> plain = Api::readingStep(whole);
+        QVERIFY(plain.ok());
+        QCOMPARE(plain.value->work, u"Elfes"_s);
+        // Absent for the whole work, which the contract calls the common case.
+        QVERIFY(!plain.value->unit.has_value());
+        QVERIFY(!plain.value->from.has_value());
+
+        QJsonObject part = whole;
+        part[u"unit"_s] = u"VOLUME"_s;
+        part[u"seriesId"_s] = u"albums"_s;
+        part[u"series"_s] = u"Albums"_s;
+        part[u"from"_s] = 1.0;
+        part[u"to"_s] = 7.0;
+        const Api::Read<Api::ReadingStep> ranged = Api::readingStep(part);
+        QCOMPARE(ranged.value->unit, std::optional<Api::ReadingStep::Unit>(
+                                         Api::ReadingStep::Unit::Volume));
+        QCOMPARE(ranged.value->seriesId, std::optional<QString>(u"albums"_s));
+        QCOMPARE(ranged.value->to, std::optional<double>(7.0));
+
+        QVERIFY(!Api::readingStep(QJsonObject{{u"work"_s, u"Elfes"_s}}).ok());
+    }
+
+    /// An order with no steps is not a way through anything, so an absent list is a refusal
+    /// and not an empty one — which is the opposite of how genres are read.
+    void an_order_is_its_steps_and_refuses_to_be_read_without_them()
+    {
+        const QJsonObject order{
+            {u"id"_s, u"chrono"_s},
+            {u"name"_s, u"Chronologique"_s},
+            {u"default"_s, true},
+            {u"steps"_s, QJsonArray{QJsonObject{{u"workId"_s, u"nains"_s},
+                                                {u"work"_s, u"Nains"_s}}}},
+        };
+        const Api::Read<Api::ReadingOrder> got = Api::readingOrder(order);
+        QVERIFY(got.ok());
+        QVERIFY(got.value->isDefault);
+        QCOMPARE(got.value->steps.size(), 1);
+        QCOMPARE(got.value->steps.constFirst().work, u"Nains"_s);
+
+        QJsonObject stepless = order;
+        stepless.remove(u"steps"_s);
+        QVERIFY(!Api::readingOrder(stepless).ok());
+
+        QJsonObject odd = order;
+        odd[u"steps"_s] = QJsonArray{42};
+        QVERIFY(!Api::readingOrder(odd).ok());
+
+        QJsonObject broken = order;
+        broken[u"steps"_s] = QJsonArray{QJsonObject{{u"work"_s, u"Nains"_s}}};
+        QVERIFY(!Api::readingOrder(broken).ok());
+    }
+
+    /// `orderCount` is the guard: a screen knows before it asks whether there is anything to
+    /// ask for. Usually nought.
+    void a_universe_says_how_many_ways_through_it_it_declares()
+    {
+        const Api::Read<Api::Universe> got = Api::universe(
+            QJsonObject{{u"id"_s, u"u-arran"_s}, {u"name"_s, u"Terres d'Arran"_s},
+                        {u"orderCount"_s, 2}});
+        QVERIFY(got.ok());
+        QCOMPARE(got.value->orderCount, 2);
+        QVERIFY(!Api::universe(QJsonObject{{u"id"_s, u"u"_s}}).ok());
+    }
+
+    /// The client had never read a file. `UpNext` carried a few entry fields inline, so a
+    /// list of volumes had no type to be made of.
+    void an_entry_is_a_file_and_a_kind_it_does_not_have_to_know()
+    {
+        const QJsonObject file{
+            {u"id"_s, u"v5"_s},         {u"type"_s, u"VOLUME"_s},
+            {u"number"_s, 5.0},         {u"title"_s, u"La Dryade"_s},
+            {u"pageCount"_s, 54},       {u"chapterCount"_s, 0},
+            {u"file"_s, u"Tome 5.cbz"_s}, {u"size"_s, 48000000},
+            {u"sortKey"_s, 5.0},
+        };
+        const Api::Read<Api::Entry> got = Api::entry(file);
+        QVERIFY(got.ok());
+        QCOMPARE(got.value->id, u"v5"_s);
+        QCOMPARE(got.value->kind, Api::Entry::Kind::Volume);
+        QCOMPARE(got.value->number, std::optional<double>(5.0));
+        QCOMPARE(got.value->pageCount, 54);
+        QCOMPARE(got.value->file, u"Tome 5.cbz"_s);
+        QCOMPARE(got.value->size, qint64(48000000));
+
+        // A word this client has not been taught makes a volume rather than refusing the
+        // file: the server may learn a kind before the client does.
+        QJsonObject odd = file;
+        odd[u"type"_s] = u"OMNIBUS"_s;
+        QCOMPARE(Api::entry(odd).value->kind, Api::Entry::Kind::Volume);
+        odd[u"type"_s] = u"CHAPTER"_s;
+        QCOMPARE(Api::entry(odd).value->kind, Api::Entry::Kind::Chapter);
+    }
+
+    void an_entry_without_an_identifier_is_refused_by_name()
+    {
+        QJsonObject broken{{u"type"_s, u"VOLUME"_s}, {u"pageCount"_s, 54},
+                           {u"chapterCount"_s, 0}, {u"file"_s, u"x.cbz"_s}};
+        const Api::Read<Api::Entry> got = Api::entry(broken);
+        QVERIFY(!got.ok());
+        QVERIFY(got.trouble.startsWith(u"entry"_s));
+    }
+
+    /// `finished` says where the reader stands now; `timesFinished` says whether they ever
+    /// reached the end, and it is absent at nought like every other count in these answers.
+    void a_record_says_where_the_reader_stands_and_how_often_they_finished()
+    {
+        const QJsonObject where{{u"entryId"_s, u"v5"_s},
+                                {u"page"_s, 12},
+                                {u"pageCount"_s, 54},
+                                {u"finished"_s, false},
+                                {u"timesFinished"_s, 6}};
+        const Api::Read<Api::Progress> got = Api::progress(where);
+        QVERIFY(got.ok());
+        QCOMPARE(got.value->entryId, u"v5"_s);
+        QCOMPARE(got.value->page, 12);
+        QVERIFY(!got.value->finished);
+        QCOMPARE(got.value->timesFinished, 6);
+
+        QJsonObject fresh = where;
+        fresh.remove(u"timesFinished"_s);
+        QCOMPARE(Api::progress(fresh).value->timesFinished, 0);
+    }
+
     void a_whole_series_arrives_intact()
     {
         const Api::Read<Api::Series> got = Api::series(aSeries());
@@ -462,7 +648,7 @@ private slots:
         QCOMPARE(one.counts.entries, 21);
         QCOMPARE(one.counts.chapters, 180);
         QCOMPARE(one.holding.ownedVolumes, 21);
-        QCOMPARE(one.declaredVolumes, std::optional<int>(21));
+        QCOMPARE(one.publication.declaredVolumes, std::optional<int>(21));
         QCOMPARE(one.credits.author, std::optional<QString>(u"Yūsei Matsui"_s));
         QCOMPARE(one.credits.authors, QList<QString>({u"Yūsei Matsui"_s}));
         QCOMPARE(one.credits.artists, QList<QString>({u"Yūsei Matsui"_s}));
@@ -474,7 +660,7 @@ private slots:
         QCOMPARE(one.genres, QList<QString>({u"Action"_s, u"Comédie"_s}));
         QCOMPARE(one.tags, QList<QString>({u"École"_s}));
         QCOMPARE(one.ageRating, std::optional<QString>(u"12+"_s));
-        QVERIFY(!one.collection.has_value());
+        QVERIFY(!one.publication.collection.has_value());
         QCOMPARE(one.colour, std::optional<bool>(true));
         QCOMPARE(one.holding.missingChapters, QList<double>({3.5}));
         QVERIFY(one.holding.missingVolumes.isEmpty());

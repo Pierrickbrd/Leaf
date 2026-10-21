@@ -217,6 +217,100 @@ fn a_folder_of_archives_is_a_work_with_an_implicit_edition() {
     assert_eq!(2, report.entries);
 }
 
+/// The shape `oneshot.json` exists for, and the one no count could tell apart: a book
+/// standing alone, beside another book standing alone.
+///
+/// Without the declaration both files are archives sitting in `BD/`, which makes `BD/` a
+/// work and the two albums its volumes — a two-volume series named after a folder somebody
+/// made to tidy up. Nothing on the disk says otherwise, which is exactly why somebody has
+/// to say it.
+#[test]
+fn an_archive_that_declares_itself_a_whole_book_is_lifted_out_of_the_folder_it_sits_in() {
+    let library = Library::new();
+    let shelf = library.folder("BD");
+    archive(
+        &shelf.join("Le Combat Ordinaire.cbz"),
+        3,
+        Some((
+            "oneshot.json",
+            r#"{"leaf":1,"title":"Le Combat Ordinaire","authors":["Manu Larcenet"],
+                "publisher":"Dargaud","medium":"bd"}"#,
+        )),
+    );
+    archive(
+        &shelf.join("Blast.cbz"),
+        4,
+        Some((
+            "oneshot.json",
+            r#"{"leaf":1,"title":"Blast","authors":["Manu Larcenet"]}"#,
+        )),
+    );
+
+    library.scan();
+
+    // Two works, two editions, two entries — and not one work holding two volumes.
+    assert_eq!(2, library.count("work"));
+    assert_eq!(2, library.count("edition"));
+    assert_eq!(2, library.count("entry"));
+    assert_eq!(
+        2,
+        library
+            .one::<i64>("SELECT COUNT(*) FROM edition WHERE one_shot = 1")
+            .unwrap()
+    );
+    // Each holds exactly one file, which is what lets the shelf offer it to the reader.
+    assert_eq!(
+        1,
+        library
+            .one::<i64>(
+                "SELECT MAX((SELECT COUNT(*) FROM entry x WHERE x.edition_id = e.id))
+                 FROM edition e"
+            )
+            .unwrap()
+    );
+    // The title comes from the file, not from the folder it was dropped in.
+    let mut names = library.all("SELECT name FROM work ORDER BY name");
+    names.sort();
+    assert_eq!(vec!["Blast", "Le Combat Ordinaire"], names);
+    // And the folder is not a series: nothing is recorded under its name.
+    assert!(!names.contains(&"BD".to_string()));
+}
+
+/// An album inside a series it belongs to stays a volume of it. The declaration is what
+/// lifts a file out, so an artbook you want filed with the work is filed with it by saying
+/// nothing.
+#[test]
+fn a_volume_that_declares_nothing_stays_where_it_sits() {
+    let library = Library::new();
+    let naruto = library.folder("Naruto");
+    archive(&naruto.join("Tome 1.cbz"), 2, None);
+    archive(
+        &naruto.join("Artbook.cbz"),
+        2,
+        Some(("oneshot.json", r#"{"leaf":1,"title":"Naruto Artbook"}"#)),
+    );
+
+    library.scan();
+
+    // Two works: Naruto with its volume, and the artbook on its own.
+    assert_eq!(2, library.count("work"));
+    assert_eq!(
+        1,
+        library
+            .one::<i64>("SELECT COUNT(*) FROM edition WHERE one_shot = 1")
+            .unwrap()
+    );
+    assert_eq!(
+        1,
+        library
+            .one::<i64>(
+                "SELECT COUNT(*) FROM entry WHERE edition_id IN
+                 (SELECT id FROM edition WHERE one_shot = 0)"
+            )
+            .unwrap()
+    );
+}
+
 #[test]
 fn a_folder_of_folders_is_a_universe_unless_it_says_otherwise() {
     let library = Library::new();
@@ -1024,6 +1118,7 @@ fn every_field_the_server_advertises_is_one_a_sidecar_reads_back() {
             "work.json" => written(sidecars::read::<sidecars::WorkJson>(&bytes)),
             "edition.json" => written(sidecars::read::<sidecars::EditionJson>(&bytes)),
             "entry.json" => written(sidecars::read::<sidecars::EntryJson>(&bytes)),
+            "oneshot.json" => written(sidecars::read::<sidecars::OneShotJson>(&bytes)),
             "chapters[]" => written(sidecars::read::<sidecars::ChapterJson>(&bytes)),
             "arcs[]" => written(sidecars::read::<sidecars::ArcJson>(&bytes)),
             other => panic!("a sidecar is advertised that this test does not know: {other}"),
@@ -1135,6 +1230,152 @@ fn an_arc_counted_in_something_that_is_not_a_unit_leaves_the_shelf_standing() {
 /// work.json was reported against one edition folder and then the other — twice, each time
 /// naming an edition.json with no `arcs` in it at all. A report that sends somebody to the
 /// wrong file is worse than one that says nothing.
+/// A saga is an arc holding arcs, and nothing in two ranges says so.
+///
+/// A range of 1 to 100 with two ranges at 42 to 68 and 69 to 95 inside it — the shape a
+/// long serial takes, with the names borrowed from One Piece rather than its figures, which
+/// this file has no way to check. The containment is a coincidence of numbers until
+/// somebody writes down that it is not: the format already lets arcs overlap for reasons
+/// that have nothing to do with nesting, so reading a hierarchy out of the ranges would
+/// invent one.
+#[test]
+fn a_saga_holds_the_arcs_a_file_says_it_holds() {
+    let library = Library::new();
+    library.write(
+        "One Piece/work.json",
+        r#"{"leaf":1,"title":"One Piece","arcs":[
+             {"name":"East Blue","from":1,"to":100},
+             {"name":"Baratié","parent":"East Blue","from":42,"to":68},
+             {"name":"Arlong Park","parent":"East Blue","from":69,"to":95}]}"#,
+    );
+    archive(&library.folder("One Piece").join("Tome 1.cbz"), 2, None);
+
+    let report = library.scan();
+
+    assert_eq!(3, library.count("arc"));
+    assert!(report.disregarded.is_empty(), "{:?}", report.disregarded);
+    // The saga sits inside nothing, and the two arcs sit inside it — by its id and not by
+    // its numbers.
+    assert_eq!(
+        vec!["Arlong Park", "Baratié"],
+        library.all(
+            "SELECT a.name FROM arc a JOIN arc p ON p.id = a.parent_id
+             WHERE p.name = 'East Blue' ORDER BY a.name"
+        )
+    );
+    assert_eq!(
+        1,
+        library
+            .one::<i64>("SELECT COUNT(*) FROM arc WHERE parent_id IS NULL")
+            .unwrap()
+    );
+}
+
+/// The parent is resolved after every arc has an id, so an arc may name one declared below
+/// it. Asking a file to put its sagas first would be asking the order of the lines to carry
+/// a meaning the sidecar exists to state.
+#[test]
+fn an_arc_may_name_a_saga_declared_after_it() {
+    let library = Library::new();
+    library.write(
+        "One Piece/work.json",
+        r#"{"leaf":1,"title":"One Piece","arcs":[
+             {"name":"Baratié","parent":"East Blue","from":42,"to":68},
+             {"name":"East Blue","from":1,"to":100}]}"#,
+    );
+    archive(&library.folder("One Piece").join("Tome 1.cbz"), 2, None);
+
+    library.scan();
+
+    assert_eq!(
+        vec!["Baratié"],
+        library.all(
+            "SELECT a.name FROM arc a JOIN arc p ON p.id = a.parent_id WHERE p.name = 'East Blue'"
+        )
+    );
+}
+
+/// Three ways a file can say something the index must not claim. Each costs the link and
+/// never the arc: losing the range as well would turn one wrong word into a missing arc.
+#[test]
+fn a_parent_that_names_nothing_a_self_and_a_loop_are_all_refused() {
+    for (arcs, expected) in [
+        (
+            r#"[{"name":"Baratié","parent":"East Blue","from":42,"to":68}]"#,
+            "is not an arc of this edition",
+        ),
+        (
+            r#"[{"name":"Baratié","parent":"Baratié","from":42,"to":68}]"#,
+            "sits inside itself",
+        ),
+        (
+            r#"[{"name":"A","parent":"B","from":1,"to":9},
+                {"name":"B","parent":"A","from":2,"to":8}]"#,
+            "come back round",
+        ),
+    ] {
+        let library = Library::new();
+        library.write(
+            "One Piece/work.json",
+            &format!(r#"{{"leaf":1,"title":"One Piece","arcs":{arcs}}}"#),
+        );
+        archive(&library.folder("One Piece").join("Tome 1.cbz"), 2, None);
+
+        let report = library.scan();
+
+        assert!(
+            report.disregarded.iter().any(|l| l.contains(expected)),
+            "expected {expected:?} in {:?}",
+            report.disregarded
+        );
+        // The arcs are all there; only the links went.
+        assert_eq!(
+            0,
+            library
+                .one::<i64>("SELECT COUNT(*) FROM arc WHERE parent_id IS NOT NULL")
+                .unwrap()
+        );
+        assert!(library.count("arc") > 0);
+    }
+}
+
+/// Two arcs of one name leave a child unable to say which it belongs to. The first keeps
+/// the name, and the file is told — a silent choice between two right-looking answers is
+/// how an index comes to claim something nobody wrote.
+#[test]
+fn two_arcs_sharing_a_name_are_said_out_loud() {
+    let library = Library::new();
+    library.write(
+        "One Piece/work.json",
+        r#"{"leaf":1,"title":"One Piece","arcs":[
+             {"name":"East Blue","from":1,"to":50},
+             {"name":"East Blue","from":51,"to":100},
+             {"name":"Baratié","parent":"East Blue","from":42,"to":68}]}"#,
+    );
+    archive(&library.folder("One Piece").join("Tome 1.cbz"), 2, None);
+
+    let report = library.scan();
+
+    assert!(
+        report
+            .disregarded
+            .iter()
+            .any(|l| l.contains("two arcs are called")),
+        "{:?}",
+        report.disregarded
+    );
+    // The first keeps it, so the child hangs off the range starting at 1.
+    assert_eq!(
+        1,
+        library
+            .one::<i64>(
+                "SELECT CAST(p.from_number AS INT) FROM arc a JOIN arc p ON p.id = a.parent_id
+                 WHERE a.name = 'Baratié'"
+            )
+            .unwrap()
+    );
+}
+
 #[test]
 fn an_arc_a_work_declares_is_reported_against_the_work_and_said_once() {
     let library = Library::new();
@@ -1574,6 +1815,51 @@ fn a_volume_taken_off_the_disk_is_taken_out_of_the_index_when_the_work_is_read_a
         .all("SELECT id FROM entry")
         .iter()
         .all(|id| !id.is_empty()));
+}
+
+#[test]
+fn an_edition_writes_its_own_summary_and_leaves_the_works_alone() {
+    // The column is new, and the answer coalesces it over the work's — so an edition whose
+    // sidecar says nothing has to reach the table as NULL and not as an empty string, which
+    // would win the coalesce and describe the edition with nothing at all.
+    let library = Library::new();
+    library.write(
+        "Bleach/work.json",
+        r#"{"leaf":1,"title":"Bleach","summary":"Un lycéen voit les morts."}"#,
+    );
+    library.write(
+        "Bleach/Perfect Edition/edition.json",
+        r#"{"leaf":1,"name":"Perfect Edition","summary":"Les 74 tomes en 40, au grand format."}"#,
+    );
+    library.write("Bleach/Poche/edition.json", r#"{"leaf":1,"name":"Poche"}"#);
+    for edition in ["Perfect Edition", "Poche"] {
+        archive(
+            &library
+                .folder(&format!("Bleach/{edition}"))
+                .join("Tome 1.cbz"),
+            2,
+            None,
+        );
+    }
+    library.scan();
+
+    assert_eq!(
+        library.one::<String>("SELECT summary FROM work"),
+        Some("Un lycéen voit les morts.".to_string())
+    );
+    assert_eq!(
+        library.one::<String>("SELECT summary FROM edition WHERE name = 'Perfect Edition'"),
+        Some("Les 74 tomes en 40, au grand format.".to_string())
+    );
+    // Counted rather than read: `one` hands back `None` for a row that is missing and for a
+    // column that is NULL alike, so reading the Poche row could not tell « no summary » from
+    // « no edition » — and the second would pass this test while meaning the scan lost it.
+    assert_eq!(library.count("edition"), 2);
+    assert_eq!(
+        library.one::<i64>("SELECT COUNT(*) FROM edition WHERE summary IS NOT NULL"),
+        Some(1),
+        "an edition that says nothing about itself holds no summary at all"
+    );
 }
 
 #[test]

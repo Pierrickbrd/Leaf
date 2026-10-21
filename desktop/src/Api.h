@@ -83,6 +83,22 @@ struct Counts {
     int arcs = 0;
 };
 
+/// What the publisher put out, and what it says exists — as opposed to `Holding`, which is
+/// what this library actually has of it.
+///
+/// `declaredVolumes` sits here and not beside the count of entries on purpose: it is the
+/// publisher speaking, not the shelf counting. Read against `holding.ownedVolumes`, the pair
+/// the contract insists on — « *what you own. Counted. The two do not say the same thing* » —
+/// finally reads as the two different claims it is.
+struct Publication {
+    std::optional<QString> publisher;
+    /// The publisher's imprint, a sibling of `publisher` rather than a replacement for it.
+    std::optional<QString> collection;
+    std::optional<QString> language;
+    /// What exists out in the world. Declared, never counted.
+    std::optional<int> declaredVolumes;
+};
+
 /// A row of the shelf. "Series" is the API's word; in the model it is an EDITION.
 struct Series {
     // Required by the contract.
@@ -96,16 +112,24 @@ struct Series {
     // string, because "no author recorded" and "author recorded as nothing" are different
     // facts and only one of them is worth showing.
     std::optional<QString> universe;
+    /// The same universe, addressable. `/universes/{id}/orders` wants an id, and a screen
+    /// holding only the name had to fetch every universe in the library and match strings
+    /// to find one — a whole request, and an answer that goes wrong the day somebody
+    /// renames a folder.
+    std::optional<QString> universeId;
     std::optional<QString> edition;
+    /// The one file of a book that is a whole book, and empty for everything else. Opening
+    /// such a tile goes to the reader rather than to a series page, and the id is here so
+    /// that the click needs no request of its own to find out what to open.
+    std::optional<QString> oneShotEntry;
+    /// The prose about the work, shown as it stands — the one thing a description tab is
+    /// opened for.
+    std::optional<QString> summary;
     Credits credits;
-    std::optional<QString> publisher;
-    /// The publisher's imprint, a sibling of `publisher` rather than a replacement for it.
-    std::optional<QString> collection;
-    std::optional<QString> language;
+    Publication publication;
     std::optional<Medium> medium;
     std::optional<ReadingDirection> readingDirection;
     std::optional<Run> run;
-    std::optional<int> declaredVolumes;
     QList<QString> genres;
     /// Beside `genres`, never folded into them.
     QList<QString> tags;
@@ -124,6 +148,15 @@ struct Page {
     int page = 0;
     int size = 0;
 };
+
+/// How far through a series, as the fraction a tile draws. Nought when nothing is counted,
+/// so a series with no entries recorded draws nothing rather than a full bar out of a
+/// division by nought.
+///
+/// Here rather than in the shelf that first needed it: the universe block of a series page
+/// draws the same tile from the same answer, and two copies of this arithmetic would be two
+/// answers the day one of them is corrected.
+double howFarRead(const Series &one);
 
 /// What the server is, and whether it is up.
 ///
@@ -205,6 +238,104 @@ struct Facets {
     QList<Facet> statuses;
     QList<Facet> languages;
     QList<Facet> publishers;
+};
+
+/// Where the reader stands in one file.
+///
+/// Absent means never opened — the contract answers 204 rather than an empty object, and a
+/// list of them holds « one record per entry that has been opened ». So a screen marries two
+/// answers rather than reading a state off the entry, which carries none.
+struct Progress {
+    QString entryId;
+    int page = 0;
+    int pageCount = 0;
+    bool finished = false;
+    /// How many times this file has been finished. `finished` says where the reader stands
+    /// now and a rewind clears it; this says whether they ever reached the end, and only the
+    /// second answers « have I read this ».
+    int timesFinished = 0;
+};
+
+/// One file of an edition — a volume, or a chapter that arrived on its own.
+///
+/// `number` identifies and `sortKey` orders, and they are not the same: two editions may
+/// number differently, so the order comes from the edition and the identity from the volume.
+/// The client never re-sorts what it receives — the server answers « in reading order », and
+/// sorting by file name is how « Tome 10 » lands before « Tome 2 ».
+struct Entry {
+    enum class Kind { Volume, Chapter };
+
+    QString id;
+    Kind kind = Kind::Volume;
+    std::optional<double> number;
+    std::optional<QString> title;
+    int pageCount = 0;
+    int chapterCount = 0;
+    /// The file name alone, never a path. What a deletion names, and all the client is told.
+    QString file;
+    qint64 size = 0;
+    std::optional<double> sortKey;
+};
+
+/// A stretch of the story, and not a property of a volume.
+///
+/// **A range.** Four volumes can belong to two arcs, because an arc does not end where a
+/// volume ends — so it can be neither a column of a list nor a label on a line. `unit` says
+/// what the bounds are counted in, and the two do not mean the same thing: a CHAPTER range
+/// over volumes is the one case where a frontier falls inside a file.
+///
+/// `parentId` is a saga holding its arcs, declared and never deduced: two ranges that happen
+/// to contain one another do not make one.
+struct Arc {
+    enum class Unit { Volume, Chapter };
+
+    QString id;
+    QString name;
+    Unit unit = Unit::Chapter;
+    double from = 0;
+    double to = 0;
+    int position = 0;
+    std::optional<QString> parentId;
+};
+
+/// One stretch of one work, inside a named way through a universe.
+///
+/// `seriesId` is « always present on a VOLUME step and never on a CHAPTER one », because
+/// "volumes 1 to 7" is different content in a 42-volume edition and a 34-volume one, while a
+/// chapter number identifies the same story in both. `work` and `series` carry their names so
+/// a step can be drawn without a request of its own.
+struct ReadingStep {
+    enum class Unit { Volume, Chapter };
+
+    QString workId;
+    QString work;
+    /// Absent for the whole work, which the contract calls the common case.
+    std::optional<Unit> unit;
+    std::optional<QString> seriesId;
+    std::optional<QString> series;
+    std::optional<double> from;
+    std::optional<double> to;
+};
+
+/// One named way through a universe — ordered stretches of works, and not a flat list of
+/// editions. The same work may appear more than once, which is what lets an order say
+/// « work A part 1, work B, work A part 2 ».
+struct ReadingOrder {
+    QString id;
+    QString name;
+    /// At most one order of a universe carries it.
+    bool isDefault = false;
+    QList<ReadingStep> steps;
+};
+
+/// A universe, by name — and how many ways through it it declares.
+///
+/// `orderCount` is the guard: a screen knows before it asks whether there is anything to ask
+/// for, exactly as `counts.arcs` does for the arcs. Usually nought.
+struct Universe {
+    QString id;
+    QString name;
+    int orderCount = 0;
 };
 
 /// A card of the resume band. `reason` separates "you are inside this one" from "you finished
@@ -465,6 +596,17 @@ struct Received {
     qint64 received = 0;
 };
 
+/// What a deletion took, and what would not go.
+///
+/// Reported rather than rolled back, which is the only honest answer: a deletion that half
+/// succeeded cannot be undone. `refused` names the files that are still there, so a screen
+/// says which ones rather than leaving somebody to work it out from a count.
+struct Erased {
+    int files = 0;
+    qint64 bytes = 0;
+    QList<QString> refused;
+};
+
 /// The offset asked for was past what the server holds, and here is what it holds.
 struct BadOffset {
     QString error;
@@ -519,6 +661,13 @@ Read<Facets> facets(const QJsonObject &from);
 Read<Health> health(const QJsonObject &from);
 Read<ScanStatus> scanStatus(const QJsonObject &from);
 Read<UpNext> upNext(const QJsonObject &from);
+Read<Entry> entry(const QJsonObject &from);
+Read<Progress> progress(const QJsonObject &from);
+Read<Arc> arc(const QJsonObject &from);
+Read<ReadingStep> readingStep(const QJsonObject &from);
+Read<ReadingOrder> readingOrder(const QJsonObject &from);
+Read<Universe> universe(const QJsonObject &from);
+Read<Erased> erased(const QJsonObject &from);
 Read<Hit> hit(const QJsonObject &from);
 /// Both shapes, because both cross the wire: the envelope when a page was asked for, the bare
 /// list from a server that predates it.

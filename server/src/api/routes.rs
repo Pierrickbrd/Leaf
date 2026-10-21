@@ -27,11 +27,12 @@ use super::dto::{
     SeriesFilter, SeriesPageDto, SeriesSort, SortDirection, UniverseDto, API_VERSION,
     FORMAT_VERSION,
 };
+use super::erase::Erase;
 use super::intake::{Collision, FileRequest, Intake, Proposal};
 use super::keys::{Keys, Permission, HEADER};
 use super::local_drop::{DropListing, DropRequest, LocalDrop};
 use super::pages::{Pages, ServedImage};
-use super::progress::{Progress, ProgressDto, ProgressPatch, UpNextDto};
+use super::progress::{Progress, ProgressDto, ProgressPatch, SeriesProgressPatch, UpNextDto};
 use super::records::{EntryPatch, Records, SeriesPatch};
 use super::relocate::{MoveRequest, Relocate};
 use super::throttle::Throttle;
@@ -166,9 +167,15 @@ pub fn router(state: AppState) -> Router {
         .route("/series/{id}/cover", get(series_cover))
         .route("/entries/{id}/file", get(download_entry_file))
         .route("/scan", get(scan_status).post(start_scan))
-        .route("/series/{id}", get(get_series).patch(patch_series))
+        .route(
+            "/series/{id}",
+            get(get_series).patch(patch_series).delete(erase_series),
+        )
         .route("/series/{id}/arcs", get(list_series_arcs).patch(patch_arcs))
-        .route("/entries/{id}", get(get_entry).patch(patch_entry))
+        .route(
+            "/entries/{id}",
+            get(get_entry).patch(patch_entry).delete(erase_entry),
+        )
         .route("/drop", get(list_drop).post(take_from_drop))
         .route("/entries", post(receive_entry))
         // A staged file is not an entry: it is a proposal awaiting a confirmation, and
@@ -191,7 +198,12 @@ pub fn router(state: AppState) -> Router {
         .route("/works/{id}/move", post(move_work))
         .route("/search", get(search))
         .route("/next", get(up_next))
-        .route("/series/{id}/progress", get(series_progress))
+        .route(
+            "/series/{id}/progress",
+            get(series_progress)
+                .patch(record_series_progress)
+                .delete(forget_series_progress),
+        )
         .route(
             "/entries/{id}/progress",
             get(entry_progress)
@@ -209,6 +221,9 @@ pub struct Reader;
 /// A key that carries the import right.
 pub struct Importer;
 
+/// A key that carries the delete right, which no key has unless it says so.
+pub struct Eraser;
+
 impl FromRequestParts<AppState> for Reader {
     type Rejection = Refused;
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Refused> {
@@ -220,6 +235,13 @@ impl FromRequestParts<AppState> for Importer {
     type Rejection = Refused;
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Refused> {
         allowed(parts, state, Permission::Import).map(|()| Importer)
+    }
+}
+
+impl FromRequestParts<AppState> for Eraser {
+    type Rejection = Refused;
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Refused> {
+        allowed(parts, state, Permission::Delete).map(|()| Eraser)
     }
 }
 
@@ -878,6 +900,15 @@ async fn search(
 
 // ----------------------------------------------------------------- progress
 
+/// The clock both recording handlers stamp with. Written once because two copies of the
+/// same expression drift the day one of them is fixed.
+fn now_in_millis() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
 /// Where the reader stands in one entry.
 async fn entry_progress(
     _: Reader,
@@ -902,10 +933,7 @@ async fn record_progress(
     Path(id): Path<String>,
     Json(patch): Json<ProgressPatch>,
 ) -> Result<Response, Failure> {
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0);
+    let now = now_in_millis();
     or_missing(
         blocking(move || Progress::new(&state.db).record(&id, &patch, now)).await?,
         "unknown entry",
@@ -930,6 +958,59 @@ async fn series_progress(
     Ok(Json(
         blocking(move || Progress::new(&state.db).of_series(&id)).await?,
     ))
+}
+
+/// Marks a whole series read, or unread — one statement rather than one call per volume.
+async fn record_series_progress(
+    _: Reader,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+    Json(patch): Json<SeriesProgressPatch>,
+) -> Result<Response, Failure> {
+    let now = now_in_millis();
+    or_missing(
+        blocking(move || Progress::new(&state.db).record_series(&id, patch.finished, now)).await?,
+        "unknown series",
+    )
+}
+
+async fn forget_series_progress(
+    _: Reader,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<StatusCode, Failure> {
+    blocking(move || Progress::new(&state.db).forget_series(&id)).await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+// -------------------------------------------------------------------- erasing
+
+/// Takes a whole edition off the disk.
+///
+/// Behind `Eraser` and not `Importer`: filling a shelf and emptying it are not the same
+/// power, and a key written before this right existed cannot do it.
+async fn erase_series(
+    _: Eraser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, Failure> {
+    let roots = Arc::clone(&state.roots);
+    or_missing(
+        blocking(move || Erase::new(&state.db, &roots).series(&id)).await?,
+        "unknown series",
+    )
+}
+
+async fn erase_entry(
+    _: Eraser,
+    State(state): State<AppState>,
+    Path(id): Path<String>,
+) -> Result<Response, Failure> {
+    let roots = Arc::clone(&state.roots);
+    or_missing(
+        blocking(move || Erase::new(&state.db, &roots).entry(&id)).await?,
+        "unknown entry",
+    )
 }
 
 /// What to open next: what you are in the middle of, then what follows it.

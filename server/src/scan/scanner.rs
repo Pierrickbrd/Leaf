@@ -23,7 +23,8 @@ use crate::archive::cbz;
 use crate::metadata::label;
 use crate::metadata::legacy_comic_info::{self as comic_info, LegacyRead};
 use crate::metadata::sidecars::{
-    self, ArcJson, ChapterJson, EditionJson, EntryJson, StepJson, UniverseJson, WorkJson, UNITS,
+    self, ArcJson, ChapterJson, EditionJson, EntryJson, OneShotJson, StepJson, UniverseJson,
+    WorkJson, UNITS,
 };
 use crate::scan::checks;
 use crate::scan::covers;
@@ -34,6 +35,11 @@ use crate::store::text::search_key;
 use crate::store::{Cx, Db};
 
 pub const ENTRY_JSON: &str = "entry.json";
+
+/// A book that stands alone, declaring itself so. Beside `entry.json`, inside the same
+/// archive — see [`crate::metadata::sidecars::OneShotJson`] for why its presence is the
+/// whole declaration.
+pub const ONESHOT_JSON: &str = "oneshot.json";
 
 pub struct Scanner {
     db: std::sync::Arc<Db>,
@@ -134,6 +140,17 @@ struct ReadEntry {
     /// What the file says about itself, kept so the checks can compare it with where it
     /// actually sits. Nothing downstream reads the index from it.
     declared: Option<EntryJson>,
+    /// Set when the archive declares itself a whole book. Such a file is not an entry of the
+    /// edition it was read under: it is lifted out and filed as its own work, so two albums
+    /// dropped side by side in one folder are two books rather than a two-volume series
+    /// named after the folder.
+    one_shot: Option<OneShotJson>,
+    /// The row that already holds this file — its identity, size and modified time — kept
+    /// because lifting an album changes the edition its identity is computed under, and
+    /// `unchanged` and `stale` have to be worked out again against the new one. Asking the
+    /// database a second time for an answer already in hand is the shape this file counts
+    /// statements to avoid.
+    held: Option<(String, i64, i64)>,
 }
 
 impl ReadEntry {
@@ -742,6 +759,7 @@ impl Scanner {
             edition_folders.len() > 1 || (!direct.is_empty() && !edition_folders.is_empty());
 
         let mut inherited: Vec<Inherited> = Vec::new();
+        let mut albums: Vec<ReadEntry> = Vec::new();
         if !direct.is_empty() {
             // An edition.json here describes an edition that has no folder of its own, so it
             // has no name either — nothing would ever show it. The rest of the file is used;
@@ -756,15 +774,60 @@ impl Scanner {
                     name_of(folder)
                 ));
             }
-            inherited.push(self.visit_edition(
+            let (found, lifted) = self.visit_edition(
                 cx, folder, &id, true, &direct, &defaults, false, seen, report,
-            )?);
+            )?;
+            inherited.push(found);
+            albums.extend(lifted);
         }
         for edition in &edition_folders {
             let files = layout::archives(edition);
-            inherited.push(self.visit_edition(
+            let (found, lifted) = self.visit_edition(
                 cx, edition, &id, false, &files, &defaults, several, seen, report,
-            )?);
+            )?;
+            inherited.push(found);
+            albums.extend(lifted);
+        }
+
+        // Filed after the work they came out of, because their rows are made from what that
+        // pass read.
+        let lifted_any = !albums.is_empty();
+        for album in albums {
+            self.write_one_shot(cx, album, universe_id, seen, report)?;
+        }
+
+        // A folder whose archives *all* declared themselves whole books is not a work: it is
+        // a shelf somebody made to tidy up, and `BD/` holding two albums is two books rather
+        // than a two-volume series named after a folder. It had to be recorded before they
+        // could be read — the declaration is inside the files — so it is unmade here, now
+        // that they have spoken. Only when something was lifted: a work that legitimately
+        // holds nothing is a different fact, and `holds_archives` already turned it away.
+        if lifted_any {
+            let holds: i64 = cx
+                .query_one(
+                    "SELECT COUNT(*) FROM entry x JOIN edition d ON d.id = x.edition_id
+                     WHERE d.work_id = ?1",
+                    [id.as_str()],
+                    |r| r.get(0),
+                )?
+                .unwrap_or(0);
+            if holds == 0 {
+                let emptied = cx.query(
+                    "SELECT id FROM edition WHERE work_id = ?1",
+                    [id.as_str()],
+                    |r| r.get::<_, String>(0),
+                )?;
+                for edition in &emptied {
+                    seen.editions.remove(edition);
+                }
+                report.editions = report.editions.saturating_sub(emptied.len() as u32);
+                // The editions go with it, and so does anything hanging off them.
+                cx.execute("DELETE FROM work WHERE id = ?1", [id.as_str()])?;
+                seen.works.remove(&id);
+                report.works = report.works.saturating_sub(1);
+                self.let_go(cx, "work", stale_work.as_deref())?;
+                return Ok(());
+            }
         }
 
         // Whatever work.json does not say yet, we take from what is still in the files.
@@ -807,7 +870,7 @@ impl Scanner {
         has_several_editions: bool,
         seen: &mut Seen,
         report: &mut ScanReport,
-    ) -> Result<Inherited> {
+    ) -> Result<(Inherited, Vec<ReadEntry>)> {
         // An implicit edition has no folder of its own, so it has nowhere to keep an
         // identifier: it takes its work's, which a rename of the folder no longer changes.
         let id = if implicit {
@@ -840,15 +903,16 @@ impl Scanner {
         cx.execute(
             "INSERT INTO edition (id, work_id, name, path, implicit, publisher, status, medium,
                                   cover_file, reading_direction, volume_count, format, language,
-                                  collection, colour)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)
+                                  collection, colour, summary)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)
              ON CONFLICT(id) DO UPDATE SET
                path=excluded.path,
                work_id=excluded.work_id, name=excluded.name, implicit=excluded.implicit,
                publisher=excluded.publisher, status=excluded.status, medium=excluded.medium,
                cover_file=excluded.cover_file, reading_direction=excluded.reading_direction,
                volume_count=excluded.volume_count, format=excluded.format, language=excluded.language,
-               collection=excluded.collection, colour=excluded.colour",
+               collection=excluded.collection, colour=excluded.colour,
+               summary=excluded.summary",
             rusqlite::params![
                 id,
                 work_id,
@@ -871,6 +935,11 @@ impl Scanner {
                     &defaults.collection
                 ),
                 meta.as_ref().and_then(|m| m.colour).or(defaults.colour),
+                // No default from the work: an edition that says nothing about itself falls
+                // back to the work's summary at the moment it is read, not by having the
+                // work's copied into its row. Copied, the day somebody edits the work the
+                // editions would go on saying what it used to say.
+                meta.as_ref().and_then(|m| m.summary.clone()),
             ],
         )?;
         report.editions += 1;
@@ -941,6 +1010,18 @@ impl Scanner {
                 }
             }
         }
+        // A file that declares itself a whole book is not an entry of this edition. It is
+        // taken out before anything is written or checked against a work it does not belong
+        // to — its own title would be reported as naming the wrong series, and its page
+        // count would be counted into a series it is not part of.
+        let (lifted, entries): (Vec<ReadEntry>, Vec<ReadEntry>) =
+            entries.into_iter().partition(|e| e.one_shot.is_some());
+        for album in &lifted {
+            // The identity `read_entry` gave it belongs to this edition, and it is about to
+            // get one of its own. Left in, the prune would spare a row nobody wrote.
+            seen.entries.remove(&album.id);
+        }
+
         for e in &entries {
             let file = name_of(&e.path);
             report.missing_required.extend(checks::entry(
@@ -1018,10 +1099,146 @@ impl Scanner {
         // with this row, the same loss a complete sweep's prune would otherwise report.
         self.let_go(cx, "edition", stale_edition.as_deref())?;
 
-        Ok(entries
-            .iter()
-            .find_map(|e| e.inherited.clone())
-            .unwrap_or_default())
+        Ok((
+            entries
+                .iter()
+                .find_map(|e| e.inherited.clone())
+                .unwrap_or_default(),
+            lifted,
+        ))
+    }
+
+    /// Files an archive that declares itself a whole book: its own work, its own implicit
+    /// edition, and the single entry it holds.
+    ///
+    /// Three rows for one file, and none of them ceremony. Where a reader stands is a
+    /// position in an *entry* belonging to an *edition* — `progress` says so in its own
+    /// foreign keys — and the shelf, the search index, the filters and every count speak
+    /// edition. A book that were none of those would need a second road to each, and two
+    /// roads to one place stop agreeing.
+    ///
+    /// The implicit edition is not invented here either: it already exists for a work with
+    /// no edition folder. An album is that, one level further down.
+    fn write_one_shot(
+        &self,
+        cx: &Cx<'_>,
+        mut album: ReadEntry,
+        universe_id: Option<&str>,
+        seen: &mut Seen,
+        report: &mut ScanReport,
+    ) -> Result<()> {
+        let Some(meta) = album.one_shot.clone() else {
+            return Ok(());
+        };
+        let file = album.path.clone();
+        let work_id = id_of(&file, "");
+        let edition_id = identity::under(&work_id, "edition");
+
+        // Re-keyed under the edition it is actually getting. `read_entry` could not know:
+        // the declaration is inside the archive, and reading it twice to find out would be
+        // a second open of every file in the library.
+        album.id = identity::under(&edition_id, &name_of(&file));
+        album.unchanged = album.held.as_ref().is_some_and(|(held, size, at)| {
+            *held == album.id && *size == album.size && *at == album.modified_at
+        });
+        album.stale = album
+            .held
+            .clone()
+            .map(|(held, _, _)| held)
+            .filter(|held| *held != album.id);
+
+        let title = meta
+            .title
+            .clone()
+            .filter(|t| !t.trim().is_empty())
+            .unwrap_or_else(|| name_of(&file));
+
+        seen.works.insert(work_id.clone());
+        let stale_work = self.make_way(cx, "work", &work_id, &absolute(&file))?;
+        cx.execute(
+            "INSERT INTO work (id, universe_id, name, path, title, medium, status,
+                               reading_direction, summary, age_rating)
+             VALUES (?1,?2,?3,?4,?5,?6,'completed',?7,?8,?9)
+             ON CONFLICT(id) DO UPDATE SET
+               path=excluded.path, universe_id=excluded.universe_id, name=excluded.name,
+               title=excluded.title, medium=excluded.medium, status=excluded.status,
+               reading_direction=excluded.reading_direction, summary=excluded.summary,
+               age_rating=excluded.age_rating",
+            rusqlite::params![
+                work_id,
+                universe_id,
+                title,
+                absolute(&file),
+                title,
+                meta.medium.clone(),
+                meta.reading_direction.clone(),
+                meta.summary.clone(),
+                meta.age_rating.clone(),
+            ],
+        )?;
+        report.works += 1;
+        self.record_genres(cx, &work_id, &meta.genres)?;
+        self.record_authors(cx, &work_id, &meta.authors())?;
+        self.record_artists(cx, &work_id, &meta.artists)?;
+        self.record_tags(cx, &work_id, &meta.tags)?;
+
+        seen.editions.insert(edition_id.clone());
+        let stale_edition = self.make_way(cx, "edition", &edition_id, &absolute(&file))?;
+        cx.execute(
+            "INSERT INTO edition (id, work_id, name, path, implicit, one_shot, publisher,
+                                  status, medium, cover_file, reading_direction,
+                                  volume_count, language, collection, colour)
+             VALUES (?1,?2,NULL,?3,1,1,?4,'completed',?5,?6,?7,1,?8,?9,?10)
+             ON CONFLICT(id) DO UPDATE SET
+               path=excluded.path, work_id=excluded.work_id, implicit=excluded.implicit,
+               one_shot=excluded.one_shot, publisher=excluded.publisher,
+               status=excluded.status, medium=excluded.medium,
+               cover_file=excluded.cover_file,
+               reading_direction=excluded.reading_direction,
+               volume_count=excluded.volume_count, language=excluded.language,
+               collection=excluded.collection, colour=excluded.colour",
+            rusqlite::params![
+                edition_id,
+                work_id,
+                absolute(&file),
+                meta.publisher.clone(),
+                meta.medium.clone(),
+                album.cover_file.clone(),
+                meta.reading_direction.clone(),
+                meta.language.clone(),
+                meta.collection.clone(),
+                meta.colour.map(i64::from),
+            ],
+        )?;
+        report.editions += 1;
+
+        let mut extra: Vec<String> = meta.genres.clone();
+        extra.extend(meta.authors());
+        extra.extend(meta.artists.clone());
+        extra.extend(meta.tags.clone());
+        extra.extend(
+            [meta.summary.clone(), meta.publisher.clone()]
+                .into_iter()
+                .flatten(),
+        );
+        self.index(
+            cx,
+            "EDITION",
+            &edition_id,
+            Some(&edition_id),
+            None,
+            &[title],
+            &extra,
+        )?;
+
+        seen.entries.insert(album.id.clone());
+        let one = [album];
+        self.write_entries(cx, &edition_id, &one, report)?;
+        self.write_chapters(cx, &edition_id, &one, report)?;
+
+        self.let_go(cx, "edition", stale_edition.as_deref())?;
+        self.let_go(cx, "work", stale_work.as_deref())?;
+        Ok(())
     }
 
     // ----------------------------------------------------------------- entries
@@ -1071,9 +1288,15 @@ impl Scanner {
         let unchanged = held
             .as_ref()
             .is_some_and(|(held, s, m)| *held == id && *s == size && *m == modified_at);
-        let stale = held.map(|(held, _, _)| held).filter(|held| *held != id);
+        let stale = held
+            .clone()
+            .map(|(held, _, _)| held)
+            .filter(|held| *held != id);
 
         let content = cbz::read(file, self.all_dimensions && !unchanged)?;
+        let one_shot: Option<OneShotJson> = content
+            .sidecar(ONESHOT_JSON)
+            .and_then(crate::metadata::sidecars::read);
         if !unchanged {
             report.reanalysed += 1;
         }
@@ -1161,6 +1384,8 @@ impl Scanner {
             file_order: order,
             cover_file: covers::beside_archive(file).map(|p| p.to_string_lossy().to_string()),
             declared: own.or_else(|| legacy.as_ref().map(|l| l.entry.clone())),
+            one_shot,
+            held,
             legacy_arc: legacy.as_ref().and_then(|l| l.arc.clone()),
             inherited: legacy.as_ref().map(|l| Inherited {
                 authors: l.author.iter().cloned().collect(),
@@ -1595,6 +1820,86 @@ impl Scanner {
         Ok(())
     }
 
+    /// Hangs each declared arc under the one it named, once they all have ids.
+    ///
+    /// A second pass and not a lookahead: an arc may name a parent declared after it, and
+    /// asking a file to put its sagas first would be asking the shape to carry a meaning the
+    /// sidecar is there to state.
+    ///
+    /// Three things are refused rather than obeyed, because each would make the index claim
+    /// something nobody wrote: a parent that names no arc of this edition, an arc naming
+    /// itself, and a chain that comes back round. The link goes, the arc stays — losing the
+    /// arc as well would turn one wrong word into a missing range.
+    fn link_sagas(
+        &self,
+        cx: &Cx<'_>,
+        where_: &str,
+        written: &[(String, ArcJson)],
+        by_name: &HashMap<String, String>,
+        report: &mut ScanReport,
+    ) -> Result<()> {
+        let mut parents: HashMap<String, String> = HashMap::new();
+        for (id, arc) in written {
+            let Some(named) = arc
+                .parent
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+            else {
+                continue;
+            };
+            let Some(parent) = by_name.get(named) else {
+                report.disregarded.push(format!(
+                    "{where_}: arc \"{}\" says it sits inside \"{named}\", which is not an arc \
+                     of this edition — the arc stands on its own",
+                    arc.name
+                ));
+                continue;
+            };
+            if parent == id {
+                report.disregarded.push(format!(
+                    "{where_}: arc \"{}\" says it sits inside itself",
+                    arc.name
+                ));
+                continue;
+            }
+            parents.insert(id.clone(), parent.clone());
+        }
+
+        // A chain that comes back round would have a client drawing one indentation for ever.
+        // Walked from each arc, bounded by how many there are: past that, it has looped.
+        let mut refused: Vec<String> = Vec::new();
+        for (id, arc) in written {
+            let mut at = id;
+            for _ in 0..=written.len() {
+                match parents.get(at) {
+                    Some(next) if next == id => {
+                        report.disregarded.push(format!(
+                            "{where_}: arc \"{}\" and the arcs it sits inside come back round \
+                             to it — the link was left out",
+                            arc.name
+                        ));
+                        refused.push(id.clone());
+                        break;
+                    }
+                    Some(next) => at = next,
+                    None => break,
+                }
+            }
+        }
+        for id in refused {
+            parents.remove(&id);
+        }
+
+        for (id, parent) in parents {
+            cx.execute(
+                "UPDATE arc SET parent_id = ?1 WHERE id = ?2",
+                rusqlite::params![parent, id],
+            )?;
+        }
+        Ok(())
+    }
+
     fn write_arcs(
         &self,
         cx: &Cx<'_>,
@@ -1614,6 +1919,11 @@ impl Scanner {
             // "the nth arc of this edition", and a count taken from the highest one is short
             // by however many were left out.
             let mut kept = 0usize;
+            // Name to id, for the parents to be resolved against once every arc has one. The
+            // first of a repeated name wins and the repeat is reported: a file that names two
+            // arcs the same has not said which one a child belongs to.
+            let mut by_name: HashMap<String, String> = HashMap::new();
+            let mut written: Vec<(String, ArcJson)> = Vec::new();
             for arc in declared {
                 // A unit the index refuses used to be handed to it anyway: the insert failed,
                 // and it failed inside the transaction that holds this whole shelf. One word
@@ -1651,8 +1961,19 @@ impl Scanner {
                         kept as i64,
                     ],
                 )?;
+                if by_name.contains_key(&arc.name) {
+                    report.disregarded.push(format!(
+                        "{where_}: two arcs are called \"{}\" — an arc saying it sits inside \
+                         that name cannot say which one, so the first keeps it",
+                        arc.name
+                    ));
+                } else {
+                    by_name.insert(arc.name.clone(), format!("{edition_id}-arc-{kept}"));
+                }
+                written.push((format!("{edition_id}-arc-{kept}"), arc.clone()));
                 kept += 1;
             }
+            self.link_sagas(cx, where_, &written, &by_name, report)?;
             return Ok(());
         }
 

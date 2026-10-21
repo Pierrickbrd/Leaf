@@ -14,6 +14,8 @@
 // never "Bd" — which is why this cannot be a `toUpper` on the first letter and nothing else.
 
 #include "Api.h"
+#include "Preferences.h"
+#include "Toasts.h"
 #include "Manifest.h"
 #include "Navigation.h"
 #include "Widths.h"
@@ -127,6 +129,10 @@ QString scanFailed(const QString &why);
 /// screen quietly claims there were sixteen.
 QString andMore(int rest);
 QString lastScan(qint64 milliseconds);
+/// « Commencé : 19 octobre 2026, 14:02 » — the line under « En cours… ». Not `lastScan`:
+/// a scan under way has no end yet, the server says so with an empty `finishedAt`, and that
+/// read as « Jamais lancé » under the word saying one was running.
+QString scanStarted(qint64 milliseconds);
 
 /// « 19 septembre 2026, 14:32 ». Absolute and never « il y a trois heures »: the question a
 /// reader asks of a scan is whether it ran since they changed something, and only a date
@@ -203,6 +209,256 @@ QString fileContext(const Api::Hit &hit);
 /// « Voir les 12 autres », and « Voir l’autre » when there is one. It unfolds in place, so
 /// the wording says how many are hidden rather than where they would be.
 QString seeTheOthers(int remaining);
+
+// ——— La fiche d'une série ————————————————————————————————————————————————————
+
+/// A number as French writes it: « 3,5 » and not « 3.5 », and « 12 » and not « 12,0 ». Volume
+/// numbers are halves as often as not — a 3.5 is a side story — so the column of a list is a
+/// column of these. Exported because a list of volumes is the first screen to show a number
+/// with no word in front of it.
+QString number(double value);
+
+/// The three tabs, in the order they are drawn. An enumeration and not three functions,
+/// because the tab bar repeats over them and a fourth would otherwise be a fourth call site.
+enum class Tab { Volumes, Description, Elsewhere };
+QString tab(Tab which);
+
+/// « Collectif · Soleil · BD · En cours » — who made it and what it is, in one line. Absent
+/// facts are left out rather than shown empty, the way the resume band does it.
+QString makers(const Api::Series &one);
+
+/// « 29 albums · 5 arcs · Tout public · Gauche à droite » — what it weighs. The count of
+/// volumes follows the medium, so a BD is counted in albums; the rest is left out when it is
+/// not recorded.
+QString weights(const Api::Series &one);
+
+/// « 2 éditions » — what the switcher offers. Never drawn below two: there is nothing to
+/// choose between when a work has one edition, and an implicit edition has no name to show.
+QString editions(int count);
+
+/// « 5 arcs », and nothing at all at nought.
+QString arcs(int count);
+
+/// « Non lu ». Written in full on a line, where an empty cell reads as an information that is
+/// missing rather than as a state — and never on a cover, where thirty of them over thirty
+/// illustrations would be thirty stains.
+QString neverRead();
+
+/// « ×6 » — how many times a file has been finished, shown from two. A series that is done
+/// would otherwise carry « ×1 » on every line for no news at all.
+QString timesFinished(int times);
+
+/// « Manquant » · « Manquants ». The label agrees, and the value below enumerates.
+QString missingLabel(int count);
+
+/// « Tome 7 », « Tomes 7, 9, 12, 18 » — commas to the end and no « et »: this is a list of
+/// identifiers, not a sentence, and « 7, 9, 12, 21, 24 et 30 » is a preciosity on a series
+/// with holes in it.
+QString missingVolumes(const QList<double> &numbers);
+
+/// « 29 sur 30 » — what this library holds of what the edition runs to.
+QString heldOutOf(int owned, int ceiling);
+
+/// « Dans cette bibliothèque » — the heading over the only block that speaks about you rather
+/// than about the work.
+QString inThisLibrary();
+
+/// The labels of the description, each a label and not a sentence.
+enum class Fact {
+    Writers, Artists, Publisher, Collection, Language, Kind, Direction, Status, Age, Colour,
+    Held, Read, FirstReceived, LastReceived
+};
+QString fact(Fact which);
+
+/// « Gauche à droite », « Droite à gauche », « Verticale ».
+QString readingDirection(Api::ReadingDirection value);
+
+/// « Couleur » · « Noir et blanc » — positive form on both sides, never « pas en couleur ».
+QString colour(bool coloured);
+
+/// « 4 · le 5ᵉ en cours » — how many of an edition are finished, and whether one is open. The
+/// ordinal is worth the trouble: « le 5 en cours » reads as a quantity.
+QString readEntries(int finished, bool oneOpen, int which);
+
+/// « tomes 1 à 4 », « chapitres 42 à 68 » — an arc's range, in its own unit. The range is
+/// written beside the name and never inferred from where the next separator falls: an arc
+/// does not end where the one below it starts, which is the whole reason it is a range.
+QString arcRange(Api::Arc::Unit unit, double from, double to);
+
+/// « chapitres 64 à 68 » — a stretch of chapters inside one volume, shown under the line of
+/// the volume an arc crosses. Two of them and a marker between, rather than the list of the
+/// chapters themselves: a range is not something one opens, so `startPage` — null on most
+/// libraries — is missed by nobody.
+QString chapterRange(double from, double to);
+
+/// « à partir du chapitre 69 » — the same, for the last volume of an edition, which has no
+/// neighbour to give it an upper bound. Open, the way the format writes its ranges open.
+QString fromChapter(double from);
+
+/// « albums 1 à 7 » — the stretch of a work a step of a reading order covers, in the unit the
+/// step counts in. A step with no bounds covers the whole work and says nothing, which the
+/// contract calls the common case.
+QString stepRange(const Api::ReadingStep &step);
+
+/// « En liste » and « En grille » — the two ways of looking at the volumes of an edition.
+/// Each button says what it *does*, not what it acts on: two buttons side by side both
+/// labelled « Tomes » tell a reader nothing about which is which.
+QString viewAsList();
+QString viewAsGrid();
+
+/// « les tomes » — the axis the field of a series page narrows, handed to `searchWithin`
+/// rather than spelled into a sentence of its own. One rule writes « Chercher dans … », and
+/// a second copy of it would be a second thing to keep in step.
+QString volumesAxis();
+
+/// « Aucun tome ne porte ce nom. » — said under an emptied list rather than leaving a blank,
+/// the way the shelf says it of a search that found nothing.
+QString noVolumeByThatName();
+
+// ——— Where to go from a series that is not this series ————————————————————————————
+
+/// « La même œuvre, autrement » and « Dans l'univers » — the two blocks of the last tab,
+/// titled apart because they are not the same intention: changing edition is this book in
+/// another binding, walking the universe is other books.
+QString sameWorkOtherwise();
+QString inTheUniverse();
+
+/// « Terres d'Arran · 3 autres » — the universe a series belongs to and how many other series
+/// it holds, on one line. The count drops with its separator when a way through is walked:
+/// that walk names its own steps, and a count beside them would be counting something else.
+QString universeLine(const QString &name, int others);
+
+/// « Hors parcours » and « 2 séries » — what a chosen way through does not name. Under its
+/// own heading rather than slipped onto the end, where it would read as the end of the walk.
+QString outsideTheOrder();
+QString seriesCount(int count);
+
+// ——— What the three dots offer, and what a deletion says before it happens —————————
+
+/// The entries of the menu that commands an object where it is drawn. Two lists and not one:
+/// a series is not a file, and « enregistrer une copie » of thirty volumes is not a thing.
+///
+/// Every one of them names what it acts on — « ce tome », « la série » — because the menu is
+/// opened from a tile among fifty and the pointer has moved by the time it is read.
+enum class Command {
+    MarkSeriesRead,
+    MarkSeriesUnread,
+    ReimportSeries,
+    EraseSeries,
+    MarkEntryRead,
+    MarkEntryUnread,
+    ReimportEntry,
+    SaveACopy,
+    EraseEntry,
+};
+QString command(Command which);
+
+/// « Supprimer le tome 23 ? » — the question a deletion asks, naming the one thing that goes.
+QString eraseEntryQuestion(double number);
+
+/// « Supprimer « Elfes » ? » — with its guillemets, because an edition's name is a name and
+/// « Supprimer Elfes ? » reads as a sentence about elves.
+QString eraseSeriesQuestion(const QString &name);
+
+/// « La Dryade — 54 pages, 48,0 Mio » — what goes, and what it weighs. The title stands alone
+/// when a volume has none, rather than a dash leading nowhere.
+QString whatGoes(const QString &title, int pages, qint64 bytes);
+
+/// « Fichier : Elfes - Tome 23.cbz » — the name alone. `Entry.file` is « the file name alone,
+/// never a path », so the modal says the name and does not invent the place.
+QString whichFile(const QString &name);
+
+/// « Il restera 28 albums, et le 23 rejoindra les manquants. La numérotation ne bouge pas :
+/// le 24 reste le 24. »
+///
+/// The sentence changes with the volume, and that is the whole reason it is composed rather
+/// than written once: erasing the last or the first leaves no hole — the ceiling comes down,
+/// the floor goes up — while erasing one in the middle leaves one for ever. A confirmation
+/// that said the same thing every time would only ever be clicked.
+QString whatWouldRemain(int remaining, std::optional<Api::Medium> medium, double number,
+                        bool between, std::optional<double> nextHeld);
+
+/// « 29 fichiers, 1,4 Gio. Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec
+/// eux. » — what a whole edition takes with it. A deletion that speaks only of files hides
+/// half of what it carries away.
+QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOpen, int which);
+
+/// « Le fichier est supprimé du disque. Leaf n'a pas de corbeille — un scan ne le ramènera
+/// pas. » Plural when a whole edition goes, because thirty files are not a file.
+QString noTrash(bool several);
+
+/// « L'édition Intégrale de la même œuvre n'est pas touchée. » — said only when there is one.
+/// « Supprimer Elfes » is ambiguous the day two editions carry that name, and that is exactly
+/// the day one must not be wrong.
+QString otherEditionUntouched(const QString &name);
+
+/// « Tapez Elfes pour confirmer » — the only protection that works against a reflex, and it
+/// is worth its weight on thirty files where it would be ceremony on one.
+QString typeToConfirm(const QString &name);
+
+/// « Supprimer » — the button that does it, and the one word on the screen painted in the
+/// alert colour.
+QString eraseButton();
+
+/// « Il n'y a rien à supprimer ici. » — said when the modal was opened about nothing at all,
+/// which is a client fault and not a server one. It is still said rather than swallowed: a
+/// confirmation that comes up empty and does nothing is worse than one that explains itself.
+QString nothingToErase();
+
+/// The headline of each thing that warns. The second line is the work's own words — an
+/// import says `whatLanded` and a refusal says what the server said — so only the first line
+/// is written here, and it names what happened rather than repeating why.
+QString couldNotSend(const QString &subject);
+QString scanEnded();
+QString scanStopped();
+QString copyKept();
+QString commandRefused();
+
+/// « Voir », « Réessayer », « Ouvrir le dossier » — the one thing a bubble may offer besides
+/// its cross. Nothing for the ones with nothing to propose: a button that only closes is the
+/// cross with a word written on it.
+QString bubbleOffer(Toasts::Offer what);
+
+/// « 4 autres » — what is said in place of the fourth bubble and everything after it. Forty
+/// volumes that fail do not make forty bubbles.
+QString moreBubbles(int how);
+
+/// « Imports terminés » and « un dossier installé, un fichier rangé » — the four families a
+/// switch can answer for, and what each one covers. The detail is not decoration: « Scans
+/// terminés » off does not silence a scan that *failed*, and a reader who is not told that
+/// finds out by being surprised.
+QString warns(Preferences::Warns which);
+QString warnsAbout(Preferences::Warns which);
+
+/// « En bas à droite » — where the bubbles are laid. The picture says where; the word is what
+/// a screen reader announces and what makes the setting findable by searching for it.
+QString corner(Preferences::Corner where);
+
+/// « Ce qui vous prévient » and « Où les bulles apparaissent » — the two cards of the third
+/// section of the settings, and the section's own name.
+QString notificationSettings();
+QString whatWarnsYou();
+QString whereBubblesAppear();
+/// The two columns of the list: « Bulle » and « Bureau ».
+QString bubbleColumn();
+QString desktopColumn();
+
+/// « Tome 5.cbz n'a pas pu être écrit. » — a copy that did not reach the disk. Named by the
+/// file it was going to be, because that is the only part of it the reader chose.
+QString couldNotWrite(const QString &name);
+
+/// « 2 fichiers n'ont pas pu être supprimés : Tome 4.cbz, Tome 9.cbz » — what the server
+/// refused. Named, because « the caller is told exactly which files are still there instead
+/// of working it out from a count ».
+QString wouldNotGo(const QList<QString> &refused);
+
+/// « 29 albums · ici » — what a tile says under its name, with the mark that it is the one
+/// being read. Appended to that line rather than drawn beside it: a tile has one grey line,
+/// and a mark floating over a cover would have to be placed again at every size.
+///
+/// Lower case and in full: it marks a list one looks at, not an item one chose — the
+/// switcher above, which *is* a choice, marks its own with a tint instead.
+QString hereToo(const QString &detail);
 
 /// « Vouliez-vous dire Tsugumi Ōba ? » — the approximate guess, and only when the search
 /// found nothing at all. A guess shown like an exact hit costs more trust than finding

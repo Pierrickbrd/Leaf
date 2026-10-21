@@ -17,6 +17,280 @@ class WritesFrench : public QObject
     Q_OBJECT
 
 private slots:
+    // ——— La fiche d'une série ————————————————————————————————————————————————
+
+    void the_three_tabs_are_worded_once_and_in_order()
+    {
+        QCOMPARE(Words::tab(Words::Tab::Volumes), u"Tomes"_s);
+        QCOMPARE(Words::tab(Words::Tab::Description), u"Description"_s);
+        QCOMPARE(Words::tab(Words::Tab::Elsewhere), u"Voir aussi"_s);
+    }
+
+    /// Every label of the description, because a switch that grows a case and forgets its
+    /// word answers an empty string — which draws a value with nothing in front of it.
+    void every_label_of_the_description_has_a_word()
+    {
+        using enum Words::Fact;
+        const QList<Words::Fact> all = {Writers, Artists, Publisher, Collection, Language,
+                                        Kind, Direction, Status, Age, Colour, Held, Read,
+                                        FirstReceived, LastReceived};
+        QSet<QString> said;
+        for (const Words::Fact one : all) {
+            const QString word = Words::fact(one);
+            QVERIFY2(!word.isEmpty(), qPrintable(QString::number(int(one))));
+            said.insert(word);
+        }
+        // And no two of them are the same word: a description with two « Type » rows is a
+        // description nobody can read.
+        QCOMPARE(said.size(), all.size());
+        QCOMPARE(Words::fact(Writers), u"Scénario"_s);
+        QCOMPARE(Words::fact(Held), u"Tomes détenus"_s);
+    }
+
+    /// A range in its own unit, and never inferred from where the next separator falls: an
+    /// arc does not end where the one below it starts.
+    void an_arc_writes_its_range_in_its_own_unit()
+    {
+        using enum Api::Arc::Unit;
+        QCOMPARE(Words::arcRange(Volume, 1, 4), u"tomes 1 à 4"_s);
+        QCOMPARE(Words::arcRange(Chapter, 42, 68), u"chapitres 42 à 68"_s);
+        // A range of one is a range all the same, and says so once rather than twice.
+        QCOMPARE(Words::arcRange(Volume, 7, 7), u"tome 7"_s);
+        QCOMPARE(Words::arcRange(Chapter, 12.5, 12.5), u"chapitre 12,5"_s);
+    }
+
+    /// The two halves of a file an arc runs through — and the open one, for the last file of
+    /// an edition, which has no neighbour to bound it.
+    void the_stretches_inside_a_crossed_volume_are_written_open_at_the_end()
+    {
+        QCOMPARE(Words::chapterRange(64, 68), u"chapitres 64 à 68"_s);
+        QCOMPARE(Words::fromChapter(69), u"à partir du chapitre 69"_s);
+    }
+
+    /// Four families and four lines: eleven events, and a switch that cannot answer event by
+    /// event answers by family. The detail of the fourth says out loud that it crosses the
+    /// other three, because a reader who is not told finds out by being surprised.
+    void what_warns_is_worded_by_family()
+    {
+        using enum Preferences::Warns;
+        QCOMPARE(Words::warns(Imports), u"Imports terminés"_s);
+        QCOMPARE(Words::warns(Failures), u"Échecs"_s);
+        QSet<QString> said;
+        for (const Preferences::Warns which : {Imports, Scans, Downloads, Failures}) {
+            QVERIFY2(!Words::warns(which).isEmpty(), qPrintable(Words::warns(which)));
+            QVERIFY(!Words::warnsAbout(which).isEmpty());
+            said.insert(Words::warns(which));
+        }
+        QCOMPARE(said.size(), 4);
+        QVERIFY(Words::warnsAbout(Failures).contains(u"éteinte"_s));
+    }
+
+    /// Six zones, six words — the picture says where, and the word is what a screen reader
+    /// announces and what makes the setting findable by searching for it.
+    void the_six_zones_of_the_screen_are_each_named()
+    {
+        using enum Preferences::Corner;
+        QCOMPARE(Words::corner(BottomRight), u"En bas à droite"_s);
+        QCOMPARE(Words::corner(Top), u"En haut"_s);
+        QSet<QString> said;
+        for (const Preferences::Corner where :
+             {TopLeft, Top, TopRight, BottomLeft, Bottom, BottomRight})
+            said.insert(Words::corner(where));
+        QCOMPARE(said.size(), 6);
+    }
+
+    /// What a bubble says, and the one thing it may offer. A bubble with nothing to propose
+    /// has no button at all — an « OK » that only closes is the cross with a word on it.
+    void a_bubble_names_what_happened_and_offers_at_most_one_thing()
+    {
+        QCOMPARE(Words::couldNotSend(u"Elfes"_s), u"Elfes n’a pas pu être envoyé"_s);
+        // Nothing to name is still a sentence, rather than a dangling « n'a pas pu ».
+        QVERIFY(!Words::couldNotSend(QString()).isEmpty());
+        QCOMPARE(Words::bubbleOffer(Toasts::Offer::Retry), u"Réessayer"_s);
+        QCOMPARE(Words::bubbleOffer(Toasts::Offer::OpenFolder), u"Ouvrir le dossier"_s);
+        QVERIFY(Words::bubbleOffer(Toasts::Offer::Nothing).isEmpty());
+        QCOMPARE(Words::moreBubbles(4), u"4 autres"_s);
+        QCOMPARE(Words::moreBubbles(1), u"1 autre"_s);
+        // Nothing waiting is nothing said, not « 0 autres ».
+        QVERIFY(Words::moreBubbles(0).isEmpty());
+    }
+
+    /// Nine entries and two lists: a series is not a file, and « enregistrer une copie » of
+    /// thirty volumes is not a thing. Each names what it acts on, because the menu is opened
+    /// from a tile among fifty and the pointer has moved by the time it is read.
+    void the_menu_names_what_each_entry_acts_on()
+    {
+        using enum Words::Command;
+        QCOMPARE(Words::command(MarkSeriesRead), u"Marquer toute la série comme lue"_s);
+        QCOMPARE(Words::command(MarkEntryRead), u"Marquer comme lu"_s);
+        QCOMPARE(Words::command(ReimportEntry), u"Réimporter ce tome…"_s);
+        QCOMPARE(Words::command(EraseSeries), u"Supprimer la série…"_s);
+        // The ellipsis is the promise that something else opens, and it is the real one and
+        // not three dots: three dots break across a line.
+        for (const Words::Command one : {ReimportSeries, ReimportEntry, SaveACopy, EraseSeries,
+                                         EraseEntry}) {
+            QVERIFY2(Words::command(one).endsWith(u"…"_s),
+                     qPrintable(Words::command(one)));
+        }
+    }
+
+    /// The sentence that changes with the volume, and the whole reason it is composed rather
+    /// than written once.
+    void a_deletion_says_what_it_leaves_behind()
+    {
+        // In the middle: a hole, and the numbering that does not move with it.
+        const QString middle =
+            Words::whatWouldRemain(28, Api::Medium::Bd, 23, true, std::optional<double>(24));
+        QCOMPARE(middle, u"Il restera 28 albums, et le 23 rejoindra les manquants."
+                         " La numérotation ne bouge pas : le 24 reste le 24."_s);
+        // At an end: the ceiling comes down and nothing is missing that was not before.
+        QCOMPARE(Words::whatWouldRemain(28, Api::Medium::Bd, 29, false, std::nullopt),
+                 u"Il restera 28 albums."_s);
+    }
+
+    /// What a whole edition takes with it. A deletion that speaks only of files hides half of
+    /// what it carries away.
+    void a_whole_edition_says_what_goes_besides_the_files()
+    {
+        QCOMPARE(Words::whatAWholeEditionTakes(29, 1503238553, 4, true, 5),
+                 u"29 fichiers, 1,4 Gio. Les 4 tomes lus et la position dans le 5ᵉ seront "
+                 "oubliés avec eux."_s);
+        // Nothing read: the files and nothing else, rather than a sentence about no readings.
+        QCOMPARE(Words::whatAWholeEditionTakes(29, 1503238553, 0, false, 1),
+                 u"29 fichiers, 1,4 Gio."_s);
+        // One file, and French keeps its singular.
+        QVERIFY(Words::whatAWholeEditionTakes(1, 4800, 0, false, 1).startsWith(u"1 fichier,"_s));
+    }
+
+    void the_words_a_deletion_uses_are_the_ones_it_means()
+    {
+        QCOMPARE(Words::eraseEntryQuestion(23), u"Supprimer le tome 23 ?"_s);
+        QCOMPARE(Words::eraseSeriesQuestion(u"Elfes"_s),
+                 u"Supprimer « Elfes » ?"_s);
+        QCOMPARE(Words::whatGoes(u"La Dryade"_s, 54, 48000000),
+                 u"La Dryade — 54 pages, 45,8 Mio"_s);
+        // A volume with no title of its own says what it weighs, not a dash leading nowhere.
+        QCOMPARE(Words::whatGoes(QString(), 54, 48000000), u"54 pages, 45,8 Mio"_s);
+        QCOMPARE(Words::whichFile(u"Tome 23.cbz"_s), u"Fichier : Tome 23.cbz"_s);
+        QCOMPARE(Words::typeToConfirm(u"Elfes"_s), u"Tapez Elfes pour confirmer"_s);
+        QVERIFY(Words::noTrash(true).contains(u"les ramènera pas"_s));
+        QVERIFY(Words::noTrash(false).contains(u"le ramènera pas"_s));
+        QCOMPARE(Words::wouldNotGo({u"Tome 4.cbz"_s}),
+                 u"Un fichier n’a pas pu être supprimé : Tome 4.cbz"_s);
+        QCOMPARE(Words::wouldNotGo({u"Tome 4.cbz"_s, u"Tome 9.cbz"_s}),
+                 u"2 fichiers n’ont pas pu être supprimés : Tome 4.cbz, Tome 9.cbz"_s);
+        // Nothing refused is nothing said, not « 0 fichiers ».
+        QVERIFY(Words::wouldNotGo({}).isEmpty());
+        QCOMPARE(Words::couldNotWrite(u"/home/quelqu'un/Tome 5.cbz"_s),
+                 u"Tome 5.cbz n’a pas pu être écrit."_s);
+    }
+
+    /// The two blocks of the last tab, titled apart because they are not the same intention.
+    void the_last_tab_titles_its_two_blocks_apart()
+    {
+        QCOMPARE(Words::sameWorkOtherwise(), u"La même œuvre, autrement"_s);
+        QCOMPARE(Words::inTheUniverse(), u"Dans l’univers"_s);
+        QCOMPARE(Words::outsideTheOrder(), u"Hors parcours"_s);
+        QCOMPARE(Words::seriesCount(1), u"1 série"_s);
+        QCOMPARE(Words::seriesCount(4), u"4 séries"_s);
+        // Nothing to count is no line, rather than « 0 série » under a heading that is not
+        // drawn either.
+        QVERIFY(Words::seriesCount(0).isEmpty());
+    }
+
+    /// The name of the universe, and how many others it holds — the count drops with its
+    /// separator when a walk is being drawn, because the walk counts its own steps.
+    void the_universe_line_counts_the_others_and_never_itself()
+    {
+        QCOMPARE(Words::universeLine(u"Terres d'Arran"_s, 3), u"Terres d'Arran · 3 autres"_s);
+        QCOMPARE(Words::universeLine(u"Terres d'Arran"_s, 1), u"Terres d'Arran · 1 autre"_s);
+        QCOMPARE(Words::universeLine(u"Terres d'Arran"_s, 0), u"Terres d'Arran"_s);
+        QVERIFY(Words::universeLine(QString(), 3).isEmpty());
+    }
+
+    /// « ici » goes on the tile's own grey line: a tile has one, and a mark floating over a
+    /// cover would have to be placed again at every size.
+    void the_tile_being_read_says_so_on_the_line_it_already_has()
+    {
+        QCOMPARE(Words::hereToo(u"29 albums"_s), u"29 albums · ici"_s);
+        // A step covering a whole work of an edition nobody holds has no count to carry, and
+        // « ici » still has to be said.
+        QCOMPARE(Words::hereToo(QString()), u"ici"_s);
+    }
+
+    void a_number_is_written_the_way_french_writes_it()
+    {
+        // A 3.5 is a side story, and « Tome 3.5 » is English.
+        QCOMPARE(Words::number(3.5), u"3,5"_s);
+        QCOMPARE(Words::number(12.0), u"12"_s);
+        QCOMPARE(Words::number(-1), u"-1"_s);
+    }
+
+    void the_three_reading_directions_and_the_two_colours()
+    {
+        QCOMPARE(Words::readingDirection(Api::ReadingDirection::LeftToRight),
+                 u"Gauche à droite"_s);
+        QCOMPARE(Words::readingDirection(Api::ReadingDirection::RightToLeft),
+                 u"Droite à gauche"_s);
+        QCOMPARE(Words::readingDirection(Api::ReadingDirection::Vertical), u"Verticale"_s);
+        // Positive on both sides: « pas en couleur » is a double negative nobody reads twice.
+        QCOMPARE(Words::colour(true), u"Couleur"_s);
+        QCOMPARE(Words::colour(false), u"Noir et blanc"_s);
+    }
+
+    /// Never below two: there is nothing to choose between when a work has one edition.
+    void the_switcher_says_nothing_below_two_editions()
+    {
+        QVERIFY(Words::editions(0).isEmpty());
+        QVERIFY(Words::editions(1).isEmpty());
+        QCOMPARE(Words::editions(2), u"2 éditions"_s);
+        QVERIFY(Words::arcs(0).isEmpty());
+        QCOMPARE(Words::arcs(1), u"1 arc"_s);
+        QCOMPARE(Words::arcs(5), u"5 arcs"_s);
+    }
+
+    /// From two. A finished series would otherwise carry « ×1 » on every line for no news.
+    void how_often_a_volume_was_finished_is_said_from_two()
+    {
+        QVERIFY(Words::timesFinished(0).isEmpty());
+        QVERIFY(Words::timesFinished(1).isEmpty());
+        QCOMPARE(Words::timesFinished(6), u"×6"_s);
+    }
+
+    /// The label agrees and the value enumerates — commas to the end and no « et », because
+    /// this is a list of identifiers and not a sentence.
+    void the_missing_volumes_agree_and_enumerate()
+    {
+        QCOMPARE(Words::missingLabel(1), u"Manquant"_s);
+        QCOMPARE(Words::missingLabel(4), u"Manquants"_s);
+        QVERIFY(Words::missingVolumes({}).isEmpty());
+        QCOMPARE(Words::missingVolumes({7}), u"Tome 7"_s);
+        QCOMPARE(Words::missingVolumes({7, 9, 12, 18}), u"Tomes 7, 9, 12, 18"_s);
+    }
+
+    void what_a_library_holds_of_an_edition_is_said_out_of_what_it_runs_to()
+    {
+        QCOMPARE(Words::heldOutOf(29, 30), u"29 sur 30"_s);
+        // Nothing declared is nothing to be out of.
+        QCOMPARE(Words::heldOutOf(29, 0), u"29"_s);
+    }
+
+    /// The ordinal is worth the trouble: « le 5 en cours » reads as a quantity.
+    void how_many_are_read_says_whether_one_is_open()
+    {
+        QCOMPARE(Words::readEntries(4, false, 5), u"4"_s);
+        QCOMPARE(Words::readEntries(4, true, 5), u"4 · le 5ᵉ en cours"_s);
+        QCOMPARE(Words::readEntries(0, true, 1), u"0 · le 1ᵉʳ en cours"_s);
+    }
+
+    void the_page_has_words_for_what_it_has_none_of()
+    {
+        QCOMPARE(Words::neverRead(), u"Non lu"_s);
+        QCOMPARE(Words::inThisLibrary(), u"Dans cette bibliothèque"_s);
+        QCOMPARE(Words::volumesAxis(), u"les tomes"_s);
+        QVERIFY(Words::noVolumeByThatName().endsWith(u"."_s));
+    }
+
     /// A BD comes in albums. That is the shelf's whole reason for reading the medium.
     void a_bd_comes_in_albums_and_everything_else_in_volumes()
     {
@@ -137,6 +411,9 @@ private slots:
         // Never run is not a failure, and an empty line would read as a missing answer.
         QCOMPARE(Words::lastScan(0), u"Jamais lancé"_s);
         QVERIFY(Words::lastScan(1788463365455LL).startsWith(u"Dernier scan"_s));
+        // Under « En cours… », when it began — and nothing rather than a guess without it.
+        QVERIFY(Words::scanStarted(1788463365455LL).startsWith(u"Commencé"_s));
+        QVERIFY(Words::scanStarted(0).isEmpty());
     }
 
     /// Absolute and never « il y a trois heures »: the question asked of a scan is whether
