@@ -662,6 +662,100 @@ QString keyRefused(const QString &said)
     return u"La clé a été refusée"_s + Nbsp + u": "_s + said;
 }
 
+QString certificateMismatch()
+{
+    return u"Le serveur à cette adresse ne se présente pas comme la bibliothèque attendue. Par "
+           u"prudence, Leaf ne lui envoie rien"_s
+           + Nbsp + u": prévenez la personne qui a installé la bibliothèque."_s;
+}
+
+QString noLibraryLinked()
+{
+    return u"Aucune bibliothèque reliée"_s;
+}
+
+QString linkIntro()
+{
+    return u"Ouvrez le lien de liaison sur cet appareil, ou collez-le ici. Un appareil déjà "
+           u"relié peut l’afficher, ou la personne qui a installé la bibliothèque vous le "
+           u"donner."_s;
+}
+
+QString linkField()
+{
+    return u"Lien de liaison"_s;
+}
+
+QString linkPlaceholder()
+{
+    return u"leaf://…"_s;
+}
+
+QString deviceNameField()
+{
+    return u"Nom de cet appareil"_s;
+}
+
+QString deviceNameHelp()
+{
+    return u"Pré-rempli avec le nom de la machine. C’est celui que le serveur affichera."_s;
+}
+
+QString linkAction(bool found)
+{
+    return found ? u"Relier à cette bibliothèque"_s : u"Relier"_s;
+}
+
+QString lookingForTheLibrary()
+{
+    return u"Leaf cherche la bibliothèque à cette adresse…"_s;
+}
+
+QString libraryFound(const QString &host)
+{
+    return u"Bibliothèque trouvée"_s + Nbsp + u": %1"_s.arg(host);
+}
+
+QString libraryFoundDetail(bool pinned, int series)
+{
+    const QString holds = libraryHolds(series);
+    return pinned ? u"Vérifiée · %1"_s.arg(holds) : holds;
+}
+
+QString notALink()
+{
+    return u"Ce n’est pas un lien de liaison. Collez celui qu’a donné un appareil relié ou la "
+           u"personne qui a installé la bibliothèque"_s
+           + Nbsp + u": il commence par leaf://."_s;
+}
+
+QString noLibraryAnswers()
+{
+    return u"Aucune bibliothèque Leaf ne répond à ce lien depuis cet appareil. Si on vous a "
+           u"donné plusieurs liens, essayez-en un autre."_s;
+}
+
+QString linkNoLongerValid()
+{
+    return u"Ce lien n’est plus valable"_s + Nbsp + u": demandez-en un nouveau."_s;
+}
+
+QString nameTaken(const QString &name)
+{
+    return u"Un autre appareil s’appelle déjà %1."_s.arg(name);
+}
+
+QString nameNotAccepted()
+{
+    return u"Ce nom ne convient pas"_s + Nbsp
+           + u": de 1 à 40 caractères, sans caractère de contrôle."_s;
+}
+
+QString tooManyTries(const QString &seconds)
+{
+    return u"Trop d’essais ratés depuis cet appareil. Attendez %1 secondes."_s.arg(seconds);
+}
+
 QString tooManyWrongKeys(const QString &seconds)
 {
     return u"Trop de clés fausses ont été essayées. Attendez %1 secondes."_s
@@ -717,6 +811,214 @@ QString readableByOthers(const QString &path)
 {
     return u"%1 est lisible par d’autres que vous, il n’a donc pas été lu "
            u"du tout. Faites-en un chmod 600."_s.arg(path);
+}
+
+QString settingsFromEnvironment()
+{
+    return u"L’adresse et la clé de cet appareil sont fixées au lancement de Leaf, qui ne peut "
+           u"pas les changer. Demandez à la personne qui a configuré cet appareil de les "
+           u"retirer."_s;
+}
+
+QString keyringKeptTheKey()
+{
+    return u"La clé n’a pas pu être retirée du trousseau de la session. Retirez-la à la main, "
+           u"entrée server-key du service Leaf."_s;
+}
+
+QString linkedLibrary()
+{
+    return u"Bibliothèque reliée"_s;
+}
+
+QString thisDevice()
+{
+    return u"Cet appareil"_s;
+}
+
+QString linkedOnLabel()
+{
+    return u"Relié le"_s;
+}
+
+QString linkedOn(const QDateTime &when)
+{
+    if (!when.isValid())
+        return {};
+    return QLocale(QLocale::French).toString(when.toLocalTime().date(), u"d MMMM yyyy"_s);
+}
+
+QString renameDevice()
+{
+    return u"Renommer"_s;
+}
+
+QString changeAddress()
+{
+    return u"Modifier l’adresse"_s;
+}
+
+QString addressPlaceholder()
+{
+    return u"https://…"_s;
+}
+
+QString tryThisAddress()
+{
+    return u"Essayer cette adresse"_s;
+}
+
+QString tryingTheAddress()
+{
+    return u"Leaf essaie la clé de cet appareil à cette adresse…"_s;
+}
+
+QString notAnAddress()
+{
+    return u"Ce n’est pas une adresse de bibliothèque. Elle s’écrit comme "
+           u"https://leaf.exemple.fr."_s;
+}
+
+QString httpsElsewhere()
+{
+    return u"Vers une autre machine, l’adresse d’une bibliothèque commence par https://."_s;
+}
+
+QString keyUnknownThere()
+{
+    return u"La bibliothèque à cette adresse ne connaît pas la clé de cet appareil"_s + Nbsp
+           + u": ce n’est pas la même. L’adresse n’a pas changé."_s;
+}
+
+QString unlinkDevice()
+{
+    return u"Délier cet appareil"_s;
+}
+
+QString unlinkQuestion()
+{
+    return u"Délier cet appareil"_s + Nbsp + u"?"_s;
+}
+
+QString unlinkWhat(const QString &name)
+{
+    return u"Sa clé est retirée du serveur"_s + Nbsp
+           + u": %1 ne pourra plus lire la bibliothèque. Rien n’est supprimé de la "
+             u"bibliothèque, et la progression reste sur le serveur."_s.arg(
+               name.isEmpty() ? u"cet appareil"_s : name);
+}
+
+QString unlinkComeBack()
+{
+    return u"Pour revenir, il faudra un nouveau code."_s;
+}
+
+QString unlinkIfSilent(const QString &name)
+{
+    // Configured by hand, the device has no name here: the server's list has it. The command
+    // that removes it is the README's to give; a screen says who can run it.
+    return u"Cet appareil oubliera la bibliothèque. Si le serveur ne répond pas, demandez à la "
+           u"personne qui l’a installée de retirer %1 de la liste des appareils de la "
+           u"bibliothèque."_s.arg(name.isEmpty() ? u"cet appareil"_s : name);
+}
+
+QString unlinkedWithoutTheServer(const QString &name)
+{
+    return u"Cet appareil a oublié la bibliothèque, mais le serveur n’a pas confirmé"_s + Nbsp
+           + u": demandez à la personne qui l’a installée de retirer %1 de la liste des "
+             u"appareils de la bibliothèque."_s.arg(name.isEmpty() ? u"cet appareil"_s : name);
+}
+
+QString unlinkedAnOldKey()
+{
+    // No key in the sentence: it is on a screen, and a screen is photographed and shared.
+    return u"Cet appareil a oublié la bibliothèque. Il y entrait avec une ancienne clé, que le "
+           u"serveur ne peut pas retirer seul"_s
+           + Nbsp + u": demandez à la personne qui a installé la bibliothèque de la supprimer."_s;
+}
+
+QString unlinkGo()
+{
+    return u"Délier"_s;
+}
+
+QString deviceRevoked()
+{
+    return u"Cet appareil a été retiré de la bibliothèque. Reliez-le de nouveau pour la lire."_s;
+}
+
+QString revokedUnderEnvironment()
+{
+    return u"La bibliothèque ne reconnaît plus la clé de cet appareil. Elle est fixée au "
+           u"lancement de Leaf, qui ne peut pas l’oublier"_s
+           + Nbsp + u": demandez à la personne qui a configuré cet appareil de la retirer, puis "
+                    u"reliez-le."_s;
+}
+
+QString cutShortByANewPin()
+{
+    return u"La demande a été interrompue parce que l’adresse de la bibliothèque a changé. "
+           u"Elle n’est peut-être pas arrivée"_s + Nbsp + u": refaites-la."_s;
+}
+
+QString relayAnother()
+{
+    return u"Relier un autre appareil"_s;
+}
+
+QString relayIntro()
+{
+    // Unbroken between the number and its unit: « 10 » alone at the end of a line reads as
+    // ten of something the next line has to say.
+    return u"Ouvrez ce lien sur l’appareil à relier, ou scannez le QR code. Valable 10"_s
+           + Nbsp + u"minutes, une seule fois."_s;
+}
+
+QString copyTheLink()
+{
+    return u"Copier"_s;
+}
+
+QString linkCopied()
+{
+    return u"Copié"_s;
+}
+
+QString relayTimeLeft(int seconds)
+{
+    const int left = qMax(0, seconds);
+    return u"Valable encore %1:%2 · une seule fois"_s.arg(left / 60).arg(left % 60, 2, 10,
+                                                                          QChar(u'0'));
+}
+
+QString deviceRelayed(const QString &name)
+{
+    return name + u" relié"_s;
+}
+
+QString relaySameNetwork()
+{
+    return u"Ce lien fonctionne sur le même réseau que la bibliothèque."_s;
+}
+
+QString onlyThisComputer()
+{
+    return u"Cette bibliothèque n’est accessible que depuis cet ordinateur."_s;
+}
+
+QString relayRanOut()
+{
+    return u"Ce lien n’est plus valable. Demandez-en un autre."_s;
+}
+
+QString anotherLink()
+{
+    return u"Un autre lien"_s;
+}
+
+QString closeThePanel()
+{
+    return u"Fermer"_s;
 }
 
 QString importing()
@@ -1623,6 +1925,12 @@ QString scanStopped()
 QString copyKept()
 {
     return u"Copie enregistrée"_s;
+}
+
+QString alreadyLinked()
+{
+    return u"Cet appareil est déjà relié à une bibliothèque"_s + Nbsp
+           + u": déliez-le d’abord pour en changer."_s;
 }
 
 QString commandRefused()
