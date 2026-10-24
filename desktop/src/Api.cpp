@@ -304,6 +304,21 @@ Sort sort(const QString &word)
     return Name;
 }
 
+QString spell(ReadingDirection value)
+{
+    using enum ReadingDirection;
+
+    switch (value) {
+    case RightToLeft:
+        return QStringLiteral("RIGHT_TO_LEFT");
+    case Vertical:
+        return QStringLiteral("VERTICAL");
+    case LeftToRight:
+        break;
+    }
+    return QStringLiteral("LEFT_TO_RIGHT");
+}
+
 QString spell(Sort value)
 {
     using enum Sort;
@@ -349,6 +364,24 @@ double howFarRead(const Series &one)
     return qBound(0.0, read / whole, 1.0);
 }
 
+namespace {
+/// One ladder for the two directions a series carries — what its files say and what somebody
+/// chose — so that a fourth word is taught in one place and not forgotten in the other.
+std::optional<ReadingDirection> directionNamed(const std::optional<QString> &word)
+{
+    if (!word)
+        return std::nullopt;
+    using enum ReadingDirection;
+    if (*word == u"RIGHT_TO_LEFT"_s)
+        return RightToLeft;
+    if (*word == u"VERTICAL"_s)
+        return Vertical;
+    if (*word == u"LEFT_TO_RIGHT"_s)
+        return LeftToRight;
+    return std::nullopt;
+}
+} // namespace
+
 Read<Series> series(const QJsonObject &from)
 {
     Fields field(from);
@@ -392,17 +425,10 @@ Read<Series> series(const QJsonObject &from)
     // Vocabulary the client may not know yet never refuses a row — see the note in Api.h.
     if (const auto word = field.maybeText(u"medium"_s))
         one.medium = medium(*word);
-    if (const auto word = field.maybeText(u"readingDirection"_s)) {
-        // Scoped to the block rather than the function: three names are worth shortening
-        // here, and everything around them belongs to other enums.
-        using enum ReadingDirection;
-        if (*word == u"RIGHT_TO_LEFT"_s)
-            one.readingDirection = RightToLeft;
-        else if (*word == u"VERTICAL"_s)
-            one.readingDirection = Vertical;
-        else if (*word == u"LEFT_TO_RIGHT"_s)
-            one.readingDirection = LeftToRight;
-    }
+    one.readingDirection = directionNamed(field.maybeText(u"readingDirection"_s));
+    // Null is « par défaut »; an unfamiliar word is left absent too, because guessing a
+    // direction would draw the book the wrong way round.
+    one.readingDirectionChosen = directionNamed(field.maybeText(u"readingDirectionChosen"_s));
     if (const auto word = field.maybeText(u"status"_s)) {
         // Two words today; a third — hiatus, cancelled — is a thing the server may learn
         // first. Everything that was not "completed" used to come out as Ongoing, so a
@@ -480,6 +506,7 @@ Read<Hit> hit(const QJsonObject &from)
     found.entryPageCount = field.maybeWhole(u"entryPageCount"_s);
     found.chapterNumber = field.maybeReal(u"chapterNumber"_s);
     found.chapterTitle = field.maybeText(u"chapterTitle"_s);
+    found.chapterLabel = field.maybeText(u"chapterLabel"_s);
     // Absent is not approximate: the contract's default is false, and a client reading a
     // missing field as "maybe" would put a guess mark on every exact hit an older server sent.
     found.approximate = field.maybeBool(u"approximate"_s).value_or(false);
@@ -762,7 +789,9 @@ Read<UpNext> upNext(const QJsonObject &from)
         if (chapter.isObject()) {
             // Named, not a temporary: Fields keeps a reference to what it reads.
             const QJsonObject inChapter = chapter.toObject();
-            card.chapterLabel = Fields(inChapter).maybeText(u"label"_s);
+            Fields inside(inChapter);
+            card.chapterLabel = inside.maybeText(u"label"_s);
+            card.chapterTitle = inside.maybeText(u"title"_s);
         }
     }
 
@@ -788,6 +817,45 @@ Read<Entry> entry(const QJsonObject &from)
     one.title = field.maybeText(u"title"_s);
     one.sortKey = field.maybeReal(u"sortKey"_s);
     one.size = field.maybeWhole(u"size"_s).value_or(0);
+    one.isbn = field.maybeText(u"isbn"_s);
+    one.publishedOn = field.maybeText(u"publishedOn"_s);
+    one.summary = field.maybeText(u"summary"_s);
+    return {one, {}};
+}
+
+Read<PageInfo> pageInfo(const QJsonObject &from)
+{
+    Fields field(from);
+    PageInfo one;
+    one.number = field.whole(u"number"_s);
+    one.name = field.text(u"name"_s);
+    one.mediaType = field.text(u"mediaType"_s);
+    if (field.broken())
+        return refused<PageInfo>(QStringLiteral("page"), field.trouble());
+
+    one.width = field.maybeWhole(u"width"_s);
+    one.height = field.maybeWhole(u"height"_s);
+    one.size = field.maybeBig(u"size"_s);
+    one.spread = field.maybeBool(u"spread"_s).value_or(false);
+    return {one, {}};
+}
+
+Read<Chapter> chapter(const QJsonObject &from)
+{
+    Fields field(from);
+    Chapter one;
+    one.id = field.text(u"id"_s);
+    one.label = field.text(u"label"_s);
+    const QString kind = field.text(u"kind"_s);
+    one.entryId = field.text(u"entryId"_s);
+    if (field.broken())
+        return refused<Chapter>(QStringLiteral("chapter"), field.trouble());
+
+    // An unfamiliar word leaves a chapter standing: the server may learn a kind first.
+    one.kind = (kind == u"BONUS"_s) ? Chapter::Kind::Bonus : Chapter::Kind::Chapter;
+    one.number = field.maybeReal(u"number"_s);
+    one.title = field.maybeText(u"title"_s);
+    one.startPage = field.maybeWhole(u"startPage"_s);
     return {one, {}};
 }
 

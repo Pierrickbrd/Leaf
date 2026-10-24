@@ -10,6 +10,11 @@ use leaf_server::api::progress::{Progress, ProgressPatch};
 use leaf_server::store::text::search_key;
 use leaf_server::store::{Db, Repository};
 
+mod common;
+use axum::body::Body;
+use axum::http::StatusCode;
+use common::{a_volume, json_body, request, Server, READ_ONLY};
+
 struct Fixture {
     _dir: tempfile::TempDir,
     db: Arc<Db>,
@@ -217,6 +222,9 @@ fn a_paged_search_counts_the_whole_answer_and_describes_its_files() {
     assert_eq!(Some(1.0), chapter.entry_number);
     assert_eq!(Some(2.0), chapter.chapter_number);
     assert_eq!(Some(190), chapter.entry_page_count);
+    // What the chapter is called, beside what was searched: a result names a chapter the
+    // way the reader does, and not by what its file said.
+    assert_eq!(Some("Chapitre 2"), chapter.chapter_label.as_deref());
 }
 
 /// The guess answers about the level that was asked for, or not at all.
@@ -563,8 +571,134 @@ fn what_to_open_next_does_not_ask_one_question_per_line() {
     assert_eq!(2, rows.len());
     // It used to build every line on its own — a series query, an entry query, a progress
     // query and a chapter query each. What it costs now is what the screen is made of, not
-    // how long it is.
-    assert!(cost < 15, "what to open next took {cost} queries");
+    // how long it is: two questions to choose the lines — what is open, and what follows
+    // the furthest finished entry of every series at once — and the rest to dress them.
+    assert_eq!(13, cost, "what to open next took {cost} queries");
+}
+
+/// Two more volumes in the first edition, so that « after the last one finished » and
+/// « the first one never opened » can be told apart.
+fn four_volumes(f: &Fixture) {
+    f.db.write(|cx| {
+        for (id, sort) in [("v3", 3.0), ("v4", 4.0)] {
+            cx.execute(
+                "INSERT INTO entry (id, edition_id, type, file, size, modified_at, added_at,
+                                    volume_number, sort_key, page_count)
+                 VALUES (?1, 'e', 'VOLUME', ?2, 1, 1, 1, ?3, ?3, 190)",
+                (id, format!("/{id}.cbz"), sort),
+            )?;
+        }
+        Ok(())
+    })
+    .expect("seeding");
+}
+
+/// What `up_next` offers for the first edition, as (entry, reason).
+fn offered_in_e(progress: &Progress) -> Vec<(String, String)> {
+    progress
+        .up_next(20)
+        .expect("up next")
+        .into_iter()
+        .filter(|n| n.series_id == "e")
+        .map(|n| (n.entry.id, n.reason))
+        .collect()
+}
+
+fn at_page(progress: &Progress, entry: &str, page: i64) {
+    progress
+        .record(
+            "default",
+            entry,
+            &ProgressPatch {
+                page: Some(page),
+                ..Default::default()
+            },
+            1,
+        )
+        .expect("recording")
+        .expect("the entry");
+}
+
+/// The test of 22/10/2026: volume three finished, volumes one and two never opened because
+/// they were read elsewhere, and « à suivre » offered volume one — the first entry carrying
+/// no progress, not the one that follows what was just read.
+#[test]
+fn what_follows_is_the_entry_after_the_last_one_finished_not_the_first_unread() {
+    let f = Fixture::new();
+    four_volumes(&f);
+    let progress = Progress::new(&f.db);
+
+    finish(&progress, "v3", 1_000);
+
+    assert_eq!(
+        vec![("v4".to_string(), "NEXT_UP".to_string())],
+        offered_in_e(&progress)
+    );
+}
+
+#[test]
+fn a_series_finished_to_its_last_entry_offers_nothing_more() {
+    let f = Fixture::new();
+    four_volumes(&f);
+    let progress = Progress::new(&f.db);
+
+    finish(&progress, "v4", 1_000);
+
+    assert!(
+        offered_in_e(&progress).is_empty(),
+        "nothing follows the last volume"
+    );
+}
+
+/// Finished volumes in a row are walked past: the offer is the first unfinished entry after
+/// the furthest one finished, however many finished ones lead up to it.
+#[test]
+fn finished_entries_in_a_row_are_walked_past_to_the_first_unfinished_one() {
+    let f = Fixture::new();
+    four_volumes(&f);
+    let progress = Progress::new(&f.db);
+
+    finish(&progress, "v1", 1_000);
+    finish(&progress, "v2", 1_100);
+    finish(&progress, "v3", 1_200);
+
+    assert_eq!(
+        vec![("v4".to_string(), "NEXT_UP".to_string())],
+        offered_in_e(&progress)
+    );
+}
+
+/// The entry that follows is already open: it is offered once, as what you are reading.
+#[test]
+fn what_follows_already_begun_is_offered_as_in_progress_and_only_so() {
+    let f = Fixture::new();
+    four_volumes(&f);
+    let progress = Progress::new(&f.db);
+
+    finish(&progress, "v1", 1_000);
+    at_page(&progress, "v2", 40);
+
+    assert_eq!(
+        vec![("v2".to_string(), "IN_PROGRESS".to_string())],
+        offered_in_e(&progress)
+    );
+}
+
+/// Opened at its first page and closed again, it is still what follows: a record at page
+/// nought is not a reason to skip it and offer the volume after.
+#[test]
+fn what_follows_opened_at_its_first_page_is_still_what_follows() {
+    let f = Fixture::new();
+    four_volumes(&f);
+    let progress = Progress::new(&f.db);
+
+    finish(&progress, "v1", 1_000);
+    at_page(&progress, "v2", 0);
+
+    assert_eq!(
+        vec![("v2".to_string(), "NEXT_UP".to_string())],
+        offered_in_e(&progress)
+    );
 }
 
 #[test]
@@ -707,6 +841,77 @@ fn finishing_counts_the_endings_and_a_rewind_counts_none() {
         2,
         progress.of("v1").unwrap().expect("a record").times_finished
     );
+}
+
+fn rewind_to(
+    progress: &Progress,
+    entry: &str,
+    page: i64,
+) -> leaf_server::api::progress::ProgressDto {
+    progress
+        .record(
+            "default",
+            entry,
+            &ProgressPatch {
+                page: Some(page),
+                rewind: true,
+                ..Default::default()
+            },
+            2_000,
+        )
+        .expect("recording")
+        .expect("the entry")
+}
+
+/// The contract says a rewind clears `finished`; the server kept it, so a volume re-opened
+/// at its first page in the test of 22/10/2026 stayed « lu » until the client said
+/// `finished: false` on its own.
+#[test]
+fn a_rewind_below_the_last_page_clears_finished_and_keeps_the_count() {
+    let f = Fixture::new();
+    let progress = Progress::new(&f.db);
+    finish(&progress, "v1", 1_000);
+
+    let rewound = rewind_to(&progress, "v1", 0);
+
+    assert!(!rewound.finished, "a rewind says where the reader is now");
+    assert_eq!(0, rewound.page);
+    assert_eq!(1, rewound.times_finished, "and keeps what happened");
+}
+
+/// Rewinding to the last page is still being at the end: there is nothing to clear.
+#[test]
+fn a_rewind_to_the_last_page_leaves_it_finished() {
+    let f = Fixture::new();
+    let progress = Progress::new(&f.db);
+    finish(&progress, "v1", 1_000);
+
+    assert!(rewind_to(&progress, "v1", 189).finished);
+}
+
+/// What the patch says outright wins over what the rewind implies.
+#[test]
+fn a_rewind_that_says_finished_is_taken_at_its_word() {
+    let f = Fixture::new();
+    let progress = Progress::new(&f.db);
+    finish(&progress, "v1", 1_000);
+
+    let said = progress
+        .record(
+            "default",
+            "v1",
+            &ProgressPatch {
+                page: Some(3),
+                finished: Some(true),
+                rewind: true,
+            },
+            2_000,
+        )
+        .expect("recording")
+        .expect("the entry");
+
+    assert!(said.finished);
+    assert_eq!(1, said.times_finished, "the same ending, not a second one");
 }
 
 /// The defect the counter exists for: a series you had finished left the READ filter the
@@ -1086,4 +1291,291 @@ fn forgetting_a_series_leaves_another_profiles_progress() {
         ],
         rows
     );
+}
+// ---------------------------------------------------------- the way a series is read
+
+/// A series declaring `RIGHT_TO_LEFT`, as a person's library would have it.
+fn a_right_to_left_series(server: &Server) -> String {
+    a_volume(server);
+    std::fs::write(
+        server.library().join("Bleach/work.json"),
+        br#"{"leaf":1,"title":"Bleach","readingDirection":"RIGHT_TO_LEFT"}"#,
+    )
+    .unwrap();
+    server.scan();
+    server.series()
+}
+
+async fn choose(
+    server: &Server,
+    series: &str,
+    body: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
+    server
+        .send(
+            request(
+                "PUT",
+                &format!("/series/{series}/reading-direction"),
+                READ_ONLY,
+            )
+            .header("content-type", "application/json")
+            .body(json_body(body))
+            .unwrap(),
+        )
+        .await
+}
+
+async fn the_series(server: &Server, series: &str) -> serde_json::Value {
+    let (status, body) = server
+        .send(
+            request("GET", &format!("/series/{series}"), READ_ONLY)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    body
+}
+
+/// The reader's choice is not something the series says about itself, so it must not reach
+/// `work.json`: a file that changed whenever somebody turned a page the other way would be
+/// rewritten by a read-only key.
+#[tokio::test]
+async fn a_direction_chosen_for_a_series_comes_back_with_it_and_leaves_the_file_alone() {
+    let server = Server::new();
+    let series = a_right_to_left_series(&server);
+    let sidecar = server.library().join("Bleach/work.json");
+    let before = std::fs::read(&sidecar).unwrap();
+
+    let (status, body) = choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": "LEFT_TO_RIGHT"}),
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(
+        serde_json::json!("LEFT_TO_RIGHT"),
+        body["readingDirectionChosen"]
+    );
+
+    let got = the_series(&server, &series).await;
+    assert_eq!(serde_json::json!("RIGHT_TO_LEFT"), got["readingDirection"]);
+    assert_eq!(
+        serde_json::json!("LEFT_TO_RIGHT"),
+        got["readingDirectionChosen"]
+    );
+    assert_eq!(before, std::fs::read(&sidecar).unwrap());
+}
+
+#[tokio::test]
+async fn choosing_nothing_goes_back_to_what_the_series_declares() {
+    let server = Server::new();
+    let series = a_right_to_left_series(&server);
+    choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": "VERTICAL"}),
+    )
+    .await;
+
+    let (status, body) = choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": null}),
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+
+    let got = the_series(&server, &series).await;
+    assert!(got["readingDirectionChosen"].is_null(), "{got}");
+    assert_eq!(serde_json::json!("RIGHT_TO_LEFT"), got["readingDirection"]);
+    let rows: i64 = server
+        .db
+        .read(|cx| cx.query_one("SELECT COUNT(*) FROM reading_choice", [], |r| r.get(0)))
+        .unwrap()
+        .unwrap();
+    assert_eq!(0, rows, "absence is what says \"by default\"");
+}
+
+/// The reason for a table of its own: the index is rebuilt from the files by a scan, and
+/// a column in it would have forgotten the choice at the next one.
+#[tokio::test]
+async fn a_chosen_direction_survives_a_rescan() {
+    let server = Server::new();
+    let series = a_right_to_left_series(&server);
+    choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": "VERTICAL"}),
+    )
+    .await;
+
+    server.scan();
+
+    let got = the_series(&server, &series).await;
+    assert_eq!(serde_json::json!("VERTICAL"), got["readingDirectionChosen"]);
+}
+
+#[tokio::test]
+async fn a_word_the_contract_does_not_have_is_refused_by_name() {
+    let server = Server::new();
+    let series = a_right_to_left_series(&server);
+
+    let (status, body) = choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": "SIDEWAYS"}),
+    )
+    .await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+    let said = body["error"].as_str().unwrap_or_default();
+    for word in ["SIDEWAYS", "LEFT_TO_RIGHT", "RIGHT_TO_LEFT", "VERTICAL"] {
+        assert!(said.contains(word), "{said}");
+    }
+    assert!(the_series(&server, &series).await["readingDirectionChosen"].is_null());
+}
+
+/// An absent field is not `null`. `null` takes the choice away; a body that forgot the field
+/// said nothing, and answering it 200 erased whatever the reader had chosen — the contract
+/// marks the field required for exactly that reason.
+#[tokio::test]
+async fn a_body_without_the_field_is_refused_and_keeps_the_choice() {
+    let server = Server::new();
+    let series = a_right_to_left_series(&server);
+    choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": "VERTICAL"}),
+    )
+    .await;
+
+    let (status, body) = choose(&server, &series, serde_json::json!({})).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("readingDirection"),
+        "{body}"
+    );
+    assert_eq!(
+        serde_json::json!("VERTICAL"),
+        the_series(&server, &series).await["readingDirectionChosen"]
+    );
+}
+
+/// The choice belongs to an edition: when the files of that edition leave the library, the
+/// row goes with it rather than waiting for an edition of the same id to come back and
+/// inherit a choice nobody made for it.
+#[tokio::test]
+async fn a_choice_goes_with_the_edition_it_was_made_for() {
+    let server = Server::new();
+    let series = a_right_to_left_series(&server);
+    choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": "VERTICAL"}),
+    )
+    .await;
+    let rows = |server: &Server| -> i64 {
+        server
+            .db
+            .read(|cx| cx.query_one("SELECT COUNT(*) FROM reading_choice", [], |r| r.get(0)))
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(1, rows(&server));
+
+    std::fs::remove_dir_all(server.library().join("Bleach")).unwrap();
+    server.scan();
+
+    assert_eq!(0, rows(&server), "the edition is gone, so is its choice");
+}
+
+#[tokio::test]
+async fn choosing_for_no_series_is_a_404() {
+    let server = Server::new();
+    a_volume(&server);
+
+    let (status, _) = choose(
+        &server,
+        "nothing-like-it",
+        serde_json::json!({"readingDirection": "VERTICAL"}),
+    )
+    .await;
+    assert_eq!(StatusCode::NOT_FOUND, status);
+    let (status, _) = choose(
+        &server,
+        "nothing-like-it",
+        serde_json::json!({"readingDirection": null}),
+    )
+    .await;
+    assert_eq!(StatusCode::NOT_FOUND, status);
+}
+
+/// The choice rides the query that already builds the shelf, as a join. A lookup per
+/// series would return the same list and ask a question for each of its rows.
+#[test]
+fn the_shelf_still_costs_what_it_cost() {
+    let f = Fixture::new();
+    let list = |f: &Fixture| {
+        let before = f.db.statements();
+        Repository::new(&f.db)
+            .series(&SeriesFilter::default(), SeriesSort::Name, 0, 0)
+            .unwrap();
+        f.db.statements() - before
+    };
+    let without = list(&f);
+
+    f.db.write(|cx| {
+        for i in 0..12 {
+            cx.execute(
+                "INSERT INTO work (id, name, path) VALUES (?1, ?1, ?2)",
+                (format!("cw{i}"), format!("/cw{i}")),
+            )?;
+            cx.execute(
+                "INSERT INTO edition (id, work_id, path, implicit) VALUES (?1, ?2, ?3, 1)",
+                (format!("ce{i}"), format!("cw{i}"), format!("/cw{i}/e")),
+            )?;
+            cx.execute(
+                "INSERT INTO reading_choice (edition_id, reading_direction) VALUES (?1, 'VERTICAL')",
+                [format!("ce{i}")],
+            )?;
+        }
+        Ok(())
+    })
+    .unwrap();
+
+    assert_eq!(
+        without,
+        list(&f),
+        "a choice must not add a query per series"
+    );
+    assert!(Repository::new(&f.db)
+        .choose_reading_direction("e", Some("VERTICAL"))
+        .unwrap());
+    assert_eq!(without, list(&f));
+    assert!(!Repository::new(&f.db)
+        .choose_reading_direction("nope", Some("VERTICAL"))
+        .unwrap());
+}
+
+/// Writing the choice is a fixed handful of statements whatever the library holds: one to
+/// ask whether the edition exists and one to write (or delete) the row. A write that
+/// scanned or listed to find its edition would cost more on a large library and say nothing.
+#[test]
+fn choosing_a_direction_costs_two_statements_and_an_unknown_edition_costs_one() {
+    let f = Fixture::new();
+    let cost = |edition: &str, chosen: Option<&str>| {
+        let before = f.db.statements();
+        Repository::new(&f.db)
+            .choose_reading_direction(edition, chosen)
+            .unwrap();
+        f.db.statements() - before
+    };
+
+    assert_eq!(2, cost("e", Some("VERTICAL")), "choosing");
+    assert_eq!(2, cost("e", None), "choosing nothing");
+    assert_eq!(1, cost("nope", Some("VERTICAL")), "an unknown edition");
 }

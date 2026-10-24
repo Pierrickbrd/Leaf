@@ -690,6 +690,41 @@ paths:
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "204": { description: "Forgotten, whether or not there was anything to forget." }
 
+  /series/{id}/reading-direction:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      operationId: chooseReadingDirection
+      tags: [progress]
+      summary: Choose the way a series is read, or go back to what it declares.
+      description: |
+        The reader's choice, kept on the server beside the progress and never in the files.
+        It is not a `PATCH /series/{id}`: that writes `work.json`, which says what the work
+        is, and a reader turning pages the other way is not a correction of the work. A
+        rescan leaves the choice alone, as it leaves the progress.
+
+        Requires the **read** right, like progress: it is the reader's own state.
+
+        `null` removes the choice, and `Series.readingDirectionChosen` is then absent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ReadingChoice" }
+      responses:
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "200":
+          description: The series as it now stands.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Series" }
+        "400":
+          description: A word that is not one of the three, named with the three.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
   /entries/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -803,8 +838,13 @@ paths:
         back downscaled — **never upscaled**: asking for 4000 on a 1500-wide scan returns
         the original rather than a blurred enlargement.
 
-        Cached on disk under an ETag built from the file's modification time, so a client
-        may keep it for as long as it likes.
+        A page sent at a width is a lossy WebP (`image/webp`) — resized, or for a lossless
+        source such as a PNG re-encoded at its own width — or a JPEG (`image/jpeg`) when it is
+        too tall for a WebP, past 16 383 rows. Unless that would come out larger than the
+        source, in which case the original goes back in its own media type.
+
+        Cached on disk under an ETag built from the file's modification time, the width and
+        the encoding, so a client may keep it for as long as it likes.
       responses:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -930,8 +970,9 @@ paths:
       summary: What to open next.
       description: |
         Two different things, deliberately kept apart and labelled: what you are in the
-        middle of, most recent first, then the entry following the last one you finished in
-        each series.
+        middle of, most recent first, then the entry following the furthest one you finished
+        in each series, in the order the series is read. Volumes left unopened before it are
+        not offered, and a series finished to its last entry offers nothing more.
 
         A series you have never opened appears in neither. "Next" means next *for you*, not
         a catalogue.
@@ -1602,7 +1643,11 @@ components:
     Width:
       name: width
       in: query
-      description: The width the image is wanted at. Never upscales beyond the original.
+      description: >-
+        The width the image is wanted at. Never upscales beyond the original. Rounded up to
+        a step of 200 pixels before anything is decided, so a page has a bounded number of
+        sizes to make, cache and tag whatever widths are asked; two widths in one step share
+        one image and one ETag.
       schema: { type: integer, minimum: 1 }
     FilterRead:
       name: read
@@ -1876,6 +1921,12 @@ components:
         readingDirection:
           type: [string, "null"]
           enum: [LEFT_TO_RIGHT, RIGHT_TO_LEFT, VERTICAL, null]
+        readingDirectionChosen:
+          type: [string, "null"]
+          enum: [LEFT_TO_RIGHT, RIGHT_TO_LEFT, VERTICAL, null]
+          description: |
+            What the reader chose instead of `readingDirection`, which is what the files
+            declare. `null` is "by default". Set through `PUT /series/{id}/reading-direction`.
         status:
           type: [string, "null"]
           enum: [ongoing, completed, null]
@@ -2132,7 +2183,12 @@ components:
       properties:
         id: { type: string }
         raw: { type: string, description: What the file actually said. }
-        label: { type: string, description: What to show. }
+        label:
+          type: string
+          description: |
+            What to show in front of the title. The chapter's own label, else its edition's
+            pattern, else « Chap. n » for a numbered chapter, else what the file said before
+            its title. Empty means the title alone.
         number:
           type: [number, "null"]
           description: Unique within an edition. Null for an unnumbered bonus.
@@ -2255,6 +2311,15 @@ components:
           description: |
             The files that would not go, by name. Absent when every one of them went.
 
+    ReadingChoice:
+      type: object
+      required: [readingDirection]
+      properties:
+        readingDirection:
+          type: [string, "null"]
+          enum: [LEFT_TO_RIGHT, RIGHT_TO_LEFT, VERTICAL, null]
+          description: "`null` goes back to what the series declares."
+
     ProgressPatch:
       type: object
       properties:
@@ -2265,7 +2330,9 @@ components:
           default: false
           description: |
             Say so to move backwards. Without it a lower page is ignored, which is what
-            makes replaying an offline queue safe.
+            makes replaying an offline queue safe. A rewind below the last page clears
+            `finished`, unless the patch says `finished` itself; `timesFinished` keeps its
+            count.
 
     UpNext:
       type: object
@@ -2308,6 +2375,12 @@ components:
         entryPageCount: { type: [integer, "null"] }
         chapterNumber: { type: [number, "null"] }
         chapterTitle: { type: [string, "null"] }
+        chapterLabel:
+          type: [string, "null"]
+          description: |
+            What the chapter is called in front of its title, as `Chapter.label` says it.
+            `label` is what was searched — the title, or what the file said when there is
+            none — and does not name a chapter the way the reader does.
         approximate:
           type: boolean
           default: false
