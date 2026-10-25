@@ -246,7 +246,7 @@ network address reachable from the client; anywhere but the loopback Leaf speaks
 https, with a certificate whose fingerprint the link carries:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/Pierrickbrd/Leaf/main/install.sh) server --host 100.64.0.10
+bash <(curl -fsSL https://raw.githubusercontent.com/Pierrickbrd/Leaf/main/install.sh) server --host 192.0.2.10
 ```
 
 For a public hostname, put Leaf behind a TLS reverse proxy and give the public URL at the

@@ -391,7 +391,7 @@ private slots:
         QCOMPARE(puzzled.fit(), Preferences::Fit::Height);
     }
 
-    /// Black paper and a slide: what the reader was before either was a choice (owner's choice
+    /// Black paper and a slide: what the reader was before either was a choice (the choice
     /// of 22/10/2026). Qt 6.4 does not say whether the desktop asks for less motion, so a
     /// fresh install slides whatever the desktop wants.
     void a_fresh_install_reads_black_and_slides()
