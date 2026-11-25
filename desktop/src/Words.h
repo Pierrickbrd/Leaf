@@ -50,6 +50,10 @@ QString chapterName(const QString &label, const QString &title);
 /// "21 tomes", "7 albums", "1 tome". A BD comes in albums and everything else in volumes —
 /// which is a fact about the medium, so it is read from the medium and not from the shelf.
 QString volumes(int count, std::optional<Api::Medium> medium);
+/// What a series holds, under its tile: « 12 tomes », or « 120 chapitres » when it holds
+/// no volume and files that are all chapters — a webtoon is downloaded as chapters and read
+/// « 0 tome » for as long as the line counted volumes only (test of 24/11/2026).
+QString holdings(const Api::Series &one);
 
 /// The pills, left to right: « Non lues », « En cours », « Terminées ».
 QString readStatus(Api::ReadStatus status);
@@ -723,6 +727,21 @@ QString readerOutOf(int count);
 /// 2 for 200 %; a pinch stops anywhere, and is said to the nearest whole percent.
 QString readerZoom(qreal level);
 
+/// « Zoom temporaire · Échap » — said in the bar at the foot while a pinch magnifies a strip:
+/// nothing of it is kept, and the reader is told so, and how to leave it.
+QString readerLoupe();
+
+/// « sur 120 », under « Chapitre 12 » in a webtoon's band: how many chapters the series has.
+QString readerAmong(int count);
+
+/// « Agrandir », « Réduire » — the zoom steps of a webtoon's band, for the bubble and for
+/// whoever reads the screen aloud.
+QString readerZoomStep(bool larger);
+
+/// « Lecture automatique », and « Arrêter la lecture automatique » while it runs: the A of a
+/// webtoon's band.
+QString readerAutoRead(bool running);
+
 /// « 98 à 106 » — the chapters a volume holds, by their numbers; one number alone when the
 /// stretch is a single chapter. The word « Chapitres » is the line's, not this.
 QString readerChapterSpan(double from, double to);
@@ -791,11 +810,13 @@ QString readerMotion(Preferences::Motion which);
 /// The two halves of « Sur cet appareil », each over its rows: « Pages », what the book looks
 /// like, and « Confort », what is around it. The critique of 22/10/2026 was four
 /// anonymous rows of pills, which a reader had to try to learn what each one was about.
-enum class ReaderDeskGroup { Pages, Comfort };
+/// A webtoon's card has « Défilement » and « Commandes » instead of « Pages ».
+enum class ReaderDeskGroup { Pages, Comfort, Scrolling, Controls };
 QString readerDeskGroup(ReaderDeskGroup which);
 /// What each of those rows chooses, written beside its pills: « Mise en page »,
-/// « Ajustement », « Fond », « Changement de page ».
-enum class ReaderSetting { Layout, Fit, Backdrop, Motion };
+/// « Ajustement », « Fond », « Changement de page » — and a webtoon's « Sensibilité »,
+/// « Lecture automatique », « Commandes ».
+enum class ReaderSetting { Layout, Fit, Backdrop, Motion, Sensitivity, AutoSpeed, Controls };
 QString readerSetting(ReaderSetting which);
 /// « La série déclare : **droite → gauche**. Ce que vous choisissez ici ne vaut que pour cette
 /// série, mais sur tous vos appareils. » The bold is `<b>…</b>` for a `Text` in styled-text
@@ -804,6 +825,18 @@ QString readerSetting(ReaderSetting which);
 QString readerDeclares(std::optional<Api::ReadingDirection> declared);
 /// « Pour tous les livres, sur ce bureau seulement. »
 QString readerDeskNote();
+/// « Pour tous les webtoons, sur ce bureau seulement. »
+QString readerStripDeskNote();
+/// The words at either end of a webtoon's two sliders: « Douce » to « Vive » for how far the
+/// wheel moves the strip, « Lente » to « Rapide » for its A.
+enum class StepEnd { Gentle, Lively, Slow, Fast };
+QString readerStepEnd(StepEnd which);
+/// « Discrètes », « En remontant », « Au clic » — when a webtoon's bars go and come back.
+QString readerStripControls(Preferences::StripControls which);
+/// The line under those pills, saying what the one chosen does.
+QString readerStripControlsHint(Preferences::StripControls which);
+/// « Reviennent aussi à l’arrêt, après 5 s sans défiler ».
+QString readerStripAtRest();
 
 /// « Raccourcis » — the card of the reader's keys: its title, and what the bar's button that
 /// opens it says under the pointer.
@@ -821,11 +854,16 @@ enum class ShortcutDoes {
     TurnByArrow,
     TurnByArrowRightToLeft,
     TurnBySpace,
+    ScrollByArrow,
+    ScrollBySpace,
+    ToTheEndsOfChapter,
+    AutoRead,
     ToTheEnds,
     ToTheEndsRightToLeft,
     BackAPage,
     FullScreen,
     VolumeInfo,
+    ReaderSettings,
     TheseShortcuts,
     ZoomByKey,
     BackToWhole,
@@ -841,7 +879,7 @@ QString shortcutDoes(ShortcutDoes which);
 /// What is written on a key. A letter and a function key are words of the card like the
 /// others, and kept here with them: « Échap », not « Esc », is a decision about French.
 enum class KeyName { Space, Shift, Ctrl, Alt, Escape, F, F11, I, Question, F1, Zero, W, Enter, Tab,
-                     Menu, F10, Slash };
+                     Menu, F10, Slash, A, Home, End, S };
 QString keyName(KeyName which);
 
 /// « + » between the keys of one combination, « / » and « ou » between two that do the same,
@@ -2477,6 +2515,18 @@ QString volumeNumbered(const QString &number);
 /// « Chapitre 12 », what a chapter file is called when nobody gave it a title: a webtoon is
 /// downloaded as `Chapitre 012.cbz` and a list of empty lines names nothing to open.
 QString chapterNamed(double number);
+/// The name under a volume's tile: « 12 · Le Titre » when it has a title worth reading,
+/// « Tome 12 » or « Chapitre 12 » when it has none, the title or the file's name when it has no
+/// number. Its number alone was « 12 · » over every untitled volume, and « 12 · Chapitre 12 »
+/// over every chapter a webtoon is downloaded as.
+QString tileCaption(const Api::Entry &file);
+/// The word over the number a borrowed cover carries, in an edition that mixes volumes and
+/// chapters: « TOME », « CHAPITRE ». Written in capitals and not raised by a `toUpper`, for
+/// the reason the header gives: a word is spelled here, once.
+QString coverWord(Api::Entry::Kind kind);
+/// « 42 % » under a webtoon chapter being read, rounded down: its pages are one long strip
+/// and their count says nothing; 100 is for what is finished.
+QString percentRead(double fraction);
 /// The chips of the lines: Remplacer, Mettre à jour, Ajouter, Garder, Autre tome, Autre
 /// série, Sans numéro, Deux fois.
 enum class Aim { Replace, Update, Add, Keep, OtherNumber, OtherSeries, Unnumbered, Twice, Same };
