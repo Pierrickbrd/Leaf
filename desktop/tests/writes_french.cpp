@@ -22,6 +22,26 @@ private slots:
 
     /// The machine's « part: field is missing » is said as a sentence for whoever reads the
     /// card, with the part and the field still named; a line that already was one is left alone.
+    /// What a series holds is counted in what it holds: a webtoon is chapters and no volume,
+    /// and « 0 tome » was written under it (test of 24/11/2026).
+    void a_series_of_chapters_is_counted_in_chapters()
+    {
+        Api::Series webtoon;
+        webtoon.medium = Api::Medium::Webtoon;
+        webtoon.counts.entries = 2;
+        QCOMPARE(Words::holdings(webtoon), u"2 chapitres"_s);
+        webtoon.counts.entries = 1;
+        QCOMPARE(Words::holdings(webtoon), u"1 chapitre"_s);
+
+        Api::Series manga;
+        manga.medium = Api::Medium::Manga;
+        manga.holding.ownedVolumes = 7;
+        manga.counts.entries = 9;
+        QCOMPARE(Words::holdings(manga), u"7 tomes"_s);
+        // Nothing at all is still a volume count: there is nothing else to say.
+        QCOMPARE(Words::holdings(Api::Series{}), u"0 tome"_s);
+    }
+
     void a_field_the_server_left_out_is_said_in_plain_words()
     {
         QCOMPARE(Words::answerNotUnderstood(u"opened: present is missing"_s),
@@ -483,12 +503,22 @@ private slots:
         QCOMPARE(Words::shortcutDoes(TurnByArrow), u"Page précédente, suivante"_s);
         QCOMPARE(Words::shortcutDoes(TurnBySpace), u"Page suivante, précédente"_s);
         QCOMPARE(Words::shortcutDoes(ToTheEnds), u"Première, dernière page"_s);
+        // A strip is scrolled, not turned.
+        QCOMPARE(Words::shortcutDoes(ScrollByArrow), u"Défiler"_s);
+        QCOMPARE(Words::shortcutDoes(ScrollBySpace), u"Descendre, remonter d’un écran"_s);
+        QCOMPARE(Words::shortcutDoes(ToTheEndsOfChapter), u"Début, fin du chapitre"_s);
+        QCOMPARE(Words::shortcutDoes(AutoRead), u"Lecture automatique"_s);
+        QCOMPARE(Words::keyName(Words::KeyName::A), u"A"_s);
+        QCOMPARE(Words::keyName(Words::KeyName::Home), u"Début"_s);
+        QCOMPARE(Words::keyName(Words::KeyName::End), u"Fin"_s);
         // In a book read right to left ← goes on: the arrows' lines read the other way round.
         QCOMPARE(Words::shortcutDoes(TurnByArrowRightToLeft), u"Page suivante, précédente"_s);
         QCOMPARE(Words::shortcutDoes(ToTheEndsRightToLeft), u"Dernière, première page"_s);
         QCOMPARE(Words::shortcutDoes(BackAPage), u"Page précédente"_s);
         QCOMPARE(Words::shortcutDoes(FullScreen), u"Plein écran"_s);
         QCOMPARE(Words::shortcutDoes(VolumeInfo), u"Les infos du tome"_s);
+        QCOMPARE(Words::shortcutDoes(ReaderSettings), u"Les réglages de lecture"_s);
+        QCOMPARE(Words::keyName(Words::KeyName::S), u"S"_s);
         QCOMPARE(Words::shortcutDoes(TheseShortcuts), u"Ces raccourcis"_s);
         QCOMPARE(Words::shortcutDoes(ZoomByKey), u"Zoomer, dézoomer"_s);
         QCOMPARE(Words::shortcutDoes(BackToWhole), u"Revenir à 100\u202F%"_s);

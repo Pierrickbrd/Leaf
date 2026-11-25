@@ -110,6 +110,14 @@ QString volumes(int count, std::optional<Api::Medium> medium)
     return u"%1 %2"_s.arg(count).arg(many ? u"tomes"_s : u"tome"_s);
 }
 
+QString holdings(const Api::Series &one)
+{
+    if (one.holding.ownedVolumes > 0 || one.counts.entries <= 0)
+        return volumes(one.holding.ownedVolumes, one.medium);
+    return u"%1 %2"_s.arg(one.counts.entries)
+        .arg(one.counts.entries >= 2 ? u"chapitres"_s : u"chapitre"_s);
+}
+
 QString readStatus(Api::ReadStatus status)
 {
     using enum Api::ReadStatus;
@@ -925,6 +933,26 @@ QString readerZoom(qreal level)
     return QString::number(qRound(level * 100)) + NarrowNbsp + u"%"_s;
 }
 
+QString readerLoupe()
+{
+    return u"Zoom temporaire · Échap"_s;
+}
+
+QString readerAmong(int count)
+{
+    return u"sur"_s + Nbsp + QString::number(count);
+}
+
+QString readerZoomStep(bool larger)
+{
+    return larger ? u"Agrandir"_s : u"Réduire"_s;
+}
+
+QString readerAutoRead(bool running)
+{
+    return running ? u"Arrêter la lecture automatique"_s : u"Lecture automatique"_s;
+}
+
 QString readerChapterSpan(double from, double to)
 {
     if (std::abs(to - from) < 0.0001)
@@ -1032,6 +1060,7 @@ QVariantMap editing()
             {u"previousYear"_s, u"Année précédente"_s},
             {u"nextYear"_s, u"Année suivante"_s},
             {u"cover"_s, u"Couverture"_s},
+            {u"noCover"_s, u"Aucune couverture"_s},
             {u"chooseImage"_s, u"Choisir une image…"_s},
             {u"choosePage"_s, u"Choisir une page…"_s},
             {u"chooseVolume"_s, u"Choisir un tome…"_s},
@@ -1207,7 +1236,18 @@ QString readerMotion(Preferences::Motion which)
 
 QString readerDeskGroup(ReaderDeskGroup which)
 {
-    return which == ReaderDeskGroup::Pages ? u"Pages"_s : u"Confort"_s;
+    using enum ReaderDeskGroup;
+    switch (which) {
+    case Pages:
+        return u"Pages"_s;
+    case Scrolling:
+        return u"Défilement"_s;
+    case Controls:
+        return u"Commandes"_s;
+    case Comfort:
+        break;
+    }
+    return u"Confort"_s;
 }
 
 QString readerSetting(ReaderSetting which)
@@ -1219,6 +1259,12 @@ QString readerSetting(ReaderSetting which)
         return u"Ajustement"_s;
     case ReaderSetting::Backdrop:
         return u"Fond"_s;
+    case ReaderSetting::Sensitivity:
+        return u"Sensibilité"_s;
+    case ReaderSetting::AutoSpeed:
+        return u"Lecture automatique"_s;
+    case ReaderSetting::Controls:
+        return u"Commandes"_s;
     case ReaderSetting::Motion:
         break;
     }
@@ -1252,6 +1298,60 @@ QString readerDeskNote()
     return u"Pour tous les livres, sur ce bureau seulement."_s;
 }
 
+QString readerStripDeskNote()
+{
+    return u"Pour tous les webtoons, sur ce bureau seulement."_s;
+}
+
+QString readerStepEnd(StepEnd which)
+{
+    using enum StepEnd;
+    switch (which) {
+    case Gentle:
+        return u"Douce"_s;
+    case Lively:
+        return u"Vive"_s;
+    case Slow:
+        return u"Lente"_s;
+    case Fast:
+        break;
+    }
+    return u"Rapide"_s;
+}
+
+QString readerStripControls(Preferences::StripControls which)
+{
+    using enum Preferences::StripControls;
+    switch (which) {
+    case OnTheWayUp:
+        return u"En remontant"_s;
+    case OnClick:
+        return u"Au clic"_s;
+    case Discreet:
+        break;
+    }
+    return u"Discrètes"_s;
+}
+
+QString readerStripControlsHint(Preferences::StripControls which)
+{
+    using enum Preferences::StripControls;
+    switch (which) {
+    case OnTheWayUp:
+        return u"En descendant. Reviennent en remontant d’un quart d’écran, au clic ou à Tab."_s;
+    case OnClick:
+        return u"Au clic ou à Tab seulement. Défiler ne les touche pas."_s;
+    case Discreet:
+        break;
+    }
+    return u"En descendant. Reviennent au clic ou à Tab."_s;
+}
+
+QString readerStripAtRest()
+{
+    return u"Reviennent aussi à l’arrêt, après 5"_s + Nbsp + u"s sans défiler"_s;
+}
+
 QString readerShortcuts()
 {
     return u"Raccourcis"_s;
@@ -1282,6 +1382,14 @@ QString shortcutDoes(ShortcutDoes which)
         return u"Page suivante, précédente"_s;
     case TurnBySpace:
         return u"Page suivante, précédente"_s;
+    case ScrollByArrow:
+        return u"Défiler"_s;
+    case ScrollBySpace:
+        return u"Descendre, remonter d’un écran"_s;
+    case ToTheEndsOfChapter:
+        return u"Début, fin du chapitre"_s;
+    case AutoRead:
+        return u"Lecture automatique"_s;
     case ToTheEnds:
         return u"Première, dernière page"_s;
     case ToTheEndsRightToLeft:
@@ -1292,6 +1400,8 @@ QString shortcutDoes(ShortcutDoes which)
         return u"Plein écran"_s;
     case VolumeInfo:
         return u"Les infos du tome"_s;
+    case ReaderSettings:
+        return u"Les réglages de lecture"_s;
     case TheseShortcuts:
         return u"Ces raccourcis"_s;
     case ZoomByKey:
@@ -1353,6 +1463,14 @@ QString keyName(KeyName which)
         return u"F10"_s;
     case Slash:
         return u"/"_s;
+    case A:
+        return u"A"_s;
+    case Home:
+        return u"Début"_s;
+    case End:
+        return u"Fin"_s;
+    case S:
+        return u"S"_s;
     }
     return {};
 }
@@ -5806,6 +5924,31 @@ QString volumeNumbered(const QString &number)
 QString chapterNamed(double number)
 {
     return u"Chapitre "_s + Words::number(number);
+}
+
+QString tileCaption(const Api::Entry &file)
+{
+    const QString title = file.title.value_or(QString()).trimmed();
+    const std::optional<double> shown = Api::numberOf(file);
+    if (!shown.has_value())
+        return title.isEmpty() ? file.file : title;
+    const QString number = Words::number(*shown);
+    // « Tome 3 » titled « Tome 3 » is untitled; « 3 · Tome 3 » was the same word twice.
+    if (const QString named = file.kind == Api::Entry::Kind::Chapter ? chapterNamed(*shown)
+                                                                     : volumeNumbered(number);
+        title.isEmpty() || titled(named, title) == named)
+        return named;
+    return titled(number, title);
+}
+
+QString coverWord(Api::Entry::Kind kind)
+{
+    return kind == Api::Entry::Kind::Chapter ? u"CHAPITRE"_s : u"TOME"_s;
+}
+
+QString percentRead(double fraction)
+{
+    return percentSent(fraction);
 }
 
 QString aimChip(Aim which)
