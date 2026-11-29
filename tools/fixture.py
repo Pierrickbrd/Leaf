@@ -9,6 +9,7 @@ edition, chapter markers, an arc, a file waiting in the drop.
 """
 
 import json
+import os
 import sys
 import zipfile
 from pathlib import Path
@@ -96,5 +97,15 @@ def main(root: Path) -> None:
     print(f"a library of 2 series, 4 volumes and 6 chapters under {library}")
 
 
+def target(argument: str) -> Path:
+    """The folder to fill, resolved and checked before anything is made under it: a path
+    that names a file, or one that climbs out of where it says it is, is refused here and
+    not discovered halfway through writing a library."""
+    root = Path(os.path.realpath(argument))
+    if root.exists() and not root.is_dir():
+        raise SystemExit(f"{argument}: not a folder")
+    return root
+
+
 if __name__ == "__main__":
-    main(Path(sys.argv[1]))
+    main(target(sys.argv[1]))
