@@ -57,6 +57,15 @@ Four files carry the metadata, each holding only what belongs to its level:
 `entry.json` lives inside the archive so a volume downloaded for offline reading carries its
 own chapter markers — otherwise "jump to chapter 103" stops working on a plane.
 
+**A fifth file, `volumes.json`, is written by the scan and not by hand**, beside the archives of
+an edition: the identifier of each volume, by file name, with its size. A volume is a file and
+nothing is written into a file to name it, so the folder keeps the identifiers instead — which
+is what lets the index be thrown away, or rebuilt at every opening as a personal library's is,
+without a single volume becoming another one. A volume renamed is followed to its new name by
+its size when it is the only one of that size; two of a size are told apart by nothing, and the
+second gets a new identifier. Delete the file and every volume is identified again by the index
+alone, as before.
+
 **The three folder files also carry the folder's identity**, under `id`. The scan writes one
 the first time it meets a folder without one, creating the file if there is none, and never
 touches it again. That is what makes a rename survivable: identifiers used to be the hash of
@@ -354,6 +363,7 @@ in, so there is no runtime and no system library to install.
 | `LEAF_LIBRARY` | the first root | read and written |
 | `LEAF_INBOX` | `../inbox` | transfers in flight — **same filesystem as the library** |
 | `LEAF_CACHE` | `../cache` | resized pages, disposable |
+| `LEAF_PERSONAL` | `../personal` | where each personal library keeps its sealed files, one folder per profile; copying it is a backup that opens with the password or the recovery key and with nothing else |
 | `LEAF_DB` | `data/leaf.sqlite` | the index **and** the devices and reading progress — back it up |
 | `LEAF_KEYS` | none | `desktop:secret:read,import  phone:secret:read` — 16 characters minimum; optional now that devices link themselves, and the keys already there keep working |
 | `LEAF_HOST` · `LEAF_PORT` | `127.0.0.1` · `8081` | anywhere but the loopback, Leaf speaks https |

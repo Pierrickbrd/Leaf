@@ -38,6 +38,7 @@ fn the_inbox_and_the_cache_sit_beside_the_library() {
     let it = given(&[("LEAF_LIBRARY", "/srv/leaf/library")]);
     assert_eq!(it.inbox, PathBuf::from("/srv/leaf/inbox"));
     assert_eq!(it.cache, PathBuf::from("/srv/leaf/cache"));
+    assert_eq!(it.personal, PathBuf::from("/srv/leaf/personal"));
 }
 
 #[test]

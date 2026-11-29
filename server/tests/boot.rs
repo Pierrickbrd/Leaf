@@ -335,6 +335,30 @@ fn profile_reset_code_is_read_and_anything_else_under_profile_is_refused() {
     }
 }
 
+#[test]
+fn library_export_takes_a_profile_and_a_folder_and_nothing_else() {
+    use leaf_server::boot::LibraryCommand;
+    assert_eq!(
+        asked(&["library", "export", "Marie", "/tmp/out"]).library,
+        Some(LibraryCommand::Export {
+            profile: "Marie".into(),
+            folder: "/tmp/out".into()
+        })
+    );
+    for args in [
+        &["library"][..],
+        &["library", "export"],
+        &["library", "export", "Marie"],
+        &["library", "export", "Marie", "a", "b"],
+        &["library", "import", "Marie", "a"],
+    ] {
+        assert!(
+            Invocation::of(args.iter().copied().map(String::from)).is_err(),
+            "{args:?}"
+        );
+    }
+}
+
 mod renames_left_by_a_cut {
     use std::sync::Arc;
 

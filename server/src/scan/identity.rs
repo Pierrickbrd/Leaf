@@ -46,7 +46,7 @@ pub fn of(
     report: &mut ScanReport,
 ) -> String {
     let file = folder.join(sidecar);
-    let document = match std::fs::read(&file) {
+    let document = match crate::store::vfs::read(&file) {
         // Empty is nothing, same as absent: there is nothing here to lose by stamping it.
         Ok(bytes) if bytes.is_empty() => Document::default(),
         // Anything else has to parse as this format's shape before an identifier is stamped

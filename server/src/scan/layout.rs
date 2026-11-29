@@ -12,6 +12,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::store::vfs;
+
 pub const UNIVERSE_FILE: &str = "universe.json";
 pub const WORK_FILE: &str = "work.json";
 pub const EDITION_FILE: &str = "edition.json";
@@ -80,7 +82,7 @@ pub fn sub_folders(folder: &Path) -> Vec<PathBuf> {
     let mut found: Vec<PathBuf> = children(folder)
         .into_iter()
         .filter(|c| {
-            c.is_dir()
+            vfs::is_dir(c)
                 && !c
                     .file_name()
                     .is_some_and(|n| n.to_string_lossy().starts_with('.'))
@@ -130,20 +132,18 @@ pub const MAX_SHELVES: usize = 8;
 /// permissions changed. Everything downstream treats empty as "this series is gone", and
 /// gone means pruned from the index — progress and all, which a rescan cannot bring back.
 pub fn readable(folder: &Path) -> std::io::Result<()> {
-    std::fs::read_dir(folder).map(|_| ())
+    vfs::read_dir(folder).map(|_| ())
 }
 
 fn children(folder: &Path) -> Vec<PathBuf> {
-    if !folder.is_dir() {
+    if !vfs::is_dir(folder) {
         return Vec::new();
     }
-    std::fs::read_dir(folder)
-        .map(|entries| entries.flatten().map(|e| e.path()).collect())
-        .unwrap_or_default()
+    vfs::read_dir(folder).unwrap_or_default()
 }
 
 fn is_archive(path: &Path) -> bool {
-    !path.is_dir()
+    !vfs::is_dir(path)
         && path
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())

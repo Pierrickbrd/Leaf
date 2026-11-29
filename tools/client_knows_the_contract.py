@@ -111,6 +111,12 @@ WATCHED = {
     "Profiles": ("whole", ["seating"]),
     "DeviceEntry": ("whole", ["deviceSeat"]),
     "Devices": ("whole", ["deviceSeats"]),
+    # The libraries. `whole`: the state decides whether a screen opens a library or asks for its
+    # password, and the recovery key is the one thing shown once — a client that stopped
+    # reading it would say « notez-la » over nothing.
+    "Library": ("whole", ["library"]),
+    "Libraries": ("whole", ["libraries"]),
+    "RecoveryKey": ("whole", ["recoveryKey"]),
     "Entry": ("part", ["upNext", "entry"]),
     "Progress": ("part", ["upNext", "progress"]),
     # `raw` (what the file said) and `position` (order inside the entry) stay unread on

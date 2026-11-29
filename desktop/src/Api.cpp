@@ -842,6 +842,72 @@ Read<QString> recoveryCode(const QJsonObject &from)
     return {code, {}};
 }
 
+LibraryKind libraryKind(const QString &word)
+{
+    using enum LibraryKind;
+    if (word == u"common"_s)
+        return Common;
+    if (word == u"personal"_s)
+        return Personal;
+    return Other;
+}
+
+LibraryState libraryState(const QString &word)
+{
+    if (word == u"open"_s)
+        return LibraryState::Open;
+    if (word == u"locked"_s)
+        return LibraryState::Locked;
+    if (word == u"absent"_s)
+        return LibraryState::Absent;
+    if (word == u"suspended"_s)
+        return LibraryState::Suspended;
+    return LibraryState::Other;
+}
+
+Read<Library> library(const QJsonObject &from)
+{
+    Fields field(from);
+    Library said;
+
+    said.id = field.text(u"id"_s);
+    const QString word = field.text(u"kind"_s);
+    const QString condition = field.text(u"state"_s);
+    said.color = field.maybeText(u"color"_s);
+    if (field.broken())
+        return refused<Library>(QStringLiteral("library"), field.trouble());
+
+    said.kind = libraryKind(word);
+    said.state = libraryState(condition);
+    return {said, {}};
+}
+
+Read<QList<Library>> libraries(const QJsonObject &from)
+{
+    Fields field(from);
+    const QJsonArray all = field.array(u"libraries"_s);
+    if (field.broken())
+        return refused<QList<Library>>(QStringLiteral("libraries"), field.trouble());
+
+    QList<Library> said;
+    for (int i = 0; i < all.size(); ++i) {
+        const Read<Library> one = library(all.at(i).toObject());
+        if (!one.ok())
+            return refused<QList<Library>>(QStringLiteral("libraries[%1]").arg(i), one.trouble);
+        said.append(*one.value);
+    }
+    return {said, {}};
+}
+
+Read<QString> recoveryKey(const QJsonObject &from)
+{
+    Fields field(from);
+    const QString key = field.text(u"recoveryKey"_s);
+    if (field.broken())
+        return refused<QString>(QStringLiteral("recovery key"), field.trouble());
+    return {key, {}};
+}
+
 Read<ScanStatus> scanStatus(const QJsonObject &from)
 {
     Fields field(from);

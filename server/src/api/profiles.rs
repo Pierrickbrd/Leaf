@@ -161,11 +161,18 @@ fn wrong_code() -> Answer {
 }
 
 fn too_many(wait: std::time::Duration) -> Answer {
+    too_many_for("codes", wait)
+}
+
+/// The 429 of a brake, saying what was guessed: codes, or the passwords of a personal library.
+pub(super) fn too_many_for(what: &str, wait: std::time::Duration) -> Answer {
     Answer::Said(Box::new(
         (
             StatusCode::TOO_MANY_REQUESTS,
             [("Retry-After", wait.as_secs().max(1).to_string())],
-            Json(ErrorDto::new("too many wrong codes — try again later")),
+            Json(ErrorDto::new(format!(
+                "too many wrong {what} — try again later"
+            ))),
         )
             .into_response(),
     ))
@@ -293,6 +300,9 @@ pub async fn switch_profile(
     let seat = match outcome {
         Ok((seat, checked)) => {
             settle(checked.then_some(true));
+            // Leaving a profile leaves its personal library: whatever this device held open as
+            // another profile is closed, so the next one on the same tablet reads nothing of it.
+            state.vault.switched(&device.id, Some(&seat.profile_id));
             seat
         }
         Err(SwitchRefusal::WrongCode) => {
@@ -447,8 +457,19 @@ pub async fn delete_profile(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Answer> {
     let profiles = Arc::clone(&state.profiles);
+    let library = crate::store::personal::personal_id(&id);
+    let folder = state.personal_root.as_ref().map(|r| r.join(&id));
     match blocking(move || profiles.delete(&id)).await? {
-        Ok(()) => Ok(StatusCode::NO_CONTENT),
+        Ok(()) => {
+            state.vault.close_library(&library);
+            state.runtimes.keep_only_open(&state.vault);
+            // Its sealed files go with it: their envelopes are gone, so nothing could open them,
+            // and a deleted profile's reading is not a thing to keep on a disk.
+            if let Some(folder) = folder {
+                let _ = blocking(move || Ok(super::libraries::remove_folder(&folder)?)).await;
+            }
+            Ok(StatusCode::NO_CONTENT)
+        }
         Err(refusal) => Err(refused(refusal)),
     }
 }
@@ -644,6 +665,7 @@ pub async fn place_device(
     let profiles = Arc::clone(&state.profiles);
     let devices = Arc::clone(&state.devices);
     let now = now_in_millis();
+    let (device_id, seated_as) = (id.clone(), request.profile.clone());
     let placed = blocking(move || {
         if let Err(refusal) = profiles.place(&id, &request.profile, request.kept)? {
             return Ok(Err(refusal));
@@ -656,7 +678,13 @@ pub async fn place_device(
     })
     .await?;
     match placed {
-        Ok(device) => Ok(Json(entry_of(device, here_of(&who).as_deref()))),
+        Ok(device) => {
+            // Put on another profile by the principal is leaving the one it was on, as much as
+            // choosing is: what it held open as that profile is closed, so that placing it back
+            // does not find a personal library already open.
+            state.vault.switched(&device_id, Some(&seated_as));
+            Ok(Json(entry_of(device, here_of(&who).as_deref())))
+        }
         Err(SwitchRefusal::NoSuchProfile) => Err(say(StatusCode::NOT_FOUND, "no such profile")),
         Err(_) => Err(say(StatusCode::NOT_FOUND, "no such device")),
     }
@@ -670,7 +698,9 @@ pub async fn remove_device(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Answer> {
     let devices = Arc::clone(&state.devices);
+    let device = id.clone();
     if blocking(move || devices.unlink(&id)).await? {
+        state.vault.close_device(&device);
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(say(StatusCode::NOT_FOUND, "no such device"))

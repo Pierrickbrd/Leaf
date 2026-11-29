@@ -144,6 +144,7 @@ impl<'a> Erase<'a> {
                     }
                 }
             }
+            crate::store::state::erase_orphans(cx)?;
             Ok(())
         })?;
 
@@ -195,6 +196,7 @@ impl<'a> Erase<'a> {
             }
             self.db.write(|cx| {
                 cx.execute("DELETE FROM entry WHERE id = ?1", [one.id.as_str()])?;
+                crate::store::state::erase_orphans(cx)?;
                 Ok(())
             })?;
             erased.files += 1;

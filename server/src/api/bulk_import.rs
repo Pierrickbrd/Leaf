@@ -38,6 +38,7 @@ use crate::store::held::{self, Aim, EditionFolder, Held, Place, Titled};
 use crate::store::origins::Origin;
 use crate::store::replaced::{self, Positions, Replaced};
 use crate::store::repository::Ceiling;
+use crate::store::vfs;
 use crate::store::Db;
 
 const MANIFEST: &str = "_manifest.json";
@@ -370,20 +371,14 @@ struct FileId {
 }
 
 fn identity_of(file: &Path) -> std::io::Result<FileId> {
-    let meta = std::fs::metadata(file)?;
+    let meta = vfs::metadata(file)?;
     let modified = meta
         .modified()
         .ok()
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| i64::try_from(d.as_nanos()).unwrap_or(i64::MAX))
         .unwrap_or(0);
-    #[cfg(unix)]
-    let (dev, ino) = {
-        use std::os::unix::fs::MetadataExt;
-        (meta.dev(), meta.ino())
-    };
-    #[cfg(not(unix))]
-    let (dev, ino) = (0, 0);
+    let (dev, ino) = (meta.dev(), meta.ino());
     Ok(FileId {
         dev,
         ino,
@@ -408,7 +403,7 @@ fn same_file(a: &Path, b: &Path) -> bool {
 /// A folder made if missing, synced with the one holding it, so the name survives the
 /// power going: what is written in it next is only found again through it.
 fn folder_made(dir: &Path) -> Result<()> {
-    std::fs::create_dir_all(dir)?;
+    vfs::create_dir_all(dir)?;
     sync_folder(dir)?;
     if let Some(parent) = dir.parent() {
         sync_folder(parent)?;
@@ -419,11 +414,7 @@ fn folder_made(dir: &Path) -> Result<()> {
 /// A folder's own entries written down: a rename or a link in it is only durable once its
 /// folder is.
 fn sync_folder(dir: &Path) -> Result<()> {
-    #[cfg(unix)]
-    std::fs::File::open(dir)?.sync_all()?;
-    #[cfg(not(unix))]
-    let _ = dir;
-    Ok(())
+    Ok(vfs::sync_folder(dir)?)
 }
 
 /// The same bytes under a second name: a hard link, which costs nothing and cannot be
@@ -436,22 +427,22 @@ fn sync_folder(dir: &Path) -> Result<()> {
 /// the page cache when the power goes is a copy that was never made. Its temporary name is
 /// the destination's own, so a leftover is found and replaced by the next attempt.
 fn link_or_copy(from: &Path, to: &Path) -> Result<()> {
-    if std::fs::hard_link(from, to).is_err() {
+    if vfs::link(from, to).is_err() {
         let name = to
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         let part = to.with_file_name(format!("{name}.part"));
-        let _ = std::fs::remove_file(&part);
+        let _ = vfs::remove_file(&part);
         let copied = (|| -> Result<()> {
             let mut source = std::fs::File::open(from)?;
             let mut copy = std::fs::File::create(&part)?;
             std::io::copy(&mut source, &mut copy)?;
             copy.sync_data()?;
-            std::fs::hard_link(&part, to)?;
+            vfs::link(&part, to)?;
             Ok(())
         })();
-        let _ = std::fs::remove_file(&part);
+        let _ = vfs::remove_file(&part);
         copied.with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
     }
     if let Some(folder) = to.parent() {
@@ -487,7 +478,7 @@ fn arrived(settling: &Settling, destination: &Path, source: Option<&Path>) -> bo
         Some(sum) => {
             now.size == settling.new.size && checksum(destination).ok().as_ref() == Some(sum)
         }
-        None => source.is_some_and(|source| source.is_file() && same_file(source, destination)),
+        None => source.is_some_and(|source| vfs::is_file(source) && same_file(source, destination)),
     }
 }
 
@@ -791,10 +782,10 @@ fn coherent_orders(sidecars: &[ManifestSidecar]) -> Result<()> {
 /// Anything reaching here parses: [`readable_declarations`] refused the announcement
 /// otherwise, before a byte of it moved.
 fn install_sidecar(source: &Path, destination: &Path) -> Result<()> {
-    let arriving = std::fs::read(source)?;
+    let arriving = vfs::read(source)?;
     let mut document = sidecars::Document::of(&arriving);
 
-    if let Ok(here) = std::fs::read(destination) {
+    if let Ok(here) = vfs::read(destination) {
         if let Some(already) = sidecars::Document::of(&here).text(crate::scan::identity::FIELD) {
             document.set(
                 crate::scan::identity::FIELD,
@@ -803,7 +794,7 @@ fn install_sidecar(source: &Path, destination: &Path) -> Result<()> {
         }
     }
     crate::store::files::write_whole(destination, &document.bytes()?)?;
-    let _ = std::fs::remove_file(source);
+    let _ = vfs::remove_file(source);
     Ok(())
 }
 
@@ -1331,7 +1322,7 @@ impl BulkImport {
         if opened.is_err() {
             // What was made before the refusal is not an import: left, it sat in the inbox
             // for ever, and counted against the places there are.
-            let _ = std::fs::remove_dir_all(&session);
+            let _ = vfs::remove_dir_all(&session);
         }
         opened
     }
@@ -1351,13 +1342,11 @@ impl BulkImport {
         coherent_orders(&request.sidecars)?;
         // Counted as `waiting` lists them, a folder holding a manifest: every one counted is
         // one a person can see and abandon.
-        let open_now = std::fs::read_dir(&self.inbox)
+        let open_now = vfs::read_dir(&self.inbox)
             .into_iter()
             .flatten()
-            .flatten()
             .filter(|folder| {
-                folder.file_name().to_string_lossy().starts_with("imp_")
-                    && folder.path().join(MANIFEST).is_file()
+                named(folder).starts_with("imp_") && vfs::is_file(folder.join(MANIFEST))
             })
             .count();
         if open_now >= MAX_OPEN_IMPORTS {
@@ -1369,7 +1358,7 @@ impl BulkImport {
         let root = landed.root.clone();
         // Made now, empty or not: its absence is what tells a session of the earlier
         // layout, whose files sat at its root, from one where nothing has arrived yet.
-        std::fs::create_dir_all(session.join(RECEIVED))?;
+        vfs::create_dir_all(session.join(RECEIVED))?;
 
         let target = self.library.join(&root);
         let at_landing: Vec<Option<ManifestFile>> = request
@@ -1415,9 +1404,9 @@ impl BulkImport {
         for sidecar in &request.sidecars {
             let at = under(&session.join(RECEIVED), &sidecar.path)?;
             if let Some(folder) = at.parent() {
-                std::fs::create_dir_all(folder)?;
+                vfs::create_dir_all(folder)?;
             }
-            std::fs::write(&at, sidecar.json.as_bytes())?;
+            crate::store::files::write_whole(&at, sidecar.json.as_bytes())?;
         }
         // Every list below is worked out where things land and answered by the path the
         // client announced: it is the only one it knows them by.
@@ -1538,11 +1527,14 @@ impl BulkImport {
                 .map(|p| format!("{}: {}", p.kind.to_lowercase(), p.path))
                 .collect(),
         };
-        std::fs::write(
-            session.join(LANDINGS),
-            serde_json::to_vec_pretty(&landings)?,
+        crate::store::files::write_whole(
+            &session.join(LANDINGS),
+            &serde_json::to_vec_pretty(&landings)?,
         )?;
-        std::fs::write(session.join(MANIFEST), serde_json::to_vec_pretty(&stored)?)?;
+        crate::store::files::write_whole(
+            &session.join(MANIFEST),
+            &serde_json::to_vec_pretty(&stored)?,
+        )?;
 
         let to_send: Vec<String> = (0..request.files.len())
             .filter(|&i| sent(i))
@@ -1654,7 +1646,7 @@ impl BulkImport {
                 .filter_map(|(s, at)| {
                     let folder = Path::new(at).parent().unwrap_or(Path::new(""));
                     let id = declared_identity(s)?;
-                    (!base.join(folder).exists()).then(|| (folder.to_string_lossy().into(), id))
+                    (!vfs::exists(base.join(folder))).then(|| (folder.to_string_lossy().into(), id))
                 })
                 .collect()
         };
@@ -2184,12 +2176,11 @@ impl BulkImport {
         // say: its volumes would be poured into what it holds. Compared as a search is.
         let (root, under) = self.root_of(place.work_folder.as_deref().unwrap_or(&place.folder))?;
         let beside = self.library.join(root).join(under);
-        let there: Vec<String> = std::fs::read_dir(&beside)
+        let there: Vec<String> = vfs::read_dir(&beside)
             .into_iter()
             .flatten()
-            .flatten()
-            .filter(|e| e.path().is_dir())
-            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .filter(|e| vfs::is_dir(e))
+            .map(|e| named(&e))
             .collect();
         for (path, name) in &given {
             let wanted = crate::store::naming::folder_name(name);
@@ -2245,7 +2236,7 @@ impl BulkImport {
                 continue;
             };
             let folder = at.parent().unwrap_or(Path::new(""));
-            if target.join(folder).exists() {
+            if vfs::exists(target.join(folder)) {
                 continue;
             }
             // A work the library already holds elsewhere is a move, not a creation — saying
@@ -2357,7 +2348,7 @@ impl BulkImport {
             }
             let held = under(&session.join(RECEIVED), &f.path)
                 .ok()
-                .and_then(|p| std::fs::metadata(p).ok())
+                .and_then(|p| vfs::metadata(p).ok())
                 .filter(|m| m.is_file())
                 .map(|m| m.len());
             if let Some(held) = held {
@@ -2404,10 +2395,10 @@ impl BulkImport {
         }
         let target = under(&session.join(RECEIVED), path).map_err(ReceiveError::Other)?;
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent).map_err(|e| ReceiveError::Other(e.into()))?;
+            vfs::create_dir_all(parent).map_err(|e| ReceiveError::Other(e.into()))?;
         }
 
-        let already_there = std::fs::metadata(&target).map(|m| m.len()).unwrap_or(0);
+        let already_there = vfs::metadata(&target).map(|m| m.len()).unwrap_or(0);
         if from > already_there {
             return Err(ReceiveError::BadOffset(BadOffset {
                 received: already_there,
@@ -2423,6 +2414,46 @@ impl BulkImport {
         Ok(target)
     }
 
+    /// Seals a file that was received into a sealed library once it has arrived whole. A file
+    /// on a disk is already where it is going, and one not whole is waiting for its other half.
+    pub fn seal_if_whole(&self, id: &str, path: &str, received: u64) -> Result<()> {
+        let Some(session) = self.session(id)? else {
+            return Ok(());
+        };
+        let target = under(&session.join(RECEIVED), path)?;
+        if vfs::is_mounted(&target) && self.announced_size(id, path) == Some(received) {
+            if let Some(sealed) = vfs::finish_partial(&target) {
+                sealed?;
+            }
+        }
+        Ok(())
+    }
+
+    /// The most that may arrive of one file: the ceiling, and for a file going into a sealed
+    /// library — held in memory until it is whole — no more than the size it announced.
+    pub fn ceiling_for(&self, id: &str, path: &str, ceiling: u64) -> u64 {
+        let Ok(Some(session)) = self.session(id) else {
+            return ceiling;
+        };
+        match under(&session.join(RECEIVED), path) {
+            Ok(target) if vfs::is_mounted(&target) => self
+                .announced_size(id, path)
+                .map_or(ceiling, |size| size.min(ceiling)),
+            _ => ceiling,
+        }
+    }
+
+    /// The size the announcement gave one of its files; `None` for a path it did not list.
+    fn announced_size(&self, id: &str, path: &str) -> Option<u64> {
+        let session = self.session(id).ok().flatten()?;
+        let manifest = self.manifest(&session).ok().flatten()?;
+        manifest
+            .files
+            .iter()
+            .find(|f| f.path == path)
+            .map(|f| f.size)
+    }
+
     /// Writing at a given offset: a break at 95 % of a 130 MB volume resumes at the byte,
     /// not at zero. The client asks for the state first to know where to pick up.
     pub fn receive(
@@ -2436,6 +2467,17 @@ impl BulkImport {
         let target = self.writing_at(id, path, from, max_bytes)?;
         if from + body.len() as u64 > max_bytes {
             return Err(ReceiveError::Other(over(max_bytes)));
+        }
+        // Into a sealed library a file arrives in memory and is sealed when it is whole; on a
+        // disk it is written where it lands, as it always was.
+        if let Some(arrived) = vfs::write_at(&target, from, body) {
+            let held = arrived.map_err(|e| ReceiveError::Other(e.into()))?;
+            if self.announced_size(id, path) == Some(held) {
+                vfs::finish_partial(&target)
+                    .unwrap_or(Ok(()))
+                    .map_err(|e| ReceiveError::Other(e.into()))?;
+            }
+            return Ok(held);
         }
         let mut file = open_at(&target, from).map_err(|e| ReceiveError::Other(e.into()))?;
         file.write_all(body)
@@ -2685,7 +2727,7 @@ impl BulkImport {
         // the same session rather than starting the whole folder over.
         let open = !pending.is_empty() || !corrupt.is_empty();
         if !open {
-            let _ = std::fs::remove_dir_all(&session);
+            let _ = vfs::remove_dir_all(&session);
         }
         tracing::info!(
             id,
@@ -2728,7 +2770,7 @@ impl BulkImport {
             landings.cuts.get(&f.path).copied().ok_or_else(|| {
                 invalid(format!("{}: no chapter was found for its pages", f.path))
             })?;
-        if !destination.is_file() {
+        if !vfs::is_file(destination) {
             return Ok(Err(Aside::Pending));
         }
         Ok(self
@@ -2748,10 +2790,10 @@ impl BulkImport {
         before_first: &mut dyn FnMut() -> Result<()>,
     ) -> Result<()> {
         let mark = session.join(BEGAN);
-        if !mark.exists() {
+        if !vfs::exists(&mark) {
             self.edition_folders_are_new(manifest, landings, target)?;
             before_first()?;
-            std::fs::write(&mark, b"")?;
+            crate::store::files::write_whole(&mark, b"")?;
         }
         Ok(())
     }
@@ -2776,7 +2818,7 @@ impl BulkImport {
             let Some((folder, _)) = below.split_once('/') else {
                 continue;
             };
-            if beside.join(folder).exists() {
+            if vfs::exists(beside.join(folder)) {
                 return Err(invalid(format!(
                     "the folder of an edition already exists, so nothing was installed: {folder}"
                 )));
@@ -2827,7 +2869,7 @@ impl BulkImport {
     ) -> Result<Installed> {
         let staged = staged_for(destination, landing.id);
         // A leftover of this name is this session's own, from a commit cut short.
-        let _ = std::fs::remove_file(&staged);
+        let _ = vfs::remove_file(&staged);
         if let Some(refused) = self.prepare(f, source, &staged, destination, landing.splice)? {
             return Ok(refused);
         }
@@ -2835,15 +2877,15 @@ impl BulkImport {
             // Dropped like a file whose checksum is wrong, and for the same reason: what was
             // about to be installed is not what was sent, and nothing afterwards would say so.
             tracing::warn!(file = %f.path, "{wrong}");
-            let _ = std::fs::remove_file(&staged);
-            let _ = std::fs::remove_file(source);
+            let _ = vfs::remove_file(&staged);
+            let _ = vfs::remove_file(source);
             return Ok(Installed::Unreadable);
         }
         let placed = (|| -> Result<Installed> {
             // The received bytes, or the rewrite made of them, on the disk before they are
             // given the volume's name.
-            std::fs::File::open(&staged)?.sync_data()?;
-            let settling = if destination.is_file() {
+            vfs::sync_file(&staged)?;
+            let settling = if vfs::is_file(destination) {
                 match self.set_aside(f, destination, &staged, landing)? {
                     Ok(settling) => settling,
                     Err(refused) => return Ok(refused),
@@ -2856,21 +2898,21 @@ impl BulkImport {
             if let Some(change) = &f.rewrite {
                 let origin = Origin {
                     path: key,
-                    kept_size: std::fs::metadata(&staged)?.len(),
+                    kept_size: vfs::metadata(&staged)?.len(),
                     origin_size: f.size,
                     origin_checksum: f.checksum.clone(),
                     rewrite: Some(fingerprint(change)),
                 };
                 crate::store::origins::record(&self.db, &[origin])?;
             }
-            if !destination.is_file() {
-                return match std::fs::hard_link(&staged, destination) {
+            if !vfs::is_file(destination) {
+                return match vfs::link(&staged, destination) {
                     Ok(()) => Ok(Installed::Added),
                     // A file took the name: a decision nobody made, so it waits. Anything
                     // else there — a folder — is a disk to fix, not a name to choose.
                     Err(e)
                         if e.kind() == std::io::ErrorKind::AlreadyExists
-                            && destination.is_file() =>
+                            && vfs::is_file(destination) =>
                     {
                         Ok(Installed::Taken)
                     }
@@ -2880,7 +2922,7 @@ impl BulkImport {
                 };
             }
             self.stop_at(Cut::BeforeRename)?;
-            std::fs::rename(&staged, destination)
+            vfs::rename(&staged, destination)
                 .with_context(|| format!("installing {}", destination.display()))?;
             if let Some(folder) = destination.parent() {
                 sync_folder(folder)?;
@@ -2900,10 +2942,10 @@ impl BulkImport {
             }
         })();
         // Gone whatever happened: renamed into place, linked there, or not wanted.
-        let _ = std::fs::remove_file(&staged);
+        let _ = vfs::remove_file(&staged);
         let done = placed?;
         if matches!(done, Installed::Added | Installed::Replaced { .. }) {
-            let _ = std::fs::remove_file(source);
+            let _ = vfs::remove_file(source);
         }
         Ok(done)
     }
@@ -2949,7 +2991,7 @@ impl BulkImport {
         match made {
             Ok(()) => Ok(None),
             Err(e) => {
-                let _ = std::fs::remove_file(staged);
+                let _ = vfs::remove_file(staged);
                 // A splice reads the volume too, and a volume that fails is no reason to
                 // drop the file sent: it stays in the session, and the commit says why.
                 if splice.is_some()
@@ -2967,7 +3009,7 @@ impl BulkImport {
                     return Err(e);
                 }
                 tracing::warn!(file = %source.display(), error = %e, "not an archive that can be rewritten");
-                let _ = std::fs::remove_file(source);
+                let _ = vfs::remove_file(source);
                 Ok(Some(Installed::Unreadable))
             }
         }
@@ -2993,9 +3035,9 @@ impl BulkImport {
                 Ok(content) => u32::try_from(content.pages.len())?,
                 Err(e) if crate::archive::cbz_writer::unreadable(&e) => {
                     tracing::warn!(file = %f.path, error = %e, "not an archive that can be read");
-                    let _ = std::fs::remove_file(new);
+                    let _ = vfs::remove_file(new);
                     if let Ok(source) = under(&landing.session.join(RECEIVED), &f.path) {
-                        let _ = std::fs::remove_file(source);
+                        let _ = vfs::remove_file(source);
                     }
                     return Ok(Err(Installed::Unreadable));
                 }
@@ -3010,7 +3052,7 @@ impl BulkImport {
         }
         let kept_at = kept_at_for(landing);
         let kept = under(&self.inbox.join(REPLACED).join(landing.id), landing.at)?;
-        if kept.is_file() {
+        if vfs::is_file(&kept) {
             // Left by a commit cut short, and only of use if it is still the file in place.
             // Anything else there is the only copy of a file another hand replaced since.
             if !same_file(&kept, old) {
@@ -3053,8 +3095,8 @@ impl BulkImport {
                 kept_at,
                 replaced_at: now_ms(),
                 profile_id: landing.profile.to_string(),
-                old_size: std::fs::metadata(old)?.len(),
-                new_size: std::fs::metadata(new)?.len(),
+                old_size: vfs::metadata(old)?.len(),
+                new_size: vfs::metadata(new)?.len(),
                 old_pages: u32::try_from(old_pages).ok(),
                 new_pages: Some(pages),
             },
@@ -3147,7 +3189,7 @@ impl BulkImport {
             replaced::replace(&self.db, done, &settling.positions)?;
         }
         self.stop_at(Cut::AfterConsign)?;
-        let _ = std::fs::remove_file(at);
+        let _ = vfs::remove_file(at);
         Ok(())
     }
 
@@ -3195,15 +3237,15 @@ impl BulkImport {
             };
             let source = under(&session.join(RECEIVED), &settling.announced).ok();
             let settled = if replaced::recorded(&self.db, id, &settling.replaced.path)? {
-                let _ = std::fs::remove_file(&file);
+                let _ = vfs::remove_file(&file);
                 Settled::Finished(done)
             } else if arrived(&settling, &destination, source.as_deref()) {
                 self.settle(&file, &settling)?;
                 Settled::Finished(done)
             } else if same_file(&kept, &destination) {
-                let _ = std::fs::remove_file(&kept);
-                let _ = std::fs::remove_file(staged_for(&destination, id));
-                let _ = std::fs::remove_file(&file);
+                let _ = vfs::remove_file(&kept);
+                let _ = vfs::remove_file(staged_for(&destination, id));
+                let _ = vfs::remove_file(&file);
                 Settled::Cancelled
             } else {
                 tracing::warn!(
@@ -3222,7 +3264,7 @@ impl BulkImport {
 
     /// One replacement under way read back, with the copy it set aside and its destination.
     fn settling_at(&self, id: &str, file: &Path) -> Result<(Settling, PathBuf, PathBuf)> {
-        let settling: Settling = serde_json::from_slice(&std::fs::read(file)?)?;
+        let settling: Settling = serde_json::from_slice(&vfs::read(file)?)?;
         let own = format!("{REPLACED}/{id}/");
         let inside = settling
             .replaced
@@ -3244,7 +3286,7 @@ impl BulkImport {
         let Some(name) = file.file_name().map(|n| n.to_string_lossy().into_owned()) else {
             return Ok(None);
         };
-        let wanted = std::fs::canonicalize(file)?;
+        let wanted = vfs::canonicalize(file)?;
         let suffix = format!("/{name}");
         let named: Vec<(String, i64, String)> = self.db.read(|cx| {
             cx.query(
@@ -3256,7 +3298,7 @@ impl BulkImport {
         })?;
         Ok(named
             .into_iter()
-            .find(|(_, _, at)| std::fs::canonicalize(at).ok().as_ref() == Some(&wanted))
+            .find(|(_, _, at)| vfs::canonicalize(at).ok().as_ref() == Some(&wanted))
             .map(|(id, pages, _)| (id, pages)))
     }
 
@@ -3271,15 +3313,15 @@ impl BulkImport {
     /// takes an id, and a desktop that crashed mid-import took the only copy of it with it.
     pub fn waiting(&self) -> Result<Vec<Open>> {
         let mut out = Vec::new();
-        let Ok(folders) = std::fs::read_dir(&self.inbox) else {
+        let Ok(folders) = vfs::read_dir(&self.inbox) else {
             return Ok(out);
         };
-        for folder in folders.flatten() {
-            let id = folder.file_name().to_string_lossy().to_string();
+        for folder in folders {
+            let id = named(&folder);
             if !id.starts_with("imp_") {
                 continue;
             }
-            if let Some(open) = self.open_session(&folder.path(), id) {
+            if let Some(open) = self.open_session(&folder, id) {
                 out.push(open);
             }
         }
@@ -3300,7 +3342,7 @@ impl BulkImport {
         let (manifest, landings) = match read {
             Ok(read) => read,
             Err(e) => {
-                if folder.join(MANIFEST).exists() {
+                if vfs::exists(folder.join(MANIFEST)) {
                     tracing::warn!(id, error = %e, "a waiting import whose session cannot be trusted");
                 }
                 return None;
@@ -3333,22 +3375,20 @@ impl BulkImport {
                 complete += 1;
                 continue;
             }
-            let Ok(meta) = under(&folder.join(RECEIVED), &f.path)
-                .and_then(|held| Ok(std::fs::metadata(held)?))
+            let Ok(meta) =
+                under(&folder.join(RECEIVED), &f.path).and_then(|held| Ok(vfs::metadata(held)?))
             else {
                 continue;
             };
             bytes += meta.len();
-            touched = touched.max(crate::api::intake::modified_at(&meta));
+            touched = touched.max(meta.modified_ms());
             if meta.len() == f.size {
                 complete += 1;
             }
         }
         // Nothing has arrived yet, so the folder's own age is all there is to sort on.
         if touched == 0 {
-            touched = std::fs::metadata(folder)
-                .map(|m| crate::api::intake::modified_at(&m))
-                .unwrap_or(0);
+            touched = vfs::metadata(folder).map(|m| m.modified_ms()).unwrap_or(0);
         }
         Some(Open {
             id,
@@ -3379,7 +3419,7 @@ impl BulkImport {
             return Ok(());
         };
         self.sweep(id, &session)?;
-        let _ = std::fs::remove_dir_all(session);
+        let _ = vfs::remove_dir_all(session);
         Ok(())
     }
 
@@ -3406,14 +3446,14 @@ impl BulkImport {
             }
             let kept = under(&aside, &at)?;
             if same_file(&kept, &under(&target, &at)?) {
-                let _ = std::fs::remove_file(kept);
+                let _ = vfs::remove_file(kept);
             }
         }
         if walk(&aside, &aside).is_empty() {
-            let _ = std::fs::remove_dir_all(&aside);
+            let _ = vfs::remove_dir_all(&aside);
         }
         for at in landings.files.values() {
-            let _ = std::fs::remove_file(staged_for(&under(&target, at)?, id));
+            let _ = vfs::remove_file(staged_for(&under(&target, at)?, id));
         }
         Ok(())
     }
@@ -3427,7 +3467,7 @@ impl BulkImport {
         let mut removed = Vec::new();
         for path in &request.files {
             let file = under(&target, path)?;
-            if file.is_file() && std::fs::remove_file(&file).is_ok() {
+            if vfs::is_file(&file) && vfs::remove_file(&file).is_ok() {
                 tracing::info!(file = %file.display(), "removed on request");
                 removed.push(path.clone());
             }
@@ -3440,7 +3480,7 @@ impl BulkImport {
             return Err(invalid("invalid id"));
         }
         let folder = self.inbox.join(id);
-        Ok(folder.exists().then_some(folder))
+        Ok(vfs::exists(&folder).then_some(folder))
     }
 
     /// The session's manifest; `None` when it has none, which is not one of ours.
@@ -3449,7 +3489,7 @@ impl BulkImport {
     /// on the disk between the two, and a root that is no longer one folder of the library
     /// is refused rather than installed under.
     fn manifest(&self, session: &Path) -> Result<Option<ImportRequest>> {
-        let Ok(bytes) = std::fs::read(session.join(MANIFEST)) else {
+        let Ok(bytes) = vfs::read(session.join(MANIFEST)) else {
             return Ok(None);
         };
         let Ok(manifest) = serde_json::from_slice::<ImportRequest>(&bytes) else {
@@ -3473,13 +3513,15 @@ impl BulkImport {
     fn landings(&self, session: &Path, manifest: &ImportRequest) -> Result<Landings> {
         // Its files sat at the session's root, where nothing looks any more: read as it is,
         // the state said each one missing and a commit installed the declarations alone.
-        if !session.join(RECEIVED).is_dir() {
+        // A sealed library has folders only as the paths of its files: a session that has
+        // received nothing yet has no `received` folder there, and is not an old one.
+        if !vfs::is_mounted(session) && !vfs::is_dir(session.join(RECEIVED)) {
             return Err(invalid(
                 "this import was opened by an earlier server, which kept its files \
                  elsewhere: abandon it and import again",
             ));
         }
-        let Ok(bytes) = std::fs::read(session.join(LANDINGS)) else {
+        let Ok(bytes) = vfs::read(session.join(LANDINGS)) else {
             // A session opened before landings were kept. One with a target was not, and
             // its landings are not to be guessed back from the paths.
             if manifest.target.is_some() {
@@ -3647,7 +3689,7 @@ fn already_home(
     let Ok(path) = under(target, &file.path) else {
         return false;
     };
-    let Ok(present) = std::fs::metadata(&path) else {
+    let Ok(present) = vfs::metadata(&path) else {
         return false;
     };
     if !present.is_file() {
@@ -3857,7 +3899,7 @@ impl Aside {
 
 /// Whether the bytes received for `f` are all there, and the ones announced.
 fn received_whole(f: &ManifestFile, source: &Path) -> std::result::Result<(), Aside> {
-    let complete = std::fs::metadata(source)
+    let complete = vfs::metadata(source)
         .map(|m| m.is_file() && m.len() == f.size)
         .unwrap_or(false);
     if !complete {
@@ -3879,7 +3921,7 @@ fn waits_for_a_word(
     replacing: &[String],
     path: &str,
 ) -> bool {
-    let decided = destination.is_file()
+    let decided = vfs::is_file(destination)
         || matches!(outcome, Some(Outcome::OtherSeries | Outcome::OtherNumber));
     decided && !replacing.iter().any(|named| named == path)
 }
@@ -3910,14 +3952,14 @@ fn split_settled(
 /// Removes what the session received for `path`, when the path is one it can hold.
 fn remove_received(session: &Path, path: &str) {
     if let Ok(source) = under(&session.join(RECEIVED), path) {
-        let _ = std::fs::remove_file(source);
+        let _ = vfs::remove_file(source);
     }
 }
 
 /// Creates the folder a file is about to land in.
 fn parent_created(destination: &Path) -> Result<()> {
     if let Some(parent) = destination.parent() {
-        std::fs::create_dir_all(parent)?;
+        vfs::create_dir_all(parent)?;
     }
     Ok(())
 }
@@ -3933,14 +3975,14 @@ fn install_sidecars(
 ) -> Result<()> {
     for sidecar in &manifest.sidecars {
         let source = under(&session.join(RECEIVED), &sidecar.path)?;
-        if !source.is_file() {
+        if !vfs::is_file(&source) {
             continue;
         }
         let destination = under(target, &landings.sidecar(&sidecar.path))?;
         // Writing over a declaration the library already holds is a decision, and it is
         // the reader's — the same as landing on a volume. One with no counterpart goes
         // in whatever the request says: it is a creation, and `creates` announced it.
-        if destination.is_file() && !declaring.iter().any(|named| named == &sidecar.path) {
+        if vfs::is_file(&destination) && !declaring.iter().any(|named| named == &sidecar.path) {
             continue;
         }
         parent_created(&destination)?;
@@ -3956,7 +3998,7 @@ fn orphans_of(
     target: &Path,
     expected: &HashSet<&str>,
 ) -> Vec<String> {
-    let mut orphans: Vec<String> = if manifest.scope == Scope::Complete && covered.exists() {
+    let mut orphans: Vec<String> = if manifest.scope == Scope::Complete && vfs::exists(covered) {
         walk(covered, target)
             .into_iter()
             .filter(|p| !expected.contains(p.as_str()))
@@ -4518,7 +4560,7 @@ fn new_series(base: &Path, root: &str, request: &ImportRequest) -> Vec<(String, 
     folders.dedup();
     folders
         .into_iter()
-        .filter(|folder| !base.join(folder).exists())
+        .filter(|folder| !vfs::exists(base.join(folder)))
         .map(|folder| {
             let title = declared
                 .iter()
@@ -4563,7 +4605,7 @@ fn would_replace(
         let Ok(path) = under(target, &file.path) else {
             continue;
         };
-        let Ok(present) = std::fs::metadata(&path) else {
+        let Ok(present) = vfs::metadata(&path) else {
             continue;
         };
         if !present.is_file() {
@@ -4599,7 +4641,7 @@ fn would_move(target: &Path, known: &HashMap<String, Known>) -> Vec<Relocation> 
     let mut out = Vec::new();
     for (folder, work) in known {
         let destination = target.join(folder);
-        if destination.exists() || Path::new(&work.path) == destination {
+        if vfs::exists(&destination) || Path::new(&work.path) == destination {
             continue;
         }
         out.push(Relocation {
@@ -4633,7 +4675,7 @@ fn would_redeclare(target: &Path, sidecars: &[ManifestSidecar]) -> Vec<Declarati
         let Ok(path) = under(target, &sidecar.path) else {
             continue;
         };
-        let Ok(here) = std::fs::read(&path) else {
+        let Ok(here) = vfs::read(&path) else {
             continue;
         };
         let present = sidecars::Document::of(&here);
@@ -4810,20 +4852,16 @@ fn walk_to(dir: &Path, base: &Path, left: usize) -> Vec<String> {
         tracing::warn!(dir = %dir.display(), "too deep to sweep for orphans — a loop?");
         return out;
     }
-    let Ok(entries) = std::fs::read_dir(dir) else {
+    let Ok(entries) = vfs::read_dir(dir) else {
         return out;
     };
-    for entry in entries.flatten() {
-        let path = entry.path();
+    for path in entries {
         // The entry's own kind, not what it points at: a symlink to a folder is not
         // descended into, so a link back to a parent is a leaf rather than a loop.
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
-        if kind.is_symlink() {
+        if vfs::is_symlink(&path) {
             continue;
         }
-        if kind.is_dir() {
+        if vfs::is_dir(&path) {
             out.extend(walk_to(&path, base, left - 1));
         } else if let Ok(relative) = path.strip_prefix(base) {
             out.push(relative.to_string_lossy().to_string());
@@ -4950,8 +4988,7 @@ fn members_differ(
 pub fn checksum(file: &Path) -> Result<String> {
     use sha2::{Digest, Sha256};
     let mut hasher = Sha256::new();
-    let mut source =
-        std::fs::File::open(file).with_context(|| format!("opening {}", file.display()))?;
+    let mut source = vfs::open(file).with_context(|| format!("opening {}", file.display()))?;
     let mut buffer = vec![0u8; 1 << 16];
     loop {
         let read = source.read(&mut buffer)?;
@@ -4981,6 +5018,13 @@ fn checksum_holds(source: &Path, announced: Option<&str>, name: &str) -> bool {
         Ok(found) => tracing::warn!(file = %name, announced, found, "checksum does not match"),
         Err(e) => tracing::warn!(file = %name, error = %e, "could not read to check"),
     }
-    let _ = std::fs::remove_file(source);
+    let _ = vfs::remove_file(source);
     false
+}
+
+/// The last component of a path, as text.
+fn named(path: &Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }

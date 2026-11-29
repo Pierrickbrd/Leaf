@@ -31,6 +31,7 @@ use crate::scan::checks;
 use crate::scan::covers;
 use crate::scan::identity;
 use crate::scan::layout::{self, Kind};
+use crate::scan::ledger;
 use crate::scan::orders;
 use crate::scan::report::ScanReport;
 use crate::store::text::{search_key, tag_case};
@@ -76,6 +77,8 @@ struct Seen {
 struct Within<'a> {
     edition_id: &'a str,
     chapter_pattern: Option<&'a str>,
+    /// What the folder remembers of its volumes' identifiers (`scan::ledger`).
+    remembered: Option<&'a ledger::Ledger>,
 }
 
 /// The fields a work hands down to an edition that does not declare its own.
@@ -398,7 +401,9 @@ impl Scanner {
                     &mut report,
                 )?;
                 self.prune_within(cx, &path, &seen, &mut report.progress_lost)
-            } else if work_folder.exists() && layout::readable(work_folder).is_err() {
+            } else if crate::store::vfs::exists(work_folder)
+                && layout::readable(work_folder).is_err()
+            {
                 // There, and shut. Not the same thing as gone, and the difference is a
                 // series disappearing from the shelf because a permission changed.
                 anyhow::bail!("{} cannot be listed", work_folder.display())
@@ -417,6 +422,7 @@ impl Scanner {
                     )?
                     .unwrap_or(0) as u32;
                 cx.execute("DELETE FROM work WHERE path = ?1", [path.as_str()])?;
+                crate::store::state::set_aside_orphans(cx, crate::store::state::now_ms())?;
                 Ok(())
             }
         })?;
@@ -576,6 +582,7 @@ impl Scanner {
         let within = Within {
             edition_id: &provisional,
             chapter_pattern: None,
+            remembered: None,
         };
         for (order, file) in layout::archives(folder).iter().enumerate() {
             // What reading the file said of it as a volume — no metadata, a contradiction — is
@@ -1071,6 +1078,7 @@ impl Scanner {
                 report.editions = report.editions.saturating_sub(emptied.len() as u32);
                 // The editions go with it, and so does anything hanging off them.
                 cx.execute("DELETE FROM work WHERE id = ?1", [id.as_str()])?;
+                crate::store::state::set_aside_orphans(cx, crate::store::state::now_ms())?;
                 seen.works.remove(&id);
                 report.works = report.works.saturating_sub(1);
                 // What the visits said about its editions was said about a work that is not one.
@@ -1295,10 +1303,20 @@ impl Scanner {
         let mut sorted = files.to_vec();
         sorted.sort();
         let mut entries: Vec<ReadEntry> = Vec::new();
+        let (mut remembered, trouble) = ledger::Ledger::load(folder, &sorted);
+        let readable = trouble.is_none();
+        if let Some(trouble) = trouble {
+            report.disregarded.push(format!(
+                "{}/{}: {trouble} — the volumes keep the identifiers the index gives them",
+                name_of(folder),
+                ledger::FILE
+            ));
+        }
         for (order, file) in sorted.iter().enumerate() {
             let within = Within {
                 edition_id: &id,
                 chapter_pattern: pattern.as_deref(),
+                remembered: Some(&remembered),
             };
             match self.read_entry(cx, file, order, &within, seen, report) {
                 Ok(Some(entry)) => entries.push(entry),
@@ -1307,6 +1325,20 @@ impl Scanner {
                     report.errors.push(format!("{}: {e}", name_of(file)));
                     tracing::warn!(file = %file.display(), error = %e, "unreadable entry");
                 }
+            }
+        }
+        // Written once for the folder, after every volume has its identifier. A ledger that
+        // could not be read is not written over: what it said is not known.
+        if readable && !entries.is_empty() {
+            for e in &entries {
+                remembered.note(&name_of(&e.path), &e.id, e.size);
+            }
+            if let Err(e) = remembered.save(folder) {
+                report.disregarded.push(format!(
+                    "{}/{}: {e} — the volumes keep the identifiers the index gives them",
+                    name_of(folder),
+                    ledger::FILE
+                ));
             }
         }
         // A file that declares itself a whole book is not an entry of this edition. It is
@@ -1594,8 +1626,9 @@ impl Scanner {
         let Within {
             edition_id,
             chapter_pattern,
+            ..
         } = *within;
-        let meta = std::fs::metadata(file)?;
+        let meta = crate::store::vfs::metadata(file)?;
         let size = meta.len() as i64;
         let modified_at = meta
             .modified()?
@@ -1632,10 +1665,47 @@ impl Scanner {
         // identity change of a folder produces — the first scan after the identifiers stopped
         // being paths re-keys every edition at once — and its reading position hangs off the
         // edition it was filed under: it is carried by `stale`, as it always was.
+        // A row's identifier is given to one file only: two files claiming one — a volume renamed
+        // and another put under its old name — are two volumes, and the second is drawn anew.
         let id = match &row {
-            Some((id, _, _, held_edition)) if held_edition == edition_id => id.clone(),
-            Some(_) => identity::under(edition_id, &name_of(file)),
-            None => identity::minted(),
+            Some((id, _, _, held_edition))
+                if held_edition == edition_id && !seen.entries.contains(id) =>
+            {
+                id.clone()
+            }
+            Some((_, _, _, held_edition)) if held_edition != edition_id => {
+                identity::under(edition_id, &name_of(file))
+            }
+            // The folder's ledger before a draw: see `scan::ledger`.
+            // Not an identifier the index already files under another edition: a folder copied
+            // with its `volumes.json` carries the identifiers of the original, and taking them
+            // would hand the copy the original's reading positions.
+            _ => {
+                let remembered = within
+                    .remembered
+                    .and_then(|l| l.suggest(&name_of(file), &seen.entries));
+                match remembered {
+                    Some(id) => {
+                        let elsewhere: Option<String> = cx.query_one(
+                            "SELECT edition_id FROM entry WHERE id = ?1",
+                            [&id],
+                            |r| r.get(0),
+                        )?;
+                        if elsewhere.is_some_and(|e| e != edition_id) {
+                            report.contradictions.push(format!(
+                                "{}: its identifier in {} belongs to a volume of another edition \
+                                 — this one is given a new identifier",
+                                file.display(),
+                                ledger::FILE
+                            ));
+                            identity::minted()
+                        } else {
+                            id
+                        }
+                    }
+                    None => identity::minted(),
+                }
+            }
         };
         seen.entries.insert(id.clone());
         let unchanged = held
@@ -2730,6 +2800,7 @@ impl Scanner {
         // subjects have to be gone already. Run before the cleaning, it read tables that
         // still held everything and found no orphan — a deleted series stayed findable until
         // the scan after the one that removed it.
+        crate::store::state::set_aside_orphans(cx, crate::store::state::now_ms())?;
         self.prune_search(cx)
     }
 
@@ -2810,6 +2881,7 @@ impl Scanner {
                 cx.execute("DELETE FROM entry WHERE id = ?1", [id.as_str()])?;
             }
         }
+        crate::store::state::set_aside_orphans(cx, crate::store::state::now_ms())?;
         self.prune_search(cx)
     }
 
@@ -3016,7 +3088,7 @@ fn plain(value: f64) -> String {
 }
 
 fn read_json<T: serde::de::DeserializeOwned>(folder: &Path, name: &str) -> Option<T> {
-    let bytes = std::fs::read(folder.join(name)).ok()?;
+    let bytes = crate::store::vfs::read(folder.join(name)).ok()?;
     crate::metadata::sidecars::read(&bytes)
 }
 

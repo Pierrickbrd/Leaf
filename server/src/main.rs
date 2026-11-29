@@ -59,6 +59,26 @@ fn main() -> Result<ExitCode> {
         return leaf_server::cli::device::run(device, &mut console);
     }
 
+    if let Some(leaf_server::boot::LibraryCommand::Adopt { profile }) = &asked.library {
+        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+        let mut console = leaf_server::cli::device::Console {
+            out: &mut out,
+            err: &mut err,
+            terminal: false,
+        };
+        return leaf_server::cli::library::adopt(profile, &mut console);
+    }
+
+    if let Some(leaf_server::boot::LibraryCommand::Export { profile, folder }) = &asked.library {
+        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+        let mut console = leaf_server::cli::device::Console {
+            out: &mut out,
+            err: &mut err,
+            terminal: false,
+        };
+        return leaf_server::cli::library::run(profile, folder, &mut console);
+    }
+
     if asked.profile.is_some() {
         let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
         let mut console = leaf_server::cli::device::Console {
@@ -183,6 +203,7 @@ async fn serve(asked: Invocation) -> Result<()> {
         .with_library(roots.clone(), asked.all_dimensions)
         .trusting_proxy(config.trust_proxy)
         .bound_to(&config.host)
+        .with_personal(config.personal.clone())
         .with_import(
             &config.inbox,
             &config.library,
@@ -205,6 +226,8 @@ async fn serve(asked: Invocation) -> Result<()> {
             .runner
             .start("Startup scan", move || scanner.scan(&roots));
     }
+
+    leaf_server::api::scope::watch_idle(Arc::clone(&state.runtimes), Arc::clone(&state.vault));
 
     let app = router(state);
 

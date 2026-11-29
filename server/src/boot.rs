@@ -22,6 +22,7 @@ use crate::config::Config;
 /// leaf-server serve [roots…] [--no-dimensions]   scan, then listen
 /// leaf-server device add|list|revoke|enroll …    the linked devices, see [`Device`]
 /// leaf-server profile reset-code                 replace a forgotten code
+/// leaf-server library export PROFILE FOLDER      a personal library, written out in the clear
 /// ```
 ///
 /// `serve` is the default, because a server started with no argument should serve.
@@ -45,6 +46,17 @@ pub struct Invocation {
     pub device: Option<Device>,
     /// What to do to the profiles, for `profile` and for no other command.
     pub profile: Option<ProfileCommand>,
+    /// What to do to the libraries, for `library` and for no other command.
+    pub library: Option<LibraryCommand>,
+}
+
+/// The words after `library`.
+#[derive(Debug, PartialEq, Eq)]
+pub enum LibraryCommand {
+    /// A personal library, opened with its password or recovery key and written in the clear.
+    Export { profile: String, folder: PathBuf },
+    /// A personal library's folder copied back, put into the index from its `keys.leaf`.
+    Adopt { profile: String },
 }
 
 /// The words after `profile`.
@@ -86,7 +98,7 @@ pub enum Outcome {
 
 /// The commands `Invocation::of` understands. Named once so the refusal that lists them and
 /// the check that accepts them cannot drift apart.
-const COMMANDS: [&str; 4] = ["scan", "serve", "device", "profile"];
+const COMMANDS: [&str; 5] = ["scan", "serve", "device", "profile", "library"];
 
 /// Printed for `--help`, and nowhere else — so the options this claims to accept and the
 /// ones `Invocation::of` actually parses cannot quietly disagree.
@@ -97,6 +109,7 @@ Usage: leaf-server [scan|serve] [roots...] [--no-dimensions]
        leaf-server device revoke NAME|CODE
        leaf-server device enroll NAME
        leaf-server profile reset-code
+       leaf-server library export PROFILE FOLDER
 
   scan             analyse the roots and exit, with a report
   serve            scan, then listen (the default when no command is given)
@@ -117,7 +130,11 @@ Usage: leaf-server [scan|serve] [roots...] [--no-dimensions]
                    replace a forgotten code: asks twice, shows nothing, keeps what the
                    old code was for (everything, or only leaving a restricted profile)
 
-  The device and profile commands read /etc/leaf/server.env (or $LEAF_ENV_FILE)
+  library export   write a personal library out in the clear, into a folder that does not
+                   exist yet: asks the password (or the recovery key), shows nothing, checks
+                   every file against its digest, and changes nothing in the library
+
+  The device, profile and library commands read /etc/leaf/server.env (or $LEAF_ENV_FILE)
   and, run as root, open the index as the account that owns its folder.
 
   --help           print this message and exit";
@@ -160,6 +177,7 @@ impl Invocation {
                 all_dimensions: true,
                 device: Some(Device::of(&args[1..])?),
                 profile: None,
+                library: None,
             }));
         }
         if command == "profile" {
@@ -169,6 +187,17 @@ impl Invocation {
                 all_dimensions: true,
                 device: None,
                 profile: Some(ProfileCommand::of(&args[1..])?),
+                library: None,
+            }));
+        }
+        if command == "library" {
+            return Ok(Outcome::Run(Invocation {
+                command,
+                requested: Vec::new(),
+                all_dimensions: true,
+                device: None,
+                profile: None,
+                library: Some(LibraryCommand::of(&args[1..])?),
             }));
         }
 
@@ -193,6 +222,7 @@ impl Invocation {
             all_dimensions,
             device: None,
             profile: None,
+            library: None,
         }))
     }
 
@@ -206,6 +236,35 @@ impl Invocation {
             vec![library.to_path_buf()]
         } else {
             self.requested.clone()
+        }
+    }
+}
+
+impl LibraryCommand {
+    /// The words after `library`.
+    fn of(words: &[String]) -> Result<LibraryCommand> {
+        match words {
+            [] => anyhow::bail!(
+                "'library' needs a subcommand: export PROFILE FOLDER, or adopt PROFILE."
+            ),
+            [what, profile, folder] if what == "export" => Ok(LibraryCommand::Export {
+                profile: profile.clone(),
+                folder: PathBuf::from(folder),
+            }),
+            [what, profile] if what == "adopt" => Ok(LibraryCommand::Adopt {
+                profile: profile.clone(),
+            }),
+            [what, ..] if what == "adopt" => {
+                anyhow::bail!("'library adopt' takes a profile, and nothing else.")
+            }
+            [what, ..] if what == "export" => {
+                anyhow::bail!("'library export' takes a profile and a folder, and nothing else.")
+            }
+            [other, ..] => {
+                anyhow::bail!(
+                    "'{other}' is not something 'library' does; it does export and adopt."
+                )
+            }
         }
     }
 }

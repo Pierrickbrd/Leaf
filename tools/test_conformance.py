@@ -117,10 +117,14 @@ def templates_of(contract):
     """Each path template, with the regex that recognises a real path as one of it."""
     out = []
     for template in contract.spec["paths"]:
-        pattern = re.escape(template).replace(r"\{id\}", r"[^/]+").replace(r"\{n\}", r"[^/]+")
+        # Any `{name}` is one segment: a template that spells its parameter another way — a
+        # profile's id is `{profileId}` — would otherwise be a route the stand-in never knew.
+        pattern = re.sub(r"\\\{[A-Za-z]+\\\}", r"[^/]+", re.escape(template))
         out.append((template, re.compile(pattern)))
-    # Longest first, so /series/{id}/entries wins over /series/{id}.
-    return sorted(out, key=lambda t: -len(t[0]))
+    # Longest first, so /series/{id}/entries wins over /series/{id}; and a literal before a
+    # parameter of the same place, as the real router does: /libraries/personal/lock is the
+    # route of that name and not the library of a profile called « lock ».
+    return sorted(out, key=lambda t: (t[0].count("{"), -len(t[0])))
 
 
 @contextlib.contextmanager
@@ -169,14 +173,14 @@ class RunsEveryCheck(unittest.TestCase):
             _, said = quietly(base)
         # One line per check, and the count is the thing: a stage that stopped early would
         # leave the rest silently unrun.
-        self.assertEqual(said.count("✓") + said.count("·"), 59)
+        self.assertEqual(said.count("✓") + said.count("·"), 64)
 
     def test_a_key_brings_the_guard_out(self):
         with a_server(CONTRACT) as base:
             code, said = quietly(base, "a-key")
         self.assertEqual(code, 0, said)
         self.assertIn("— the guard —", said)
-        self.assertEqual(said.count("✓") + said.count("·"), 60)
+        self.assertEqual(said.count("✓") + said.count("·"), 65)
 
     def test_an_answer_that_diverges_is_named_and_fails_the_run(self):
         def drop_the_name(template, value):

@@ -61,6 +61,23 @@ tags:
       a restricted one, which sees series up to an age and leaves only with the code. The
       profile decides the rights of every other route, and these are the routes that manage
       profiles, the code, each profile's reading preferences, and the devices.
+  - name: libraries
+    description: |
+      The libraries a profile may open: the common one, and a personal one, encrypted, with a
+      password and a recovery key of its own, for a profile that may import. The personal
+      library belongs to its profile on a device: a session is a device's, closes when the
+      profile changes, and opens nothing on another device. A profile without the right is
+      told nothing of it.
+
+      **Which library a request reads is the `X-Leaf-Library` header**: absent or `common` is
+      the common library, `personal:` and the profile's id is that profile's own. A personal
+      library is reached only by its owner, on a device that opened it: another's is `403`
+      (the same whether or not it exists), the owner's own while closed is `423 Locked`. A
+      route that does not yet read the header **refuses it** with `501` rather than answer
+      from the common library. The routes that read it so far are the shelf and what it opens
+      onto: `GET` of `/series`, `/filters`, `/universes`, a series and its entries, chapters,
+      arcs and cover, an entry and its chapters, pages and cover. Everything that writes,
+      scans, imports or records progress is still the common library's alone.
   - name: linking
     description: |
       Getting a key of one's own. A code, made on a device that sits on the principal profile
@@ -709,6 +726,231 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/ChooseAProfile" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /libraries:
+    get:
+      operationId: listLibraries
+      tags: [libraries]
+      summary: The libraries this caller may open.
+      description: |
+        The common library first, always `open`. Then, for a device whose profile may have one
+        (it may import, and is not restricted), its personal library: `absent` before it is
+        made, `locked` until the password is given on this device, `open` after, `suspended`
+        when the profile lost the right to import and the library is kept for when it returns.
+        A profile with no right to one is listed the common library alone — it must not learn
+        whether somebody else's exists, nor its own would.
+
+        An old key or an open library has no profile, and so only the common library.
+      responses:
+        "200":
+          description: The libraries.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Libraries" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /libraries/personal:
+    post:
+      operationId: createPersonalLibrary
+      tags: [libraries]
+      summary: Make the personal library of the calling profile.
+      description: |
+        The profile chooses a password (at least eight characters) and a colour; the server
+        draws the key that encrypts everything and seals it twice, once under the password
+        and once under a **recovery key** that is answered **this once** and can be read
+        nowhere afterwards. The library is open on this device when it is made.
+
+        `403` when the profile has no right to one (it may not import, or is restricted) or
+        the caller has no profile; `409` when it already has one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewPersonalLibrary" }
+      responses:
+        "201":
+          description: Made and open. The recovery key, in the clear this once.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryKey" }
+        "400":
+          description: A password shorter than eight characters, or a colour that is not a word.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: |
+            The profile already has a personal library, or the device must choose a profile
+            first (`error` is `choose a profile`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /libraries/personal/unlock:
+    post:
+      operationId: unlockPersonalLibrary
+      tags: [libraries]
+      summary: Open the personal library on this device, with its password.
+      description: |
+        Asked at every entry into the library. A wrong password is `401` and a guess at the
+        lock: it counts on the same brake as the household code, per device, and a device that
+        is blocked is refused (`429`) before the password is looked at, the right one included.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonalPassword" }
+      responses:
+        "204": { description: Open, for this device and this profile. }
+        "401":
+          description: Not the password.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: The profile has no personal library yet.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyCodes" }
+
+  /libraries/personal/lock:
+    post:
+      operationId: lockPersonalLibrary
+      tags: [libraries]
+      summary: Close the personal library on this device.
+      description: |
+        The key is let go of as soon as no session holds it. Closing what is not open is
+        closing it. Changing profile on the device does the same without being asked.
+      responses:
+        "204": { description: Closed. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
+
+  /libraries/personal/recover:
+    post:
+      operationId: recoverPersonalLibrary
+      tags: [libraries]
+      summary: Set a new password with the recovery key, when the password is forgotten.
+      description: |
+        The recovery key opens the library, the new password replaces the old one, and the
+        key is **spent**: the answer carries the one that replaces it. The library is open
+        afterwards. A key typed with other case, spaces instead of dashes or none at all is
+        the same key. A wrong one is `401` and counts on the brake of the passwords.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RecoverPersonalLibrary" }
+      responses:
+        "200":
+          description: The new recovery key, in the clear this once.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RecoveryKey" }
+        "400":
+          description: Not a recovery key, or a password shorter than eight characters.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: Not the recovery key of this library.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: The profile has no personal library.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyCodes" }
+
+  /libraries/personal/password:
+    put:
+      operationId: changePersonalPassword
+      tags: [libraries]
+      summary: Change the password of the personal library.
+      description: |
+        The current password opens the key and the new one seals it again; the files, which
+        the key encrypts and the password does not, are untouched. A wrong current password is
+        `401` and counts on the same brake.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/NewPersonalPassword" }
+      responses:
+        "204": { description: Changed. }
+        "400":
+          description: A new password shorter than eight characters.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: Not the current password.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: The profile has no personal library.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyCodes" }
+
+  /libraries/personal/color:
+    put:
+      operationId: colorPersonalLibrary
+      tags: [libraries]
+      summary: Choose the colour of the personal library.
+      description: |
+        A short lowercase word, as the palette of the screens will name it. Not a secret, so it
+        does not need the library to be open.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/PersonalLibraryColor" }
+      responses:
+        "204": { description: Changed. }
+        "400":
+          description: Not a word the palette can hold.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: The profile has no personal library.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+
+  /libraries/personal/{profileId}:
+    delete:
+      operationId: deletePersonalLibrary
+      tags: [libraries]
+      summary: Delete the personal library of a profile.
+      description: |
+        The principal's alone, and the principal never reads it. Irreversible: the library, the
+        envelopes that open it and every session that held it open go together. Removing the
+        right to import suspends a library and does not do this.
+      parameters:
+        - { name: profileId, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Deleted. }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404":
+          description: That profile has no personal library.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /devices:
     get:
@@ -3090,6 +3332,74 @@ components:
         code: { type: string, description: 4 to 8 characters, any. }
         codeAgain: { type: string }
       required: [recoveryCode, code, codeAgain]
+
+    Libraries:
+      type: object
+      properties:
+        libraries:
+          type: array
+          items: { $ref: "#/components/schemas/Library" }
+      required: [libraries]
+
+    Library:
+      type: object
+      properties:
+        id: { type: string, description: "`common`, or `personal:` and the profile's id." }
+        kind: { type: string, enum: [common, personal] }
+        state:
+          type: string
+          enum: [open, locked, absent, suspended]
+          description: |
+            `open` and `locked` are this device's: another device of the same profile may be
+            either. `absent`: the profile may have one and has not made it. `suspended`: it
+            lost the right to import, and the library waits for it.
+        color:
+          type: string
+          description: Only a personal library has one.
+      required: [id, kind, state]
+
+    NewPersonalLibrary:
+      type: object
+      properties:
+        password: { type: string, description: At least eight characters. }
+        color: { type: string }
+      required: [password, color]
+
+    RecoveryKey:
+      type: object
+      properties:
+        recoveryKey:
+          type: string
+          description: |
+            Thirteen groups of four letters and digits, without the ones mistaken for each
+            other. Written down by whoever owns the library: nothing here can show it again.
+      required: [recoveryKey]
+
+    PersonalPassword:
+      type: object
+      properties:
+        password: { type: string }
+      required: [password]
+
+    NewPersonalPassword:
+      type: object
+      properties:
+        current: { type: string }
+        next: { type: string, description: At least eight characters. }
+      required: [current, next]
+
+    RecoverPersonalLibrary:
+      type: object
+      properties:
+        recoveryKey: { type: string }
+        password: { type: string, description: The new password, at least eight characters. }
+      required: [recoveryKey, password]
+
+    PersonalLibraryColor:
+      type: object
+      properties:
+        color: { type: string }
+      required: [color]
 
     ReadingPreferences:
       type: object

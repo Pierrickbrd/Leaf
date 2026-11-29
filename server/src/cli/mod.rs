@@ -6,6 +6,7 @@
 
 pub mod device;
 pub mod env_file;
+pub mod library;
 pub mod profile;
 
 use std::collections::BTreeMap;

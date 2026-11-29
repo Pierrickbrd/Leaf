@@ -457,6 +457,15 @@ impl Profiles {
             // this file does not own, and a rebuilt table that lost it would leave a
             // deleted child's places on the disk.
             cx.execute("DELETE FROM progress WHERE profile_id = ?1", [id])?;
+            // What was set aside for a reader goes with the reader (`store::state`): the tables
+            // that hold it have no foreign key to `profile`, and a deleted child's places set
+            // aside for ninety days would be brought back by the scan that met the volume.
+            cx.execute("DELETE FROM progress_orphan WHERE profile_id = ?1", [id])?;
+            cx.execute("DELETE FROM direction_orphan WHERE profile_id = ?1", [id])?;
+            // `library.profile_id` is not a foreign key (the common library has none), so the
+            // personal library of a deleted profile — and the envelopes that wrap its key, which
+            // cascade — would stay in the index naming nobody. The files are the caller's to remove.
+            cx.execute("DELETE FROM library WHERE profile_id = ?1", [id])?;
             cx.execute("DELETE FROM profile WHERE id = ?1", [id])?;
             Ok(Ok(()))
         })

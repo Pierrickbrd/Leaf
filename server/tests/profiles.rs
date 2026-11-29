@@ -679,11 +679,12 @@ fn updating_a_profile_costs_five_statements() {
 }
 
 #[test]
-fn deleting_a_profile_costs_four_statements() {
+fn deleting_a_profile_costs_seven_statements() {
     let fx = Fixture::new();
     let p = fx.reader("A", "bleu").unwrap();
-    // Find, devices, progress, the profile itself.
-    assert_eq!(cost(&fx, |x| x.delete(&p.id)), 4);
+    // Find, devices, progress, what was set aside of its positions and of its directions, its
+    // personal library, the profile itself.
+    assert_eq!(cost(&fx, |x| x.delete(&p.id)), 7);
 }
 
 #[test]

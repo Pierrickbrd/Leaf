@@ -1121,6 +1121,33 @@ Read<Seating> seating(const QJsonObject &from);
 Read<DeviceSeat> deviceSeat(const QJsonObject &from);
 Read<QList<DeviceSeat>> deviceSeats(const QJsonObject &from);
 
+/// The libraries a profile may open. The common one is always there; a personal one is listed
+/// only to a profile that may have one, and what it says is what this device may do with it.
+enum class LibraryKind { Common, Personal, Other };
+/// `Other` for a word this client was not taught, read as the narrowest: closed. A state it
+/// cannot name must never open a library.
+enum class LibraryState { Open, Locked, Absent, Suspended, Other };
+
+struct Library {
+    /// `common`, or `personal:` and the owner's profile id.
+    QString id;
+    LibraryKind kind = LibraryKind::Other;
+    LibraryState state = LibraryState::Other;
+    /// A palette name; only a personal library has one.
+    std::optional<QString> color;
+};
+
+Read<Library> library(const QJsonObject &from);
+Read<QList<Library>> libraries(const QJsonObject &from);
+LibraryKind libraryKind(const QString &word);
+LibraryState libraryState(const QString &word);
+
+/// What `POST /libraries/personal` and `/libraries/personal/recover` answer with: the key that
+/// opens the library when its password is forgotten, in the clear this once. A body without it
+/// is refused, since a window that says « notez-la » over nothing would lose the one chance
+/// there is.
+Read<QString> recoveryKey(const QJsonObject &from);
+
 /// What `POST /profiles/code/recovery` and `/recover` answer with: the recovery code, in the
 /// clear this once. A body without it is refused, since a window that says « notez-le » over
 /// nothing would lose the one chance there is.

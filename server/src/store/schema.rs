@@ -323,8 +323,8 @@ pub const SCHEMA: &[&str] = &[
     r#"
     CREATE TABLE IF NOT EXISTS progress (
       profile_id  TEXT NOT NULL DEFAULT 'default' REFERENCES profile(id) ON DELETE CASCADE,
-      entry_id    TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
-      edition_id  TEXT NOT NULL REFERENCES edition(id) ON DELETE CASCADE,
+      entry_id    TEXT NOT NULL,
+      edition_id  TEXT NOT NULL,
       page        INTEGER NOT NULL,
       finished    INTEGER NOT NULL DEFAULT 0,
       times_finished INTEGER NOT NULL DEFAULT 0,
@@ -340,7 +340,7 @@ pub const SCHEMA: &[&str] = &[
     r#"
     CREATE TABLE IF NOT EXISTS profile_reading_choice (
       profile_id        TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
-      edition_id        TEXT NOT NULL REFERENCES edition(id) ON DELETE CASCADE,
+      edition_id        TEXT NOT NULL,
       reading_direction TEXT NOT NULL,
       PRIMARY KEY (profile_id, edition_id)
     )
@@ -392,6 +392,56 @@ pub const SCHEMA: &[&str] = &[
       content     BLOB,
       done        INTEGER NOT NULL DEFAULT 0,
       PRIMARY KEY (plan_id, seq)
+    )
+    "#,
+    // Positions and directions whose entry or edition left the index, set aside for
+    // `store::state::KEEP_DAYS` before they are forgotten. Apart from `progress` and not a flag
+    // in it, so that every query that counts positions by edition goes on counting only the
+    // ones that still point at something.
+    r#"
+    CREATE TABLE IF NOT EXISTS progress_orphan (
+      profile_id  TEXT NOT NULL,
+      entry_id    TEXT NOT NULL,
+      edition_id  TEXT NOT NULL,
+      page        INTEGER NOT NULL,
+      finished    INTEGER NOT NULL DEFAULT 0,
+      times_finished INTEGER NOT NULL DEFAULT 0,
+      updated_at  INTEGER NOT NULL,
+      orphaned_at INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, entry_id)
+    )
+    "#,
+    r#"
+    CREATE TABLE IF NOT EXISTS direction_orphan (
+      profile_id        TEXT NOT NULL,
+      edition_id        TEXT NOT NULL,
+      reading_direction TEXT NOT NULL,
+      orphaned_at       INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, edition_id)
+    )
+    "#,
+    // The libraries and what opens them (`store::personal`): the common one, and at most one
+    // personal for a profile. An envelope is the library's master key sealed by one way of
+    // reopening it; the table holds only sealed keys, never one in the clear.
+    r#"
+    CREATE TABLE IF NOT EXISTS library (
+      id         TEXT PRIMARY KEY,
+      profile_id TEXT,
+      color      TEXT,
+      created_at INTEGER NOT NULL
+    )
+    "#,
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_library_profile ON library(profile_id) WHERE profile_id IS NOT NULL",
+    r#"
+    CREATE TABLE IF NOT EXISTS envelope (
+      library_id TEXT NOT NULL REFERENCES library(id) ON DELETE CASCADE,
+      kind       TEXT NOT NULL CHECK (kind IN ('device','password','recovery')),
+      holder     TEXT NOT NULL,
+      salt       BLOB NOT NULL,
+      params     TEXT NOT NULL,
+      nonce      BLOB NOT NULL,
+      wrapped    BLOB NOT NULL,
+      PRIMARY KEY (library_id, kind, holder)
     )
     "#,
 ];
@@ -945,6 +995,89 @@ pub const MIGRATIONS: &[&[&str]] = &[
             done        INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (plan_id, seq)
         )",
+    ],
+    // 41 — the libraries and the envelopes that keep their keys. Also in SCHEMA.
+    &[
+        "CREATE TABLE IF NOT EXISTS library (
+            id         TEXT PRIMARY KEY,
+            profile_id TEXT,
+            color      TEXT,
+            created_at INTEGER NOT NULL
+        )",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_library_profile ON library(profile_id) WHERE profile_id IS NOT NULL",
+        "CREATE TABLE IF NOT EXISTS envelope (
+            library_id TEXT NOT NULL REFERENCES library(id) ON DELETE CASCADE,
+            kind       TEXT NOT NULL CHECK (kind IN ('device','password','recovery')),
+            holder     TEXT NOT NULL,
+            salt       BLOB NOT NULL,
+            params     TEXT NOT NULL,
+            nonce      BLOB NOT NULL,
+            wrapped    BLOB NOT NULL,
+            PRIMARY KEY (library_id, kind, holder)
+        )",
+    ],
+    // 42 — what a reader keeps stops hanging off the index. A position and a chosen direction
+    // name an entry or an edition by its identifier and are no longer tied to its row, so that
+    // the index can be thrown away without them (`store::state`). One transaction, and the `_new`
+    // tables have no `IF NOT EXISTS` for the reason migration 28 gave.
+    &[
+        r#"
+        CREATE TABLE progress_new (
+          profile_id  TEXT NOT NULL DEFAULT 'default' REFERENCES profile(id) ON DELETE CASCADE,
+          entry_id    TEXT NOT NULL,
+          edition_id  TEXT NOT NULL,
+          page        INTEGER NOT NULL,
+          finished    INTEGER NOT NULL DEFAULT 0,
+          times_finished INTEGER NOT NULL DEFAULT 0,
+          updated_at  INTEGER NOT NULL,
+          PRIMARY KEY (profile_id, entry_id)
+        )
+        "#,
+        r#"
+        INSERT INTO progress_new
+           (profile_id, entry_id, edition_id, page, finished, times_finished, updated_at)
+         SELECT profile_id, entry_id, edition_id, page, finished, times_finished, updated_at
+           FROM progress
+        "#,
+        "DROP TABLE progress",
+        "ALTER TABLE progress_new RENAME TO progress",
+        "CREATE INDEX IF NOT EXISTS ix_progress_edition ON progress(edition_id, finished)",
+        r#"
+        CREATE TABLE profile_reading_choice_new (
+          profile_id        TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+          edition_id        TEXT NOT NULL,
+          reading_direction TEXT NOT NULL,
+          PRIMARY KEY (profile_id, edition_id)
+        )
+        "#,
+        "INSERT INTO profile_reading_choice_new SELECT profile_id, edition_id, reading_direction FROM profile_reading_choice",
+        "DROP TABLE profile_reading_choice",
+        "ALTER TABLE profile_reading_choice_new RENAME TO profile_reading_choice",
+    ],
+    // 43 — what leaves the index is set aside for a while before it is forgotten. Also in SCHEMA.
+    &[
+        r#"
+        CREATE TABLE IF NOT EXISTS progress_orphan (
+          profile_id  TEXT NOT NULL,
+          entry_id    TEXT NOT NULL,
+          edition_id  TEXT NOT NULL,
+          page        INTEGER NOT NULL,
+          finished    INTEGER NOT NULL DEFAULT 0,
+          times_finished INTEGER NOT NULL DEFAULT 0,
+          updated_at  INTEGER NOT NULL,
+          orphaned_at INTEGER NOT NULL,
+          PRIMARY KEY (profile_id, entry_id)
+        )
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS direction_orphan (
+          profile_id        TEXT NOT NULL,
+          edition_id        TEXT NOT NULL,
+          reading_direction TEXT NOT NULL,
+          orphaned_at       INTEGER NOT NULL,
+          PRIMARY KEY (profile_id, edition_id)
+        )
+        "#,
     ],
 ];
 

@@ -3997,7 +3997,9 @@ fn a_volume_renamed_keeps_the_place_its_reader_stopped_at() {
     let report = library.scan();
 
     assert_eq!(1, library.count("entry"));
-    assert_eq!(1, report.progress_carried);
+    // The folder's `volumes.json` followed the volume to its new name by its size, so it is the
+    // same entry and there is nothing to carry: the position never left it.
+    assert_eq!(0, report.progress_carried);
     assert_eq!(0, report.progress_lost);
     assert_eq!(Some(42), library.place());
 }
@@ -4070,11 +4072,13 @@ fn pruning_fills_its_temporary_table_once_and_not_twice() {
     let cost = library.db.statements() - before;
 
     assert_eq!(11, second.entries);
-    // Measured both ways, which is the only reason this bound means anything: 91 statements
-    // as it stands, 105 with the second filling put back. A bound that both shapes passed
-    // would attest nothing at all.
+    // Measured both ways, which is the only reason this bound means anything: 103 statements
+    // as it stands, 117 with the second filling put back. A bound that both shapes passed
+    // would attest nothing at all. (The ten more than before are the same ten whatever the
+    // library holds: bringing back, setting aside and forgetting what readers kept, in
+    // `store::state` — not one of them per entry.)
     assert!(
-        cost < 100,
+        cost < 110,
         "a prune of eleven kept entries took {cost} statements"
     );
 }
@@ -4320,6 +4324,193 @@ fn a_folder_renamed_by_hand_keeps_the_places_even_when_volumes_are_of_one_size()
 
     assert_eq!(2, library.count("entry"));
     assert_eq!(0, report.progress_lost);
-    assert_eq!(2, report.progress_carried);
+    // `volumes.json` travels with the folder and names each volume by its own name, so the
+    // identifiers did not move and nothing had to be carried.
+    assert_eq!(0, report.progress_carried);
     assert_eq!(2, library.count("progress"));
+}
+
+fn entry_ids(db: &Arc<Db>) -> Vec<(String, String)> {
+    db.read(|cx| {
+        cx.query("SELECT file, id FROM entry ORDER BY file", [], |r| {
+            Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+        })
+    })
+    .unwrap()
+}
+
+/// An index lost, or one rebuilt at every opening, used to give every volume another identifier:
+/// a drawn one lived in the index alone. The folder keeps them now (`volumes.json`).
+#[test]
+fn volumes_keep_their_identifiers_when_the_index_is_thrown_away() {
+    let library = Library::new();
+    archive(&library.folder("Bleach").join("Tome 1.cbz"), 3, None);
+    archive(&library.folder("Bleach").join("Tome 2.cbz"), 4, None);
+    library.scan();
+    let before = entry_ids(&library.db);
+    assert_eq!(before.len(), 2);
+    assert!(library
+        .dir
+        .path()
+        .join("library/Bleach/volumes.json")
+        .is_file());
+
+    let fresh = Arc::new(Db::open_memory().unwrap());
+    Scanner::new(Arc::clone(&fresh), true)
+        .scan(&[library.dir.path().join("library")])
+        .unwrap();
+    assert_eq!(entry_ids(&fresh), before);
+}
+
+/// A name is not what a volume is: renamed, and another put under the old name, the two must
+/// not be given the same identifier — which is what deriving it from the name would do.
+#[test]
+fn a_new_file_under_the_name_of_a_renamed_volume_is_not_that_volume() {
+    let library = Library::new();
+    archive(&library.folder("Bleach").join("Tome 1.cbz"), 3, None);
+    library.scan();
+    let first = entry_ids(&library.db)[0].1.clone();
+    std::fs::rename(
+        library.folder("Bleach").join("Tome 1.cbz"),
+        library.folder("Bleach").join("Tome 1 bis.cbz"),
+    )
+    .unwrap();
+    archive(&library.folder("Bleach").join("Tome 1.cbz"), 5, None);
+    library.scan();
+
+    let ids = entry_ids(&library.db);
+    assert_eq!(ids.len(), 2);
+    assert_ne!(ids[0].1, ids[1].1);
+    let renamed = ids
+        .iter()
+        .find(|(f, _)| f.ends_with("Tome 1 bis.cbz"))
+        .unwrap();
+    assert_eq!(renamed.1, first, "the renamed volume is still itself");
+}
+
+/// A ledger nobody can read is not written over: what it said is not known, and the volumes
+/// keep the identifiers the index has.
+#[test]
+fn an_unreadable_ledger_is_said_and_left_as_it_is() {
+    let library = Library::new();
+    archive(&library.folder("Bleach").join("Tome 1.cbz"), 3, None);
+    library.write("Bleach/volumes.json", "{ not json");
+    let report = library.scan();
+    assert!(report
+        .disregarded
+        .iter()
+        .any(|d| d.contains("volumes.json")));
+    assert_eq!(
+        std::fs::read_to_string(library.dir.path().join("library/Bleach/volumes.json")).unwrap(),
+        "{ not json"
+    );
+    assert_eq!(library.count("entry"), 1);
+}
+
+/// A folder copied with its `volumes.json` carries the original's identifiers. Taking them would
+/// give the copy the original's reading positions, whichever of the two is scanned first.
+#[test]
+fn a_copied_folder_does_not_take_the_identifiers_of_the_original() {
+    let library = Library::new();
+    archive(&library.folder("Bleach").join("Tome 1.cbz"), 3, None);
+    library.scan();
+    library.stopped_at(42);
+    let original = entry_ids(&library.db)[0].1.clone();
+
+    // Sorted before the original, so the copy is met first.
+    std::fs::create_dir_all(library.dir.path().join("library/Aleach")).unwrap();
+    // Not its `work.json`: a duplicated folder identity is its own, older, case (`identity`).
+    for f in ["Tome 1.cbz", "volumes.json"] {
+        let from = library.dir.path().join("library/Bleach").join(f);
+        if from.exists() {
+            std::fs::copy(&from, library.dir.path().join("library/Aleach").join(f)).unwrap();
+        }
+    }
+    library.scan();
+
+    let ids = entry_ids(&library.db);
+    assert_eq!(ids.len(), 2, "{ids:?}");
+    assert_eq!(
+        ids.iter().find(|(f, _)| f.contains("Bleach")).unwrap().1,
+        original,
+        "the original keeps its identifier"
+    );
+    assert_eq!(Some(42), library.place());
+}
+
+/// A scan that does not meet a volume does not forget where its reader stopped: the position is
+/// set aside, and the scan that meets the volume again brings it back. A disk not yet mounted, a
+/// folder moved and put back — the one thing a scan cannot rebuild must not depend on one sighting.
+#[test]
+fn a_position_whose_volume_goes_missing_comes_back_with_the_volume() {
+    let library = Library::new();
+    archive(&library.folder("Bleach").join("Tome 1.cbz"), 3, None);
+    archive(&library.folder("Bleach").join("Tome 2.cbz"), 3, None);
+    library.scan();
+    library.stopped_at(42);
+    assert_eq!(Some(42), library.place());
+
+    std::fs::rename(
+        library.folder("Bleach").join("Tome 1.cbz"),
+        library.dir.path().join("Tome 1.cbz"),
+    )
+    .unwrap();
+    std::fs::rename(
+        library.folder("Bleach").join("Tome 2.cbz"),
+        library.dir.path().join("Tome 2.cbz"),
+    )
+    .unwrap();
+    let report = library.scan();
+    assert_eq!(
+        0,
+        library.count("progress"),
+        "nothing points at a volume that is not there"
+    );
+    // `stopped_at` leaves a position in each of the two volumes.
+    assert_eq!(
+        2,
+        library.count("progress_orphan"),
+        "but it is not forgotten"
+    );
+    assert_eq!(2, report.progress_lost);
+
+    std::fs::rename(
+        library.dir.path().join("Tome 1.cbz"),
+        library.folder("Bleach").join("Tome 1.cbz"),
+    )
+    .unwrap();
+    std::fs::rename(
+        library.dir.path().join("Tome 2.cbz"),
+        library.folder("Bleach").join("Tome 2.cbz"),
+    )
+    .unwrap();
+    library.scan();
+    assert_eq!(Some(42), library.place());
+    assert_eq!(0, library.count("progress_orphan"));
+}
+
+/// And after ninety days of not being found, it is forgotten.
+#[test]
+fn a_position_missing_for_ninety_days_is_forgotten_and_one_missing_for_less_is_not() {
+    use leaf_server::store::state::{set_aside_orphans, KEEP_DAYS};
+    let library = Library::new();
+    archive(&library.folder("Bleach").join("Tome 1.cbz"), 3, None);
+    library.scan();
+    library.stopped_at(7);
+    std::fs::remove_file(library.folder("Bleach").join("Tome 1.cbz")).unwrap();
+    library.scan();
+    assert_eq!(1, library.count("progress_orphan"));
+
+    let day = 24 * 60 * 60 * 1000;
+    let now = leaf_server::store::state::now_ms();
+    library
+        .db
+        .write(|cx| set_aside_orphans(cx, now + (KEEP_DAYS - 1) * day))
+        .unwrap();
+    assert_eq!(1, library.count("progress_orphan"), "89 days: still kept");
+    library
+        .db
+        .write(|cx| set_aside_orphans(cx, now + (KEEP_DAYS + 1) * day))
+        .unwrap();
+    assert_eq!(0, library.count("progress_orphan"), "91 days: forgotten");
 }

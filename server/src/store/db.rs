@@ -112,6 +112,10 @@ impl<'a> Cx<'a> {
 /// half-rebuilt.
 pub struct Db {
     path: PathBuf,
+    /// An index that lives in memory and nowhere else: a personal library's, which must leave
+    /// nothing on the disk that names a title. Its readers are the writer, taken in turn: a
+    /// private in-memory database is one connection's, and a second would open an empty one.
+    in_memory: bool,
     writer: Mutex<Connection>,
     readers: Mutex<Vec<Connection>>,
     statements: AtomicU64,
@@ -167,6 +171,24 @@ impl Db {
 
         let db = Db {
             path: path.to_path_buf(),
+            in_memory: false,
+            writer: Mutex::new(writer),
+            readers: Mutex::new(Vec::new()),
+            statements: AtomicU64::new(0),
+        };
+        db.prepare()?;
+        Ok(db)
+    }
+
+    /// An index in memory, empty, with the same schema and the same collation as the one on the
+    /// disk, that is gone when the last handle to it is. Nothing is written to a file: the
+    /// personal library's index is rebuilt on opening and let go of on closing.
+    pub fn open_memory() -> Result<Self> {
+        let writer = with_collation(Connection::open_in_memory()?)?;
+        writer.execute_batch("PRAGMA foreign_keys = ON;")?;
+        let db = Db {
+            path: PathBuf::from(":memory:"),
+            in_memory: true,
             writer: Mutex::new(writer),
             readers: Mutex::new(Vec::new()),
             statements: AtomicU64::new(0),
@@ -268,6 +290,16 @@ impl Db {
     where
         F: FnOnce(&Cx<'_>) -> Result<T>,
     {
+        if self.in_memory {
+            let guard = self
+                .writer
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            return f(&Cx {
+                conn: &guard,
+                counter: &self.statements,
+            });
+        }
         let conn = self.checkout()?;
         let result = f(&Cx {
             conn: &conn,

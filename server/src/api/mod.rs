@@ -11,6 +11,7 @@ pub mod folders;
 pub mod format;
 pub mod intake;
 pub mod keys;
+pub mod libraries;
 pub mod linking;
 pub mod local_drop;
 pub mod pages;
@@ -21,6 +22,7 @@ pub mod reimport;
 pub mod relocate;
 pub mod renames;
 pub mod routes;
+pub mod scope;
 pub mod throttle;
 
 /// A fault in the request rather than in the server.
