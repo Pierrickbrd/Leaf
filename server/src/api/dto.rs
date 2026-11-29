@@ -962,6 +962,13 @@ pub struct RecoverPersonalDto {
     pub password: String,
 }
 
+/// The recovery key that opens the sealed common library. No `Debug`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnlockCommuneDto {
+    pub recovery_key: String,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ColorDto {

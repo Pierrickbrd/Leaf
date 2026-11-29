@@ -203,7 +203,7 @@ impl<'a> CoverChoice<'a> {
         })?;
         Ok(path.map(|p| {
             let path = PathBuf::from(p);
-            let archive = path.is_file();
+            let archive = crate::store::vfs::is_file(&path);
             Place { path, archive }
         }))
     }
@@ -235,7 +235,7 @@ fn write_choice(place: &Place, bytes: &[u8]) -> Result<()> {
 fn remove_own(place: &Place, keep: Option<&Path>) -> Result<()> {
     for old in covers::own_files(&place.path, place.archive) {
         if Some(old.as_path()) != keep {
-            std::fs::remove_file(old)?;
+            crate::store::vfs::remove_file(old)?;
         }
     }
     Ok(())

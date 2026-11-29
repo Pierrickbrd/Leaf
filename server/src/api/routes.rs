@@ -110,6 +110,8 @@ pub struct AppState {
     pub bulk: Arc<BulkImport>,
     /// The personal library this state answers for, when it answers for one.
     pub personal: Option<Arc<super::scope::Personal>>,
+    /// The common library's life when it is sealed: what opens it, and what answers until it is.
+    pub commune: Arc<super::commune::Commune>,
     pub drop: Arc<LocalDrop>,
     /// The ceiling on a single upload. Nothing is streamed to disk without one: an
     /// unbounded upload is a way to fill a disk that needs no bug at all, only patience.
@@ -170,6 +172,7 @@ impl AppState {
             runtimes: Arc::new(super::scope::Runtimes::new()),
             personal_root: None,
             personal: None,
+            commune: Arc::new(super::commune::Commune::clear()),
             // The safe guess would be `false`, but every state built without saying where it
             // listens is a test's, and the binary always says: `main.rs` calls `bound_to`.
             loopback: true,
@@ -220,6 +223,26 @@ impl AppState {
             tracing::info!("Trusting X-Forwarded-For — only correct when a proxy sets it");
         }
         self.trust_proxy = trust;
+        self
+    }
+
+    /// The common library sealed: its files are mounted at the roots the commune reserved, and
+    /// nothing is read from them until it is opened. The scanner, the intake and the folder import
+    /// are built on those roots now, which is why this is a builder and not a thing a request does.
+    pub fn with_commune(
+        mut self,
+        commune: super::commune::Commune,
+        all_dimensions: bool,
+        drop_folder: Option<std::path::PathBuf>,
+    ) -> Self {
+        if let Some((library, inbox)) = commune.roots() {
+            let (library, inbox) = (library.to_path_buf(), inbox.to_path_buf());
+            let ceiling = self.max_upload_bytes;
+            self = self
+                .with_library(vec![library.clone()], all_dimensions)
+                .with_import(&inbox, &library, drop_folder, ceiling);
+        }
+        self.commune = Arc::new(commune);
         self
     }
 
@@ -274,6 +297,7 @@ pub fn router(state: AppState) -> Router {
             get(profiles::get_reading).put(profiles::put_reading),
         )
         .route("/libraries", get(libraries::list_libraries))
+        .route("/libraries/common/unlock", post(super::commune::unlock))
         .route("/libraries/personal", post(libraries::create_personal))
         .route("/libraries/personal/unlock", post(libraries::unlock))
         .route("/libraries/personal/lock", post(libraries::lock))
@@ -377,6 +401,10 @@ pub fn router(state: AppState) -> Router {
                 .delete(forget_progress),
         )
         .route_layer(axum::middleware::from_fn(super::scope::refuse_unscoped))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            super::commune::gate,
+        ))
         .with_state(state)
         .layer(axum::middleware::map_response(never_sniffed))
 }
@@ -1396,6 +1424,11 @@ async fn download_entry_file(
 /// volume larger than what is free took the server down. `receive_import_file` streams
 /// the other way for exactly this reason.
 async fn stream_file(path: &str, name: &str) -> Result<Response, Failure> {
+    // A volume of a sealed library is not on a disk: it is opened through the library, and
+    // opened blocks by blocks, each one unsealed as it is sent.
+    if crate::store::vfs::is_mounted(path) {
+        return stream_sealed(path, name).await;
+    }
     let file = match tokio::fs::File::open(path).await {
         Ok(it) => it,
         // A volume taken off the disk between two scans is a thing that is not there, which
@@ -1434,6 +1467,68 @@ async fn stream_file(path: &str, name: &str) -> Result<Response, Failure> {
         .body(Body::from_stream(
             tokio_util::io::ReaderStream::with_capacity(file, 64 * 1024),
         ))
+        .map_err(|e| Failure::Unhandled(e.into()))
+}
+
+/// [`stream_file`] for a path inside a sealed library: read a chunk at a time on a blocking
+/// thread, since unsealing is work and not waiting, and handed to the wire as it comes.
+async fn stream_sealed(path: &str, name: &str) -> Result<Response, Failure> {
+    const CHUNK: usize = 256 * 1024;
+    let at = std::path::PathBuf::from(path);
+    let (reader, length) = tokio::task::spawn_blocking(move || {
+        let meta = crate::store::vfs::metadata(&at)?;
+        if !meta.is_file() {
+            return Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        }
+        Ok((crate::store::vfs::open(&at)?, meta.len()))
+    })
+    .await
+    .map_err(|e| Failure::Unhandled(anyhow::anyhow!("the task did not finish: {e}")))?
+    .map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Failure::Missing("this entry's file is not there any more")
+        } else {
+            Failure::Unhandled(e.into())
+        }
+    })?;
+
+    let chunks = futures_util::stream::unfold(Some(reader), |held| async move {
+        let mut reader = held?;
+        let read = tokio::task::spawn_blocking(move || {
+            let mut buffer = vec![0u8; CHUNK];
+            let mut filled = 0;
+            // A chunk is whole unless the file ends: a short read mid-file would send a short
+            // piece, which is allowed, but a whole chunk is fewer trips through the stream.
+            while filled < CHUNK {
+                match std::io::Read::read(&mut reader, &mut buffer[filled..]) {
+                    Ok(0) => break,
+                    Ok(n) => filled += n,
+                    Err(e) => return (reader, Err(e)),
+                }
+            }
+            buffer.truncate(filled);
+            (reader, Ok(buffer))
+        })
+        .await;
+        match read {
+            Ok((reader, Ok(bytes))) if bytes.is_empty() => {
+                drop(reader);
+                None
+            }
+            Ok((reader, Ok(bytes))) => Some((
+                Ok::<_, std::io::Error>(axum::body::Bytes::from(bytes)),
+                Some(reader),
+            )),
+            Ok((_, Err(e))) => Some((Err(e), None)),
+            Err(e) => Some((Err(std::io::Error::other(e.to_string())), None)),
+        }
+    });
+
+    Response::builder()
+        .header(axum::http::header::CONTENT_TYPE, "application/octet-stream")
+        .header(axum::http::header::CONTENT_DISPOSITION, attachment(name))
+        .header(axum::http::header::CONTENT_LENGTH, length)
+        .body(Body::from_stream(chunks))
         .map_err(|e| Failure::Unhandled(e.into()))
 }
 
@@ -2205,6 +2300,7 @@ async fn receive_staged_file(
 
     let target = {
         let state = state.clone();
+        let id = id.clone();
         match blocking(move || Ok(state.intake.writing_at(&id, from))).await? {
             Ok((path, _)) => path,
             Err(ReceiveError::BadOffset(offset)) => {
@@ -2233,6 +2329,11 @@ async fn receive_staged_file(
         .to_string_lossy()
         .to_string();
     let received = stream_to(body, target, from, state.max_upload_bytes).await?;
+    // A file received into a sealed library is sealed once it is whole.
+    {
+        let state = state.clone();
+        blocking(move || state.intake.seal_if_whole(&id)).await?;
+    }
     Ok(Json(serde_json::json!({ "path": name, "received": received })).into_response())
 }
 
@@ -2273,6 +2374,10 @@ async fn receive_entry(
 
     Ok(Json(
         blocking(move || {
+            // Whole: nothing more comes down this road. Into a sealed library it is sealed now.
+            if let Some(sealed) = crate::store::vfs::finish_partial(staging.path()) {
+                sealed?;
+            }
             let proposal = state.intake.propose_for(staging.path())?;
             staging.keep();
             Ok(proposal)

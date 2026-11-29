@@ -420,6 +420,16 @@ pub const SCHEMA: &[&str] = &[
       PRIMARY KEY (profile_id, edition_id)
     )
     "#,
+    // When a volume joined the library: the one fact about a volume that no file says. `entry`
+    // carries it for the queries, and this keeps it for the day the index is not there; see
+    // `store::state` and migration 44.
+    r#"
+    CREATE TABLE IF NOT EXISTS entry_arrival (
+      entry_id      TEXT PRIMARY KEY,
+      added_at      INTEGER NOT NULL,
+      missing_since INTEGER
+    )
+    "#,
     // The libraries and what opens them (`store::personal`): the common one, and at most one
     // personal for a profile. An envelope is the library's master key sealed by one way of
     // reopening it; the table holds only sealed keys, never one in the clear.
@@ -428,7 +438,10 @@ pub const SCHEMA: &[&str] = &[
       id         TEXT PRIMARY KEY,
       profile_id TEXT,
       color      TEXT,
-      created_at INTEGER NOT NULL
+      created_at INTEGER NOT NULL,
+      -- Where the common library is on its way to being sealed: clear, sealing, sealed. Only its
+      -- row says anything else (`store::personal::Phase`).
+      phase      TEXT NOT NULL DEFAULT 'clear' CHECK (phase IN ('clear','sealing','sealed'))
     )
     "#,
     "CREATE UNIQUE INDEX IF NOT EXISTS ux_library_profile ON library(profile_id) WHERE profile_id IS NOT NULL",
@@ -445,6 +458,87 @@ pub const SCHEMA: &[&str] = &[
     )
     "#,
 ];
+
+/// The tables the scan rebuilds, and the journals that name paths: everything of a library that
+/// says what is in it. The others — the profiles, the devices, the readers' positions, the
+/// libraries and their envelopes — are what a reader keeps, and say nothing of the files.
+///
+/// A sealed library keeps the first group in memory and the second in a file
+/// (`Db::open_sealed`), so which table is which is written here once and not guessed at.
+pub const INDEX_TABLES: &[&str] = &[
+    "universe",
+    "work",
+    "work_genre",
+    "work_author",
+    "work_artist",
+    "work_tag",
+    "search_ref",
+    "edition",
+    "arc",
+    "entry",
+    "entry_author",
+    "entry_artist",
+    "chapter",
+    "page",
+    "reading_order",
+    "reading_order_step",
+    "import_origin",
+    "replaced_file",
+    "rename_plan",
+    "rename_step",
+    "search",
+];
+
+/// The tables of the index that are a record of what was done to the files and not of what is in
+/// them (`store::index`): a scan does not read them back, so throwing the index away keeps them.
+pub const JOURNAL_TABLES: &[&str] = &[
+    "import_origin",
+    "replaced_file",
+    "rename_plan",
+    "rename_step",
+];
+
+/// The table a `CREATE` statement of [`SCHEMA`] is about: the one it makes, or the one its index
+/// is on. `None` for anything else, such as a seed row.
+fn table_of(sql: &str) -> Option<String> {
+    let words: Vec<&str> = sql.split_whitespace().collect();
+    let lower = |i: usize| words.get(i).map(|w| w.to_lowercase());
+    let named = |w: &str| {
+        w.trim_end_matches('(')
+            .split('(')
+            .next()
+            .unwrap_or(w)
+            .to_string()
+    };
+    if lower(0).as_deref() != Some("create") {
+        return None;
+    }
+    let mut at = 1;
+    if lower(at).as_deref() == Some("unique") {
+        at += 1;
+    }
+    match lower(at).as_deref() {
+        Some("table") => {
+            // CREATE TABLE IF NOT EXISTS name
+            let skip = if lower(at + 1).as_deref() == Some("if") {
+                4
+            } else {
+                1
+            };
+            words.get(at + skip).map(|w| named(w))
+        }
+        Some("index") => {
+            let on = words.iter().position(|w| w.eq_ignore_ascii_case("on"))?;
+            words.get(on + 1).map(|w| named(w))
+        }
+        _ => None,
+    }
+}
+
+/// Whether a statement of [`SCHEMA`] makes something of the index (see [`INDEX_TABLES`]).
+pub fn is_index_statement(sql: &str) -> bool {
+    table_of(sql).is_some_and(|table| INDEX_TABLES.contains(&table.as_str()))
+}
 
 /// The search index, as an FTS5 table.
 ///
@@ -1078,6 +1172,28 @@ pub const MIGRATIONS: &[&[&str]] = &[
           PRIMARY KEY (profile_id, edition_id)
         )
         "#,
+    ],
+    // 44 — when a volume arrived is kept beside the readers' state and not only in the index. It
+    // is the one thing a scan cannot rebuild (`entry.added_at` is « set once, on arrival »), so
+    // an index thrown away used to reset every volume to the day of the scan. Also in SCHEMA.
+    &[
+        r#"
+        CREATE TABLE IF NOT EXISTS entry_arrival (
+          entry_id      TEXT PRIMARY KEY,
+          added_at      INTEGER NOT NULL,
+          missing_since INTEGER
+        )
+        "#,
+        "INSERT OR IGNORE INTO entry_arrival (entry_id, added_at)
+         SELECT id, added_at FROM entry WHERE added_at IS NOT NULL",
+    ],
+    // 45 — how far the common library is into being sealed. Written before the first file is
+    // touched and moved to `sealed` only once every object has been read back and compared, so a
+    // cut in the middle is a `sealing` that the same command resumes, and never a library the
+    // server believes sealed while half of it is still in the clear. Also in SCHEMA.
+    &[
+        "ALTER TABLE library ADD COLUMN phase TEXT NOT NULL DEFAULT 'clear'
+         CHECK (phase IN ('clear','sealing','sealed'))",
     ],
 ];
 

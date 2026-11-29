@@ -23,14 +23,14 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Mutex, OnceLock};
 
 use anyhow::{bail, Context, Result};
 use rusqlite::{Connection, OpenFlags, Params, Row, Transaction};
 
 use super::schema::{
-    adds_work_age, last_migration_of_old_count, schema_version, LEAF_APPLICATION_ID, MIGRATIONS,
-    SCHEMA, SEARCH_SCHEMA,
+    adds_work_age, is_index_statement, last_migration_of_old_count, schema_version, INDEX_TABLES,
+    LEAF_APPLICATION_ID, MIGRATIONS, SCHEMA, SEARCH_SCHEMA,
 };
 use super::text::search_key;
 use crate::metadata::age::age_of;
@@ -119,7 +119,13 @@ pub struct Db {
     writer: Mutex<Connection>,
     readers: Mutex<Vec<Connection>>,
     statements: AtomicU64,
+    /// Where the journals go when they must be somewhere safe *now* (`store::journal`): set once,
+    /// by a sealed library that has opened. Nothing for any other index.
+    journal_sink: OnceLock<JournalSink>,
 }
+
+/// What [`Db::journaled`] calls.
+pub type JournalSink = Box<dyn Fn(&Db) + Send + Sync>;
 
 /// Alphabetical order for a library that is not written in ASCII.
 ///
@@ -175,9 +181,24 @@ impl Db {
             writer: Mutex::new(writer),
             readers: Mutex::new(Vec::new()),
             statements: AtomicU64::new(0),
+            journal_sink: OnceLock::new(),
         };
         db.prepare()?;
         Ok(db)
+    }
+
+    /// Says where the journals are kept when they cannot wait for the next tick. Once: a second
+    /// call changes nothing.
+    pub fn keep_journals_with(&self, sink: JournalSink) {
+        let _ = self.journal_sink.set(sink);
+    }
+
+    /// A journal was just written and the next thing to happen to the files depends on it being
+    /// kept: the plan of a rename, before its first step. A no-op where journals are not sealed.
+    pub fn journaled(&self) {
+        if let Some(sink) = self.journal_sink.get() {
+            sink(self);
+        }
     }
 
     /// An index in memory, empty, with the same schema and the same collation as the one on the
@@ -185,16 +206,107 @@ impl Db {
     /// personal library's index is rebuilt on opening and let go of on closing.
     pub fn open_memory() -> Result<Self> {
         let writer = with_collation(Connection::open_in_memory()?)?;
-        writer.execute_batch("PRAGMA foreign_keys = ON;")?;
+        // A sort or a temporary table too large for the page cache would otherwise spill into a
+        // file in the temporary folder, and what a personal library sorts is its titles.
+        writer.execute_batch("PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;")?;
         let db = Db {
             path: PathBuf::from(":memory:"),
             in_memory: true,
             writer: Mutex::new(writer),
             readers: Mutex::new(Vec::new()),
             statements: AtomicU64::new(0),
+            journal_sink: OnceLock::new(),
         };
         db.prepare()?;
         Ok(db)
+    }
+
+    /// A sealed library's database: the index in memory, and what readers keep in a file
+    /// attached beside it.
+    ///
+    /// The file is opened first as any other start opens it — created, migrated, refused if a
+    /// newer Leaf wrote it — and let go of; then a private in-memory database is made with the
+    /// tables of the index only ([`INDEX_TABLES`]) and the file attached to it under the name
+    /// `state`. SQLite looks a table up in `main` first and in the attached files after, so
+    /// **no query changes**: `entry` is the memory's, `progress` is the file's, and a join of
+    /// the two is the same statement it was when they shared a file. What the file holds of
+    /// the index — tables it has, empty — is shadowed by the memory's and never written.
+    ///
+    /// Nothing that names a title reaches a disk: the index is gone with the process, and
+    /// rebuilt from the sealed files the next time the library opens. What does reach the
+    /// disk is a reading position, which names an entry by an identifier, and a profile.
+    pub fn open_sealed(state: &Path) -> Result<Self> {
+        drop(Db::open(state)?);
+        let path = state
+            .to_str()
+            .with_context(|| format!("{} is not a path SQLite can attach", state.display()))?;
+        let writer = with_collation(Connection::open_in_memory()?)?;
+        // `temp_store`: the same reason as `open_memory`, and the temporary tables of a scan live
+        // on this connection too — the attached file's own are not used.
+        writer.execute_batch(
+            "PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY;",
+        )?;
+        writer
+            .execute("ATTACH DATABASE ?1 AS state", [path])
+            .with_context(|| format!("attaching {}", state.display()))?;
+        writer.execute_batch("PRAGMA state.synchronous = NORMAL;")?;
+        for statement in SCHEMA.iter().copied().filter(|s| is_index_statement(s)) {
+            writer
+                .execute_batch(statement)
+                .with_context(|| format!("making the index: {}", first_line(statement)))?;
+        }
+        for statement in SEARCH_SCHEMA {
+            writer.execute_batch(statement)?;
+        }
+        Ok(Db {
+            path: PathBuf::from(":memory:"),
+            in_memory: true,
+            writer: Mutex::new(writer),
+            readers: Mutex::new(Vec::new()),
+            statements: AtomicU64::new(0),
+            journal_sink: OnceLock::new(),
+        })
+    }
+
+    /// Empties the tables of the index that this file holds, and rewrites the file so that what
+    /// they held is not left in it: the step that makes a library's state file say nothing of
+    /// the files once they are sealed. Run on a file-backed database, never on a sealed one.
+    pub fn scrub_index(&self) -> Result<()> {
+        // Before the deletes and not after: it is what makes a deleted row overwritten with zeros
+        // instead of left in a free page, and it only applies to what is deleted from here on.
+        {
+            let guard = self
+                .writer
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            guard.execute_batch("PRAGMA secure_delete = ON;")?;
+        }
+        self.write(|cx| {
+            // The FTS table first: it holds the titles a second time.
+            for table in INDEX_TABLES.iter().rev() {
+                cx.run(&format!("DELETE FROM {table}"))?;
+            }
+            Ok(())
+        })?;
+        let guard = self
+            .writer
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // The file is rewritten, then the log is emptied into it and truncated. The checkpoint
+        // is *asked* whether it finished: it reports a reader that held it back rather than
+        // failing, and a log still holding the old pages is the titles still on the disk.
+        guard.execute_batch("VACUUM;")?;
+        let (busy, log, moved): (i64, i64, i64) =
+            guard.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })?;
+        if busy != 0 || (log > 0 && log != moved) {
+            bail!(
+                "the log could not be emptied into the file (busy {busy}, {moved} of {log} \
+                 pages): another connection holds the database, so it is not scrubbed"
+            );
+        }
+        Ok(())
     }
 
     /// Creates what is missing and applies what this database has not seen.

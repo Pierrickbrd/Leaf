@@ -311,7 +311,7 @@ impl<'a> Records<'a> {
     /// hand, and the import offered to overwrite it. A failure to follow is said and not
     /// raised — the volume is written, and a stale origin only makes the next import ask.
     fn write_entry_json(&self, file: &Path, entry: &EntryJson) -> Result<()> {
-        let was = std::fs::metadata(file).map(|m| m.len()).ok();
+        let was = crate::store::vfs::metadata(file).map(|m| m.len()).ok();
         cbz_writer::replace_sidecar(file, ENTRY_JSON, &sidecars::write(entry)?)?;
         self.follow_origin(file, was);
         Ok(())
@@ -325,7 +325,7 @@ impl<'a> Records<'a> {
         let Some(key) = crate::api::bulk_import::origin_key_of(library, file) else {
             return;
         };
-        let followed = std::fs::metadata(file)
+        let followed = crate::store::vfs::metadata(file)
             .map_err(anyhow::Error::from)
             .and_then(|m| crate::store::origins::follow(self.db, &key, was, m.len()));
         if let Err(e) = followed {
@@ -413,7 +413,7 @@ impl<'a> Records<'a> {
         } else {
             Vec::new()
         };
-        let was = std::fs::metadata(&file).map(|m| m.len()).ok();
+        let was = crate::store::vfs::metadata(&file).map(|m| m.len()).ok();
         let temporary = crate::store::files::beside(&file, "leaf-tmp");
         cbz_writer::rewrite_into(&file, &temporary, &add, &remove)?;
         // Read back before it replaces anything: a page that does not sort first would be a
@@ -424,12 +424,12 @@ impl<'a> Records<'a> {
             pages.len() == expected && pages.first().is_some_and(|p| p.name == name)
         });
         if !sound {
-            let _ = std::fs::remove_file(&temporary);
+            let _ = crate::store::vfs::remove_file(&temporary);
             return Err(crate::api::invalid(
                 "the volume cannot be given that cover: its pages would not read in order",
             ));
         }
-        std::fs::rename(&temporary, &file)
+        crate::store::vfs::replace(&temporary, &file)
             .map_err(|e| anyhow!("replacing {}: {e}", file.display()))?;
         tracing::info!(file = %file.display(), "cover page written");
         if shifted {
@@ -799,7 +799,7 @@ where
 /// The whole document and not a typed view of it, because the typed view is what threw away
 /// every field this version has not been taught — see [`sidecars::Document`].
 fn current(file: &Path) -> Result<sidecars::Document> {
-    match std::fs::read(file) {
+    match crate::store::vfs::read(file) {
         Ok(bytes) => Ok(sidecars::Document::of(&bytes)),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(sidecars::Document::default()),
         Err(e) => Err(anyhow::Error::new(e).context(format!("reading {}", file.display()))),
@@ -813,7 +813,7 @@ where
     let parent = file
         .parent()
         .ok_or_else(|| anyhow!("{} has no folder", file.display()))?;
-    std::fs::create_dir_all(parent)?;
+    crate::store::vfs::create_dir_all(parent)?;
     // Beside, then renamed: a scan reading this file mid-write would read a prefix,
     // fail to parse it, and report every field in it as missing.
     crate::store::files::write_whole(file, &document.written(value)?)?;

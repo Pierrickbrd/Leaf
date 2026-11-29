@@ -335,6 +335,91 @@ fn serve_listens_answers_health_and_stops_when_it_is_asked_to() {
     stop(&mut server, Ask::Terminate);
 }
 
+/// A library that has been through `library encrypt`, with a device linked before it was; the
+/// key of that device.
+fn a_sealed_library(dir: &tempfile::TempDir) -> String {
+    use std::sync::Arc;
+    let scanned = leaf(dir).arg("scan").output().unwrap();
+    assert!(scanned.status.success());
+    let db = Arc::new(leaf_server::store::Db::open(&dir.path().join("index.sqlite")).unwrap());
+    let key = leaf_server::store::devices::Devices::new(Arc::clone(&db))
+        .enroll("tablette", 1_790_000_000_000)
+        .unwrap()
+        .unwrap()
+        .key;
+    let (library, sealed) = (dir.path().join("library"), dir.path().join("sealed"));
+    let (master, recovery) = leaf_server::cli::seal::prepare().unwrap();
+    leaf_server::cli::seal::start(&db, &sealed, &master, &recovery, 1_790_000_000_000).unwrap();
+    leaf_server::cli::seal::seal_files(&master, &library, &sealed).unwrap();
+    leaf_server::cli::seal::finish(&db, &library, &sealed, 1_790_000_000_000).unwrap();
+    key
+}
+
+/// What `main` wires for a sealed library, and nothing a test of the library alone can see: no
+/// inbox in the clear, no scan of a tree that is no longer there, a closed library answered 423,
+/// and a stop that is still a clean one.
+#[test]
+fn a_sealed_library_serves_closed_makes_no_inbox_in_the_clear_and_stops_cleanly() {
+    use std::io::Read;
+    let dir = a_library();
+    let key = a_sealed_library(&dir);
+    // A scan from the command line would index a tree that is not there.
+    let refused = leaf(&dir)
+        .arg("scan")
+        .env("LEAF_SEALED", dir.path().join("sealed"))
+        .output()
+        .unwrap();
+    assert!(!refused.status.success());
+    assert!(
+        String::from_utf8_lossy(&refused.stderr).contains("sealed"),
+        "{}",
+        String::from_utf8_lossy(&refused.stderr)
+    );
+    let port = a_free_port();
+    let mut server = leaf(&dir)
+        .arg("serve")
+        .env("LEAF_SEALED", dir.path().join("sealed"))
+        .env("LEAF_HOST", "127.0.0.1")
+        .env("LEAF_PORT", port.to_string())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+
+    let get = |path: &str, key: Option<&str>| -> Option<String> {
+        let mut stream = std::net::TcpStream::connect(("127.0.0.1", port)).ok()?;
+        let key = key.map_or(String::new(), |k| format!("X-Leaf-Key: {k}\r\n"));
+        stream
+            .write_all(
+                format!(
+                    "GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{key}Connection: close\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .ok()?;
+        let mut said = String::new();
+        stream.read_to_string(&mut said).ok()?;
+        Some(said)
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while get("/health", None).is_none() {
+        assert!(Instant::now() < deadline, "the server never answered");
+        std::thread::sleep(Duration::from_millis(50));
+    }
+
+    let closed = get("/series", Some(&key)).expect("an answer");
+    assert!(closed.starts_with("HTTP/1.1 423"), "{closed}");
+    let libraries = get("/libraries", Some(&key)).expect("an answer");
+    assert!(libraries.contains("\"state\":\"locked\""), "{libraries}");
+    assert!(
+        !dir.path().join("inbox").exists(),
+        "what an import receives is staged inside the sealed folder"
+    );
+    assert!(!dir.path().join("library").exists());
+
+    stop(&mut server, Ask::Terminate);
+}
+
 /// One of the two signals that ask a server to stop.
 ///
 /// Named rather than handed over as a `libc` constant, which is the only reason the

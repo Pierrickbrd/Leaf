@@ -49,6 +49,36 @@ pub struct Library {
     pub created_at: i64,
 }
 
+/// How far the common library is into being sealed (`library encrypt`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Phase {
+    /// Files in the clear, as every library began.
+    Clear,
+    /// Begun and not finished: some files are objects, the clear tree is still the truth. The
+    /// server does not start on it; the same command resumes it.
+    Sealing,
+    /// Every object read back and compared. From here the objects are the library.
+    Sealed,
+}
+
+impl Phase {
+    pub fn text(self) -> &'static str {
+        match self {
+            Phase::Clear => "clear",
+            Phase::Sealing => "sealing",
+            Phase::Sealed => "sealed",
+        }
+    }
+
+    fn parse(text: &str) -> Phase {
+        match text {
+            "sealing" => Phase::Sealing,
+            "sealed" => Phase::Sealed,
+            _ => Phase::Clear,
+        }
+    }
+}
+
 /// What a profile has of a personal library, apart from whether it is open (that is memory).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
@@ -130,6 +160,28 @@ impl Libraries {
                 library_row,
             )
         })
+    }
+
+    /// Where the common library is: `Clear` for a server that has never been asked.
+    pub fn common_phase(&self) -> Result<Phase> {
+        let phase: Option<String> = self.db.read(|cx| {
+            cx.query_one("SELECT phase FROM library WHERE id = ?1", [COMMON], |r| {
+                r.get(0)
+            })
+        })?;
+        Ok(phase.map_or(Phase::Clear, |p| Phase::parse(&p)))
+    }
+
+    /// Moves the common library to `phase`, writing its row if the server has never asked for it.
+    pub fn set_common_phase(&self, phase: Phase, now: i64) -> Result<()> {
+        self.common(now)?;
+        self.db.write(|cx| {
+            cx.execute(
+                "UPDATE library SET phase = ?2 WHERE id = ?1",
+                params![COMMON, phase.text()],
+            )
+        })?;
+        Ok(())
     }
 
     pub fn personal_of(&self, profile_id: &str) -> Result<Option<Library>> {
@@ -245,6 +297,19 @@ impl Libraries {
                 insert_envelope(cx, envelope)?;
             }
             Ok(Ok(()))
+        })
+    }
+
+    /// Every envelope of a library replaced by `envelopes`, in one transaction: the library's key
+    /// changed, so no envelope that opened the old one may outlive it, and none of the new may be
+    /// missing.
+    pub fn replace_envelopes(&self, library_id: &str, envelopes: &[Envelope]) -> Result<()> {
+        self.db.write(|cx| {
+            cx.execute("DELETE FROM envelope WHERE library_id = ?1", [library_id])?;
+            for envelope in envelopes {
+                insert_envelope(cx, envelope)?;
+            }
+            Ok(())
         })
     }
 

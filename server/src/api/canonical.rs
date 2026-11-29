@@ -138,12 +138,12 @@ fn rename_folders(
             // A folder already on the disk is the library's, not the drop's: it keeps the
             // name it has. A target name already used by another folder of the drop would
             // fold two series into one.
-            let taken = base.join(&target).exists()
+            let taken = crate::store::vfs::exists(base.join(&target))
                 || sidecars
                     .iter()
                     .chain(files.iter().flatten())
                     .any(|p| under_prefix(p, &target).is_some());
-            if name != wanted && !base.join(&d.folder).exists() && !taken {
+            if name != wanted && !crate::store::vfs::exists(base.join(&d.folder)) && !taken {
                 if better {
                     shallowest = Some((d.folder.clone(), target));
                 }
@@ -269,7 +269,7 @@ fn name_files(
         };
         // A name the library already holds is a volume it has: that is the matching's to
         // decide, and renaming onto it would hide it.
-        if landing != at && !base.join(&landing).exists() {
+        if landing != at && !crate::store::vfs::exists(base.join(&landing)) {
             proposed.push((i, landing));
         }
     }
@@ -286,13 +286,15 @@ fn editions_of(declarations: &[Declared], base: &Path, work_at: &str) -> i64 {
         .filter(|d| d.folder.rsplit_once('/').map_or("", |(parent, _)| parent) == work_at)
         .map(|d| d.folder.clone())
         .collect();
-    if let Ok(read) = std::fs::read_dir(base.join(work_at)) {
+    if let Ok(read) = crate::store::vfs::read_dir(base.join(work_at)) {
         // Only a folder that holds volumes is an edition: « Extras » is not.
-        for entry in read
-            .flatten()
-            .filter(|e| e.path().is_dir() && !crate::scan::layout::archives(&e.path()).is_empty())
-        {
-            let name = entry.file_name().to_string_lossy().into_owned();
+        for entry in read.into_iter().filter(|path| {
+            crate::store::vfs::is_dir(path) && !crate::scan::layout::archives(path).is_empty()
+        }) {
+            let name = entry
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
             names.insert(if work_at.is_empty() {
                 name
             } else {

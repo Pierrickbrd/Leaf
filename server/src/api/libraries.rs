@@ -16,6 +16,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::Json;
 
+use super::commune::Openness;
 use super::dto::{
     ColorDto, LibrariesDto, LibraryDto, NewPasswordDto, NewPersonalDto, PasswordDto,
     RecoverPersonalDto, RecoveryKeyDto,
@@ -94,7 +95,13 @@ pub async fn list_libraries(
     let mut libraries = vec![LibraryDto {
         id: COMMON.to_string(),
         kind: "common",
-        state: "open",
+        // Sealed and not yet open, or open and not yet built: what a screen says to a device
+        // that has to wait, or has to type the recovery key.
+        state: match state.commune.state() {
+            Openness::Closed => "locked",
+            Openness::Opening => "opening",
+            Openness::Clear | Openness::Open => "open",
+        },
         color: None,
     }];
     if let Who::Device(device, profile) = &who {

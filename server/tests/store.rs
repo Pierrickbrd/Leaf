@@ -431,8 +431,8 @@ fn assert_migrated_to_the_end_with_every_position(file: &std::path::Path) {
 /// migration 41, and there were thirty.
 #[test]
 fn the_version_is_the_number_of_the_last_migration() {
-    assert_eq!(43, MIGRATIONS.len());
-    assert_eq!(43, schema_version());
+    assert_eq!(45, MIGRATIONS.len());
+    assert_eq!(45, schema_version());
 }
 
 #[test]
@@ -441,7 +441,7 @@ fn a_fresh_database_is_stamped_with_the_marker_and_the_last_migration() {
     let file = dir.path().join("fresh.sqlite");
     drop(Db::open(&file).expect("opening"));
 
-    assert_eq!(43, user_version(&file));
+    assert_eq!(45, user_version(&file));
     assert_eq!(LEAF_APPLICATION_ID, application_id(&file));
 }
 
@@ -566,7 +566,7 @@ fn an_index_written_by_a_newer_leaf_is_refused() {
     drop(Db::open(&file).expect("creating"));
     rusqlite::Connection::open(&file)
         .expect("opening")
-        .execute_batch("PRAGMA user_version = 44;")
+        .execute_batch("PRAGMA user_version = 46;")
         .expect("pretending to be newer");
 
     let said = match Db::open(&file) {
@@ -575,7 +575,7 @@ fn an_index_written_by_a_newer_leaf_is_refused() {
     };
     assert!(said.contains("written by a newer Leaf"), "{said}");
     assert!(said.contains("must not run on it"), "{said}");
-    assert_eq!(44, user_version(&file), "and it is left as it was found");
+    assert_eq!(46, user_version(&file), "and it is left as it was found");
 }
 
 /// No release ever counted past 47 in the old numbering; a count beyond it comes from a

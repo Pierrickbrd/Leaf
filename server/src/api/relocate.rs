@@ -24,7 +24,7 @@ use crate::store::Db;
 /// already happened. Only the sidecar tells the two apart, and a folder without one — or
 /// with one that says nothing — is not this work as far as anybody can prove.
 fn arrived(to: &Path, work_id: &str) -> bool {
-    let Ok(bytes) = std::fs::read(to.join(crate::scan::layout::WORK_FILE)) else {
+    let Ok(bytes) = crate::store::vfs::read(to.join(crate::scan::layout::WORK_FILE)) else {
         return false;
     };
     crate::metadata::sidecars::Document::of(&bytes)
@@ -99,7 +99,7 @@ impl<'a> Relocate<'a> {
                 "a work cannot be moved into a folder that sits inside it",
             ));
         }
-        if to.exists() {
+        if crate::store::vfs::exists(&to) {
             // Already arrived, and the index has not caught up: a commit that moved a work
             // and left its session open rescans *behind* itself, so a client sending the
             // rest and committing again with the same `move` list reached this with a path
@@ -109,7 +109,7 @@ impl<'a> Relocate<'a> {
             // work is a resumption, and resumptions answer the way `to == from` already
             // does. Told apart by the identity in the sidecar and not by the folder being
             // occupied, because another work sitting there is a real collision.
-            if !from.exists() && arrived(&to, work_id) {
+            if !crate::store::vfs::exists(&from) && arrived(&to, work_id) {
                 return Ok(Check::Nothing(from));
             }
             return Err(crate::api::invalid(format!(
@@ -143,10 +143,10 @@ impl<'a> Relocate<'a> {
             Check::Move(from) => (from, to.to_path_buf()),
         };
         if let Some(parent) = to.parent() {
-            std::fs::create_dir_all(parent)
+            crate::store::vfs::create_dir_all(parent)
                 .with_context(|| format!("making {}", parent.display()))?;
         }
-        std::fs::rename(&from, &to)
+        crate::store::vfs::rename(&from, &to)
             .with_context(|| format!("moving {} to {}", from.display(), to.display()))?;
         Ok(Some(Moved {
             work_id: work_id.to_string(),

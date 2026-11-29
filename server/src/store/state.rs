@@ -53,6 +53,11 @@ pub fn erase_orphans(cx: &Cx<'_>) -> Result<usize> {
         "DELETE FROM direction_orphan WHERE edition_id NOT IN (SELECT id FROM edition)",
         [],
     )?;
+    // The arrival of a volume somebody erased: put back, the file is a new volume.
+    cx.execute(
+        "DELETE FROM entry_arrival WHERE entry_id NOT IN (SELECT id FROM entry)",
+        [],
+    )?;
     Ok(positions + directions + aside_positions + aside_directions)
 }
 
@@ -126,6 +131,29 @@ pub fn set_aside_orphans(cx: &Cx<'_>, now: i64) -> Result<usize> {
         "DELETE FROM direction_orphan WHERE orphaned_at < ?1",
         [too_old],
     )?;
+
+    // When each volume arrived, written down where an index thrown away does not take it.
+    // Recorded for every volume the index holds, kept while the volume is missing, and
+    // forgotten with the positions: a volume that comes back after the delay is a new one.
+    cx.execute(
+        "INSERT OR IGNORE INTO entry_arrival (entry_id, added_at)
+         SELECT id, added_at FROM entry WHERE added_at IS NOT NULL",
+        [],
+    )?;
+    cx.execute(
+        "UPDATE entry_arrival SET missing_since = NULL
+          WHERE missing_since IS NOT NULL AND entry_id IN (SELECT id FROM entry)",
+        [],
+    )?;
+    cx.execute(
+        "UPDATE entry_arrival SET missing_since = ?1
+          WHERE missing_since IS NULL AND entry_id NOT IN (SELECT id FROM entry)",
+        [now],
+    )?;
+    cx.execute(
+        "DELETE FROM entry_arrival WHERE missing_since < ?1",
+        [too_old],
+    )?;
     Ok(positions + directions)
 }
 
@@ -142,6 +170,18 @@ pub struct Kept {
     pub set_aside_positions: Vec<(Position, i64)>,
     #[serde(default)]
     pub set_aside_directions: Vec<(Direction, i64)>,
+    /// When each volume arrived. The library's, not the profile's: written once beside
+    /// whoever's positions are, and read back whole.
+    #[serde(default)]
+    pub arrivals: Vec<Arrival>,
+}
+
+#[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq, Eq, Clone)]
+pub struct Arrival {
+    pub entry: String,
+    pub added_at: i64,
+    #[serde(default)]
+    pub missing_since: Option<i64>,
 }
 
 #[derive(serde::Serialize, serde::Deserialize, Debug, PartialEq, Eq, Clone)]
@@ -203,6 +243,17 @@ pub fn export(cx: &Cx<'_>, profile: &str) -> Result<Kept> {
             [profile],
             |r| Ok((direction(r)?, r.get::<_, i64>(2)?)),
         )?,
+        arrivals: cx.query(
+            "SELECT entry_id, added_at, missing_since FROM entry_arrival ORDER BY entry_id",
+            [],
+            |r| {
+                Ok(Arrival {
+                    entry: r.get(0)?,
+                    added_at: r.get(1)?,
+                    missing_since: r.get(2)?,
+                })
+            },
+        )?,
     })
 }
 
@@ -257,6 +308,20 @@ pub fn import(cx: &Cx<'_>, profile: &str, kept: &Kept, now: i64) -> Result<()> {
             rusqlite::params![profile, d.edition, d.reading_direction, at],
         )?;
     }
+    // The earlier arrival wins: the index this is put back into was rebuilt a moment ago and
+    // dated every volume it met with today.
+    for a in &kept.arrivals {
+        cx.execute(
+            "INSERT INTO entry_arrival (entry_id, added_at, missing_since) VALUES (?1,?2,?3)
+             ON CONFLICT(entry_id) DO UPDATE SET added_at = MIN(added_at, excluded.added_at)",
+            rusqlite::params![a.entry, a.added_at, a.missing_since],
+        )?;
+    }
+    cx.execute(
+        "UPDATE entry SET added_at = (SELECT added_at FROM entry_arrival WHERE entry_id = entry.id)
+          WHERE id IN (SELECT entry_id FROM entry_arrival)",
+        [],
+    )?;
     set_aside_orphans(cx, now)?;
     Ok(())
 }

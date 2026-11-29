@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read, Seek};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, RwLock};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -125,17 +126,31 @@ impl Drop for Mount {
     }
 }
 
-/// Mounts `store` at a fresh path that is no place on a disk.
-pub fn mount(store: Arc<Store>) -> io::Result<Mount> {
+/// A path no disk has, drawn at random: where a library will be mounted once it is open.
+///
+/// For a library whose scanner, importer and routes are built before its key is there — the
+/// common one, sealed — so that what is built on the path does not have to be built again when
+/// the library opens. Until something is mounted at it, every call below answers as for a path
+/// that does not exist.
+pub fn reserve() -> io::Result<PathBuf> {
     let mut random = [0u8; 8];
     getrandom::fill(&mut random).map_err(|e| io::Error::other(e.to_string()))?;
     let name: String = random.iter().map(|b| format!("{b:02x}")).collect();
-    let root = PathBuf::from(format!("/\u{1}sealed-{name}"));
+    Ok(PathBuf::from(format!("/\u{1}sealed-{name}")))
+}
+
+/// Mounts `store` at a fresh path that is no place on a disk.
+pub fn mount(store: Arc<Store>) -> io::Result<Mount> {
+    Ok(mount_at(reserve()?, store))
+}
+
+/// Mounts `store` at `root`, a path from [`reserve`].
+pub fn mount_at(root: PathBuf, store: Arc<Store>) -> Mount {
     mounts()
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(root.clone(), store);
-    Ok(Mount { root })
+    Mount { root }
 }
 
 /// The store a path is in, and the logical path inside it (`""` for the mount itself).
@@ -301,6 +316,163 @@ fn now_ms() -> i64 {
         .unwrap_or(0)
 }
 
+/// A file being made: on a disk, the file itself; in a sealed library, its bytes in memory until
+/// [`Created::commit`] seals them under the path. Nothing of it is written anywhere in the clear.
+pub enum Created {
+    Disk(File),
+    Sealed {
+        store: Arc<Store>,
+        logical: String,
+        buffer: io::Cursor<Vec<u8>>,
+        /// What the buffer holds, counted against [`BUFFERED_LIMIT`] and given back when the file
+        /// is sealed or let go of.
+        charge: Charge,
+    },
+}
+
+/// The bytes of every file being made in a sealed library, all of them at once. A write that
+/// would take it past [`BUFFERED_LIMIT`] fails, as a chunked upload does at `PARTIALS_LIMIT`:
+/// without it, a handful of volumes being rewritten at the same time is memory with no ceiling.
+static BUFFERED: AtomicU64 = AtomicU64::new(0);
+
+/// As much as the sealed files being made may hold in memory together.
+pub const BUFFERED_LIMIT: u64 = PARTIALS_LIMIT;
+
+/// A share of [`BUFFERED`], returned when it is dropped.
+#[derive(Default)]
+pub struct Charge(u64);
+
+impl Charge {
+    /// Takes `more` bytes of the budget, or says no and takes nothing.
+    fn grow(&mut self, more: u64) -> io::Result<()> {
+        let mut seen = BUFFERED.load(Ordering::Relaxed);
+        loop {
+            if seen.saturating_add(more) > BUFFERED_LIMIT {
+                return Err(io::Error::other("too many files are being written at once"));
+            }
+            match BUFFERED.compare_exchange_weak(
+                seen,
+                seen + more,
+                Ordering::AcqRel,
+                Ordering::Relaxed,
+            ) {
+                Ok(_) => {
+                    self.0 += more;
+                    return Ok(());
+                }
+                Err(now) => seen = now,
+            }
+        }
+    }
+}
+
+impl Drop for Charge {
+    fn drop(&mut self) {
+        BUFFERED.fetch_sub(self.0, Ordering::AcqRel);
+    }
+}
+
+impl Created {
+    /// The file is whole: sealed into its library and listed, if that is where it was made. A
+    /// file on a disk is already where it was made.
+    pub fn commit(self) -> io::Result<()> {
+        match self {
+            Created::Disk(_) => Ok(()),
+            Created::Sealed {
+                store,
+                logical,
+                buffer,
+                charge: _held_until_sealed,
+            } => store
+                .put(
+                    &logical,
+                    &mut io::Cursor::new(buffer.into_inner()),
+                    now_ms(),
+                )
+                .map(|_| ())
+                .map_err(|e| io::Error::other(e.to_string())),
+        }
+    }
+}
+
+impl io::Write for Created {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        match self {
+            Created::Disk(file) => file.write(bytes),
+            Created::Sealed { buffer, charge, .. } => {
+                let before = buffer.get_ref().len();
+                let end = (buffer.position() as usize).saturating_add(bytes.len());
+                if end > before {
+                    charge.grow((end - before) as u64)?;
+                }
+                buffer.write(bytes)
+            }
+        }
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        match self {
+            Created::Disk(file) => file.flush(),
+            Created::Sealed { buffer, .. } => buffer.flush(),
+        }
+    }
+}
+
+impl io::Seek for Created {
+    fn seek(&mut self, to: io::SeekFrom) -> io::Result<u64> {
+        match self {
+            Created::Disk(file) => file.seek(to),
+            Created::Sealed { buffer, .. } => buffer.seek(to),
+        }
+    }
+}
+
+/// Makes a file to be written, truncating one that is there: `File::create` for a path on a
+/// disk, a buffer to be sealed for a path in a sealed library.
+pub fn create(path: impl AsRef<Path>) -> io::Result<Created> {
+    let path = path.as_ref();
+    match resolve(path) {
+        None => Ok(Created::Disk(File::create(path)?)),
+        Some((store, logical)) => Ok(Created::Sealed {
+            store,
+            logical,
+            buffer: io::Cursor::new(Vec::new()),
+            charge: Charge::default(),
+        }),
+    }
+}
+
+/// A whole file written where it is named, replacing one that is there: `std::fs::write`, or the
+/// bytes sealed into the library the path is in. Not atomic on a disk; `store::files::write_whole`
+/// is the one for a file somebody may be reading.
+pub fn write(path: impl AsRef<Path>, bytes: impl AsRef<[u8]>) -> io::Result<()> {
+    let path = path.as_ref();
+    match write_mounted(path, bytes.as_ref()) {
+        Some(done) => done,
+        None => std::fs::write(path, bytes),
+    }
+}
+
+/// A copy of a file, wherever each of the two is: disk to disk, a disk into a sealed library, one
+/// sealed library into another, never a sealed file out onto a disk (that is an export, and it
+/// has its own door). Returns the bytes copied.
+pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<u64> {
+    let (from, to) = (from.as_ref(), to.as_ref());
+    match (resolve(from), resolve(to)) {
+        (None, None) => std::fs::copy(from, to),
+        (_, Some((store, target))) => {
+            let mut source = open(from)?;
+            let item = store
+                .put(&target, &mut source, now_ms())
+                .map_err(|e| io::Error::other(e.to_string()))?;
+            Ok(item.size)
+        }
+        (Some(_), None) => Err(io::Error::other(
+            "a sealed file is not copied out onto a disk this way",
+        )),
+    }
+}
+
 /// Folders of a sealed library exist only as the paths of its files: there is nothing to make.
 pub fn create_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
     let path = path.as_ref();
@@ -360,10 +532,14 @@ pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     match (resolve(from), resolve(to)) {
         (None, None) => std::fs::rename(from, to),
         (Some((a, source)), Some((b, target))) if Arc::ptr_eq(&a, &b) => {
-            match a
-                .rename(&source, &target)
-                .map_err(|e| io::Error::other(e.to_string()))?
-            {
+            // A folder is only the paths of the files under it: moving one is moving them all,
+            // in a single write of the directory.
+            let moved = if a.get(&source).is_none() && a.is_folder(&source) {
+                a.rename_folder(&source, &target)
+            } else {
+                a.rename(&source, &target)
+            };
+            match moved.map_err(|e| io::Error::other(e.to_string()))? {
                 Ok(()) => Ok(()),
                 Err(crate::crypto::objects::RenameRefusal::NoSuchFile) => Err(not_found()),
                 Err(crate::crypto::objects::RenameRefusal::TargetExists) => {
@@ -376,6 +552,29 @@ pub fn rename(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
         (Some(_), Some(_)) => {
             link(from, to)?;
             remove_file(from)
+        }
+        _ => Err(io::Error::other(
+            "a file does not move between a sealed library and a disk by renaming",
+        )),
+    }
+}
+
+/// A file moved over the one that is there, as `rename` does on a disk: how a file is rewritten,
+/// made beside the old one and then taking its name. Inside one sealed library the directory
+/// changes in one write; between a sealed library and a disk it is no move, as for [`rename`].
+pub fn replace(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
+    let from = from.as_ref();
+    let to = to.as_ref();
+    match (resolve(from), resolve(to)) {
+        (None, None) => std::fs::rename(from, to),
+        (Some((a, source)), Some((b, target))) if Arc::ptr_eq(&a, &b) => {
+            match a
+                .replace(&source, &target)
+                .map_err(|e| io::Error::other(e.to_string()))?
+            {
+                Ok(()) => Ok(()),
+                Err(_) => Err(not_found()),
+            }
         }
         _ => Err(io::Error::other(
             "a file does not move between a sealed library and a disk by renaming",
@@ -500,4 +699,27 @@ pub fn is_symlink(path: impl AsRef<Path>) -> bool {
 /// Whether `path` is inside a sealed library rather than on a disk.
 pub fn is_mounted(path: impl AsRef<Path>) -> bool {
     resolve(path.as_ref()).is_some()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A volume being rewritten is held whole in memory until it is sealed, so the files being
+    /// made together have one ceiling, and the share a file held goes back when it is let go of.
+    #[test]
+    fn files_being_made_in_a_sealed_library_share_one_ceiling_that_is_given_back() {
+        let mut first = Charge::default();
+        first.grow(BUFFERED_LIMIT - 10).unwrap();
+
+        let mut second = Charge::default();
+        assert!(second.grow(11).is_err(), "past the ceiling together");
+        second.grow(10).unwrap();
+
+        drop(first);
+        let mut third = Charge::default();
+        third.grow(BUFFERED_LIMIT - 10).unwrap();
+        drop((second, third));
+        assert_eq!(BUFFERED.load(Ordering::Relaxed), 0);
+    }
 }

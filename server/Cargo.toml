@@ -121,10 +121,13 @@ if-addrs = "0.13"
 # tests use to send the binary the signal a unit file would.
 libc = "0.2"
 
+# A body that arrives in pieces: a volume of a sealed library is unsealed a chunk at a time and
+# sent as each one is ready. Already in the tree by way of axum; the tests use it for the other
+# direction, a route handed a body in pieces.
+futures-util = "=0.3.31"
+
 [dev-dependencies]
 tempfile = "3"
-# Only to hand a route a body that arrives in pieces, which is the shape the real one has.
-futures-util = "=0.3.31"
 zip = { version = "6", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 tower = { version = "0.5", features = ["util"] }

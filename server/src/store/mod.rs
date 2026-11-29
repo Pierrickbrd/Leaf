@@ -4,6 +4,8 @@ pub mod db;
 pub mod devices;
 pub mod files;
 pub mod held;
+pub mod index;
+pub mod journal;
 pub mod naming;
 pub mod origins;
 pub mod personal;

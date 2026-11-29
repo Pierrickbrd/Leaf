@@ -183,7 +183,7 @@ impl<'a> Erase<'a> {
                 erased.refused.push(name);
                 continue;
             }
-            match std::fs::remove_file(&one.file) {
+            match crate::store::vfs::remove_file(&one.file) {
                 Ok(()) => {}
                 // Already gone is the state that was asked for. The row still has to follow,
                 // or the library would go on showing a book that is not there.

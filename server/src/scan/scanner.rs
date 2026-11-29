@@ -2192,7 +2192,11 @@ impl Scanner {
                                     cover_file, cover_page, volume_number, title, sort_key,
                                     page_count, isbn, published_on, summary,
                                     authors_inherited, artists_inherited)
-                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
+                 VALUES (?1,?2,?3,?4,?5,?6,
+                         -- The day it arrived, if the library has ever said: an index built
+                         -- again from the files is not a new arrival of every volume.
+                         COALESCE((SELECT added_at FROM entry_arrival WHERE entry_id = ?1), ?7),
+                         ?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18)
                  ON CONFLICT(id) DO UPDATE SET
                    -- The file follows the identity, for the reason `work` gives above: a
                    -- folder renamed keeps its entries, and they are still in it.

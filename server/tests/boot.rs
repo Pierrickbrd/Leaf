@@ -87,6 +87,19 @@ fn the_dimensions_are_measured_unless_the_option_says_not_to() {
 }
 
 #[test]
+fn the_index_is_kept_unless_the_option_says_to_build_it_again() {
+    assert!(!asked(&["scan"]).rebuild);
+    assert!(!asked(&["serve", "/a"]).rebuild);
+    let it = asked(&["serve", "--rebuild", "/a"]);
+    assert!(it.rebuild);
+    assert_eq!(
+        it.requested,
+        vec![PathBuf::from("/a")],
+        "an option is not a root"
+    );
+}
+
+#[test]
 fn an_unknown_option_is_not_a_root_either() {
     // `leaf-server scan --quickly` used to run with `requested` silently empty, as though
     // nothing had been asked for — the option was dropped, not read as a root, but nothing
@@ -420,4 +433,30 @@ mod renames_left_by_a_cut {
         // And a start with nothing left over does nothing.
         assert_eq!(0, finish_interrupted_renames(&scanner, &db).unwrap());
     }
+}
+
+#[test]
+fn library_encrypt_takes_nothing_and_says_what_it_does_not() {
+    use leaf_server::boot::LibraryCommand;
+    assert_eq!(
+        Some(LibraryCommand::Encrypt),
+        asked(&["library", "encrypt"]).library
+    );
+    let refused = Invocation::of(["library", "encrypt", "now"]).expect_err("refused");
+    assert!(format!("{refused}").contains("takes nothing"), "{refused}");
+    let unknown = Invocation::of(["library", "seal"]).expect_err("refused");
+    assert!(format!("{unknown}").contains("encrypt"), "{unknown}");
+}
+
+#[test]
+fn library_rotate_takes_nothing_and_is_named_in_what_the_command_does() {
+    use leaf_server::boot::LibraryCommand;
+    assert_eq!(
+        Some(LibraryCommand::Rotate),
+        asked(&["library", "rotate"]).library
+    );
+    let refused = Invocation::of(["library", "rotate", "now"]).expect_err("refused");
+    assert!(format!("{refused}").contains("takes nothing"), "{refused}");
+    let unknown = Invocation::of(["library", "seal"]).expect_err("refused");
+    assert!(format!("{unknown}").contains("rotate"), "{unknown}");
 }

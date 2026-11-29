@@ -364,6 +364,7 @@ in, so there is no runtime and no system library to install.
 | `LEAF_INBOX` | `../inbox` | transfers in flight — **same filesystem as the library** |
 | `LEAF_CACHE` | `../cache` | resized pages, disposable |
 | `LEAF_PERSONAL` | `../personal` | where each personal library keeps its sealed files, one folder per profile; copying it is a backup that opens with the password or the recovery key and with nothing else |
+| `LEAF_SEALED` | `../sealed` | where the common library's sealed objects are once `library encrypt` has been run: the objects, `keys.leaf` beside them, and in `inbox/` what an import has received and the journals; copying it is a backup that opens with the recovery key |
 | `LEAF_DB` | `data/leaf.sqlite` | the index **and** the devices and reading progress — back it up |
 | `LEAF_KEYS` | none | `desktop:secret:read,import  phone:secret:read` — 16 characters minimum; optional now that devices link themselves, and the keys already there keep working |
 | `LEAF_HOST` · `LEAF_PORT` | `127.0.0.1` · `8081` | anywhere but the loopback, Leaf speaks https |
@@ -435,6 +436,75 @@ while it is open. It is open only to a request addressed to a name of the machin
 resolve to the loopback, and that name is what its requests carry. Off the loopback
 it is never open: with no key and no device it answers only `/health` and the exchange of a
 code, so that a first device can still be linked.
+
+### Sealing the common library
+
+`leaf-server library encrypt` does to the common library what a personal one is from the day it is
+made: every file becomes an object that only a key reads, the index lives in memory only and is
+built again at each opening, and what a reader keeps (positions, profiles, devices) stays in
+`LEAF_DB`, which then says nothing of any title. Run it with the server **stopped**:
+
+1. it draws the key, shows its **recovery key once** and asks for it back before it writes a byte;
+2. it puts every file into `LEAF_SEALED`, reads each object back and compares it with its source by
+   digest, and refuses to start when the disk could not hold both;
+3. only then does the library count as sealed (`library.phase`: `clear`, `sealing`, `sealed`), the
+   state file is scrubbed of the titles the index held, and the clear tree is **renamed to
+   `<library>.clear`** — never deleted: removing it is yours, once you have looked.
+
+It refuses to start while `LEAF_INBOX` holds anything: nothing reads that folder once the library is
+sealed (the drop box then lives in `LEAF_SEALED/inbox`), so a half-sent upload left in it would stay
+in the clear with nothing to say so. Empty it or move it, and run the command again.
+
+A cut anywhere is resumed by running it again: it asks for the recovery key, keeps the objects
+already there and checks them again. A server started on a library that is `sealing` refuses to run.
+
+**What it asks of a server afterwards.** It starts with the library closed: `/health`, the
+libraries, the profiles, the devices and linking answer, what reads the library answers `423`.
+The first request of a device whose envelope opens it starts the opening — the journals put back,
+the index built by a scan, `503` with `Retry-After` meanwhile, `/libraries` saying `opening`, and
+`GET /scan` how far it is. A device linked **before** the library was sealed has no envelope (the
+server keeps only a digest of a device's key, so an offline command cannot seal anything with it):
+the first opening is by the recovery key, `POST /libraries/common/unlock`, typed on a device of the
+principal profile and counted on the same brake as the household code. Once the library is open,
+the first request of any device without an envelope gets one made with the key it has just
+presented; from then on a restart needs nothing typed.
+
+A key of `LEAF_KEYS`, and the open loopback of a server with no device, read the library only once a
+device has opened it: until then they are answered `423`. The rename plan of a sealed library is
+written to its sealed journal before the first step, and the journals again every two seconds when
+they changed and when the server stops; rendered pages are kept in memory (`/dev/shm`) and removed at
+the end. What a disk may still hold of the clear files — the free blocks of the volume they were
+on — is not something a program can promise to erase: the clear tree being moved aside and not
+deleted is the reason it is not pretended. Encrypting the volume itself is the only thing that
+settles it.
+
+**What revoking a device does and does not do.** Removing a device takes its envelope with it, so
+it can no longer open the sealed library through the server or from a copy of `LEAF_DB`. The key
+that seals the objects does not change: a device that had already opened the library has seen it,
+and a copy of the objects it kept stays readable by it. `leaf-server library rotate` changes that
+key.
+
+### Changing the sealed library's key
+
+`leaf-server library rotate`, with the server **stopped**, seals every object of the common library
+again under a new key, drawn by the command. It is the one thing that ends what a revoked device
+kept, and it is as long as `library encrypt` was: every file is read, sealed again and read back.
+
+1. it asks for the **current** recovery key, shows a **new** one once and asks for it back before it
+   writes a byte; the old one stops opening the library, so the paper it was written on is to be
+   replaced;
+2. it builds the new tree in `<LEAF_SEALED>.next` while the old one stays whole, compares every
+   object by digest after writing it, and refuses to start when the disk could not hold both;
+3. only then do the envelopes in `LEAF_DB` become the new ones — the devices' went with the old
+   key — and the two folders are swapped. The old tree is **kept as `<LEAF_SEALED>.retired`**, never
+   deleted: it still opens with the old recovery key, which is what a revoked device may still hold,
+   so remove it yourself once you have looked at the library. A rotation does not begin while one is
+   there.
+
+A cut anywhere is resumed by running it again (it asks for the new key, and the old one only when the
+copy was not finished); a server refuses to start while `<LEAF_SEALED>.next` exists. Afterwards the
+library is closed as it was after `library encrypt`: a device opens it with the new recovery key
+(`POST /libraries/common/unlock`) and every device is given an envelope again on its next request.
 
 ### Linking a device
 

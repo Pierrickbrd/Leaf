@@ -11,15 +11,20 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Result;
+use std::sync::Arc;
 
+use anyhow::{Context, Result};
+
+use crate::api::commune::Commune;
 use crate::config::Config;
+use crate::store::personal::{Libraries, Phase};
+use crate::store::Db;
 
 /// What the command line asked for.
 ///
 /// ```text
-/// leaf-server scan  [roots…] [--no-dimensions]   analyse and exit, with a report
-/// leaf-server serve [roots…] [--no-dimensions]   scan, then listen
+/// leaf-server scan  [roots…] [--no-dimensions] [--rebuild]   analyse and exit, with a report
+/// leaf-server serve [roots…] [--no-dimensions] [--rebuild]   scan, then listen
 /// leaf-server device add|list|revoke|enroll …    the linked devices, see [`Device`]
 /// leaf-server profile reset-code                 replace a forgotten code
 /// leaf-server library export PROFILE FOLDER      a personal library, written out in the clear
@@ -42,6 +47,10 @@ pub struct Invocation {
     /// Measuring every page is most of a scan's cost, and the only thing that needs it is
     /// the dimensions in the index.
     pub all_dimensions: bool,
+    /// Throw the index away before the scan and build it again from the files. What a reader
+    /// keeps — positions, profiles, devices, when each volume arrived — is not in the index
+    /// and is not touched (`store::index`).
+    pub rebuild: bool,
     /// What to do to the linked devices, for `device` and for no other command.
     pub device: Option<Device>,
     /// What to do to the profiles, for `profile` and for no other command.
@@ -57,6 +66,12 @@ pub enum LibraryCommand {
     Export { profile: String, folder: PathBuf },
     /// A personal library's folder copied back, put into the index from its `keys.leaf`.
     Adopt { profile: String },
+    /// The common library, sealed: every file an object, the clear tree moved aside. Run with the
+    /// server stopped; resumes a run that was cut.
+    Encrypt,
+    /// The sealed common library under a new key: every object sealed again, the old tree kept
+    /// aside. Run with the server stopped; resumes a run that was cut.
+    Rotate,
 }
 
 /// The words after `profile`.
@@ -103,19 +118,23 @@ const COMMANDS: [&str; 5] = ["scan", "serve", "device", "profile", "library"];
 /// Printed for `--help`, and nowhere else — so the options this claims to accept and the
 /// ones `Invocation::of` actually parses cannot quietly disagree.
 const USAGE: &str = "\
-Usage: leaf-server [scan|serve] [roots...] [--no-dimensions]
+Usage: leaf-server [scan|serve] [roots...] [--no-dimensions] [--rebuild]
        leaf-server device add [--address URL] [--qr LABEL]
        leaf-server device list
        leaf-server device revoke NAME|CODE
        leaf-server device enroll NAME
        leaf-server profile reset-code
        leaf-server library export PROFILE FOLDER
+       leaf-server library encrypt
+       leaf-server library rotate
 
   scan             analyse the roots and exit, with a report
   serve            scan, then listen (the default when no command is given)
 
   roots            paths to walk; the configured library when none are given
   --no-dimensions  skip measuring each page's width and height
+  --rebuild        forget the index first and build it again from the files; positions,
+                   profiles, devices and the date each volume arrived are kept
 
   device add       make a one-time code and print a leaf:// link and its QR code for
                    each address the server is reached on
@@ -133,6 +152,15 @@ Usage: leaf-server [scan|serve] [roots...] [--no-dimensions]
   library export   write a personal library out in the clear, into a folder that does not
                    exist yet: asks the password (or the recovery key), shows nothing, checks
                    every file against its digest, and changes nothing in the library
+  library encrypt  seal the common library, with the server stopped: shows the recovery key
+                   once and asks for it back, puts every file into the sealed store and
+                   reads it back, then moves the clear tree to LIBRARY.clear (never deleted).
+                   Run again, it resumes what was cut
+  library rotate   give the sealed common library a new key, with the server stopped: asks the
+                   recovery key, shows a new one once and asks for it back, seals every object
+                   again beside the old tree and reads it back, then moves the old tree to
+                   SEALED.retired (never deleted). Devices are given their envelope again the
+                   first time the library is opened. Run again, it resumes what was cut
 
   The device, profile and library commands read /etc/leaf/server.env (or $LEAF_ENV_FILE)
   and, run as root, open the index as the account that owns its folder.
@@ -175,6 +203,7 @@ impl Invocation {
                 command,
                 requested: Vec::new(),
                 all_dimensions: true,
+                rebuild: false,
                 device: Some(Device::of(&args[1..])?),
                 profile: None,
                 library: None,
@@ -185,6 +214,7 @@ impl Invocation {
                 command,
                 requested: Vec::new(),
                 all_dimensions: true,
+                rebuild: false,
                 device: None,
                 profile: Some(ProfileCommand::of(&args[1..])?),
                 library: None,
@@ -195,6 +225,7 @@ impl Invocation {
                 command,
                 requested: Vec::new(),
                 all_dimensions: true,
+                rebuild: false,
                 device: None,
                 profile: None,
                 library: Some(LibraryCommand::of(&args[1..])?),
@@ -203,9 +234,12 @@ impl Invocation {
 
         let mut requested = Vec::new();
         let mut all_dimensions = true;
+        let mut rebuild = false;
         for a in args.iter().skip(1) {
             if a == "--no-dimensions" {
                 all_dimensions = false;
+            } else if a == "--rebuild" {
+                rebuild = true;
             } else if a.starts_with("--") {
                 // Not filed as a root and not silently dropped either: the old filter kept
                 // only `--no-dimensions` and let every other `--flag` — a typo among them —
@@ -220,6 +254,7 @@ impl Invocation {
             command,
             requested,
             all_dimensions,
+            rebuild,
             device: None,
             profile: None,
             library: None,
@@ -245,8 +280,16 @@ impl LibraryCommand {
     fn of(words: &[String]) -> Result<LibraryCommand> {
         match words {
             [] => anyhow::bail!(
-                "'library' needs a subcommand: export PROFILE FOLDER, or adopt PROFILE."
+                "'library' needs a subcommand: export PROFILE FOLDER, adopt PROFILE, encrypt or rotate."
             ),
+            [what] if what == "encrypt" => Ok(LibraryCommand::Encrypt),
+            [what] if what == "rotate" => Ok(LibraryCommand::Rotate),
+            [what, ..] if what == "rotate" => {
+                anyhow::bail!("'library rotate' takes nothing, and changes the sealed library's key.")
+            }
+            [what, ..] if what == "encrypt" => {
+                anyhow::bail!("'library encrypt' takes nothing, and seals the common library.")
+            }
             [what, profile, folder] if what == "export" => Ok(LibraryCommand::Export {
                 profile: profile.clone(),
                 folder: PathBuf::from(folder),
@@ -262,7 +305,7 @@ impl LibraryCommand {
             }
             [other, ..] => {
                 anyhow::bail!(
-                    "'{other}' is not something 'library' does; it does export and adopt."
+                    "'{other}' is not something 'library' does; it does export, adopt, encrypt and rotate."
                 )
             }
         }
@@ -443,6 +486,37 @@ pub fn split_volumes(library: &Path, inbox: &Path) -> bool {
         }
     };
     matches!((device(library), device(inbox)), (Some(a), Some(b)) if a != b)
+}
+
+/// The index, and the common library as it stands: in the clear, as every library began, or
+/// sealed — then the index is the memory's and the state file is all `config.db` holds.
+///
+/// **A library caught between the two does not start.** `sealing` is what `library encrypt` writes
+/// before it touches a file; the clear tree is still the truth until it says `sealed`, and a
+/// server that served it would show half a library. The same command resumes it.
+pub fn open_index(config: &Config) -> Result<(Arc<Db>, Commune)> {
+    let probe = Arc::new(Db::open(&config.db).context("opening the index")?);
+    let phase = Libraries::new(Arc::clone(&probe)).common_phase()?;
+    match phase {
+        Phase::Clear => Ok((probe, Commune::clear())),
+        Phase::Sealing => anyhow::bail!(
+            "the common library was being sealed and the work was not finished: \
+             run `leaf-server library encrypt` again to finish it before starting the server"
+        ),
+        Phase::Sealed => {
+            if crate::cli::rotate::pending(&config.sealed) {
+                anyhow::bail!(
+                    "the sealed library was being given a new key and the work was not finished: \
+                     run `leaf-server library rotate` again to finish it before starting the server"
+                );
+            }
+            drop(probe);
+            let db = Arc::new(Db::open_sealed(&config.db).context("opening the index")?);
+            let commune =
+                Commune::sealed(&config.sealed).context("reserving the sealed library")?;
+            Ok((db, commune))
+        }
+    }
 }
 
 /// Finishes the renames a cut left in the journal, before the first scan and before anything

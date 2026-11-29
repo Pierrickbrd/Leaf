@@ -78,6 +78,11 @@ tags:
       onto: `GET` of `/series`, `/filters`, `/universes`, a series and its entries, chapters,
       arcs and cover, an entry and its chapters, pages and cover. Everything that writes,
       scans, imports or records progress is still the common library's alone.
+
+      **The common library may itself be sealed** (`leaf-server library encrypt`). Until a device
+      opens it every route that reads it answers `423 Locked`; while it is being opened, `503` with
+      `Retry-After`. `/health`, the libraries, the profiles, the devices and linking answer in
+      either case, and so does any request that names a personal library.
   - name: linking
     description: |
       Getting a key of one's own. A code, made on a device that sits on the principal profile
@@ -789,6 +794,45 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
+
+  /libraries/common/unlock:
+    post:
+      operationId: unlockCommonLibrary
+      tags: [libraries]
+      summary: Open the sealed common library with its recovery key.
+      description: |
+        For a server whose common library was sealed after this device was linked: the device has
+        no envelope yet, so the recovery key opens the library once, and the library gives this
+        device its own envelope so that the next opening needs nothing typed. From a linked
+        device of the principal profile. A wrong key is `401` and counts on the same brake as the
+        household code, per device. The opening goes on behind: `202`, then the shelf answers
+        `503` with `Retry-After` until it is built. A library that is already open, or not
+        sealed, is `204` and `409`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UnlockCommonLibrary" }
+      responses:
+        "202": { description: Being opened. }
+        "204": { description: Already open. }
+        "400":
+          description: Not a recovery key.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "401":
+          description: Not the recovery key of the common library.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409":
+          description: The common library is not sealed.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "429": { $ref: "#/components/responses/TooManyCodes" }
 
   /libraries/personal/unlock:
     post:
@@ -3348,10 +3392,11 @@ components:
         kind: { type: string, enum: [common, personal] }
         state:
           type: string
-          enum: [open, locked, absent, suspended]
+          enum: [open, locked, opening, absent, suspended]
           description: |
             `open` and `locked` are this device's: another device of the same profile may be
-            either. `absent`: the profile may have one and has not made it. `suspended`: it
+            either. The common library is `locked` while it is sealed and nothing has opened it,
+            and `opening` while its index is being built. `absent`: the profile may have one and has not made it. `suspended`: it
             lost the right to import, and the library waits for it.
         color:
           type: string
@@ -3394,6 +3439,12 @@ components:
         recoveryKey: { type: string }
         password: { type: string, description: The new password, at least eight characters. }
       required: [recoveryKey, password]
+
+    UnlockCommonLibrary:
+      type: object
+      properties:
+        recoveryKey: { type: string }
+      required: [recoveryKey]
 
     PersonalLibraryColor:
       type: object

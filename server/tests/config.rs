@@ -42,6 +42,17 @@ fn the_inbox_and_the_cache_sit_beside_the_library() {
 }
 
 #[test]
+fn the_sealed_library_sits_beside_the_library_unless_it_is_named() {
+    let it = given(&[("LEAF_LIBRARY", "/srv/leaf/library")]);
+    assert_eq!(it.sealed, PathBuf::from("/srv/leaf/sealed"));
+    let named = given(&[
+        ("LEAF_LIBRARY", "/srv/leaf/library"),
+        ("LEAF_SEALED", "/mnt/coffre"),
+    ]);
+    assert_eq!(named.sealed, PathBuf::from("/mnt/coffre"));
+}
+
+#[test]
 fn a_library_at_the_root_of_a_relative_path_still_has_a_beside() {
     let it = given(&[("LEAF_LIBRARY", "library")]);
     assert_eq!(it.inbox, PathBuf::from("inbox"));

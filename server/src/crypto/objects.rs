@@ -426,6 +426,77 @@ impl Store {
         Ok(true)
     }
 
+    /// A file under another path, taking the place of whatever file is there: what `rename`
+    /// does on a disk, and the way a file is rewritten — made beside, then moved over. One write
+    /// of the directory, so a cut leaves the old file or the new one, never neither.
+    pub fn replace(&self, from: &str, to: &str) -> Result<Result<(), RenameRefusal>> {
+        check_path(to)?;
+        let _writer = self
+            .writing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut directory = self.lock();
+        let Some(item) = directory.items.remove(from) else {
+            return Ok(Err(RenameRefusal::NoSuchFile));
+        };
+        let displaced = directory.items.insert(to.to_string(), item.clone());
+        if let Err(e) = self.persist(&directory) {
+            directory.items.remove(to);
+            if let Some(old) = displaced {
+                directory.items.insert(to.to_string(), old);
+            }
+            directory.items.insert(from.to_string(), item);
+            return Err(e);
+        }
+        drop(directory);
+        if let Some(old) = displaced {
+            let _ = std::fs::remove_file(self.object_path(&old.object));
+        }
+        Ok(Ok(()))
+    }
+
+    /// A folder under another path: every line of the directory that is under it, moved in one
+    /// write of the directory, so a cut leaves the folder where it was or where it is going and
+    /// never half of each. As on a disk, the target may be a folder that holds nothing and may not
+    /// be one that holds something.
+    pub fn rename_folder(&self, from: &str, to: &str) -> Result<Result<(), RenameRefusal>> {
+        check_path(to)?;
+        let _writer = self
+            .writing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut directory = self.lock();
+        let under = |folder: &str| format!("{folder}/");
+        let (source, target) = (under(from), under(to));
+        if directory.items.contains_key(to)
+            || directory.items.keys().any(|name| name.starts_with(&target))
+        {
+            return Ok(Err(RenameRefusal::TargetExists));
+        }
+        let moving: Vec<String> = directory
+            .items
+            .keys()
+            .filter(|name| name.starts_with(&source))
+            .cloned()
+            .collect();
+        if moving.is_empty() {
+            return Ok(Err(RenameRefusal::NoSuchFile));
+        }
+        let before = directory.items.clone();
+        for name in &moving {
+            if let Some(item) = directory.items.remove(name) {
+                directory
+                    .items
+                    .insert(format!("{target}{}", &name[source.len()..]), item);
+            }
+        }
+        if let Err(e) = self.persist(&directory) {
+            directory.items = before;
+            return Err(e);
+        }
+        Ok(Ok(()))
+    }
+
     /// A file under another logical path: a line of the directory, the object stays where it is.
     pub fn rename(&self, from: &str, to: &str) -> Result<Result<(), RenameRefusal>> {
         check_path(to)?;
