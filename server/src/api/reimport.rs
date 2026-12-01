@@ -716,11 +716,14 @@ struct Occupied {
 impl Occupied {
     /// What `folder` holds on disk now, and `names`, promised to files on their way.
     fn of<'a>(folder: &Path, names: impl IntoIterator<Item = &'a String>) -> Occupied {
-        let on_disk = std::fs::read_dir(folder)
+        let on_disk = crate::store::vfs::read_dir(folder)
             .into_iter()
             .flatten()
-            .flatten()
-            .map(|entry| name_key(&entry.file_name().to_string_lossy()));
+            .filter_map(|entry| {
+                entry
+                    .file_name()
+                    .map(|name| name_key(&name.to_string_lossy()))
+            });
         let mut keys: HashSet<String> = on_disk.collect();
         keys.extend(names.into_iter().map(|name| name_key(name)));
         Occupied {
@@ -730,7 +733,7 @@ impl Occupied {
     }
 
     fn holds(&self, name: &str) -> bool {
-        self.keys.contains(&name_key(name)) || self.folder.join(name).exists()
+        self.keys.contains(&name_key(name)) || crate::store::vfs::exists(self.folder.join(name))
     }
 
     /// A free name from `wanted`, and from now on not free.

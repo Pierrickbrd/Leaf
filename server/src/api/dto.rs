@@ -901,3 +901,76 @@ fn is_nought(value: &f64) -> bool {
 fn is_unread(value: &str) -> bool {
     value == UNREAD
 }
+
+// ------------------------------------------------------------------ libraries
+
+/// A library a profile may open: the common one, and its own personal one if it has a right
+/// to it. `state` is what the client draws; never a reason a profile without the right could
+/// learn that a personal library exists.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryDto {
+    pub id: String,
+    pub kind: &'static str,
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibrariesDto {
+    pub libraries: Vec<LibraryDto>,
+}
+
+/// The personal library to make. No `Debug`: it carries the password.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewPersonalDto {
+    pub password: String,
+    pub color: String,
+}
+
+/// The key that opens a personal library when its password is forgotten, in the clear the
+/// one time it is shown.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoveryKeyDto {
+    pub recovery_key: String,
+}
+
+/// A password. No `Debug`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PasswordDto {
+    pub password: String,
+}
+
+/// A password changed. No `Debug`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewPasswordDto {
+    pub current: String,
+    pub next: String,
+}
+
+/// A forgotten password, replaced with the recovery key. No `Debug`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RecoverPersonalDto {
+    pub recovery_key: String,
+    pub password: String,
+}
+
+/// The recovery key that opens the sealed common library. No `Debug`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UnlockCommuneDto {
+    pub recovery_key: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ColorDto {
+    pub color: String,
+}

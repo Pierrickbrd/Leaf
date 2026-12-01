@@ -86,6 +86,14 @@ base64 = "0.22"
 # brake on wrong tries protects the route, not the file. Default parameters, random salt.
 argon2 = "0.5"
 
+# The library's own encryption (`crypto`): ChaCha20-Poly1305 for the blocks and the keys'
+# envelopes, HKDF to give every use of a key its own, and zeroize to overwrite one that leaves
+# scope. All pure Rust, like everything in this list but libwebp: nothing to install, and
+# nothing that needs the CPU to have a particular instruction.
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+zeroize = "1"
+
 thiserror = "2"
 anyhow = "1"
 # The timer hyper needs for a header-read timeout, and the connection builder axum-server hands
@@ -113,10 +121,13 @@ if-addrs = "0.13"
 # tests use to send the binary the signal a unit file would.
 libc = "0.2"
 
+# A body that arrives in pieces: a volume of a sealed library is unsealed a chunk at a time and
+# sent as each one is ready. Already in the tree by way of axum; the tests use it for the other
+# direction, a route handed a body in pieces.
+futures-util = "=0.3.31"
+
 [dev-dependencies]
 tempfile = "3"
-# Only to hand a route a body that arrives in pieces, which is the shape the real one has.
-futures-util = "=0.3.31"
 zip = { version = "6", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 tower = { version = "0.5", features = ["util"] }

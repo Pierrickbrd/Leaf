@@ -537,7 +537,7 @@ impl Pages {
         held: Option<&str>,
     ) -> Result<Option<Served>> {
         let requested = stepped(requested);
-        let Ok(meta) = std::fs::metadata(path) else {
+        let Ok(meta) = crate::store::vfs::metadata(path) else {
             return Ok(None);
         };
         if !meta.is_file() {
@@ -586,7 +586,7 @@ impl Pages {
         };
         let not_worth = not_worth || (flight.is_none() && self.known_not_worth(&etag));
 
-        let Ok(bytes) = std::fs::read(path) else {
+        let Ok(bytes) = crate::store::vfs::read(path) else {
             return Ok(None);
         };
         let media_type = crate::archive::images::media_type(&bytes)

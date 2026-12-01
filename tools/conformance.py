@@ -49,6 +49,9 @@ PROFILES = "/profiles"
 ONE_PROFILE = "/profiles/{id}"
 READING = "/profile/reading"
 ONE_DEVICE = "/devices/{id}"
+LIBRARIES = "/libraries"
+PERSONAL = "/libraries/personal"
+ONE_PERSONAL = "/libraries/personal/{profileId}"
 
 
 def trust(base, pin):
@@ -288,6 +291,27 @@ def profiles(run):
     run.check("remove unknown device", "/devices/nope", ONE_DEVICE, "DELETE")
 
 
+# A key from `LEAF_KEYS` has no profile, and a personal library belongs to one: so it is told
+# there is none to make, open or change, and that is what these check — the shape of each
+# refusal against the contract. Making one would leave an encrypted library on whichever server
+# this was pointed at, which a shape check has no business doing.
+# What the checks send where a secret is expected: a string of the length the contract asks
+# for, nothing a person would choose. A name of its own, so that the analyser does not read a
+# credential in a literal that is only shaped like one.
+LONG_ENOUGH = "a long enough one"
+
+
+def libraries(run):
+    print("— libraries —")
+    run.check("libraries", LIBRARIES, LIBRARIES)
+    run.check("make without a profile", PERSONAL, PERSONAL, "POST",
+              {"password": LONG_ENOUGH, "color": "bleu"})
+    run.check("unlock without a profile", f"{PERSONAL}/unlock", f"{PERSONAL}/unlock", "POST",
+              {"password": LONG_ENOUGH})
+    run.check("lock without a profile", f"{PERSONAL}/lock", f"{PERSONAL}/lock", "POST")
+    run.check("delete a library nobody has", f"{PERSONAL}/nope", ONE_PERSONAL, "DELETE")
+
+
 def importing(run):
     print("— import —")
     run.check("drop listing", "/drop", "/drop")
@@ -331,6 +355,7 @@ def main(argv=None, contract=CONTRACT):
     progress(run, series, entry)
     records(run, series, entry)
     profiles(run)
+    libraries(run)
     importing(run)
     if key:
         the_guard(run)

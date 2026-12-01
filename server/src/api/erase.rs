@@ -144,6 +144,7 @@ impl<'a> Erase<'a> {
                     }
                 }
             }
+            crate::store::state::erase_orphans(cx)?;
             Ok(())
         })?;
 
@@ -182,7 +183,7 @@ impl<'a> Erase<'a> {
                 erased.refused.push(name);
                 continue;
             }
-            match std::fs::remove_file(&one.file) {
+            match crate::store::vfs::remove_file(&one.file) {
                 Ok(()) => {}
                 // Already gone is the state that was asked for. The row still has to follow,
                 // or the library would go on showing a book that is not there.
@@ -195,6 +196,7 @@ impl<'a> Erase<'a> {
             }
             self.db.write(|cx| {
                 cx.execute("DELETE FROM entry WHERE id = ?1", [one.id.as_str()])?;
+                crate::store::state::erase_orphans(cx)?;
                 Ok(())
             })?;
             erased.files += 1;

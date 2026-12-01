@@ -3,7 +3,7 @@
 //! Listing and ordering the pages belongs to the scanner; this is what serving a page
 //! needs, and nothing else.
 
-use std::fs::File;
+use crate::store::vfs::{self, ReadSeek};
 use std::io::Read;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -102,7 +102,7 @@ impl ArchivePage {
 /// reads before a 098.jpg under "Chapter 13", and the question of how to sort folders never
 /// arises.
 pub fn read(path: &Path, measure_dimensions: bool) -> Result<Content> {
-    let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let file = vfs::open(path).with_context(|| format!("opening {}", path.display()))?;
     let mut archive =
         zip::ZipArchive::new(file).with_context(|| format!("reading {}", path.display()))?;
 
@@ -212,7 +212,11 @@ fn page_order(a: &ArchivePage, b: &ArchivePage) -> std::cmp::Ordering {
 }
 
 /// One member read whole, up to `ceiling` bytes.
-fn whole(archive: &mut zip::ZipArchive<File>, index: usize, ceiling: u64) -> Result<Vec<u8>> {
+fn whole(
+    archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
+    index: usize,
+    ceiling: u64,
+) -> Result<Vec<u8>> {
     let entry = archive.by_index(index)?;
     OPENED.fetch_add(1, Ordering::Relaxed);
     let mut bytes = Vec::new();
@@ -223,7 +227,7 @@ fn whole(archive: &mut zip::ZipArchive<File>, index: usize, ceiling: u64) -> Res
 /// The name, the declared size, and the first bytes of one member — enough to say what it
 /// is without reading it whole. `None` for a directory entry, which holds nothing.
 fn head_of(
-    archive: &mut zip::ZipArchive<File>,
+    archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
     i: usize,
 ) -> Result<Option<(String, u64, Vec<u8>)>> {
     let mut entry = archive.by_index(i)?;
@@ -287,7 +291,7 @@ pub fn page_digests(path: &Path) -> Result<Vec<PageDigest>> {
 fn digests_within(path: &Path, ceiling: u64) -> Result<Vec<PageDigest>> {
     use sha2::{Digest, Sha256};
 
-    let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let file = vfs::open(path).with_context(|| format!("opening {}", path.display()))?;
     let mut archive =
         zip::ZipArchive::new(file).with_context(|| format!("reading {}", path.display()))?;
     let mut digests = Vec::new();
@@ -345,7 +349,7 @@ fn digests_within(path: &Path, ceiling: u64) -> Result<Vec<PageDigest>> {
 
 /// One entry, by its full name inside the archive. `None` when it is not there.
 pub fn extract(path: &Path, entry_name: &str) -> Result<Option<Vec<u8>>> {
-    let file = File::open(path).with_context(|| format!("opening {}", path.display()))?;
+    let file = vfs::open(path).with_context(|| format!("opening {}", path.display()))?;
     let mut archive =
         zip::ZipArchive::new(file).with_context(|| format!("reading {}", path.display()))?;
 
@@ -386,7 +390,7 @@ mod tests {
     fn a_member_that_decompresses_past_the_ceiling_is_refused_not_read_to_its_end() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("bomb.cbz");
-        let mut zip = zip::ZipWriter::new(File::create(&path).unwrap());
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
         zip.start_file::<_, ()>(
             "001.jpg",
             zip::write::SimpleFileOptions::default()

@@ -1,0 +1,416 @@
+//! Which library a request reads: the common one, or the personal one of the profile asking.
+//!
+//! A request names its library with `X-Leaf-Library` (absent, or `common`, is the common one).
+//! **A route either handles the header or refuses it.** One that read the common library while
+//! a client believed it was in its personal one would file a private volume where the whole
+//! household reads it, and nothing would say so; so the refusal is the default, made once, on
+//! the router (`refuse_unscoped`), and a route is opted in by being listed in [`HANDLES`] and
+//! taking [`Scoped`] instead of `State<AppState>`.
+//!
+//! A personal library is reached only as its owner, on a device that opened it:
+//! - the header names a library that is not the caller's → 403, the same answer whether or not
+//!   the other exists;
+//! - the caller's own, closed on this device → 423 Locked;
+//! - an old key and an open library have no profile, so no personal library → 403.
+//!
+//! What the personal library's index holds lives in memory (`Db::open_memory`) and is let go of
+//! when the last session closes: `Runtimes::keep_only_open`, asked on every scoped request and
+//! when a library is locked.
+
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
+
+use axum::extract::{FromRequestParts, MatchedPath, Request};
+use axum::http::request::Parts;
+use axum::http::StatusCode;
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
+
+use super::linking::{say, Answer};
+use super::pages::Pages;
+use super::routes::{blocking, door, now_in_millis, AppState, Who};
+use crate::api::bulk_import::BulkImport;
+use crate::crypto::keys::MasterKey;
+use crate::crypto::objects::Store;
+use crate::crypto::vault::Vault;
+use crate::scan::scanner::Scanner;
+use crate::store::personal::{personal_id, COMMON};
+use crate::store::vfs::{self, Mount};
+use crate::store::Db;
+use std::path::PathBuf;
+
+pub const HEADER: &str = "X-Leaf-Library";
+
+/// The routes that read `X-Leaf-Library` as they should, by method and by their path as the
+/// router spells it. A route is here when its handler takes [`Scoped`] and nothing else of the
+/// library: reading the shelf, a series, a volume's pages and covers. Everything that writes,
+/// scans or imports answers a personal library 501 until it learns to be scoped, because it
+/// would otherwise act on the common library while a client believed itself in its own.
+const READS: &[(&str, &str)] = &[
+    // Where a reader is in a series, and what to read next, are the library's own.
+    ("GET", "/next"),
+    ("GET", "/series/{id}/progress"),
+    ("PATCH", "/series/{id}/progress"),
+    ("DELETE", "/series/{id}/progress"),
+    ("PUT", "/series/{id}/reading-direction"),
+    ("GET", "/entries/{id}/progress"),
+    ("PATCH", "/entries/{id}/progress"),
+    ("DELETE", "/entries/{id}/progress"),
+    // The folder import: it opens, receives, commits and abandons inside the library named.
+    ("GET", "/import"),
+    ("POST", "/import"),
+    ("GET", "/import/{id}"),
+    ("DELETE", "/import/{id}"),
+    ("PUT", "/import/{id}/file"),
+    ("POST", "/import/{id}/commit"),
+    ("GET", "/series"),
+    ("GET", "/series/{id}"),
+    ("GET", "/series/{id}/entries"),
+    ("GET", "/series/{id}/chapters"),
+    ("GET", "/series/{id}/arcs"),
+    ("GET", "/series/{id}/cover"),
+    ("GET", "/entries/{id}"),
+    ("GET", "/entries/{id}/chapters"),
+    ("GET", "/entries/{id}/pages"),
+    ("GET", "/entries/{id}/pages/{number}"),
+    ("GET", "/entries/{id}/cover"),
+    ("GET", "/filters"),
+    ("GET", "/universes"),
+];
+
+/// Routes the header is no business of, by prefix: the libraries, the profiles and the devices
+/// live beside the libraries, not in one; and `/health`, `/format` and linking are the server's.
+const BESIDE: &[&str] = &[
+    "/libraries",
+    "/profile",
+    "/devices",
+    "/health",
+    "/format",
+    "/link",
+];
+
+fn handles(method: &str, path: &str) -> bool {
+    READS.contains(&(method, path)) || BESIDE.iter().any(|prefix| path.starts_with(prefix))
+}
+
+/// What a personal library holds while it is open: its sealed files mounted as paths, its index
+/// in memory, and the pages it serves — their cache in memory too, not beside the library.
+pub struct Personal {
+    pub db: Arc<Db>,
+    pub scanner: Arc<Scanner>,
+    pub pages: Arc<Pages>,
+    pub store: Arc<Store>,
+    /// The folder import: its staging is a second sealed store beside the library's, so that
+    /// what is received is never on a disk in the clear and never inside what the scanner reads.
+    pub bulk: Arc<BulkImport>,
+    owner: String,
+    /// The second sealed store of the library, beside its files: the staging of an import, and
+    /// where its owner's places are written down.
+    aside: Arc<Store>,
+    mount: Mount,
+    _inbox: Mount,
+    cache: PathBuf,
+}
+
+/// Its name in the second store.
+const STATE: &str = "state.json";
+
+impl Personal {
+    pub fn root(&self) -> &std::path::Path {
+        self.mount.root()
+    }
+
+    /// The owner of the library: its id is `personal:<profile>`.
+    fn owner(&self) -> String {
+        self.owner.clone()
+    }
+
+    /// Writes down what the owner keeps, sealed. The index is in memory and rebuilt from the
+    /// files at each opening, so this is the only copy of it that outlives one.
+    pub fn save_state(&self) -> anyhow::Result<()> {
+        let owner = self.owner();
+        let kept = self.db.read(|cx| crate::store::state::export(cx, &owner))?;
+        let bytes = serde_json::to_vec(&kept)?;
+        self.aside.put(
+            STATE,
+            &mut std::io::Cursor::new(bytes),
+            crate::store::state::now_ms(),
+        )?;
+        Ok(())
+    }
+}
+
+/// Puts back what [`Personal::save_state`] wrote, into the index the scan has just rebuilt.
+fn restore_state(db: &Db, aside: &Store, owner: &str) -> anyhow::Result<()> {
+    let Ok(mut file) = aside.open_read(STATE) else {
+        return Ok(());
+    };
+    let mut bytes = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut bytes)?;
+    let kept: crate::store::state::Kept = serde_json::from_slice(&bytes)?;
+    db.write(|cx| crate::store::state::import(cx, owner, &kept, crate::store::state::now_ms()))?;
+    Ok(())
+}
+
+impl Drop for Personal {
+    fn drop(&mut self) {
+        // The rendered pages are images of the library: they go with it.
+        let _ = std::fs::remove_dir_all(&self.cache);
+    }
+}
+
+/// Where the rendered pages of an open personal library are kept: in memory where the system has
+/// a place that is (`/dev/shm`), and failing that in the temporary folder, which is the best a
+/// system without one can do and is said so.
+fn cache_parent() -> PathBuf {
+    let shm = PathBuf::from("/dev/shm");
+    if shm.is_dir() {
+        shm
+    } else {
+        std::env::temp_dir()
+    }
+}
+
+/// The open personal libraries.
+#[derive(Default)]
+pub struct Runtimes {
+    open: Mutex<HashMap<String, Arc<Personal>>>,
+}
+
+impl Runtimes {
+    pub fn new() -> Self {
+        Runtimes::default()
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Personal>>> {
+        self.open
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    /// The open library `id`, opened now if it was not: its sealed files read with `master`, its
+    /// index rebuilt from them. `folder` is where its objects are.
+    pub fn open(
+        &self,
+        id: &str,
+        master: &MasterKey,
+        folder: &std::path::Path,
+    ) -> anyhow::Result<Arc<Personal>> {
+        if let Some(there) = self.lock().get(id) {
+            return Ok(Arc::clone(there));
+        }
+        let store = Arc::new(Store::open(folder, master)?);
+        let mount = vfs::mount(Arc::clone(&store))?;
+        let aside = Arc::new(Store::open(&folder.join("inbox"), master)?);
+        let inbox = vfs::mount(Arc::clone(&aside))?;
+        let db = Arc::new(Db::open_memory()?);
+        // The owner is the one profile that reads here, and what they read is kept against it.
+        let owner = id.strip_prefix("personal:").unwrap_or(id).to_string();
+        db.write(|cx| {
+            cx.execute(
+                "INSERT OR IGNORE INTO profile (id, name, name_key, created_at)
+                 VALUES (?1, ?1, ?1, 0)",
+                [&owner],
+            )
+        })?;
+        let scanner = Arc::new(Scanner::new(Arc::clone(&db), true));
+        scanner.scan(&[mount.root().to_path_buf()])?;
+        restore_state(&db, &aside, &owner)?;
+
+        let mut random = [0u8; 8];
+        getrandom::fill(&mut random).map_err(|e| anyhow::anyhow!("no randomness: {e}"))?;
+        let cache = cache_parent().join(format!(
+            "leaf-personal-{}",
+            random
+                .iter()
+                .map(|b| format!("{b:02x}"))
+                .collect::<String>()
+        ));
+        // The rendered pages of a personal library are images of it in the clear: the folder is
+        // made here, private to this process's user, and a name that already exists is not ours.
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new()
+                .recursive(true)
+                .mode(0o700)
+                .create(cache_parent())?;
+            std::fs::DirBuilder::new().mode(0o700).create(&cache)?;
+        }
+        // A modest budget: this is memory.
+        let pages = Pages::new(Arc::clone(&db), cache.clone(), 85, 256 * 1024 * 1024);
+        pages.prepare();
+        let bulk = Arc::new(BulkImport::new(inbox.root(), mount.root(), Arc::clone(&db)));
+        let made = Arc::new(Personal {
+            db,
+            bulk,
+            owner,
+            aside,
+            _inbox: inbox,
+            scanner,
+            pages: Arc::new(pages),
+            store,
+            mount,
+            cache,
+        });
+        // What the scan has just set aside carries the time it was set aside: written now, or
+        // the ninety days would start over at every opening and never end.
+        made.save_state()?;
+        let mut open = self.lock();
+        // Two sessions opening at once: the first to arrive is the library, the other's work is
+        // dropped with its mount.
+        Ok(Arc::clone(
+            open.entry(id.to_string())
+                .or_insert_with(|| Arc::clone(&made)),
+        ))
+    }
+
+    pub fn get(&self, id: &str) -> Option<Arc<Personal>> {
+        self.lock().get(id).cloned()
+    }
+
+    /// Lets go of every library no session holds open any longer: its mount, its index, its cache.
+    pub fn keep_only_open(&self, vault: &Vault) {
+        self.lock().retain(|id, _| vault.is_open(id));
+    }
+
+    pub fn count(&self) -> usize {
+        self.lock().len()
+    }
+
+    /// Closes the sessions that have asked nothing for `idle` milliseconds, and lets go of the
+    /// libraries nobody holds any more with them. A phone left unlocked on a table does not keep
+    /// a personal library readable for as long as the server runs: the key and the index go
+    /// from memory, and the next request is answered 423. Returns how many sessions closed.
+    pub fn lock_idle(&self, vault: &Vault, now: i64, idle: i64) -> usize {
+        let closed = vault.sweep(now, idle);
+        if closed > 0 {
+            self.keep_only_open(vault);
+        }
+        closed
+    }
+}
+
+/// How long a personal library stays open without a request.
+pub const IDLE_MS: i64 = 30 * 60 * 1000;
+
+/// How often the server looks for sessions gone quiet.
+pub const IDLE_CHECK: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The watch that locks what has been left open, until the server stops.
+pub fn watch_idle(runtimes: Arc<Runtimes>, vault: Arc<Vault>) {
+    tokio::spawn(async move {
+        let mut tick = tokio::time::interval(IDLE_CHECK);
+        loop {
+            tick.tick().await;
+            let (runtimes, vault) = (Arc::clone(&runtimes), Arc::clone(&vault));
+            // Letting go of an index closes a database and unmounts a store: not for the reactor.
+            let _ = tokio::task::spawn_blocking(move || {
+                runtimes.lock_idle(&vault, super::routes::now_in_millis(), IDLE_MS)
+            })
+            .await;
+        }
+    });
+}
+
+/// A request's state, with the library it names in place of the common one. For the common
+/// library, or no header, exactly what `State<AppState>` gave.
+pub struct Scoped(pub AppState);
+
+impl FromRequestParts<AppState> for Scoped {
+    type Rejection = Answer;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Answer> {
+        let Some(named) = named(parts) else {
+            return Ok(Scoped(state.clone()));
+        };
+        if named == COMMON {
+            return Ok(Scoped(state.clone()));
+        }
+        let who = door(parts, state).await.map_err(|refused| {
+            let response: Response = refused.into_response();
+            Answer::Said(Box::new(response))
+        })?;
+        let Who::Device(device, profile) = &who else {
+            return Err(not_yours());
+        };
+        if named != personal_id(&profile.id) {
+            return Err(not_yours());
+        }
+        let (device_id, profile_id) = (device.id.clone(), profile.id.clone());
+        if state
+            .vault
+            .key_for(&named, &device.id, &profile.id, now_in_millis())
+            .is_none()
+        {
+            return Err(say(StatusCode::LOCKED, "the personal library is locked"));
+        }
+        let runtimes = Arc::clone(&state.runtimes);
+        let vault = Arc::clone(&state.vault);
+        let Some(root) = state.personal_root.as_ref() else {
+            return Err(say(
+                StatusCode::NOT_IMPLEMENTED,
+                "personal libraries are not set up on this server",
+            ));
+        };
+        let folder = root.join(&profile.id);
+        let id = named.clone();
+        let personal = blocking(move || {
+            runtimes.keep_only_open(&vault);
+            let key = vault
+                .key_for(&id, &device_id, &profile_id, now_in_millis())
+                .ok_or_else(|| anyhow::anyhow!("closed while it was being opened"))?;
+            runtimes.open(&id, &key, &folder)
+        })
+        .await?;
+        let mut scoped = state.clone();
+        scoped.db = Arc::clone(&personal.db);
+        scoped.scanner = Arc::clone(&personal.scanner);
+        scoped.pages = Arc::clone(&personal.pages);
+        scoped.bulk = Arc::clone(&personal.bulk);
+        scoped.personal = Some(Arc::clone(&personal));
+        // The folder its files are mounted at, and nothing of the common library's.
+        scoped.roots = Arc::new(vec![personal.root().to_path_buf()]);
+        Ok(Scoped(scoped))
+    }
+}
+
+fn not_yours() -> Answer {
+    say(StatusCode::FORBIDDEN, "not your library")
+}
+
+/// The library the header names, trimmed; `None` when there is no header or it is blank.
+fn named(parts: &Parts) -> Option<String> {
+    let value = parts.headers.get(HEADER)?;
+    let text = std::str::from_utf8(value.as_bytes()).ok()?.trim();
+    if text.is_empty() {
+        None
+    } else {
+        Some(text.to_string())
+    }
+}
+
+/// On every route, before the handler: a request that names a personal library reaches only the
+/// routes that handle it.
+pub async fn refuse_unscoped(request: Request, next: Next) -> Response {
+    let asked = request
+        .headers()
+        .get(HEADER)
+        .and_then(|v| std::str::from_utf8(v.as_bytes()).ok())
+        .map(str::trim)
+        .is_some_and(|name| !name.is_empty() && name != COMMON);
+    if asked {
+        let path = request
+            .extensions()
+            .get::<MatchedPath>()
+            .map(|p| p.as_str().to_string())
+            .unwrap_or_default();
+        if !handles(request.method().as_str(), &path) {
+            return say(
+                StatusCode::NOT_IMPLEMENTED,
+                "a personal library does not answer this yet",
+            )
+            .into_response();
+        }
+    }
+    next.run(request).await
+}

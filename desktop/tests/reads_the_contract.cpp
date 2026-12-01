@@ -1635,6 +1635,50 @@ private slots:
     /// — and a reader that stopped doing either would hand back a default-constructed
     /// answer: a commit reading « 0 tome envoyé » over an import that did happen, or a
     /// session whose `received` is empty, which sends every volume of a folder again.
+    void the_libraries_are_read_and_a_state_nobody_knows_opens_nothing()
+    {
+        const auto said = QJsonDocument::fromJson(
+            R"({"libraries":[
+                 {"id":"common","kind":"common","state":"open"},
+                 {"id":"personal:p1","kind":"personal","state":"locked","color":"corail"},
+                 {"id":"personal:p2","kind":"personal","state":"sealed"}]})");
+        const auto read = Api::libraries(said.object());
+        QVERIFY2(read.ok(), qPrintable(read.trouble));
+        QCOMPARE(read.value->size(), 3);
+        QCOMPARE(read.value->at(0).kind, Api::LibraryKind::Common);
+        QCOMPARE(read.value->at(0).state, Api::LibraryState::Open);
+        QVERIFY(!read.value->at(0).color.has_value());
+        QCOMPARE(read.value->at(1).state, Api::LibraryState::Locked);
+        QCOMPARE(*read.value->at(1).color, u"corail"_s);
+        // The word this client was not taught: the narrowest reading, and never Open.
+        QCOMPARE(read.value->at(2).state, Api::LibraryState::Other);
+        QCOMPARE(Api::libraryState(u"absent"_s), Api::LibraryState::Absent);
+        QCOMPARE(Api::libraryState(u"suspended"_s), Api::LibraryState::Suspended);
+    }
+
+    void a_library_without_its_state_is_refused_by_name_and_names_its_place()
+    {
+        const auto one = QJsonDocument::fromJson(R"({"id":"common","kind":"common"})");
+        const auto alone = Api::library(one.object());
+        QVERIFY(!alone.ok());
+        QVERIFY(alone.trouble.contains(u"state"_s));
+
+        const auto many = QJsonDocument::fromJson(
+            R"({"libraries":[{"id":"common","kind":"common","state":"open"},{"id":"x"}]})");
+        const auto read = Api::libraries(many.object());
+        QVERIFY(!read.ok());
+        QVERIFY(read.trouble.contains(u"libraries[1]"_s));
+    }
+
+    void the_recovery_key_is_read_and_its_absence_is_refused()
+    {
+        const auto given = Api::recoveryKey(
+            QJsonDocument::fromJson(R"({"recoveryKey":"K7QM-2XWD-HP9T-C4VN"})").object());
+        QVERIFY(given.ok());
+        QCOMPARE(*given.value, u"K7QM-2XWD-HP9T-C4VN"_s);
+        QVERIFY(!Api::recoveryKey(QJsonObject{}).ok());
+    }
+
     void every_answer_of_the_import_road_refuses_what_it_cannot_read()
     {
         const auto refuses = []<typename T>(const Api::Read<T> &read, const char *what) {

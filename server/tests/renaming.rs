@@ -459,6 +459,31 @@ fn a_resume_does_not_touch_a_state_it_does_not_expect() {
     assert!(!library.path("Bleach").exists() && !library.path("Bleach Deluxe").exists());
 }
 
+/// In a sealed library the journal is memory and a sealed file: the plan is written there before
+/// its first step, or a cut after the first move leaves nothing to finish it with.
+#[test]
+fn a_plan_is_handed_to_the_sealed_journal_before_its_first_step_is_carried_out() {
+    let library = Library::new();
+    bleach(&library, 2);
+    let plan = library.plan(&retitled("Bleach Deluxe")).expect("a plan");
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(i64, bool)>::new()));
+    let (watched, original) = (std::sync::Arc::clone(&seen), library.path("Bleach"));
+    library.db.keep_journals_with(Box::new(move |db| {
+        let steps: i64 = db
+            .read(|cx| cx.query_one("SELECT COUNT(*) FROM rename_step", [], |r| r.get(0)))
+            .unwrap()
+            .unwrap();
+        watched.lock().unwrap().push((steps, original.is_dir()));
+    }));
+
+    execute(&library.scanner(), &library.db, &plan).expect("executing");
+
+    let seen = seen.lock().unwrap();
+    assert_eq!(1, seen.len(), "{seen:?}");
+    assert!(seen[0].0 > 0, "the steps were in the journal: {seen:?}");
+    assert!(seen[0].1, "and nothing had been moved yet: {seen:?}");
+}
+
 #[test]
 fn a_foreign_file_met_at_the_destination_stops_the_plan_and_the_journal_resumes_it() {
     let library = Library::new();

@@ -18,6 +18,14 @@ pub struct Config {
     pub cache: PathBuf,
     /// The index, rebuildable.
     pub db: PathBuf,
+    /// Where each personal library keeps its sealed objects, one folder per profile. Only what
+    /// is sealed lives here: copying it is a backup that opens with the password or the recovery
+    /// key, and with nothing else.
+    pub personal: PathBuf,
+    /// Where the common library's sealed objects are, once `library encrypt` has made it so: the
+    /// objects, their directory, the envelopes beside them (`keys.leaf`) and, in `inbox/`, the
+    /// import staging and the journals. A library that was never sealed has nothing here.
+    pub sealed: PathBuf,
     /// A folder the application and the server share, for the short path.
     pub drop: Option<PathBuf>,
     /// Read `X-Forwarded-For`. Only correct behind a proxy that sets it.
@@ -60,6 +68,8 @@ impl Config {
             inbox: path("LEAF_INBOX").unwrap_or_else(|| beside("inbox")),
             cache: path("LEAF_CACHE").unwrap_or_else(|| beside("cache")),
             db: path("LEAF_DB").unwrap_or_else(|| PathBuf::from("data/leaf.sqlite")),
+            personal: path("LEAF_PERSONAL").unwrap_or_else(|| beside("personal")),
+            sealed: path("LEAF_SEALED").unwrap_or_else(|| beside("sealed")),
             drop: path("LEAF_DROP"),
             trust_proxy: matches!(
                 get("LEAF_TRUST_PROXY")

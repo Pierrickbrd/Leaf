@@ -24,6 +24,10 @@ use std::sync::atomic::{AtomicU64, Ordering};
 /// sit in the same directory, and they do.
 pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     use std::io::Write;
+    // A path inside a sealed library is not on the disk: it is sealed into that library instead.
+    if let Some(done) = super::vfs::write_mounted(path, bytes) {
+        return done;
+    }
     let beside = beside(path, "part");
     let outcome = (|| {
         let mut file = std::fs::File::create(&beside)?;

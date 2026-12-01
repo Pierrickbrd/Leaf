@@ -179,7 +179,7 @@ fn orders_following(
     first_edition: Option<&str>,
 ) -> Option<SidecarRewrite> {
     let file = universe.join(layout::UNIVERSE_FILE);
-    let mut document = Document::parse(&std::fs::read(&file).ok()?).ok()?;
+    let mut document = Document::parse(&super::vfs::read(&file).ok()?).ok()?;
     let mut orders = document.value("orders")?.clone();
     let mut changed = false;
     for step in orders
@@ -326,6 +326,10 @@ fn unrebase(path: &Path, folders: &[(PathBuf, PathBuf)]) -> PathBuf {
 /// take a rename »: a read-only mount, a folder owned by someone else and a full disk all
 /// answer it the same way, and the permission bits say none of them.
 fn writable(dir: &Path) -> bool {
+    // A sealed library takes any file it is given: there is no disk under it to refuse.
+    if super::vfs::is_mounted(dir) {
+        return true;
+    }
     let probe = super::files::beside(&dir.join(".leaf-probe"), "part");
     let made = std::fs::File::create(&probe).is_ok();
     let _ = std::fs::remove_file(&probe);
@@ -337,7 +341,7 @@ fn writable(dir: &Path) -> bool {
 /// already using) would be a new folder under its new name.
 fn stamp(kind: FolderKind, id: &str, folder: &Path) -> Result<Option<SidecarRewrite>, PathBuf> {
     let file = folder.join(kind.sidecar());
-    let mut document = match std::fs::read(&file) {
+    let mut document = match super::vfs::read(&file) {
         Ok(bytes) if bytes.is_empty() => Document::default(),
         Ok(bytes) => Document::parse(&bytes).map_err(|_| file.clone())?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Document::default(),
@@ -587,7 +591,7 @@ fn move_printing(
     folders: &[(PathBuf, PathBuf)],
 ) -> std::result::Result<[SidecarRewrite; 2], PathBuf> {
     let work_file = work_path.join(layout::WORK_FILE);
-    let mut story = match std::fs::read(&work_file) {
+    let mut story = match super::vfs::read(&work_file) {
         Ok(bytes) => match Document::parse(&bytes) {
             Ok(it) => it,
             Err(_) => return Err(work_file),
@@ -769,19 +773,19 @@ fn collisions(
     let mut collisions: Vec<PathBuf> = Vec::new();
     for (_, _, to) in files {
         let today = unrebase(to, folders);
-        if taken[to] > 1 || (today.exists() && !leaving.contains(&today)) {
+        if taken[to] > 1 || (super::vfs::exists(&today) && !leaving.contains(&today)) {
             collisions.push(to.clone());
         }
     }
     for (n, m) in moves.iter().enumerate() {
         if let Move::Folder { to, .. } = m {
-            if unrebase(to, &folders[..n]).exists() {
+            if super::vfs::exists(unrebase(to, &folders[..n])) {
                 collisions.push(to.clone());
             }
         }
     }
     if let Some(dir) = home_dir {
-        if unrebase(dir, folders).exists() {
+        if super::vfs::exists(unrebase(dir, folders)) {
             collisions.push(dir.clone());
         }
     }
@@ -824,6 +828,14 @@ fn text(path: &Path) -> String {
 /// Writes the whole plan into the journal in one transaction, and returns its number. Before
 /// the first move: whatever happens next, the intention is on record.
 fn record(db: &super::db::Db, plan: &Plan) -> Result<i64> {
+    let id = record_rows(db, plan)?;
+    // In a sealed library the journal is in memory: on record and on a disk are two things, and
+    // a cut after the first move would find no plan to finish.
+    db.journaled();
+    Ok(id)
+}
+
+fn record_rows(db: &super::db::Db, plan: &Plan) -> Result<i64> {
     db.write(|cx| {
         cx.execute(
             "INSERT INTO rename_plan (created_at, works) VALUES (?1, ?2)",
@@ -926,7 +938,7 @@ fn apply(db: &super::db::Db, plan: i64, step: &Step) -> Result<Outcome> {
             // A stamp is merged into what is there now. Only a sidecar that is missing or
             // cannot be read is written whole: there is nothing in it to lose.
             if let Some(id) = &step.subject {
-                if let Some(mut now) = std::fs::read(&step.from)
+                if let Some(mut now) = super::vfs::read(&step.from)
                     .ok()
                     .and_then(|bytes| Document::parse(&bytes).ok())
                 {
@@ -945,9 +957,9 @@ fn apply(db: &super::db::Db, plan: i64, step: &Step) -> Result<Outcome> {
                     step.from.display()
                 )));
             }
-            if std::fs::read(&step.from).ok().as_deref() != Some(content.as_slice()) {
+            if super::vfs::read(&step.from).ok().as_deref() != Some(content.as_slice()) {
                 if let Some(parent) = step.from.parent() {
-                    std::fs::create_dir_all(parent)?;
+                    super::vfs::create_dir_all(parent)?;
                 }
                 super::files::write_whole(&step.from, &content)
                     .with_context(|| format!("writing {}", step.from.display()))?;
@@ -957,13 +969,13 @@ fn apply(db: &super::db::Db, plan: i64, step: &Step) -> Result<Outcome> {
         }
         "FOLDER" | "FILE" => {
             let to = step.to.as_deref().context("a move without a destination")?;
-            let (from_here, to_here) = (step.from.exists(), to.exists());
+            let (from_here, to_here) = (super::vfs::exists(&step.from), super::vfs::exists(to));
             match (from_here, to_here) {
                 (true, false) => {
                     if let Some(parent) = to.parent() {
-                        std::fs::create_dir_all(parent)?;
+                        super::vfs::create_dir_all(parent)?;
                     }
-                    std::fs::rename(&step.from, to).with_context(|| {
+                    super::vfs::rename(&step.from, to).with_context(|| {
                         format!("moving {} to {}", step.from.display(), to.display())
                     })?;
                 }

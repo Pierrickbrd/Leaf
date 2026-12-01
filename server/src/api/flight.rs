@@ -57,7 +57,9 @@ impl Flights {
     /// A panic elsewhere while the set was held leaves it as it was: a set of keys has no
     /// invariant a half-finished insert could break.
     fn lock(&self) -> MutexGuard<'_, HashSet<String>> {
-        self.airborne.lock().unwrap_or_else(|e| e.into_inner())
+        self.airborne
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     /// Takes off with `key`, or waits up to `patience` for whoever already has. A caller
@@ -83,7 +85,7 @@ impl Flights {
             airborne = self
                 .landed
                 .wait_timeout(airborne, left)
-                .unwrap_or_else(|e| e.into_inner())
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .0;
         }
         Takeoff::Landed

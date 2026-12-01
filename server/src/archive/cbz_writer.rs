@@ -12,7 +12,6 @@
 //! moment, and a temporary named only after its target would have both of them writing into
 //! one file and then both renaming it over the volume. See `store::files::beside`.
 
-use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 
@@ -38,7 +37,8 @@ fn is_named(member: &str, wanted: &str) -> bool {
 pub fn rewrite(path: &Path, add: &[(&str, &[u8])], remove: &[&str]) -> Result<()> {
     let temporary = crate::store::files::beside(path, "leaf-tmp");
     rewrite_into(path, &temporary, add, remove)?;
-    std::fs::rename(&temporary, path).with_context(|| format!("replacing {}", path.display()))?;
+    crate::store::vfs::replace(&temporary, path)
+        .with_context(|| format!("replacing {}", path.display()))?;
     tracing::info!(file = %path.display(), "rewrote archive");
     Ok(())
 }
@@ -65,9 +65,10 @@ pub fn rewrite_into(
         }
     }
     let outcome = (|| -> Result<()> {
-        let from = File::open(source).with_context(|| format!("opening {}", source.display()))?;
+        let from = crate::store::vfs::open(source)
+            .with_context(|| format!("opening {}", source.display()))?;
         let mut archive = zip::ZipArchive::new(from)?;
-        let mut out = zip::ZipWriter::new(File::create(destination)?);
+        let mut out = zip::ZipWriter::new(crate::store::vfs::create(destination)?);
 
         for i in 0..archive.len() {
             let entry = archive.by_index_raw(i)?;
@@ -86,12 +87,12 @@ pub fn rewrite_into(
             out.start_file::<_, ()>(entry_name, zip::write::SimpleFileOptions::default())?;
             out.write_all(content)?;
         }
-        out.finish()?;
+        out.finish()?.commit()?;
         Ok(())
     })();
 
     if outcome.is_err() {
-        let _ = std::fs::remove_file(destination);
+        let _ = crate::store::vfs::remove_file(destination);
     }
     outcome
 }
@@ -183,13 +184,14 @@ pub fn splice_into(
 
     let outcome = (|| -> Result<()> {
         let mut from_target = zip::ZipArchive::new(
-            File::open(target).with_context(|| format!("opening {}", target.display()))?,
+            crate::store::vfs::open(target)
+                .with_context(|| format!("opening {}", target.display()))?,
         )?;
-        let mut from_source = File::open(source)
+        let mut from_source = crate::store::vfs::open(source)
             .map_err(anyhow::Error::from)
             .and_then(|file| Ok(zip::ZipArchive::new(file)?))
             .context(FromSource)?;
-        let mut out = zip::ZipWriter::new(File::create(destination)?);
+        let mut out = zip::ZipWriter::new(crate::store::vfs::create(destination)?);
         for ((own, name), renamed) in order.iter().zip(&renamed) {
             let member = if *own {
                 from_target
@@ -231,11 +233,11 @@ pub fn splice_into(
             zip::write::SimpleFileOptions::default(),
         )?;
         out.write_all(entry_json)?;
-        out.finish()?;
+        out.finish()?.commit()?;
         Ok(())
     })();
     if outcome.is_err() {
-        let _ = std::fs::remove_file(destination);
+        let _ = crate::store::vfs::remove_file(destination);
     }
     outcome
 }

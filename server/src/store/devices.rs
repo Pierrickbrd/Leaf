@@ -494,6 +494,12 @@ fn remove_device(cx: &Cx<'_>, id: &str) -> Result<()> {
     cx.execute("DELETE FROM link_code WHERE served_device = ?1", [id])?;
     // Its own waiting codes go with it, by `creator_device`'s cascade; the
     // devices it linked stay, since their keys are their own.
+    // Its envelope on a library goes in the same transaction: the key the device still holds
+    // would otherwise go on opening a sealed library from a copy of the index.
+    cx.execute(
+        "DELETE FROM envelope WHERE kind = 'device' AND holder = ?1",
+        [id],
+    )?;
     cx.execute("DELETE FROM device WHERE id = ?1", [id])?;
     Ok(())
 }

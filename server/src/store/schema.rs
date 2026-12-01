@@ -323,8 +323,8 @@ pub const SCHEMA: &[&str] = &[
     r#"
     CREATE TABLE IF NOT EXISTS progress (
       profile_id  TEXT NOT NULL DEFAULT 'default' REFERENCES profile(id) ON DELETE CASCADE,
-      entry_id    TEXT NOT NULL REFERENCES entry(id) ON DELETE CASCADE,
-      edition_id  TEXT NOT NULL REFERENCES edition(id) ON DELETE CASCADE,
+      entry_id    TEXT NOT NULL,
+      edition_id  TEXT NOT NULL,
       page        INTEGER NOT NULL,
       finished    INTEGER NOT NULL DEFAULT 0,
       times_finished INTEGER NOT NULL DEFAULT 0,
@@ -340,7 +340,7 @@ pub const SCHEMA: &[&str] = &[
     r#"
     CREATE TABLE IF NOT EXISTS profile_reading_choice (
       profile_id        TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
-      edition_id        TEXT NOT NULL REFERENCES edition(id) ON DELETE CASCADE,
+      edition_id        TEXT NOT NULL,
       reading_direction TEXT NOT NULL,
       PRIMARY KEY (profile_id, edition_id)
     )
@@ -394,7 +394,151 @@ pub const SCHEMA: &[&str] = &[
       PRIMARY KEY (plan_id, seq)
     )
     "#,
+    // Positions and directions whose entry or edition left the index, set aside for
+    // `store::state::KEEP_DAYS` before they are forgotten. Apart from `progress` and not a flag
+    // in it, so that every query that counts positions by edition goes on counting only the
+    // ones that still point at something.
+    r#"
+    CREATE TABLE IF NOT EXISTS progress_orphan (
+      profile_id  TEXT NOT NULL,
+      entry_id    TEXT NOT NULL,
+      edition_id  TEXT NOT NULL,
+      page        INTEGER NOT NULL,
+      finished    INTEGER NOT NULL DEFAULT 0,
+      times_finished INTEGER NOT NULL DEFAULT 0,
+      updated_at  INTEGER NOT NULL,
+      orphaned_at INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, entry_id)
+    )
+    "#,
+    r#"
+    CREATE TABLE IF NOT EXISTS direction_orphan (
+      profile_id        TEXT NOT NULL,
+      edition_id        TEXT NOT NULL,
+      reading_direction TEXT NOT NULL,
+      orphaned_at       INTEGER NOT NULL,
+      PRIMARY KEY (profile_id, edition_id)
+    )
+    "#,
+    // When a volume joined the library: the one fact about a volume that no file says. `entry`
+    // carries it for the queries, and this keeps it for the day the index is not there; see
+    // `store::state` and migration 44.
+    r#"
+    CREATE TABLE IF NOT EXISTS entry_arrival (
+      entry_id      TEXT PRIMARY KEY,
+      added_at      INTEGER NOT NULL,
+      missing_since INTEGER
+    )
+    "#,
+    // The libraries and what opens them (`store::personal`): the common one, and at most one
+    // personal for a profile. An envelope is the library's master key sealed by one way of
+    // reopening it; the table holds only sealed keys, never one in the clear.
+    r#"
+    CREATE TABLE IF NOT EXISTS library (
+      id         TEXT PRIMARY KEY,
+      profile_id TEXT,
+      color      TEXT,
+      created_at INTEGER NOT NULL,
+      -- Where the common library is on its way to being sealed: clear, sealing, sealed. Only its
+      -- row says anything else (`store::personal::Phase`).
+      phase      TEXT NOT NULL DEFAULT 'clear' CHECK (phase IN ('clear','sealing','sealed'))
+    )
+    "#,
+    "CREATE UNIQUE INDEX IF NOT EXISTS ux_library_profile ON library(profile_id) WHERE profile_id IS NOT NULL",
+    r#"
+    CREATE TABLE IF NOT EXISTS envelope (
+      library_id TEXT NOT NULL REFERENCES library(id) ON DELETE CASCADE,
+      kind       TEXT NOT NULL CHECK (kind IN ('device','password','recovery')),
+      holder     TEXT NOT NULL,
+      salt       BLOB NOT NULL,
+      params     TEXT NOT NULL,
+      nonce      BLOB NOT NULL,
+      wrapped    BLOB NOT NULL,
+      PRIMARY KEY (library_id, kind, holder)
+    )
+    "#,
 ];
+
+/// The tables the scan rebuilds, and the journals that name paths: everything of a library that
+/// says what is in it. The others — the profiles, the devices, the readers' positions, the
+/// libraries and their envelopes — are what a reader keeps, and say nothing of the files.
+///
+/// A sealed library keeps the first group in memory and the second in a file
+/// (`Db::open_sealed`), so which table is which is written here once and not guessed at.
+pub const INDEX_TABLES: &[&str] = &[
+    "universe",
+    "work",
+    "work_genre",
+    "work_author",
+    "work_artist",
+    "work_tag",
+    "search_ref",
+    "edition",
+    "arc",
+    "entry",
+    "entry_author",
+    "entry_artist",
+    "chapter",
+    "page",
+    "reading_order",
+    "reading_order_step",
+    "import_origin",
+    "replaced_file",
+    "rename_plan",
+    "rename_step",
+    "search",
+];
+
+/// The tables of the index that are a record of what was done to the files and not of what is in
+/// them (`store::index`): a scan does not read them back, so throwing the index away keeps them.
+pub const JOURNAL_TABLES: &[&str] = &[
+    "import_origin",
+    "replaced_file",
+    "rename_plan",
+    "rename_step",
+];
+
+/// The table a `CREATE` statement of [`SCHEMA`] is about: the one it makes, or the one its index
+/// is on. `None` for anything else, such as a seed row.
+fn table_of(sql: &str) -> Option<String> {
+    let words: Vec<&str> = sql.split_whitespace().collect();
+    let lower = |i: usize| words.get(i).map(|w| w.to_lowercase());
+    let named = |w: &str| {
+        w.trim_end_matches('(')
+            .split('(')
+            .next()
+            .unwrap_or(w)
+            .to_string()
+    };
+    if lower(0).as_deref() != Some("create") {
+        return None;
+    }
+    let mut at = 1;
+    if lower(at).as_deref() == Some("unique") {
+        at += 1;
+    }
+    match lower(at).as_deref() {
+        Some("table") => {
+            // CREATE TABLE IF NOT EXISTS name
+            let skip = if lower(at + 1).as_deref() == Some("if") {
+                4
+            } else {
+                1
+            };
+            words.get(at + skip).map(|w| named(w))
+        }
+        Some("index") => {
+            let on = words.iter().position(|w| w.eq_ignore_ascii_case("on"))?;
+            words.get(on + 1).map(|w| named(w))
+        }
+        _ => None,
+    }
+}
+
+/// Whether a statement of [`SCHEMA`] makes something of the index (see [`INDEX_TABLES`]).
+pub fn is_index_statement(sql: &str) -> bool {
+    table_of(sql).is_some_and(|table| INDEX_TABLES.contains(&table.as_str()))
+}
 
 /// The search index, as an FTS5 table.
 ///
@@ -945,6 +1089,111 @@ pub const MIGRATIONS: &[&[&str]] = &[
             done        INTEGER NOT NULL DEFAULT 0,
             PRIMARY KEY (plan_id, seq)
         )",
+    ],
+    // 41 — the libraries and the envelopes that keep their keys. Also in SCHEMA.
+    &[
+        "CREATE TABLE IF NOT EXISTS library (
+            id         TEXT PRIMARY KEY,
+            profile_id TEXT,
+            color      TEXT,
+            created_at INTEGER NOT NULL
+        )",
+        "CREATE UNIQUE INDEX IF NOT EXISTS ux_library_profile ON library(profile_id) WHERE profile_id IS NOT NULL",
+        "CREATE TABLE IF NOT EXISTS envelope (
+            library_id TEXT NOT NULL REFERENCES library(id) ON DELETE CASCADE,
+            kind       TEXT NOT NULL CHECK (kind IN ('device','password','recovery')),
+            holder     TEXT NOT NULL,
+            salt       BLOB NOT NULL,
+            params     TEXT NOT NULL,
+            nonce      BLOB NOT NULL,
+            wrapped    BLOB NOT NULL,
+            PRIMARY KEY (library_id, kind, holder)
+        )",
+    ],
+    // 42 — what a reader keeps stops hanging off the index. A position and a chosen direction
+    // name an entry or an edition by its identifier and are no longer tied to its row, so that
+    // the index can be thrown away without them (`store::state`). One transaction, and the `_new`
+    // tables have no `IF NOT EXISTS` for the reason migration 28 gave.
+    &[
+        r#"
+        CREATE TABLE progress_new (
+          profile_id  TEXT NOT NULL DEFAULT 'default' REFERENCES profile(id) ON DELETE CASCADE,
+          entry_id    TEXT NOT NULL,
+          edition_id  TEXT NOT NULL,
+          page        INTEGER NOT NULL,
+          finished    INTEGER NOT NULL DEFAULT 0,
+          times_finished INTEGER NOT NULL DEFAULT 0,
+          updated_at  INTEGER NOT NULL,
+          PRIMARY KEY (profile_id, entry_id)
+        )
+        "#,
+        r#"
+        INSERT INTO progress_new
+           (profile_id, entry_id, edition_id, page, finished, times_finished, updated_at)
+         SELECT profile_id, entry_id, edition_id, page, finished, times_finished, updated_at
+           FROM progress
+        "#,
+        "DROP TABLE progress",
+        "ALTER TABLE progress_new RENAME TO progress",
+        "CREATE INDEX IF NOT EXISTS ix_progress_edition ON progress(edition_id, finished)",
+        r#"
+        CREATE TABLE profile_reading_choice_new (
+          profile_id        TEXT NOT NULL REFERENCES profile(id) ON DELETE CASCADE,
+          edition_id        TEXT NOT NULL,
+          reading_direction TEXT NOT NULL,
+          PRIMARY KEY (profile_id, edition_id)
+        )
+        "#,
+        "INSERT INTO profile_reading_choice_new SELECT profile_id, edition_id, reading_direction FROM profile_reading_choice",
+        "DROP TABLE profile_reading_choice",
+        "ALTER TABLE profile_reading_choice_new RENAME TO profile_reading_choice",
+    ],
+    // 43 — what leaves the index is set aside for a while before it is forgotten. Also in SCHEMA.
+    &[
+        r#"
+        CREATE TABLE IF NOT EXISTS progress_orphan (
+          profile_id  TEXT NOT NULL,
+          entry_id    TEXT NOT NULL,
+          edition_id  TEXT NOT NULL,
+          page        INTEGER NOT NULL,
+          finished    INTEGER NOT NULL DEFAULT 0,
+          times_finished INTEGER NOT NULL DEFAULT 0,
+          updated_at  INTEGER NOT NULL,
+          orphaned_at INTEGER NOT NULL,
+          PRIMARY KEY (profile_id, entry_id)
+        )
+        "#,
+        r#"
+        CREATE TABLE IF NOT EXISTS direction_orphan (
+          profile_id        TEXT NOT NULL,
+          edition_id        TEXT NOT NULL,
+          reading_direction TEXT NOT NULL,
+          orphaned_at       INTEGER NOT NULL,
+          PRIMARY KEY (profile_id, edition_id)
+        )
+        "#,
+    ],
+    // 44 — when a volume arrived is kept beside the readers' state and not only in the index. It
+    // is the one thing a scan cannot rebuild (`entry.added_at` is « set once, on arrival »), so
+    // an index thrown away used to reset every volume to the day of the scan. Also in SCHEMA.
+    &[
+        r#"
+        CREATE TABLE IF NOT EXISTS entry_arrival (
+          entry_id      TEXT PRIMARY KEY,
+          added_at      INTEGER NOT NULL,
+          missing_since INTEGER
+        )
+        "#,
+        "INSERT OR IGNORE INTO entry_arrival (entry_id, added_at)
+         SELECT id, added_at FROM entry WHERE added_at IS NOT NULL",
+    ],
+    // 45 — how far the common library is into being sealed. Written before the first file is
+    // touched and moved to `sealed` only once every object has been read back and compared, so a
+    // cut in the middle is a `sealing` that the same command resumes, and never a library the
+    // server believes sealed while half of it is still in the clear. Also in SCHEMA.
+    &[
+        "ALTER TABLE library ADD COLUMN phase TEXT NOT NULL DEFAULT 'clear'
+         CHECK (phase IN ('clear','sealing','sealed'))",
     ],
 ];
 

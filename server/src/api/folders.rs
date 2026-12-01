@@ -198,7 +198,7 @@ impl<'a> Folders<'a> {
                       entry_id: Option<&str>,
                       files: &mut Vec<Located>| {
             // A file the index remembers and the disk no longer has is not part of a copy.
-            if let Ok(facts) = std::fs::metadata(&disk) {
+            if let Ok(facts) = crate::store::vfs::metadata(&disk) {
                 files.push(Located {
                     file: FileDto {
                         path: name_in_copy(&disk),
@@ -230,8 +230,9 @@ impl<'a> Folders<'a> {
 /// The text of a sidecar, `None` when there is none. Anything else going wrong is an error:
 /// a sidecar the disk refuses to give is not a sidecar that is not there.
 fn read(file: &Path) -> Result<Option<String>> {
-    match std::fs::read_to_string(file) {
-        Ok(text) => Ok(Some(text)),
+    match crate::store::vfs::read(file).map(String::from_utf8) {
+        Ok(Ok(text)) => Ok(Some(text)),
+        Ok(Err(e)) => Err(e.into()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
     }

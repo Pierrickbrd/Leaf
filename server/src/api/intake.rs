@@ -249,12 +249,11 @@ const ANNOUNCED: &str = ".leaf-announced";
 
 /// The file a staging folder is holding — never the note beside it.
 fn staged_file(folder: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(folder)
+    crate::store::vfs::read_dir(folder)
         .ok()?
-        .flatten()
-        .map(|e| e.path())
+        .into_iter()
         .find(|p| {
-            p.is_file()
+            crate::store::vfs::is_file(p)
                 && p.file_name()
                     .is_some_and(|n| n != std::ffi::OsStr::new(ANNOUNCED))
         })
@@ -262,7 +261,7 @@ fn staged_file(folder: &Path) -> Option<PathBuf> {
 
 /// What the pre-flight said the whole file would weigh, when one was made.
 fn announced_size(folder: &Path) -> Option<u64> {
-    std::fs::read_to_string(folder.join(ANNOUNCED))
+    String::from_utf8(crate::store::vfs::read(folder.join(ANNOUNCED)).ok()?)
         .ok()?
         .trim()
         .parse()
@@ -328,7 +327,7 @@ impl Intake {
         let folder = self
             .received
             .join(format!("{}{}", origin.prefix(), token()));
-        std::fs::create_dir_all(&folder)?;
+        crate::store::vfs::create_dir_all(&folder)?;
         Ok(Staging {
             file: folder.join(plain),
             keep: false,
@@ -353,8 +352,8 @@ impl Intake {
             .to_path_buf();
         // Created empty and at once: the place is held from this moment, so `/intake`
         // shows it and an interrupted transfer has something to resume against.
-        std::fs::write(staging.path(), [])?;
-        std::fs::write(folder.join(ANNOUNCED), size.to_string())?;
+        crate::store::vfs::write(staging.path(), [])?;
+        crate::store::vfs::write(folder.join(ANNOUNCED), size.to_string())?;
 
         let id = folder
             .file_name()
@@ -379,6 +378,33 @@ impl Intake {
         Ok(Reserved { id, proposal })
     }
 
+    /// Seals a file of a sealed library once all of it has arrived. A file received into one is
+    /// held in memory while it comes (`vfs::write_at`) and is not in the library until it is
+    /// whole; on a disk this does nothing, the bytes were already in a file.
+    pub fn seal_if_whole(&self, id: &str) -> Result<()> {
+        let Some(folder) = self.received_folder(id)? else {
+            return Ok(());
+        };
+        let Some(file) = staged_file(&folder) else {
+            return Ok(());
+        };
+        if !crate::store::vfs::is_mounted(&file) {
+            return Ok(());
+        }
+        let held = crate::store::vfs::metadata(&file)
+            .map(|m| m.len())
+            .unwrap_or(0);
+        if announced_size(&folder).is_some_and(|announced| held >= announced) {
+            // `NotFound` is a file with nothing arriving: it was sealed already.
+            if let Some(Err(e)) = crate::store::vfs::finish_partial(&file) {
+                if e.kind() != std::io::ErrorKind::NotFound {
+                    return Err(e.into());
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// What is held of one reserved file, so a broken transfer knows where to pick up.
     pub fn staged(&self, id: &str) -> Result<Option<Staged>> {
         let Some(folder) = self.received_folder(id)? else {
@@ -387,7 +413,9 @@ impl Intake {
         let Some(file) = staged_file(&folder) else {
             return Ok(None);
         };
-        let received = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
+        let received = crate::store::vfs::metadata(&file)
+            .map(|m| m.len())
+            .unwrap_or(0);
         Ok(Some(Staged {
             id: id.to_string(),
             name: file
@@ -417,7 +445,9 @@ impl Intake {
             .ok_or_else(|| ReceiveError::Unknown(format!("unknown intake: {id}")))?;
         let file = staged_file(&folder)
             .ok_or_else(|| ReceiveError::Unknown(format!("empty intake: {id}")))?;
-        let held = std::fs::metadata(&file).map(|m| m.len()).unwrap_or(0);
+        let held = crate::store::vfs::metadata(&file)
+            .map(|m| m.len())
+            .unwrap_or(0);
         if from > held {
             return Err(ReceiveError::BadOffset(BadOffset { received: held }));
         }
@@ -433,7 +463,7 @@ impl Intake {
             return Err(crate::api::bulk_import::over(max_bytes));
         }
         let staged = self.staging_for(name)?;
-        std::fs::write(staged.path(), body)?;
+        crate::store::vfs::write(staged.path(), body)?;
         let proposal = self.propose_for(staged.path())?;
         staged.keep();
         Ok(proposal)
@@ -448,7 +478,9 @@ impl Intake {
             .unwrap_or_default();
         let read = read_entry_json(file);
         let reading = reading_of(read.as_ref());
-        let size = std::fs::metadata(file).map(|m| m.len()).unwrap_or(0);
+        let size = crate::store::vfs::metadata(file)
+            .map(|m| m.len())
+            .unwrap_or(0);
         let name = file
             .file_name()
             .unwrap_or_default()
@@ -611,12 +643,15 @@ impl Intake {
         let folder = self
             .received_folder(received_id)?
             .ok_or_else(|| absent(format!("unknown intake: {received_id}")))?;
+        self.seal_if_whole(received_id)?;
         let source =
             staged_file(&folder).ok_or_else(|| absent(format!("empty intake: {received_id}")))?;
         // A place reserved by a pre-flight and never filled is not a volume. Filing it
         // would install a truncated archive, and nothing afterwards would tell anyone.
         if let Some(announced) = announced_size(&folder) {
-            let held = std::fs::metadata(&source).map(|m| m.len()).unwrap_or(0);
+            let held = crate::store::vfs::metadata(&source)
+                .map(|m| m.len())
+                .unwrap_or(0);
             if held < announced {
                 return Err(invalid(format!(
                     "{held} of {announced} bytes received; the file is not all here yet"
@@ -683,7 +718,7 @@ impl Intake {
                 // A volume is not only a name: the same number in the same edition is the
                 // same place, however the file holding it was called when it was filed. A
                 // library imported before names were canonical is full of such files.
-                if !occupied.exists() {
+                if !crate::store::vfs::exists(&occupied) {
                     let read = read_entry_json(&source);
                     let chapter = read
                         .as_ref()
@@ -705,7 +740,7 @@ impl Intake {
                         }
                     }
                 }
-                match (occupied.exists(), request.on_collision) {
+                match (crate::store::vfs::exists(&occupied), request.on_collision) {
                     (false, _) => occupied,
                     (true, Some(OnCollision::Replace)) => {
                         replacement = true;
@@ -731,10 +766,10 @@ impl Intake {
         };
 
         if let Some(parent) = target.parent() {
-            std::fs::create_dir_all(parent)?;
+            crate::store::vfs::create_dir_all(parent)?;
         }
         move_or_copy(&source, &target)?;
-        let _ = std::fs::remove_dir_all(&folder);
+        let _ = crate::store::vfs::remove_dir_all(&folder);
 
         // The same derivation the scan uses, and not the hash of the path it used to be:
         // a file stamped with one identity and indexed under another is a stamp that names
@@ -859,18 +894,21 @@ impl Intake {
     /// as everything that removes a file here is.
     pub fn waiting(&self) -> Result<Vec<Waiting>> {
         let mut out = Vec::new();
-        let Ok(folders) = std::fs::read_dir(&self.received) else {
+        let Ok(folders) = crate::store::vfs::read_dir(&self.received) else {
             return Ok(out);
         };
-        for folder in folders.flatten() {
-            let id = folder.file_name().to_string_lossy().to_string();
+        for folder in folders {
+            let id = folder
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_default();
             let Some(origin) = Origin::of(&id) else {
                 continue;
             };
-            let Some(file) = staged_file(&folder.path()) else {
+            let Some(file) = staged_file(&folder) else {
                 continue;
             };
-            let meta = std::fs::metadata(&file)?;
+            let meta = crate::store::vfs::metadata(&file)?;
             out.push(Waiting {
                 id,
                 name: file
@@ -878,8 +916,8 @@ impl Intake {
                     .unwrap_or_default()
                     .to_string_lossy()
                     .to_string(),
-                size: announced_size(&folder.path()).unwrap_or(meta.len()),
-                last_touched_at: modified_at(&meta),
+                size: announced_size(&folder).unwrap_or(meta.len()),
+                last_touched_at: meta.modified_ms(),
                 origin,
                 only_copy: origin == Origin::Drop,
                 received: meta.len(),
@@ -891,7 +929,7 @@ impl Intake {
 
     pub fn abandon(&self, received_id: &str) -> Result<()> {
         if let Some(folder) = self.received_folder(received_id)? {
-            let _ = std::fs::remove_dir_all(folder);
+            let _ = crate::store::vfs::remove_dir_all(folder);
         }
         Ok(())
     }
@@ -960,7 +998,7 @@ impl Intake {
             return Err(invalid("invalid id"));
         }
         let folder = self.received.join(id);
-        Ok(folder.exists().then_some(folder))
+        Ok(crate::store::vfs::exists(&folder).then_some(folder))
     }
 }
 
@@ -994,7 +1032,7 @@ impl Drop for Staging {
             return;
         }
         if let Some(folder) = self.file.parent() {
-            let _ = std::fs::remove_dir_all(folder);
+            let _ = crate::store::vfs::remove_dir_all(folder);
             tracing::info!(file = %self.file.display(), "upload interrupted, staging cleared");
         }
     }
@@ -1096,7 +1134,7 @@ fn agreements(a: Option<&EntryJson>, b: Option<&EntryJson>) -> Vec<String> {
 /// sizes match. Two full reads of a volume is a second on an SSD, spent at the one moment
 /// someone is about to be asked a question — which is a good moment to spend it.
 fn identical(a: &Path, b: &Path) -> bool {
-    let size = |p: &Path| std::fs::metadata(p).ok().map(|m| m.len());
+    let size = |p: &Path| crate::store::vfs::metadata(p).ok().map(|m| m.len());
     if size(a) != size(b) || size(a).is_none() {
         return false;
     }
@@ -1110,7 +1148,7 @@ fn digest(file: &Path) -> std::io::Result<[u8; 32]> {
     use sha2::{Digest, Sha256};
     use std::io::Read;
     let mut hasher = Sha256::new();
-    let mut source = std::fs::File::open(file)?;
+    let mut source = crate::store::vfs::open(file)?;
     let mut buffer = vec![0u8; 1 << 16];
     loop {
         let read = source.read(&mut buffer)?;
@@ -1134,12 +1172,12 @@ fn free_name(folder: &Path, wanted: &str) -> PathBuf {
 /// The copy is the price of getting the inbox wrong, and it is worth saying so: nine
 /// gigabytes moved instantly, or nine gigabytes written twice.
 pub fn move_or_copy(source: &Path, target: &Path) -> Result<()> {
-    if std::fs::rename(source, target).is_ok() {
+    if crate::store::vfs::rename(source, target).is_ok() {
         return Ok(());
     }
     tracing::warn!("the inbox is not on the library's filesystem — copying instead of renaming");
-    std::fs::copy(source, target)?;
-    let _ = std::fs::remove_file(source);
+    crate::store::vfs::copy(source, target)?;
+    let _ = crate::store::vfs::remove_file(source);
     Ok(())
 }
 

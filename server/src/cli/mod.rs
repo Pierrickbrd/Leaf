@@ -6,7 +6,10 @@
 
 pub mod device;
 pub mod env_file;
+pub mod library;
 pub mod profile;
+pub mod rotate;
+pub mod seal;
 
 use std::collections::BTreeMap;
 use std::path::Path;

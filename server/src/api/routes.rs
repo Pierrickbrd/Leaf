@@ -41,6 +41,7 @@ use super::erase::Erase;
 use super::folders::Folders;
 use super::intake::{Collision, FileRequest, Intake, Proposal};
 use super::keys::{Key, Keys, Permission, HEADER};
+use super::libraries;
 use super::linking;
 use super::local_drop::{DropListing, DropRequest, LocalDrop};
 use super::pages::{Pages, Served};
@@ -48,14 +49,17 @@ use super::profiles;
 use super::progress::{Progress, ProgressDto, ProgressPatch, SeriesProgressPatch, UpNextDto};
 use super::records::{EntryPatch, Records, SeriesPatch};
 use super::relocate::{MoveRequest, Relocate};
+use super::scope::Scoped;
 use super::throttle::Throttle;
 use crate::api::cover_choice::CoverChoice;
+use crate::crypto::vault::Vault;
 use crate::metadata::sidecars::ArcJson;
 use crate::net::link::Relay;
 use crate::scan::layout;
 use crate::scan::runner::{ScanRunner, ScanStatus};
 use crate::scan::scanner::Scanner;
 use crate::store::devices::{Device, Devices};
+use crate::store::personal::Libraries;
 use crate::store::profiles::{Kind, Profile, Profiles};
 use crate::store::repository::Ceiling;
 use crate::store::schema::DEFAULT_PROFILE;
@@ -75,6 +79,15 @@ pub struct AppState {
     /// The profiles, for the routes that manage them. The profile a device reads as is not
     /// asked here: `Devices::recognise` reads it with the key, in the same statement.
     pub profiles: Arc<Profiles>,
+    /// The libraries and the envelopes that open them: the index's half of a personal library.
+    pub libraries: Arc<Libraries>,
+    /// Which libraries are open, for whom, with which key: memory only (`crypto::vault`).
+    pub vault: Arc<Vault>,
+    /// What the open personal libraries hold in memory: their indexes (`api::scope`).
+    pub runtimes: Arc<super::scope::Runtimes>,
+    /// Where the sealed objects of each personal library are kept. Without it a personal library
+    /// has no files and is an empty shelf, which is what a test that does not care gets.
+    pub personal_root: Option<Arc<std::path::PathBuf>>,
     /// Whether the server listens only on this machine. Only there may a library with no
     /// key and no device be open; see [`AppState::bound_to`].
     pub loopback: bool,
@@ -95,6 +108,10 @@ pub struct AppState {
     pub roots: Arc<Vec<std::path::PathBuf>>,
     pub intake: Arc<Intake>,
     pub bulk: Arc<BulkImport>,
+    /// The personal library this state answers for, when it answers for one.
+    pub personal: Option<Arc<super::scope::Personal>>,
+    /// The common library's life when it is sealed: what opens it, and what answers until it is.
+    pub commune: Arc<super::commune::Commune>,
     pub drop: Arc<LocalDrop>,
     /// The ceiling on a single upload. Nothing is streamed to disk without one: an
     /// unbounded upload is a way to fill a disk that needs no bug at all, only patience.
@@ -150,6 +167,12 @@ impl AppState {
             intake,
             devices: Arc::new(Devices::new(Arc::clone(&db))),
             profiles: Arc::new(Profiles::new(Arc::clone(&db))),
+            libraries: Arc::new(Libraries::new(Arc::clone(&db))),
+            vault: Arc::new(Vault::new()),
+            runtimes: Arc::new(super::scope::Runtimes::new()),
+            personal_root: None,
+            personal: None,
+            commune: Arc::new(super::commune::Commune::clear()),
             // The safe guess would be `false`, but every state built without saying where it
             // listens is a test's, and the binary always says: `main.rs` calls `bound_to`.
             loopback: true,
@@ -203,6 +226,32 @@ impl AppState {
         self
     }
 
+    /// The common library sealed: its files are mounted at the roots the commune reserved, and
+    /// nothing is read from them until it is opened. The scanner, the intake and the folder import
+    /// are built on those roots now, which is why this is a builder and not a thing a request does.
+    pub fn with_commune(
+        mut self,
+        commune: super::commune::Commune,
+        all_dimensions: bool,
+        drop_folder: Option<std::path::PathBuf>,
+    ) -> Self {
+        if let Some((library, inbox)) = commune.roots() {
+            let (library, inbox) = (library.to_path_buf(), inbox.to_path_buf());
+            let ceiling = self.max_upload_bytes;
+            self = self
+                .with_library(vec![library.clone()], all_dimensions)
+                .with_import(&inbox, &library, drop_folder, ceiling);
+        }
+        self.commune = Arc::new(commune);
+        self
+    }
+
+    /// Where personal libraries keep their sealed objects.
+    pub fn with_personal(mut self, root: std::path::PathBuf) -> Self {
+        self.personal_root = Some(Arc::new(root));
+        self
+    }
+
     /// The roots a background scan sweeps, and the scanner that does it.
     pub fn with_library(mut self, roots: Vec<std::path::PathBuf>, all_dimensions: bool) -> Self {
         self.scanner = Arc::new(Scanner::new(Arc::clone(&self.db), all_dimensions));
@@ -246,6 +295,21 @@ pub fn router(state: AppState) -> Router {
         .route(
             "/profile/reading",
             get(profiles::get_reading).put(profiles::put_reading),
+        )
+        .route("/libraries", get(libraries::list_libraries))
+        .route("/libraries/common/unlock", post(super::commune::unlock))
+        .route("/libraries/personal", post(libraries::create_personal))
+        .route("/libraries/personal/unlock", post(libraries::unlock))
+        .route("/libraries/personal/lock", post(libraries::lock))
+        .route("/libraries/personal/recover", post(libraries::recover))
+        .route(
+            "/libraries/personal/password",
+            put(libraries::change_password),
+        )
+        .route("/libraries/personal/color", put(libraries::change_color))
+        .route(
+            "/libraries/personal/{profile_id}",
+            delete(libraries::delete_personal),
         )
         .route("/devices", get(profiles::list_devices))
         .route(
@@ -336,6 +400,11 @@ pub fn router(state: AppState) -> Router {
                 .patch(record_progress)
                 .delete(forget_progress),
         )
+        .route_layer(axum::middleware::from_fn(super::scope::refuse_unscoped))
+        .route_layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            super::commune::gate,
+        ))
         .with_state(state)
         .layer(axum::middleware::map_response(never_sniffed))
 }
@@ -603,7 +672,7 @@ fn addressed_to_this_machine(parts: &Parts) -> bool {
 
 /// Who is at the door, without asking what they want: a key the server knows, a device, or
 /// nobody while the library is open.
-async fn door(parts: &Parts, state: &AppState) -> Result<Who, Refused> {
+pub(super) async fn door(parts: &Parts, state: &AppState) -> Result<Who, Refused> {
     // The bytes, decoded as UTF-8. `to_str` admits visible ASCII and nothing else, so a
     // secret with an accent in it would be configurable — `Keys::parse` measures it in
     // characters — and then never recognised at the door.
@@ -814,7 +883,7 @@ const SEARCH_CEILING: i64 = MAX_PAGE;
 
 async fn list_series(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     query: ListQuery,
 ) -> Result<Json<SeriesPageDto>, Failure> {
     let filter = query.filter;
@@ -892,7 +961,7 @@ async fn list_series(
 /// The universes this library holds, and how many ways through each one it declares.
 async fn list_universes(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
 ) -> Result<Json<Vec<UniverseDto>>, Failure> {
     Ok(Json(
         blocking(move || {
@@ -927,7 +996,7 @@ async fn list_universe_orders(
 /// spell them.
 async fn get_filters(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     query: ListQuery,
 ) -> Result<Json<FacetsDto>, Failure> {
     // `over=files` counts the two axes a row of pills draws over files rather than over
@@ -961,7 +1030,7 @@ async fn get_format(_: Reader) -> Json<super::format::Format> {
 
 async fn get_series(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     or_missing(
@@ -983,7 +1052,7 @@ async fn get_series(
 /// Volumes and standalone chapters, mixed, in reading order.
 async fn list_series_entries(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     or_missing::<Vec<EntryDto>>(
@@ -999,7 +1068,7 @@ async fn list_series_entries(
 /// The whole edition sequence, whatever the materialisation.
 async fn list_series_chapters(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     or_missing::<Vec<ChapterDto>>(
@@ -1014,7 +1083,7 @@ async fn list_series_chapters(
 
 async fn list_series_arcs(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     or_missing::<Vec<ArcDto>>(
@@ -1029,7 +1098,7 @@ async fn list_series_arcs(
 
 async fn get_entry(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     or_missing(
@@ -1045,7 +1114,7 @@ async fn get_entry(
 /// A volume's markers — what no tool can read today.
 async fn list_entry_chapters(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     or_missing::<Vec<ChapterDto>>(
@@ -1065,7 +1134,7 @@ async fn list_entry_chapters(
 /// a guessed width is work thrown away.
 async fn list_entry_pages(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
     query: ListQuery,
 ) -> Result<Response, Failure> {
@@ -1191,7 +1260,7 @@ fn aimed_scan(
 /// rather than a blurred enlargement.
 async fn get_page(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path((id, number)): Path<(String, String)>,
     query: ListQuery,
     headers: axum::http::HeaderMap,
@@ -1227,7 +1296,7 @@ async fn get_page(
 /// The cover, small by default. A thumbnail is a page asked for narrow.
 async fn entry_cover(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
     query: ListQuery,
     headers: axum::http::HeaderMap,
@@ -1248,7 +1317,7 @@ async fn entry_cover(
 /// cover.
 async fn series_cover(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
     query: ListQuery,
     headers: axum::http::HeaderMap,
@@ -1355,6 +1424,11 @@ async fn download_entry_file(
 /// volume larger than what is free took the server down. `receive_import_file` streams
 /// the other way for exactly this reason.
 async fn stream_file(path: &str, name: &str) -> Result<Response, Failure> {
+    // A volume of a sealed library is not on a disk: it is opened through the library, and
+    // opened blocks by blocks, each one unsealed as it is sent.
+    if crate::store::vfs::is_mounted(path) {
+        return stream_sealed(path, name).await;
+    }
     let file = match tokio::fs::File::open(path).await {
         Ok(it) => it,
         // A volume taken off the disk between two scans is a thing that is not there, which
@@ -1393,6 +1467,68 @@ async fn stream_file(path: &str, name: &str) -> Result<Response, Failure> {
         .body(Body::from_stream(
             tokio_util::io::ReaderStream::with_capacity(file, 64 * 1024),
         ))
+        .map_err(|e| Failure::Unhandled(e.into()))
+}
+
+/// [`stream_file`] for a path inside a sealed library: read a chunk at a time on a blocking
+/// thread, since unsealing is work and not waiting, and handed to the wire as it comes.
+async fn stream_sealed(path: &str, name: &str) -> Result<Response, Failure> {
+    const CHUNK: usize = 256 * 1024;
+    let at = std::path::PathBuf::from(path);
+    let (reader, length) = tokio::task::spawn_blocking(move || {
+        let meta = crate::store::vfs::metadata(&at)?;
+        if !meta.is_file() {
+            return Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        }
+        Ok((crate::store::vfs::open(&at)?, meta.len()))
+    })
+    .await
+    .map_err(|e| Failure::Unhandled(anyhow::anyhow!("the task did not finish: {e}")))?
+    .map_err(|e| {
+        if e.kind() == std::io::ErrorKind::NotFound {
+            Failure::Missing("this entry's file is not there any more")
+        } else {
+            Failure::Unhandled(e.into())
+        }
+    })?;
+
+    let chunks = futures_util::stream::unfold(Some(reader), |held| async move {
+        let mut reader = held?;
+        let read = tokio::task::spawn_blocking(move || {
+            let mut buffer = vec![0u8; CHUNK];
+            let mut filled = 0;
+            // A chunk is whole unless the file ends: a short read mid-file would send a short
+            // piece, which is allowed, but a whole chunk is fewer trips through the stream.
+            while filled < CHUNK {
+                match std::io::Read::read(&mut reader, &mut buffer[filled..]) {
+                    Ok(0) => break,
+                    Ok(n) => filled += n,
+                    Err(e) => return (reader, Err(e)),
+                }
+            }
+            buffer.truncate(filled);
+            (reader, Ok(buffer))
+        })
+        .await;
+        match read {
+            Ok((reader, Ok(bytes))) if bytes.is_empty() => {
+                drop(reader);
+                None
+            }
+            Ok((reader, Ok(bytes))) => Some((
+                Ok::<_, std::io::Error>(axum::body::Bytes::from(bytes)),
+                Some(reader),
+            )),
+            Ok((_, Err(e))) => Some((Err(e), None)),
+            Err(e) => Some((Err(std::io::Error::other(e.to_string())), None)),
+        }
+    });
+
+    Response::builder()
+        .header(axum::http::header::CONTENT_TYPE, "application/octet-stream")
+        .header(axum::http::header::CONTENT_DISPOSITION, attachment(name))
+        .header(axum::http::header::CONTENT_LENGTH, length)
+        .body(Body::from_stream(chunks))
         .map_err(|e| Failure::Unhandled(e.into()))
 }
 
@@ -1579,7 +1715,7 @@ pub(super) fn now_in_millis() -> i64 {
 /// a ceiling, « never opened » about a hidden volume would say that it exists.
 async fn entry_progress(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     let found = blocking(move || {
@@ -1601,29 +1737,31 @@ async fn entry_progress(
 /// otherwise the phone could not remember where you stopped.
 async fn record_progress(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
     Json(patch): Json<ProgressPatch>,
 ) -> Result<Response, Failure> {
     let now = now_in_millis();
     let profile = who.profile().to_owned();
-    or_missing(
-        blocking(move || {
-            let ceiling = who.ceiling();
-            Progress::new(&state.db).record(&profile, &id, &patch, now, &ceiling)
-        })
-        .await?,
-        "unknown entry",
-    )
+    let after = state.clone();
+    let recorded = blocking(move || {
+        let ceiling = who.ceiling();
+        Progress::new(&state.db).record(&profile, &id, &patch, now, &ceiling)
+    })
+    .await?;
+    keep_place(after).await?;
+    or_missing(recorded, "unknown entry")
 }
 
 async fn forget_progress(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Failure> {
     let profile = who.profile().to_owned();
+    let after = state.clone();
     blocking(move || Progress::new(&state.db).forget(&profile, &id)).await?;
+    keep_place(after).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1631,7 +1769,7 @@ async fn forget_progress(
 /// there for this caller, as on every other route of a series.
 async fn series_progress(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     or_missing::<Vec<ProgressDto>>(
@@ -1647,29 +1785,31 @@ async fn series_progress(
 /// Marks a whole series read, or unread — one statement rather than one call per volume.
 async fn record_series_progress(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
     Json(patch): Json<SeriesProgressPatch>,
 ) -> Result<Response, Failure> {
     let now = now_in_millis();
     let profile = who.profile().to_owned();
-    or_missing(
-        blocking(move || {
-            let ceiling = who.ceiling();
-            Progress::new(&state.db).record_series(&profile, &id, patch.finished, now, &ceiling)
-        })
-        .await?,
-        "unknown series",
-    )
+    let after = state.clone();
+    let recorded = blocking(move || {
+        let ceiling = who.ceiling();
+        Progress::new(&state.db).record_series(&profile, &id, patch.finished, now, &ceiling)
+    })
+    .await?;
+    keep_place(after).await?;
+    or_missing(recorded, "unknown series")
 }
 
 async fn forget_series_progress(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Failure> {
     let profile = who.profile().to_owned();
+    let after = state.clone();
     blocking(move || Progress::new(&state.db).forget_series(&profile, &id)).await?;
+    keep_place(after).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1681,10 +1821,11 @@ async fn forget_series_progress(
 /// in a file somebody else describes the work in.
 async fn choose_reading_direction(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
     Json(body): Json<ReadingChoice>,
 ) -> Result<Response, Failure> {
+    let after = state.clone();
     let series = blocking(move || {
         let said = body.reading_direction.ok_or_else(|| {
             crate::api::invalid(
@@ -1716,7 +1857,19 @@ async fn choose_reading_direction(
         repository.one_series(&id, who.profile(), &ceiling)
     })
     .await?;
+    keep_place(after).await?;
     or_missing(series, "unknown series")
+}
+
+/// Where a reader stands, written down when the library is a personal one: its index is in
+/// memory and is rebuilt from its files at every opening, so what only the index holds would
+/// be gone at the next. Nothing to do for the common library, whose index is a file.
+async fn keep_place(state: AppState) -> Result<(), Failure> {
+    let Some(personal) = state.personal.clone() else {
+        return Ok(());
+    };
+    blocking(move || personal.save_state()).await?;
+    Ok(())
 }
 
 /// `null` is a value here and not an absence: it says "go back to what the files declare".
@@ -1773,7 +1926,7 @@ async fn erase_entry(
 /// What to open next: what you are in the middle of, then what follows it.
 async fn up_next(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     query: ListQuery,
 ) -> Result<Json<Vec<UpNextDto>>, Failure> {
     // Bounded like every other list: SQLite reads `LIMIT -1` as no limit, and this comes off
@@ -2147,6 +2300,7 @@ async fn receive_staged_file(
 
     let target = {
         let state = state.clone();
+        let id = id.clone();
         match blocking(move || Ok(state.intake.writing_at(&id, from))).await? {
             Ok((path, _)) => path,
             Err(ReceiveError::BadOffset(offset)) => {
@@ -2175,6 +2329,11 @@ async fn receive_staged_file(
         .to_string_lossy()
         .to_string();
     let received = stream_to(body, target, from, state.max_upload_bytes).await?;
+    // A file received into a sealed library is sealed once it is whole.
+    {
+        let state = state.clone();
+        blocking(move || state.intake.seal_if_whole(&id)).await?;
+    }
     Ok(Json(serde_json::json!({ "path": name, "received": received })).into_response())
 }
 
@@ -2215,6 +2374,10 @@ async fn receive_entry(
 
     Ok(Json(
         blocking(move || {
+            // Whole: nothing more comes down this road. Into a sealed library it is sealed now.
+            if let Some(sealed) = crate::store::vfs::finish_partial(staging.path()) {
+                sealed?;
+            }
             let proposal = state.intake.propose_for(staging.path())?;
             staging.keep();
             Ok(proposal)
@@ -2267,7 +2430,7 @@ async fn abandon_entry(
 
 async fn open_import(
     Importer(who): Importer,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Json(request): Json<ImportRequest>,
 ) -> Result<Response, Failure> {
     // A target is read as this caller sees the library: one it may not see is unknown.
@@ -2293,7 +2456,7 @@ async fn list_intake(
 /// Every bulk session opened and not yet finished.
 async fn list_imports(
     _: Importer,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
 ) -> Result<Json<Vec<super::bulk_import::Open>>, Failure> {
     Ok(Json(blocking(move || state.bulk.waiting()).await?))
 }
@@ -2301,7 +2464,7 @@ async fn list_imports(
 /// How much of each file the server holds, so a broken transfer knows where to resume.
 async fn import_state(
     _: Importer,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<Response, Failure> {
     or_missing(
@@ -2317,7 +2480,7 @@ async fn import_state(
 /// to back.
 async fn receive_import_file(
     _: Importer,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
     query: ListQuery,
     headers: axum::http::HeaderMap,
@@ -2334,9 +2497,14 @@ async fn receive_import_file(
         .and_then(range_start)
         .unwrap_or(0);
 
-    let ceiling = state.max_upload_bytes;
+    let ceiling = {
+        let (state, id, path) = (state.clone(), id.clone(), path.clone());
+        let most = state.max_upload_bytes;
+        blocking(move || Ok(state.bulk.ceiling_for(&id, &path, most))).await?
+    };
     let target = {
         let (state, path) = (state.clone(), path.clone());
+        let id = id.clone();
         match blocking(move || Ok(state.bulk.writing_at(&id, &path, from, ceiling))).await? {
             Ok(target) => target,
             // 409 carrying what the server holds: the client knows exactly where to resume.
@@ -2363,6 +2531,11 @@ async fn receive_import_file(
     };
 
     let received = stream_to(body, target, from, ceiling).await?;
+    // A file arriving into a sealed library is sealed once it is whole.
+    {
+        let (state, id, path) = (state.clone(), id.clone(), path.clone());
+        blocking(move || state.bulk.seal_if_whole(&id, &path, received)).await?;
+    }
     // A number, like every other count in this API. Built from a map of strings it would
     // come back as text, which is an accident of the type rather than a decision.
     Ok(Json(serde_json::json!({ "path": path, "received": received })).into_response())
@@ -2374,7 +2547,7 @@ async fn receive_import_file(
 /// before you decide.
 async fn commit_import(
     Importer(who): Importer,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
     request: Option<Json<CommitRequest>>,
 ) -> Result<Response, Failure> {
@@ -2466,7 +2639,7 @@ pub struct CommitRequest {
 
 async fn abandon_import(
     _: Importer,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Failure> {
     blocking(move || state.bulk.abandon(&id)).await?;
@@ -2600,6 +2773,26 @@ async fn stream_to(
     max_bytes: u64,
 ) -> Result<u64, Failure> {
     use tokio::io::AsyncWriteExt;
+
+    // Into a sealed library the bytes are held as they come and sealed whole by the caller:
+    // there is no file to open, and a disk must not see them.
+    if crate::store::vfs::is_mounted(&target) {
+        let mut written = from;
+        let mut body = body;
+        while let Some(frame) = body.frame().await {
+            let frame = frame.map_err(|e| Failure::Unhandled(anyhow::anyhow!("{e}")))?;
+            let Some(chunk) = frame.data_ref() else {
+                continue;
+            };
+            if written + chunk.len() as u64 > max_bytes {
+                return Err(Failure::Unhandled(super::bulk_import::over(max_bytes)));
+            }
+            written = crate::store::vfs::write_at(&target, written, chunk)
+                .unwrap_or(Ok(written))
+                .map_err(|e| Failure::Unhandled(e.into()))?;
+        }
+        return Ok(written);
+    }
 
     let file = tokio::task::spawn_blocking(move || super::bulk_import::open_at(&target, from))
         .await

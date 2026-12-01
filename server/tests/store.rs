@@ -431,8 +431,8 @@ fn assert_migrated_to_the_end_with_every_position(file: &std::path::Path) {
 /// migration 41, and there were thirty.
 #[test]
 fn the_version_is_the_number_of_the_last_migration() {
-    assert_eq!(40, MIGRATIONS.len());
-    assert_eq!(40, schema_version());
+    assert_eq!(45, MIGRATIONS.len());
+    assert_eq!(45, schema_version());
 }
 
 #[test]
@@ -441,7 +441,7 @@ fn a_fresh_database_is_stamped_with_the_marker_and_the_last_migration() {
     let file = dir.path().join("fresh.sqlite");
     drop(Db::open(&file).expect("opening"));
 
-    assert_eq!(40, user_version(&file));
+    assert_eq!(45, user_version(&file));
     assert_eq!(LEAF_APPLICATION_ID, application_id(&file));
 }
 
@@ -566,7 +566,7 @@ fn an_index_written_by_a_newer_leaf_is_refused() {
     drop(Db::open(&file).expect("creating"));
     rusqlite::Connection::open(&file)
         .expect("opening")
-        .execute_batch("PRAGMA user_version = 41;")
+        .execute_batch("PRAGMA user_version = 46;")
         .expect("pretending to be newer");
 
     let said = match Db::open(&file) {
@@ -575,7 +575,7 @@ fn an_index_written_by_a_newer_leaf_is_refused() {
     };
     assert!(said.contains("written by a newer Leaf"), "{said}");
     assert!(said.contains("must not run on it"), "{said}");
-    assert_eq!(41, user_version(&file), "and it is left as it was found");
+    assert_eq!(46, user_version(&file), "and it is left as it was found");
 }
 
 /// No release ever counted past 47 in the old numbering; a count beyond it comes from a
@@ -2433,4 +2433,191 @@ mod replaced {
         assert_eq!(3, found.len());
         assert_eq!(1, db.statements() - before);
     }
+}
+
+#[test]
+fn an_index_in_memory_has_the_schema_and_the_collation_and_leaves_no_file() {
+    let db = Db::open_memory().unwrap();
+    db.write(|cx| {
+        cx.execute(
+            "INSERT INTO universe (id, name, path) VALUES ('u1', 'Élève', 'a'), ('u2', 'Zorro', 'b')",
+            [],
+        )
+    })
+    .unwrap();
+    // Read on the same index, and in the order the shelf sorts in: « Élève » before « Zorro »,
+    // which BINARY would not give.
+    let names: Vec<String> = db
+        .read(|cx| {
+            cx.query(
+                "SELECT name FROM universe ORDER BY name COLLATE LEAF",
+                [],
+                |r| r.get(0),
+            )
+        })
+        .unwrap();
+    assert_eq!(names, ["Élève", "Zorro"]);
+    // « :memory: » is a name SQLite understands, and one a careless open would make a file of.
+    assert!(!std::path::Path::new(":memory:").exists());
+}
+
+/// A reading position names an entry; it does not hang off the entry's row. Deleting the row —
+/// which is what a scan does to the index — must not take the position with it, or the index
+/// could not be thrown away without throwing the readers' state away too. What used to be the
+/// cascade is `store::state::erase_orphans`, called where the deletion is meant to be final.
+#[test]
+fn a_position_outlives_the_row_of_its_entry_until_it_is_forgotten_on_purpose() {
+    let dir = temp();
+    let db = Db::open(&dir.path().join("index.sqlite")).expect("opening");
+    db.write(|cx| {
+        cx.execute(
+            "INSERT INTO universe (id, name, path) VALUES ('u','U','/u')",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO work (id, universe_id, name, path) VALUES ('w','u','W','/u/w')",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO edition (id, work_id, path, implicit) VALUES ('e','w','/u/w',1)",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO entry (id, edition_id, type, file, size, modified_at)
+             VALUES ('x','e','VOLUME','/u/w/1.cbz',1,1)",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO progress (entry_id, edition_id, page, finished, updated_at)
+             VALUES ('x','e',3,0,1)",
+            [],
+        )?;
+        cx.execute("DELETE FROM entry WHERE id = 'x'", [])?;
+        Ok(())
+    })
+    .expect("setting up");
+    let kept = |db: &Db| {
+        db.read(|cx| cx.query_one("SELECT COUNT(*) FROM progress", [], |r| r.get::<_, i64>(0)))
+            .unwrap()
+            .unwrap()
+    };
+    assert_eq!(kept(&db), 1, "the row going does not take the position");
+    db.write(leaf_server::store::state::erase_orphans).unwrap();
+    assert_eq!(
+        kept(&db),
+        0,
+        "and forgetting it is a decision, taken where it is meant"
+    );
+}
+
+/// What was set aside for a reader goes with the reader, is not brought back for one who is not
+/// there, and an edition erased takes the positions set aside for its volumes.
+#[test]
+fn what_is_set_aside_follows_its_reader_and_its_edition_out() {
+    use leaf_server::store::state::{erase_orphans, set_aside_orphans};
+    let dir = temp();
+    let db = Db::open(&dir.path().join("index.sqlite")).expect("opening");
+    let count = |db: &Db, table: &str| -> i64 {
+        db.read(|cx| {
+            cx.query_one(&format!("SELECT COUNT(*) FROM {table}"), [], |r| {
+                r.get::<_, i64>(0)
+            })
+        })
+        .unwrap()
+        .unwrap()
+    };
+    db.write(|cx| {
+        cx.execute("INSERT INTO profile (id, name, name_key, created_at) VALUES ('p','P','p',0)", [])?;
+        cx.execute(
+            "INSERT INTO progress_orphan
+               (profile_id, entry_id, edition_id, page, finished, times_finished, updated_at, orphaned_at)
+             VALUES ('p','x','e',1,0,0,1,1), ('ghost','y','e',1,0,0,1,1)",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO direction_orphan (profile_id, edition_id, reading_direction, orphaned_at)
+             VALUES ('ghost','e','rtl',1)",
+            [],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    db.write(|cx| set_aside_orphans(cx, 2)).unwrap();
+    assert_eq!(
+        count(&db, "progress_orphan"),
+        1,
+        "none kept for a reader who is not there"
+    );
+    assert_eq!(count(&db, "direction_orphan"), 0);
+
+    db.write(erase_orphans).unwrap();
+    assert_eq!(
+        count(&db, "progress_orphan"),
+        0,
+        "its edition is not in the index: erased"
+    );
+}
+
+/// A personal library's index is rebuilt at each opening, so what its owner keeps is written down
+/// by identifier and put back into the new index — including the time something was set aside,
+/// or the ninety days would start over at every opening and never end.
+#[test]
+fn what_a_reader_keeps_is_written_down_and_put_back_with_the_time_it_was_set_aside() {
+    use leaf_server::store::state::{export, import, set_aside_orphans};
+    let dir = temp();
+    let first = Db::open(&dir.path().join("a.sqlite")).expect("opening");
+    let seed = |cx: &leaf_server::store::Cx<'_>| -> anyhow::Result<()> {
+        cx.execute(
+            "INSERT INTO profile (id, name, name_key, created_at) VALUES ('p','P','p',0)",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO universe (id, name, path) VALUES ('u','U','/u')",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO work (id, universe_id, name, path) VALUES ('w','u','W','/u/w')",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO edition (id, work_id, path, implicit) VALUES ('e','w','/u/w',1)",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO entry (id, edition_id, type, file, size, modified_at)
+             VALUES ('x','e','VOLUME','/u/w/1.cbz',1,1)",
+            [],
+        )?;
+        Ok(())
+    };
+    first.write(|cx| seed(cx)).unwrap();
+    first
+        .write(|cx| {
+            cx.execute(
+                "INSERT INTO progress (profile_id, entry_id, edition_id, page, finished, updated_at)
+                 VALUES ('p','x','e',3,0,9), ('p','gone','e',5,0,9)",
+                [],
+            )?;
+            cx.execute(
+                "INSERT INTO profile_reading_choice (profile_id, edition_id, reading_direction)
+                 VALUES ('p','e','rtl')",
+                [],
+            )?;
+            set_aside_orphans(cx, 1_000)
+        })
+        .unwrap();
+    let kept = first.read(|cx| export(cx, "p")).unwrap();
+    assert_eq!(kept.positions.len(), 1);
+    assert_eq!(kept.set_aside_positions.len(), 1);
+    assert_eq!(kept.set_aside_positions[0].1, 1_000);
+
+    // The next opening: another index, the same identifiers, the state put back.
+    let second = Db::open(&dir.path().join("b.sqlite")).expect("opening");
+    second.write(|cx| seed(cx)).unwrap();
+    second.write(|cx| import(cx, "p", &kept, 2_000)).unwrap();
+    assert_eq!(
+        second.read(|cx| export(cx, "p")).unwrap(),
+        kept,
+        "nothing moved, nothing renewed"
+    );
 }

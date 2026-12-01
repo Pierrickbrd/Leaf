@@ -130,12 +130,12 @@ impl LocalDrop {
         if request.consume {
             move_or_copy(&source, staged.path())?;
         } else {
-            std::fs::copy(&source, staged.path())?;
+            crate::store::vfs::copy(&source, staged.path())?;
         }
 
         tracing::info!(
             name,
-            size = std::fs::metadata(staged.path())
+            size = crate::store::vfs::metadata(staged.path())
                 .map(|m| m.len())
                 .unwrap_or(0),
             how = if request.consume { "moved" } else { "copied" },

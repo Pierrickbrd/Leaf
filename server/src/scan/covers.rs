@@ -122,11 +122,10 @@ pub fn own_path(place: &Path, for_archive: bool, extension: &str) -> Option<Path
 }
 
 fn entries(folder: &Path) -> Vec<PathBuf> {
-    let mut found: Vec<PathBuf> = std::fs::read_dir(folder)
+    let mut found: Vec<PathBuf> = crate::store::vfs::read_dir(folder)
         .map(|e| {
-            e.flatten()
-                .map(|e| e.path())
-                .filter(|p| p.is_file())
+            e.into_iter()
+                .filter(|p| crate::store::vfs::is_file(p))
                 .collect()
         })
         .unwrap_or_default();

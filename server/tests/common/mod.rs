@@ -130,6 +130,7 @@ impl Server {
         AppState::new(Arc::clone(&self.db), keys())
             .with_library(vec![self.library()], true)
             .trusting_proxy(self.trust_proxy)
+            .with_personal(self.dir.path().join("personal"))
             .with_import(
                 &self.dir.path().join("inbox"),
                 &self.library(),

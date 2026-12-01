@@ -22,7 +22,6 @@ use leaf_server::config::Config;
 use leaf_server::net::link::Reach;
 use leaf_server::net::tls::Tls;
 use leaf_server::scan::scanner::Scanner;
-use leaf_server::store::Db;
 
 fn main() -> Result<ExitCode> {
     // `--help` and an argument this cannot read are both settled here, before `Config`
@@ -59,6 +58,46 @@ fn main() -> Result<ExitCode> {
         return leaf_server::cli::device::run(device, &mut console);
     }
 
+    if let Some(leaf_server::boot::LibraryCommand::Adopt { profile }) = &asked.library {
+        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+        let mut console = leaf_server::cli::device::Console {
+            out: &mut out,
+            err: &mut err,
+            terminal: false,
+        };
+        return leaf_server::cli::library::adopt(profile, &mut console);
+    }
+
+    if let Some(leaf_server::boot::LibraryCommand::Export { profile, folder }) = &asked.library {
+        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+        let mut console = leaf_server::cli::device::Console {
+            out: &mut out,
+            err: &mut err,
+            terminal: false,
+        };
+        return leaf_server::cli::library::run(profile, folder, &mut console);
+    }
+
+    if let Some(leaf_server::boot::LibraryCommand::Encrypt) = &asked.library {
+        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+        let mut console = leaf_server::cli::device::Console {
+            out: &mut out,
+            err: &mut err,
+            terminal: false,
+        };
+        return leaf_server::cli::seal::run(&mut console);
+    }
+
+    if let Some(leaf_server::boot::LibraryCommand::Rotate) = &asked.library {
+        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+        let mut console = leaf_server::cli::device::Console {
+            out: &mut out,
+            err: &mut err,
+            terminal: false,
+        };
+        return leaf_server::cli::rotate::run(&mut console);
+    }
+
     if asked.profile.is_some() {
         let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
         let mut console = leaf_server::cli::device::Console {
@@ -93,8 +132,20 @@ async fn serve(asked: Invocation) -> Result<()> {
     // its first device.
     let keys = Keys::parse(std::env::var("LEAF_KEYS").ok().as_deref())?;
 
-    let db = Arc::new(Db::open(&config.db).context("opening the index")?);
+    let (db, commune) = leaf_server::boot::open_index(&config)?;
+    // Sealed, the library is not at `config.library`: it is objects, read once something opens
+    // them, and the roots are the paths those are mounted at.
     let roots = asked.roots(&config.library);
+    if asked.rebuild {
+        leaf_server::store::index::forget(&db).context("forgetting the index")?;
+        tracing::info!("The index was forgotten and will be built again from the files");
+    }
+
+    if asked.is_scan() && commune.is_sealed() {
+        anyhow::bail!(
+            "the common library is sealed: it is indexed when the server opens it, not by a scan from here"
+        );
+    }
 
     if asked.is_scan() {
         let started = std::time::Instant::now();
@@ -115,10 +166,14 @@ async fn serve(asked: Invocation) -> Result<()> {
     // disposition, which is the death this exists to prevent.
     let stopping = Stopping::armed();
 
-    tokio::fs::create_dir_all(&config.inbox)
-        .await
-        .context("creating the inbox")?;
-    if split_volumes(&config.library, &config.inbox) {
+    // Sealed, what is received is staged inside the sealed folder: an inbox in the clear would be
+    // the one place a title is written down.
+    if !commune.is_sealed() {
+        tokio::fs::create_dir_all(&config.inbox)
+            .await
+            .context("creating the inbox")?;
+    }
+    if !commune.is_sealed() && split_volumes(&config.library, &config.inbox) {
         tracing::warn!(
             library = %config.library.display(),
             inbox = %config.inbox.display(),
@@ -145,7 +200,8 @@ async fn serve(asked: Invocation) -> Result<()> {
     }
     let pages = Pages::new(
         Arc::clone(&db),
-        config.cache.clone(),
+        // Rendered pages are images of the library: in memory when it is sealed.
+        commune.cache().unwrap_or(&config.cache).to_path_buf(),
         image_quality(std::env::var("LEAF_IMAGE_QUALITY").ok().as_deref()),
         cache_ceiling(std::env::var("LEAF_MAX_CACHE_MB").ok().as_deref()),
     );
@@ -183,22 +239,27 @@ async fn serve(asked: Invocation) -> Result<()> {
         .with_library(roots.clone(), asked.all_dimensions)
         .trusting_proxy(config.trust_proxy)
         .bound_to(&config.host)
+        .with_personal(config.personal.clone())
         .with_import(
             &config.inbox,
             &config.library,
             config.drop.clone(),
             config.max_upload_bytes,
-        );
+        )
+        .with_commune(commune, asked.all_dimensions, config.drop.clone());
 
     // Before the first scan, which would meet a series half renamed and prune the volumes
     // that are between their old name and their new one. A few directory entries to move,
     // not a scan: it does not wait for the server to answer.
-    leaf_server::boot::finish_interrupted_renames(&state.scanner, &state.db)
-        .context("finishing the renames a cut had interrupted")?;
+    // A sealed library's journal is sealed with it: the opening puts it back and finishes them.
+    if !state.commune.is_sealed() {
+        leaf_server::boot::finish_interrupted_renames(&state.scanner, &state.db)
+            .context("finishing the renames a cut had interrupted")?;
+    }
 
     // Behind, so the server answers from its first second. A scan that dies with the
     // process costs nothing: the index is rebuildable, you simply run it again.
-    if std::env::var("LEAF_NO_SCAN").is_err() {
+    if std::env::var("LEAF_NO_SCAN").is_err() && !state.commune.is_sealed() {
         let scanner = Arc::clone(&state.scanner);
         let roots = Arc::clone(&state.roots);
         state
@@ -206,7 +267,9 @@ async fn serve(asked: Invocation) -> Result<()> {
             .start("Startup scan", move || scanner.scan(&roots));
     }
 
-    let app = router(state);
+    leaf_server::api::scope::watch_idle(Arc::clone(&state.runtimes), Arc::clone(&state.vault));
+
+    let app = router(state.clone());
 
     // https whenever the server is reachable from anywhere but this machine, with no setting
     // to turn it off: a key sent in clear on a home network is anyone's who listens. Plain
@@ -218,14 +281,19 @@ async fn serve(asked: Invocation) -> Result<()> {
     // The same graceful stop on both paths, and the same bounds on how long a connection may
     // say nothing (`serving`). Stopping the unit used to cut the process off mid-write on
     // one port while HTTP shut down politely on the other.
-    leaf_server::serving::serve(
+    let served = leaf_server::serving::serve(
         address,
         tls.map(|tls| tls.config),
         app,
         leaf_server::serving::Limits::default(),
         stopping.wait(),
     )
-    .await
+    .await;
+    // However it ended: a sealed library's journals are written one last time and its rendered
+    // pages, which sit in memory, are removed.
+    let (commune, db) = (Arc::clone(&state.commune), Arc::clone(&state.db));
+    let _ = tokio::task::spawn_blocking(move || commune.shut(&db)).await;
+    served
 }
 
 /// Answers the two signals that ask a server to stop, so the writer finishes what it holds.
