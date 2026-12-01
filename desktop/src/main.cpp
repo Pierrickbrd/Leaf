@@ -9,9 +9,12 @@
 
 #include "Boot.h"
 #include "Doorbell.h"
+#include "Preferences.h"
+#include "Words.h"
 
 #include <QDBusConnection>
 #include <QIcon>
+#include <QLocale>
 #include <iostream>
 #include <QGuiApplication>
 #include <QQmlApplicationEngine>
@@ -34,6 +37,16 @@ int main(int argc, char *argv[])
     QGuiApplication::setApplicationVersion(QStringLiteral(LEAF_VERSION));
     QGuiApplication::setDesktopFileName(QStringLiteral("leaf"));
     QGuiApplication::setWindowIcon(QIcon(QStringLiteral(":/qt/qml/Leaf/assets/logos/leaf-dark.svg")));
+
+    // Before anything is built: a sentence is said when it is drawn and is not said again. The
+    // environment wins over the file so that a language can be looked at without being chosen;
+    // with neither, the system's — and French when Leaf has no catalogue for it, which is the
+    // language the sentences are written in.
+    const QString asked = qEnvironmentVariable("LEAF_LANGUAGE", Preferences::chosenLanguage());
+    if (!asked.isEmpty())
+        Words::chooseLanguage(asked);
+    else
+        Words::chooseLanguage(QLocale::system().name());
 
     // Basic, not Fusion and not the native style: the client draws its own palette — a
     // light one and a dark one, both decided — and a style that paints its own controls

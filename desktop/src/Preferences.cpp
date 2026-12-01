@@ -417,6 +417,13 @@ QVariantList Preferences::appearances() const
     };
 }
 
+QString Preferences::chosenLanguage()
+{
+    // Not the program's own preferences object: this is read before the engine that would
+    // build it, and a second reader of the same file sees what the first one wrote.
+    return opened().value(u"language"_s).toString().trimmed();
+}
+
 void Preferences::chooseAppearance(Appearance wanted)
 {
     if (wanted == m_appearance)

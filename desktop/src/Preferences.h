@@ -155,6 +155,12 @@ public:
 
     Q_INVOKABLE void chooseAppearance(Appearance wanted);
 
+    /// The language the reader asked for, as the code the file holds (« en », « es »…), or
+    /// empty for « the same as the system ». Read before any window exists, because the
+    /// sentences are said the moment they are drawn and are not rewritten afterwards; a
+    /// choice made while the program runs is kept for the next start.
+    static QString chosenLanguage();
+
     PageLayout pageLayout() const { return m_pageLayout; }
     Q_INVOKABLE void choosePageLayout(PageLayout wanted);
     Fit fit() const { return m_fit; }
@@ -252,8 +258,12 @@ private:
     bool m_adopting = false;
     /// Its own file, named here rather than in the constructor's list: one place says
     /// where Leaf's preferences live, and it is the line that declares the member.
-    QSettings m_file{QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Leaf"),
-                     QStringLiteral("preferences")};
+    static QSettings opened()
+    {
+        return QSettings{QSettings::IniFormat, QSettings::UserScope, QStringLiteral("Leaf"),
+                         QStringLiteral("preferences")};
+    }
+    QSettings m_file = opened();
     Appearance m_appearance = Appearance::System;
     QUrl m_lastPlace;
     bool m_volumesAsGrid = false;

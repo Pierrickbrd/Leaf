@@ -31,6 +31,16 @@
 
 namespace Words {
 
+/// Says every sentence below in this language (« en », « es », « ja »…) from now on, and
+/// returns whether it could: a code with no catalogue leaves the language as it was. « fr » and
+/// the empty string are French, the source language, which has no catalogue of its own.
+/// Called before the first window is built — sentences already drawn are not rewritten.
+/// The catalogues are looked for in `folder`, which is where the build put them into the
+/// program; a test points it at the folder it built them in.
+bool chooseLanguage(const QString &code, const QString &folder = QStringLiteral(":/i18n"));
+/// The code of the language the sentences are said in, « fr » until another is chosen.
+QString spokenLanguage();
+
 /// A non-breaking space. French puts one before every two-part punctuation mark, and a normal
 /// space lets the line break in front of the colon.
 extern const QChar Nbsp;
@@ -238,6 +248,11 @@ QString sortValue(Api::Sort value, bool reversed);
 
 /// « Trier : Nom » — with the space that will not break before the colon.
 QString labelled(const QString &label, const QString &value);
+
+/// « Trier : Nom · A → Z » — the sort the bar shows on its button, said as one sentence with a
+/// hole, so the word that precedes the colon is the language's own and not a literal of the
+/// bar.
+QString sortedBy(const QString &value);
 
 /// « Tome 12 · Page 47/190 · Chapitre 98 ».
 ///

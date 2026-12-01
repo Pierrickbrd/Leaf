@@ -267,6 +267,21 @@ class KeepsFrenchTypography(unittest.TestCase):
             finally:
                 words_stay_french.SOURCE, words_stay_french.ROOT = was
 
+    def test_a_sentence_given_to_say_is_read_like_a_literal(self):
+        # `say("…")` is how a sentence reaches a catalogue: a plain narrow literal that
+        # `lupdate` reads as `tr`. A guard that read only `u"…"_s` would have gone blind the
+        # day the first sentence moved there.
+        code, said = self.against('auto a = say("c\'est prêt");\n')
+        self.assertEqual(code, 1)
+        self.assertIn("a straight apostrophe", said)
+
+    def test_a_word_ending_in_u_before_a_quote_is_not_the_start_of_a_literal(self):
+        # `say("Inconnu")` ends in a `u` that touches the closing quote: read as `u"…"` it
+        # swallowed everything up to the next quote and reported sixteen literals joined to
+        # nothing, when the file was correct.
+        code, said = self.against('auto a = say("Inconnu");\nauto b = say("Menu");\n')
+        self.assertEqual(code, 0, said)
+
     def test_a_straight_apostrophe_is_refused(self):
         code, said = self.against('auto a = u"c\'est prêt"_s;\n')
         self.assertEqual(code, 1)

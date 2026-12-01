@@ -29,7 +29,7 @@ endif()
 
 # DBus is asked for by name although qtkeychain already pulls it in for the keyring: a
 # link that happens to work through somebody else's dependency breaks the day they drop it.
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Concurrent DBus Test)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Concurrent DBus Test LinguistTools)
 # The session keyring — GNOME's or KDE's, and the code never learns which.
 find_package(Qt6Keychain REQUIRED)
 # The archive reader unpacks one small member of a CBZ and never a page — see Cbz.h.
@@ -506,6 +506,25 @@ qt_add_resources(leaf-desktop "leaf-fonts"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts"
     FILES ${LEAF_FONTS})
 
+# The sentences are French in the source and said in other languages from a catalogue each
+# (`translations/leaf_<code>.ts`, compiled to `:/i18n/leaf_<code>.qm` and chosen by
+# `Words::chooseLanguage`). French has none: it is the source, and asking for it asks for
+# nothing. `lupdate` reads `say("…")` as `tr("…")` — `say` is what `Words.cpp` calls, and the
+# only way a sentence gets there — and is told the source is French so a new catalogue
+# starts right. `cmake --build build --target update_translations` refreshes them.
+qt_add_translations(leaf-desktop
+    TS_FILES
+        translations/leaf_de.ts
+        translations/leaf_en.ts
+        translations/leaf_es.ts
+        translations/leaf_it.ts
+        translations/leaf_ja.ts
+        translations/leaf_nl.ts
+        translations/leaf_pt_BR.ts
+        translations/leaf_pt_PT.ts
+    LUPDATE_OPTIONS -tr-function-alias tr+=say -source-language fr -locations none -no-obsolete
+)
+
 target_link_libraries(leaf-desktop PRIVATE
     Qt6::Core
     Qt6::DBus
@@ -584,6 +603,17 @@ qt_add_executable(writes-french tests/writes_french.cpp
 target_include_directories(writes-french PRIVATE src)
 target_link_libraries(writes-french PRIVATE Qt6::Core Qt6::Qml Qt6::Test ZLIB::ZLIB)
 add_test(NAME writes-french COMMAND writes-french)
+
+# The catalogues are read where the build compiled them, not from the program's resources: a
+# test that linked the program's would have to be the program.
+qt_add_executable(speaks-other-languages tests/speaks_other_languages.cpp
+    src/Api.h src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp src/Manifest.h src/Manifest.cpp
+    src/Cbz.h src/Cbz.cpp)
+target_include_directories(speaks-other-languages PRIVATE src)
+target_link_libraries(speaks-other-languages PRIVATE Qt6::Core Qt6::Qml Qt6::Test ZLIB::ZLIB)
+add_dependencies(speaks-other-languages release_translations)
+target_compile_definitions(speaks-other-languages PRIVATE LEAF_QM_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME speaks-other-languages COMMAND speaks-other-languages)
 
 qt_add_executable(keeps-its-contrast tests/keeps_its_contrast.cpp
     src/Theme.h src/Theme.cpp src/Fonts.h src/Fonts.cpp)
