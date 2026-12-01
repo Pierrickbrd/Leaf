@@ -672,6 +672,14 @@ private slots:
         QCOMPARE(at(0, "title").toString(), u"Chapitre 3"_s);
         QCOMPARE(at(1, "title").toString(), u"Le réveil"_s);
         QCOMPARE(at(2, "title").toString(), QString());
+        // And what a menu says of each file follows from what the file is: a chapter is not
+        // offered « Supprimer le tome… ».
+        QCOMPARE(at(0, "isChapter").toBool(), true);
+        // The window that edits one is told, to leave out the ISBN of a book it is not.
+        QCOMPARE(m_list->forEditing(u"c3"_s).value(u"chapter"_s).toBool(), true);
+        QCOMPARE(m_list->forEditing(u"v6"_s).value(u"chapter"_s).toBool(), false);
+        QCOMPARE(at(1, "isChapter").toBool(), true);
+        QCOMPARE(at(2, "isChapter").toBool(), false);
     }
 
     /// What a tile is drawn from (decision of 24/11/2026). Its name: the number and the

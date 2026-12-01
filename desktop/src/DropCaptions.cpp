@@ -55,9 +55,9 @@ QString DropCaptions::chooseFolderTitle() const
     return Words::chooseFolderTitle();
 }
 
-QString DropCaptions::verifyLabel() const
+QString DropCaptions::verifyLabel(int entries) const
 {
-    return Words::verifyEachFile();
+    return Words::verifyEachFile(Words::Entries(entries));
 }
 
 QString DropCaptions::verifyAside() const
@@ -144,5 +144,8 @@ QString DropCaptions::dropProgressLabel(const QVariantMap &counts) const
                                 counts.value(u"toCheck"_s).toLongLong(),
                                 counts.value(u"hashing"_s).toBool(),
                                 counts.value(u"deciding"_s).toInt(),
-                                counts.value(u"listed"_s).toInt()});
+                                counts.value(u"listed"_s).toInt(),
+                                Words::Entries(counts.value(u"entries"_s,
+                                                            int(Words::Entries::Volumes))
+                                                   .toInt())});
 }

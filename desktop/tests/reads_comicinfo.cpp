@@ -24,7 +24,7 @@ QByteArray comic(const QString &inside)
 class ReadsComicInfo : public QObject {
     Q_OBJECT
 private slots:
-    void a_komga_volume_gives_its_own_fields_and_its_series_fields_apart()
+    void a_comicInfo_volume_gives_its_own_fields_and_its_series_fields_apart()
     {
         const auto read = ComicInfo::read(comic(
             u"<Number>13</Number><Title>Le bleu</Title><Series>Blue Period</Series>"

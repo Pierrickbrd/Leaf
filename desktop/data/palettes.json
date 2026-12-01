@@ -1,0 +1,258 @@
+[
+  {
+    "id": "terre-cuite",
+    "name": "Terre cuite",
+    "dark": {
+      "paper": "#110E0D",
+      "surface": "#1A1514",
+      "onPaper": "#221C1B",
+      "rule": "#352E2C",
+      "ink": "#EDE9E8",
+      "inkSoft": "#A69996",
+      "inkFaint": "#7C716E",
+      "accent": "#C9806F",
+      "wash": "#2F201D",
+      "lip": "#835348",
+      "on": "#0C100E",
+      "cover": "#C9806F"
+    },
+    "light": {
+      "paper": "#E1D6D3",
+      "surface": "#EDE6E4",
+      "onPaper": "#D5C9C5",
+      "rule": "#BAACA9",
+      "ink": "#1E1715",
+      "inkSoft": "#5E5350",
+      "inkFaint": "#726765",
+      "accent": "#B0644F",
+      "wash": "#D7BFB9",
+      "lip": "#724133",
+      "on": "#FFFFFF",
+      "cover": "#C9806F"
+    }
+  },
+  {
+    "id": "ocre",
+    "name": "Ocre",
+    "dark": {
+      "paper": "#11100D",
+      "surface": "#1A1814",
+      "onPaper": "#221F1B",
+      "rule": "#35322C",
+      "ink": "#EDEBE8",
+      "inkSoft": "#A6A096",
+      "inkFaint": "#7C776E",
+      "accent": "#C79A58",
+      "wash": "#2E2619",
+      "lip": "#816439",
+      "on": "#0C100E",
+      "cover": "#C79A58"
+    },
+    "light": {
+      "paper": "#E1DCD3",
+      "surface": "#EDEAE4",
+      "onPaper": "#D5CFC5",
+      "rule": "#BAB3A9",
+      "ink": "#1E1A15",
+      "inkSoft": "#5E5850",
+      "inkFaint": "#726D65",
+      "accent": "#A97A35",
+      "wash": "#D6C8B4",
+      "lip": "#6E4F22",
+      "on": "#FFFFFF",
+      "cover": "#C79A58"
+    }
+  },
+  {
+    "id": "rose-poudre",
+    "name": "Rose poudré",
+    "dark": {
+      "paper": "#110D0E",
+      "surface": "#1A1416",
+      "onPaper": "#221B1D",
+      "rule": "#352C2F",
+      "ink": "#EDE8E9",
+      "inkSoft": "#A6969B",
+      "inkFaint": "#7C6E72",
+      "accent": "#C47F95",
+      "wash": "#2E1F24",
+      "lip": "#7F5361",
+      "on": "#0C100E",
+      "cover": "#C47F95"
+    },
+    "light": {
+      "paper": "#E1D3D7",
+      "surface": "#EDE4E7",
+      "onPaper": "#D5C5CA",
+      "rule": "#BAA9AE",
+      "ink": "#1E1518",
+      "inkSoft": "#5E5054",
+      "inkFaint": "#726569",
+      "accent": "#A8607A",
+      "wash": "#D5BCC5",
+      "lip": "#6D3E4F",
+      "on": "#FFFFFF",
+      "cover": "#C47F95"
+    }
+  },
+  {
+    "id": "prune",
+    "name": "Prune",
+    "dark": {
+      "paper": "#110D11",
+      "surface": "#1A1419",
+      "onPaper": "#221B21",
+      "rule": "#352C34",
+      "ink": "#EDE8ED",
+      "inkSoft": "#A696A4",
+      "inkFaint": "#7C6E7A",
+      "accent": "#9A6B8F",
+      "wash": "#271C25",
+      "lip": "#64465D",
+      "on": "#0C100E",
+      "cover": "#9A6B8F"
+    },
+    "light": {
+      "paper": "#E1D3DF",
+      "surface": "#EDE4EC",
+      "onPaper": "#D5C5D3",
+      "rule": "#BAA9B7",
+      "ink": "#1E151C",
+      "inkSoft": "#5E505C",
+      "inkFaint": "#726570",
+      "accent": "#80567A",
+      "wash": "#CDBACB",
+      "lip": "#53384F",
+      "on": "#FFFFFF",
+      "cover": "#9A6B8F"
+    }
+  },
+  {
+    "id": "lavande",
+    "name": "Lavande",
+    "dark": {
+      "paper": "#0E0D11",
+      "surface": "#15141A",
+      "onPaper": "#1C1B22",
+      "rule": "#2C2C35",
+      "ink": "#E8E8ED",
+      "inkSoft": "#9896A6",
+      "inkFaint": "#6F6E7C",
+      "accent": "#8B84C4",
+      "wash": "#22202E",
+      "lip": "#5A567F",
+      "on": "#0C100E",
+      "cover": "#8B84C4"
+    },
+    "light": {
+      "paper": "#D3D1E3",
+      "surface": "#E4E3EF",
+      "onPaper": "#C5C3D7",
+      "rule": "#A9A7BB",
+      "ink": "#16151E",
+      "inkSoft": "#51505E",
+      "inkFaint": "#666572",
+      "accent": "#6F68AD",
+      "wash": "#BFBCD8",
+      "lip": "#484470",
+      "on": "#FFFFFF",
+      "cover": "#8B84C4"
+    }
+  },
+  {
+    "id": "ardoise",
+    "name": "Ardoise",
+    "dark": {
+      "paper": "#0D0F11",
+      "surface": "#14171A",
+      "onPaper": "#1B1E22",
+      "rule": "#2C3035",
+      "ink": "#E8EAED",
+      "inkSoft": "#969DA6",
+      "inkFaint": "#6E747C",
+      "accent": "#6F8FB8",
+      "wash": "#1D232C",
+      "lip": "#485D78",
+      "on": "#0C100E",
+      "cover": "#6F8FB8"
+    },
+    "light": {
+      "paper": "#D1D9E3",
+      "surface": "#E3E8EF",
+      "onPaper": "#C3CCD7",
+      "rule": "#A7B0BB",
+      "ink": "#15191E",
+      "inkSoft": "#50565E",
+      "inkFaint": "#656A72",
+      "accent": "#506F9A",
+      "wash": "#B7C4D4",
+      "lip": "#344864",
+      "on": "#FFFFFF",
+      "cover": "#6F8FB8"
+    }
+  },
+  {
+    "id": "brume",
+    "name": "Brume",
+    "dark": {
+      "paper": "#0D1111",
+      "surface": "#14191A",
+      "onPaper": "#1B2122",
+      "rule": "#2C3335",
+      "ink": "#E8ECED",
+      "inkSoft": "#96A2A6",
+      "inkFaint": "#6E797C",
+      "accent": "#6FA5B5",
+      "wash": "#1D282C",
+      "lip": "#486B76",
+      "on": "#0C100E",
+      "cover": "#6FA5B5"
+    },
+    "light": {
+      "paper": "#D1DFE3",
+      "surface": "#E3ECEF",
+      "onPaper": "#C3D3D7",
+      "rule": "#A7B7BB",
+      "ink": "#151C1E",
+      "inkSoft": "#505B5E",
+      "inkFaint": "#656F72",
+      "accent": "#4F8798",
+      "wash": "#B7CDD4",
+      "lip": "#335863",
+      "on": "#FFFFFF",
+      "cover": "#6FA5B5"
+    }
+  },
+  {
+    "id": "sable",
+    "name": "Sable",
+    "dark": {
+      "paper": "#11100D",
+      "surface": "#1A1814",
+      "onPaper": "#22201B",
+      "rule": "#35322C",
+      "ink": "#EDEBE8",
+      "inkSoft": "#A6A096",
+      "inkFaint": "#7C776E",
+      "accent": "#B3A07F",
+      "wash": "#2B271F",
+      "lip": "#746853",
+      "on": "#0C100E",
+      "cover": "#B3A07F"
+    },
+    "light": {
+      "paper": "#E1DCD3",
+      "surface": "#EDEAE4",
+      "onPaper": "#D5D0C5",
+      "rule": "#BAB4A9",
+      "ink": "#1E1B15",
+      "inkSoft": "#5E5950",
+      "inkFaint": "#726D65",
+      "accent": "#968560",
+      "wash": "#D2CBBC",
+      "lip": "#62563E",
+      "on": "#FFFFFF",
+      "cover": "#B3A07F"
+    }
+  }
+]

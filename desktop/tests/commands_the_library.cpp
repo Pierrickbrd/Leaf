@@ -306,7 +306,7 @@ private slots:
     void the_series_dialog_starts_from_what_work_json_declares()
     {
         m_pretend->answers(200, QByteArray(R"({"id":"lucky","workId":"lucky","name":"Lucky Luke",
-            "work":"Lucky Luke","entryCount":2,"chapterCount":0,"arcCount":0,"medium":"bd",
+            "work":"Lucky Luke","entryCount":2,"ownedVolumes":2,"chapterCount":0,"arcCount":0,"medium":"bd",
             "authors":["René Goscinny","Jul"],"artists":["Morris","Achdé"],
             "declaredAuthors":["René Goscinny"],"declaredArtists":["Morris"]})"));
         Editing window(m_server);
@@ -320,6 +320,30 @@ private slots:
                  Words::creditDefault(false, Api::Medium::Bd));
         QCOMPARE(said.value(u"artistsDefault"_s).toString(),
                  Words::creditDefault(true, Api::Medium::Bd));
+    }
+
+    /// « Revenir au tome 1 » and « Nombre de tomes » were said over a webtoon, which has no
+    /// volume, and over the albums of a BD: the window says what the series is made of.
+    void the_series_dialog_names_what_the_series_is_made_of()
+    {
+        m_pretend->answers(200, QByteArray(R"({"id":"w","workId":"w","name":"Strip","work":"Strip",
+            "entryCount":120,"chapterCount":120,"arcCount":0,"medium":"webtoon"})"));
+        Editing window(m_server);
+        QSignalSpy loaded(&window, &Editing::seriesLoaded);
+        window.loadSeries(u"w"_s);
+        QVERIFY(loaded.wait(3000));
+        QVariantMap said = loaded.first().at(0).toMap();
+        QCOMPARE(said.value(u"backToFirst"_s).toString(), u"Revenir au chapitre 1"_s);
+        QCOMPARE(said.value(u"coverFirst"_s).toString(), u"Couverture du chapitre 1"_s);
+        QCOMPARE(said.value(u"volumeCountLabel"_s).toString(), u"Nombre de chapitres"_s);
+
+        m_pretend->answers(200, QByteArray(R"({"id":"b","workId":"b","name":"Lucky","work":"Lucky",
+            "entryCount":2,"ownedVolumes":2,"chapterCount":0,"arcCount":0,"medium":"bd"})"));
+        window.loadSeries(u"b"_s);
+        QTRY_COMPARE(loaded.size(), 2);
+        said = loaded.last().at(0).toMap();
+        QCOMPARE(said.value(u"backToFirst"_s).toString(), u"Revenir à l’album 1"_s);
+        QCOMPARE(said.value(u"volumeCountLabel"_s).toString(), u"Nombre d’albums"_s);
     }
 
     /// A refusal is said, and nothing is announced as written.

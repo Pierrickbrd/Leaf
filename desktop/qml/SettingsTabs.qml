@@ -61,9 +61,9 @@ PageStrip {
                 width: word.implicitWidth + 26
                 height: 34
                 radius: height / 2
-                color: chosen ? Theme.emeraldWash
+                color: chosen ? Theme.accentWash
                               : (hovered || activeFocus ? Theme.onPaper : "transparent")
-                border.color: chosen ? Theme.emerald : "transparent"
+                border.color: chosen ? Theme.accent : "transparent"
                 border.width: 1
                 // Stops, each of them: none was, and the keys could reach no tab but the first
                 // and nothing under it.
@@ -107,7 +107,7 @@ PageStrip {
                     anchors.centerIn: parent
                     textFormat: Text.PlainText
                     text: tab.modelData.label
-                    color: tab.chosen ? Theme.emerald : Theme.inkSoft
+                    color: tab.chosen ? Theme.accent : Theme.inkSoft
                     font.family: Theme.textFamily
                     font.pixelSize: 14
                     font.weight: tab.chosen ? Font.Medium : Font.Normal

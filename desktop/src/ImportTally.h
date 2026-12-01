@@ -54,6 +54,11 @@ class ImportTally final : public QObject
     Q_PROPERTY(int heldFiles READ heldFiles NOTIFY changed)
     /// The first drop the library already holds part of, said by name — empty when none.
     Q_PROPERTY(QString heldNote READ heldNote NOTIFY changed)
+    /// What the files of the drop are — every one a chapter, every one a volume, or anything
+    /// else — as a `Words::Entries`: the word every count of the drop is said in. Over the
+    /// cards that did not fail and hold something, which is what they have in common: one
+    /// webtoon is « chapitres », a webtoon beside a manga « éléments ».
+    Q_PROPERTY(int entries READ entries NOTIFY changed)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     /// Whether a line of the third step has gone: let go, moving, stopped part-way, done or
     /// failed after leaving. What turns « Prêt à envoyer » into « Envoi en cours », and lets the
@@ -75,6 +80,10 @@ class ImportTally final : public QObject
     /// How many lines failed after leaving, and what has arrived of the whole: the volumes
     /// and the bytes. The banner says them while the lines move.
     Q_PROPERTY(int failedLines READ failedLines NOTIFY changed)
+    /// Every file has gone up and a line waits for the server's answer to its commit — the
+    /// re-reading, the fingerprints and the filing, which are several silent seconds. The
+    /// banner said « Envoi en cours : 120 sur 120 » all that time, a count that was over.
+    Q_PROPERTY(bool filing READ filing NOTIFY changed)
     Q_PROPERTY(int sentFiles READ sentFiles NOTIFY progressed)
     Q_PROPERTY(qint64 sentBytes READ sentBytes NOTIFY progressed)
 
@@ -90,6 +99,7 @@ public:
     qint64 volumesChecked() const;
     qint64 volumesToCheck() const;
     int listed() const;
+    int entries() const;
     int toSendFiles() const;
     qint64 toSendBytes() const;
     int heldFiles() const;
@@ -98,6 +108,7 @@ public:
     bool started() const;
     int startable() const;
     bool finished() const;
+    bool filing() const;
     int sendingFiles() const;
     qint64 sendingBytes() const;
     bool completed() const;

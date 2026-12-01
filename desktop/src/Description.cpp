@@ -56,7 +56,9 @@ QVariantList nature(const Api::Series &one)
     QVariantList said;
     if (one.medium.has_value())
         pair(said, Kind, Words::medium(*one.medium));
-    if (one.readingDirection.has_value())
+    // A webtoon is scrolled and chose no direction: the word it declares says nothing to a
+    // reader, and « Lecture : Verticale » read as a setting that could be changed.
+    if (one.readingDirection.has_value() && one.medium != Api::Medium::Webtoon)
         pair(said, Direction, Words::readingDirection(*one.readingDirection));
     if (one.run.has_value()) {
         QString said_ =
@@ -64,7 +66,7 @@ QVariantList nature(const Api::Series &one)
         // What the publisher announces, beside the state of the run — the two are one line
         // because « en cours » alone leaves « of how many? » unanswered.
         if (const auto declared = one.publication.declaredVolumes; declared.has_value())
-            said_ = Words::runAnnounced(said_, *declared, one.medium);
+            said_ = Words::runAnnounced(said_, *declared, one.medium, Words::entriesOf(one));
         pair(said, Status, said_);
     }
     pair(said, Age, one.ageRating.value_or(QString()));
@@ -79,10 +81,26 @@ QVariantList holding(const Api::Series &one)
     QVariantList said;
     const Api::Holding &has = one.holding;
     const int ceiling = one.publication.declaredVolumes.value_or(0);
-    pair(said, Held, Words::heldOutOf(has.ownedVolumes, ceiling));
-    // The only place that says a volume is missing, and the only line painted in alert.
-    alarming(said, Words::missingLabel(int(has.missingVolumes.size())),
-             Words::missingVolumes(has.missingVolumes));
+    // What is held is counted in what it is made of: a webtoon holds chapters and no volume,
+    // and « Tomes détenus : 0 » said the library was empty.
+    const Words::Noun noun = Words::nounOf(one);
+    const bool chapters = noun == Words::Noun::Chapter;
+    const int held = chapters || noun == Words::Noun::Item ? one.counts.entries : has.ownedVolumes;
+    const QString value = Words::heldOutOf(held, noun == Words::Noun::Item ? 0 : ceiling);
+    if (!value.trimmed().isEmpty())
+        said.append(QVariantMap{{u"label"_s, Words::heldLabel(noun)}, {u"value"_s, value}});
+    // The only place that says something is missing, and the only line painted in alert. The
+    // gaps of the story are the gaps of a series of chapters; in volumes they are the gaps of
+    // the numbering, and a volume that declares no chapter marker would fake some.
+    if (chapters) {
+        alarming(said, Words::missingLabel(int(has.missingChapters.size()), noun),
+                 Words::missingVolumes(has.missingChapters, noun));
+    } else {
+        alarming(said, Words::missingLabel(int(has.missingVolumes.size())),
+                 Words::missingVolumes(has.missingVolumes, noun == Words::Noun::Album
+                                                               ? noun
+                                                               : Words::Noun::Volume));
+    }
     if (has.readEntries > 0 || has.partRead > 0.0) {
         const bool open = has.partRead > 0.0;
         pair(said, Read,
@@ -211,7 +229,7 @@ QVariantList Description::people() const
             const int count = volumes.value(Fold::searchKey(name));
             out << QVariantMap{{u"section"_s, section},
                                {u"name"_s, name},
-                               {u"count"_s, count > 0 ? Words::volumes(count, series()->medium)
+                               {u"count"_s, count > 0 ? Words::counted(count, Words::nounOf(*series()))
                                                       : QString()}};
         }
     }
@@ -225,7 +243,8 @@ QString Description::peopleTitle() const
 
 QString Description::peopleCount() const
 {
-    return series() ? Words::peopleCount(int(peopleOrdered().size()), series()->medium) : QString();
+    return series() ? Words::peopleCount(int(peopleOrdered().size()), series()->medium,
+                                                    Words::entriesOf(*series())) : QString();
 }
 
 void Description::takeVolumes(const QString &seriesId, const QList<Api::Entry> &volumes)

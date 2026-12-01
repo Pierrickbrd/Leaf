@@ -333,7 +333,7 @@ Item {
                         text: Captions.suggestion
                         // It carries a series' name, which is the files' words.
                         textFormat: Text.PlainText
-                        color: Theme.emerald
+                        color: Theme.accent
                         font.family: Theme.textFamily
                         font.pixelSize: 13
                         font.weight: Font.Medium
@@ -361,7 +361,7 @@ Item {
                         height: visible ? 30 : 0
                         running: Search.loading && Search.count === 0
                         visible: running
-                        palette.highlight: Theme.emerald
+                        palette.highlight: Theme.accent
                     }
                 }
             }

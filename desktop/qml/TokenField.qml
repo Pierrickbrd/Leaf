@@ -199,7 +199,7 @@ Column {
             radius: Widths.scale.size(6)
             color: field.readOnly ? "transparent" : Theme.onBar
             border.width: 1
-            border.color: input.activeFocus ? Theme.emerald
+            border.color: input.activeFocus ? Theme.accent
                           : field.alarmed ? Theme.alert : Theme.rule
         }
 
@@ -243,7 +243,7 @@ Column {
                         width: wording.implicitWidth + (remove.visible ? remove.width : 0)
                                + Widths.scale.fit(remove.visible ? 18 : 20)
                         radius: height / 2
-                        color: chip.inherited ? "transparent" : Theme.emeraldWash
+                        color: chip.inherited ? "transparent" : Theme.accentWash
 
                         DashedEdge {
                             anchors.fill: parent
@@ -265,7 +265,7 @@ Column {
                             anchors.verticalCenter: parent.verticalCenter
                             text: field.worded(chip.modelData)
                             textFormat: Text.PlainText
-                            color: chip.inherited ? Theme.inkFaint : Theme.emerald
+                            color: chip.inherited ? Theme.inkFaint : Theme.accent
                             font.family: Theme.textFamily
                             font.pixelSize: Widths.scale.body(13)
                         }
@@ -429,7 +429,7 @@ Column {
                     text: field.shownOf(row.modelData)
                     textFormat: Text.PlainText
                     elide: Text.ElideRight
-                    color: row.modelData.create ? Theme.emerald : Theme.ink
+                    color: row.modelData.create ? Theme.accent : Theme.ink
                     font.family: Theme.textFamily
                     font.pixelSize: Widths.scale.body(13)
                     font.weight: row.modelData.create ? Font.Medium : Font.Normal

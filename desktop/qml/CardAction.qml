@@ -1,6 +1,6 @@
-// A command on a card: a pill that is not the emerald one.
+// A command on a card: a pill that is not the accent one.
 //
-// `ActionButton` is the emerald pill, and there is one of those per screen — « the one thing
+// `ActionButton` is the accent pill, and there is one of those per screen — « the one thing
 // worth doing here ». A card of the import queue has three commands at once (accept, pause,
 // abandon) and only one of them is that thing; the other two were bare coloured words
 // floating at the top of the card, which read as a heading rather than as something to press.
@@ -9,7 +9,7 @@
 // hover — a background rather than the growth `ActionButton` uses — because a row of three
 // buttons that each jump under the pointer is a row that twitches.
 //
-// `alarming` is for a command that throws something away. Emerald says « the one thing worth
+// `alarming` is for a command that throws something away. Accent says « the one thing worth
 // doing »; a command that destroys is not that, and it takes the alert colour for its word
 // while keeping the quiet outline, so that it is legible without competing with `Accepter`.
 

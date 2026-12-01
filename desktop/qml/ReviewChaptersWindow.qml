@@ -259,7 +259,7 @@ LeafDialog {
                                 anchors.baseline: arcName.baseline
                                 textFormat: Text.PlainText
                                 text: window.words.chaptersArc
-                                color: band.modelData.starts ? Theme.inkSoft : Theme.emerald
+                                color: band.modelData.starts ? Theme.inkSoft : Theme.accent
                                 font.family: Theme.textFamily
                                 font.pixelSize: Widths.scale.caption(10)
                                 font.weight: Font.DemiBold
@@ -278,7 +278,7 @@ LeafDialog {
                                 anchors.bottomMargin: Widths.space.tight
                                 textFormat: Text.PlainText
                                 text: band.modelData.name + " · " + band.modelData.state
-                                color: band.modelData.starts ? Theme.inkSoft : Theme.emerald
+                                color: band.modelData.starts ? Theme.inkSoft : Theme.accent
                                 font.family: Theme.textFamily
                                 font.pixelSize: Widths.scale.caption(12)
                                 elide: Text.ElideRight

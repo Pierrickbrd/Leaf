@@ -63,7 +63,7 @@ public:
 
     /// The one thing a bubble may offer besides its cross. Never two, and never « OK » —
     /// a button that only closes is the cross with a word on it.
-    enum class Offer { Nothing, See, Retry, OpenFolder };
+    enum class Offer { Nothing, See, Retry, OpenFolder, Reopen };
     Q_ENUM(Offer)
 
     enum class Role { Tone_ = Qt::UserRole, Headline, Detail, Label, Offer_ };

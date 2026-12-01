@@ -99,8 +99,10 @@ ApplicationWindow {
     /// Who reads is asked once there is a library to ask it of: before, there is no server.
     readonly property bool linked: Settings.loaded && Settings.configured
     onLinkedChanged: {
-        if (linked)
+        if (linked) {
             Profiles.ask()
+            Libraries.refresh()
+        }
     }
 
     /// **What an action changed is asked for, and nothing else.** A mark or a deletion names
@@ -154,6 +156,28 @@ ApplicationWindow {
     /// server shows each profile only what it may see, so a wall, a page, a search or a band
     /// kept across the change would show the next profile what was never listed to it. Back
     /// to the shelf, and every model asked again by the paths that already ask it.
+    /// « Qui lit ? », but not from inside the personal library without asking: another profile
+    /// reading is another person at the screen, and the library is locked on the way out.
+    function askWhoReads() {
+        if (Libraries.inPersonal)
+            leaveDialog.open()
+        else
+            window.whoReadsOpen = true
+    }
+
+    /// The padlock, and Ctrl+Maj+L: leave the personal library when in it, otherwise ask the
+    /// window that fits where it stands — its creation, or its password.
+    function togglePersonal() {
+        if (!Libraries.available || Libraries.held)
+            return
+        if (Libraries.inPersonal)
+            Libraries.leave()
+        else if (Libraries.personalState === "absent")
+            personalDialog.ask("create")
+        else if (Libraries.personalState !== "suspended")
+            personalDialog.ask("unlock")
+    }
+
     function readAsAnotherProfile() {
         window.whoReadsOpen = false
         // The series page forgets what it held on its way out (`Navigation.onChanged`).
@@ -390,8 +414,10 @@ ApplicationWindow {
         }
         Widths.window = window.width
         Widths.height = window.height
-        if (window.linked)
+        if (window.linked) {
             Profiles.ask()
+            Libraries.refresh()
+        }
     }
 
     // Escape comes back. It is here rather than on each screen so that a screen written later
@@ -558,7 +584,8 @@ ApplicationWindow {
             onWentPast: forward => window.leaveBar(forward)
             onSettingsRequested: Navigation.open(Navigation.Settings)
             onImportRequested: importDialog.show()
-            onWhoReadsRequested: window.whoReadsOpen = true
+            onWhoReadsRequested: window.askWhoReads()
+            onPersonalRequested: window.togglePersonal()
         }
 
         // Built once and hidden, never destroyed. Inside the Loader it was torn down on the
@@ -578,6 +605,7 @@ ApplicationWindow {
             navigationCursor: window.navigationCursor
             onNavigationBoundary: (origin, forward) => window.leaveScreen(forward)
             onPointerNavigationCancelled: window.returnFocusToPage()
+            onImportRequested: importDialog.show()
         }
 
         Loader {
@@ -621,6 +649,22 @@ ApplicationWindow {
             active: Navigation.holdsSeries
             visible: Navigation.destination === Navigation.Series
             sourceComponent: seriesScreen
+        }
+
+        // The common library, sealed and closed or being opened: a page in the place of whatever
+        // would have read it, the bar above it untouched. Not over the settings, which need no
+        // index and are where a device is unlinked.
+        SealedPage {
+            id: sealedPage
+
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: appBar.bottom
+            anchors.bottom: parent.bottom
+            z: 5
+            visible: Libraries.commonState !== "open" && !Libraries.inPersonal
+                     && Navigation.destination !== Navigation.Settings && !linkScreen.active
+            enabled: !window.whoReadsOpen
         }
 
         // Over the shelf and the bar, under the linking screen and every window: the code and
@@ -808,6 +852,63 @@ ApplicationWindow {
         }
     }
 
+    // Which library is on screen changed, or the common one finished opening: everything drawn
+    // was asked of the other, or asked of nothing.
+    Connections {
+        target: Libraries
+
+        function onSwitched() {
+            window.readAsAnotherProfile()
+        }
+
+        function onCommonOpened() {
+            window.refreshAll()
+            Profiles.ask()
+        }
+
+        // Thirty minutes without a sign, and the server closed it: said, because the reader may
+        // be anywhere in the window, and offered the way back.
+        function onLockedByServer() {
+            Warnings.personalLocked()
+        }
+    }
+
+    // The library on screen wears its own palette; the commune keeps the application's green.
+    Binding {
+        target: Theme
+        property: "palette"
+        value: Libraries.accent
+    }
+
+    // An import out holds the library: it is not left or entered under a transfer.
+    Binding {
+        target: Libraries
+        property: "held"
+        value: ImportTally.inFlight > 0
+    }
+
+    Shortcut {
+        sequence: "Ctrl+Shift+L"
+        context: Qt.WindowShortcut
+        enabled: Libraries.available && !window.whoReadsOpen
+        onActivated: window.togglePersonal()
+    }
+
+    PersonalDialog {
+        id: personalDialog
+
+        onKeyKeptAfterCreation: Warnings.personalCreated()
+    }
+
+    LeaveDialog {
+        id: leaveDialog
+
+        onConfirmed: {
+            Libraries.leave()
+            window.whoReadsOpen = true
+        }
+    }
+
     // Unlinked, here or on the server: the link screen covers everything, and once a library
     // is linked again the shelf is what is under it — not the settings the person left from.
     // Moved: everything on screen was asked of the old address.
@@ -858,6 +959,8 @@ ApplicationWindow {
                 importDialog.show()
             else if (what === Toasts.OpenFolder)
                 Commands.showTheFolder(subject)
+            else if (what === Toasts.Reopen)
+                personalDialog.ask("unlock")
         }
     }
 
@@ -911,6 +1014,7 @@ ApplicationWindow {
         SettingsView {
             onProfileDialogAsked: (mode, profile) => window.openProfileDialog(mode, profile)
             onProfileRemovalAsked: profile => window.removeProfile(profile)
+            onPersonalAsked: face => personalDialog.ask(face)
         }
     }
 
@@ -936,6 +1040,9 @@ ApplicationWindow {
         target: Profiles
 
         function onSwitched() {
+            // Another profile has a library of its own, or none: asked again, and the padlock
+            // follows. The server closed the personal one with the change.
+            Libraries.refresh()
             window.readAsAnotherProfile()
         }
     }

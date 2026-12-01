@@ -86,13 +86,20 @@ NBSP = " "
 # One raw string-literal token, suffix not required here: the suffix can sit on any fragment
 # of an adjacent-token literal, and matching only the suffixed one — as an earlier version of
 # this guard did — is exactly how a fault sitting in an earlier fragment went unseen.
-TOKEN = re.compile(r'u"((?:\\.|[^"\\])*)"')
+TOKEN = re.compile(r'(?<!\w)u"((?:\\.|[^"\\])*)"')
 
 # The `_s` user-defined-literal suffix, not a word that merely starts with it: `_s` is how
 # `Qt::Literals::StringLiterals` spells "this is a QString", and `_saved` is not that.
 SUFFIX = re.compile(r"_s(?!\w)")
 
 SPACE_BEFORE_PUNCTUATION = re.compile(r" [:;!?]")
+
+# A sentence handed to `say("…")`, the call `lupdate` reads as a translatable one: a plain
+# narrow literal, or several adjacent ones the compiler joins. French is the source language of
+# these, so they keep the typography of this file exactly like a `u"…"_s` does — and a guard
+# that read only the second spelling would stop seeing every sentence the day it moved.
+SAY = re.compile(r'\bsay\(\s*((?:"(?:\\.|[^"\\])*"\s*)+)')
+NARROW = re.compile(r'"((?:\\.|[^"\\])*)"')
 
 
 def runs_of_adjacent_tokens(source: str):
@@ -120,6 +127,9 @@ def literals_in(source: str):
     """
     literals = []
     orphaned = 0
+    for said in SAY.finditer(source):
+        line = source.count("\n", 0, said.start(1)) + 1
+        literals.append((line, "".join(t.group(1) for t in NARROW.finditer(said.group(1)))))
     for run in runs_of_adjacent_tokens(source):
         last = run[-1]
         if SUFFIX.match(source, last.end()):

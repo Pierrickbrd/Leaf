@@ -60,8 +60,8 @@ Rectangle {
         width: Widths.scale.icon(16)
         height: width
         radius: 4
-        color: row.lit ? Theme.emerald : "transparent"
-        border.color: row.lit ? Theme.emerald : Theme.rule
+        color: row.lit ? Theme.accent : "transparent"
+        border.color: row.lit ? Theme.accent : Theme.rule
         border.width: row.lit ? 0 : 1
         antialiasing: true
 
@@ -90,7 +90,7 @@ Rectangle {
                 radius: 1
                 rotation: 45
                 visible: row.lit
-                color: Theme.onEmerald
+                color: Theme.onAccent
                 antialiasing: true
             }
 
@@ -102,7 +102,7 @@ Rectangle {
                 radius: 1
                 rotation: -45
                 visible: row.lit
-                color: Theme.onEmerald
+                color: Theme.onAccent
                 antialiasing: true
             }
         }
@@ -119,7 +119,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: row.label
-        color: row.lit ? Theme.emerald : Theme.ink
+        color: row.lit ? Theme.accent : Theme.ink
         font.family: Theme.textFamily
         font.pixelSize: Widths.scale.body(14)
         font.weight: row.lit ? Font.Medium : Font.Normal

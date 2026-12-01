@@ -85,7 +85,7 @@ Item {
                     font.weight: bar.current === parent.index ? Font.DemiBold : Font.Normal
                 }
 
-                // The underline that says which tab is open is also the keys' focus: emerald and
+                // The underline that says which tab is open is also the keys' focus: accent and
                 // thicker on the open tab, a quiet one under another. A ring round a tab was
                 // a frame as tall as the bar round a single word.
                 Rectangle {
@@ -93,7 +93,7 @@ Item {
                     anchors.bottom: parent.bottom
                     width: parent.width
                     height: tab.keyed && bar.current === tab.index ? 3 : 2
-                    color: bar.current === tab.index ? Theme.emerald : Theme.inkSoft
+                    color: bar.current === tab.index ? Theme.accent : Theme.inkSoft
                     visible: bar.current === tab.index || tab.keyed
                 }
             }

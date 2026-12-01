@@ -31,6 +31,9 @@ LeafDialog {
     property string seriesId: ""
     property string heading: ""
     property var loaded: ({})
+    /// What the file is called — `Series.entryNoun` — for the title and the fields it needs.
+    property int noun: 0
+    readonly property bool chapter: dialog.loaded.chapter ?? false
     /// What the library already uses, to suggest from.
     property var vocabulary: ({})
     /// The series' declared credits, once read: `{ authors, artists }`. Until then, the names
@@ -42,6 +45,7 @@ LeafDialog {
         dialog.seriesId = series
         dialog.heading = label
         dialog.loaded = Entries.forEditing(entry)
+        dialog.noun = Series.entryNoun(dialog.loaded.chapter ?? false)
         numberLine.text = dialog.loaded.number ?? ""
         titleLine.text = dialog.loaded.title ?? ""
         isbnLine.text = dialog.loaded.isbn ?? ""
@@ -69,7 +73,8 @@ LeafDialog {
                 sent[key] = dialog.orNull(now)
         }
         // « 2,5 » is typed as French writes it and sent as the contract does.
-        if (dialog.numberProblem.length === 0 && numberLine.text.trim() !== (was.number ?? ""))
+        if (dialog.numberProblem.length === 0 && numberLine.text.trim().length > 0
+                && numberLine.text.trim() !== (was.number ?? ""))
             sent.number = Number(numberLine.text.trim().replace(",", "."))
         text("title", titleLine.text)
         text("isbn", isbnLine.text)
@@ -92,8 +97,9 @@ LeafDialog {
     // `parseFloat` read « 2abc » as 2 and sent it: the whole of what is typed must be a number.
     readonly property string numberProblem: {
         const typed = numberLine.text.trim()
+        // A chapter on its own has no number, and is not refused for it.
         if (typed.length === 0)
-            return dialog.words.numberMissing
+            return dialog.chapter ? "" : dialog.words.numberMissing
         return /^-?\d+([.,]\d+)?$/.test(typed) ? "" : dialog.words.numberInvalid
     }
     readonly property bool correct: dialog.numberProblem.length === 0
@@ -134,7 +140,7 @@ LeafDialog {
 
     Text {
         width: parent.width
-        text: dialog.words.entry + (dialog.heading.length > 0 ? " — " + dialog.heading : "")
+        text: Commands.entryWords(dialog.noun).editTitle + (dialog.heading.length > 0 ? " — " + dialog.heading : "")
         color: Theme.ink
         font.family: Theme.displayFamily
         font.pixelSize: Widths.scale.title(20)
@@ -194,13 +200,13 @@ LeafDialog {
             id: numberLine
 
             objectName: "entry-edit-number"
-            width: (parent.width - 2 * parent.spacing) / 3
+            width: (parent.width - 2 * parent.spacing) / (dialog.chapter ? 2 : 3)
             name: dialog.words.number
             problem: dialog.numberProblem
         }
         // One cell, so that whatever the date field becomes is a swap of this item alone.
         Item {
-            width: (parent.width - 2 * parent.spacing) / 3
+            width: (parent.width - 2 * parent.spacing) / (dialog.chapter ? 2 : 3)
             height: publishedLine.height
 
             DateField {
@@ -216,6 +222,8 @@ LeafDialog {
             id: isbnLine
 
             objectName: "entry-edit-isbn"
+            // A chapter is not the book an ISBN names.
+            visible: !dialog.chapter
             width: (parent.width - 2 * parent.spacing) / 3
             name: dialog.words.isbn
         }
@@ -260,7 +268,7 @@ LeafDialog {
             height: Widths.scale.size(72)
             radius: 6
             color: Theme.onBar
-            border.color: summary.activeFocus ? Theme.emerald : "transparent"
+            border.color: summary.activeFocus ? Theme.accent : "transparent"
 
             Flickable {
                 anchors.fill: parent
@@ -276,8 +284,8 @@ LeafDialog {
                     activeFocusOnTab: true
                     wrapMode: TextEdit.Wrap
                     color: Theme.ink
-                    selectionColor: Theme.emerald
-                    selectedTextColor: Theme.onEmerald
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.onAccent
                     font.family: Theme.textFamily
                     font.pixelSize: 14
                     background: null

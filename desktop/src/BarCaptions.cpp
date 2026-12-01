@@ -90,8 +90,7 @@ QString BarCaptions::sortValue() const
 QString BarCaptions::sortLabel() const
 {
     const Api::Sort order = m_shelf ? Api::sort(m_shelf->sort()) : Api::Sort::Name;
-    return Words::labelled(u"Trier"_s,
-                           Words::sortValue(order, m_shelf && m_shelf->sortReversed()));
+    return Words::sortedBy(Words::sortValue(order, m_shelf && m_shelf->sortReversed()));
 }
 
 QVariantList BarCaptions::sortOptions() const

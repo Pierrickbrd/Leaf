@@ -51,6 +51,9 @@ class Series : public QObject
     /// A webtoon's tiles say how far through in per cent, not how many pages: a chapter is one
     /// strip, and « 312 p. » under each one counts nothing a reader goes by.
     Q_PROPERTY(bool webtoon READ webtoon NOTIFY changed)
+    /// What the page calls what it holds — `Words::Noun` as an int, since a `.qml` only passes
+    /// it on to the words: « tomes », « chapitres », « albums » or « éléments ».
+    Q_PROPERTY(int noun READ noun NOTIFY changed)
 
     /// Who made it, what it weighs, its genres, its summary and the four columns of the
     /// description: everything that words the answer and asks nothing (`Description.h`).
@@ -92,6 +95,10 @@ public:
     QString edition() const;
     QString cover() const;
     bool webtoon() const;
+    int noun() const;
+    /// What one file of the page is called: a chapter is a chapter, and a volume is a tome, or
+    /// an album in a BD. `Words::Noun` as an int, for the menu and the selection.
+    Q_INVOKABLE int entryNoun(bool chapter) const;
     Description *description() const { return m_description; }
     QVariantList editions() const;
     QString editionsLabel() const;

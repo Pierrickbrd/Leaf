@@ -89,7 +89,7 @@ Item {
                     width: parent.width * Exports.fraction
                     height: parent.height
                     radius: parent.radius
-                    color: Theme.emerald
+                    color: Theme.accent
 
                     Behavior on width {
                         NumberAnimation { duration: Preferences.motion === Preferences.Instant ? 0 : 140 }

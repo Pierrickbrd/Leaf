@@ -322,7 +322,8 @@ Rectangle {
 
             Text {
                 objectName: "reader-volume-chapters-heading"
-                visible: Reader.chapters.length > 0
+                // Not over a file that is a chapter: its one line would only repeat the file.
+                visible: Reader.chapters.length > 0 && !Reader.chapterEntry
                 textFormat: Text.PlainText
                 text: ReaderCaptions.factChapters
                 color: Theme.inkFaint
@@ -344,7 +345,7 @@ Rectangle {
                     // The number of chapters and not the list: the list is a new one at every
                     // page turned, because only `current` moves, and a model that is a new
                     // list rebuilds every row each time. A count changes with the volume.
-                    model: Reader.chapters.length
+                    model: Reader.chapterEntry ? 0 : Reader.chapters.length
 
                     Item {
                         id: row
@@ -397,7 +398,7 @@ Rectangle {
                         Rectangle {
                             anchors.fill: parent
                             radius: Widths.scale.size(8)
-                            color: row.current ? Theme.emeraldWash
+                            color: row.current ? Theme.accentWash
                                                : (pointer.hovered && row.jumps ? Theme.onPaper
                                                                                : "transparent")
                         }
@@ -410,7 +411,7 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             side: Widths.scale.icon(18)
                             source: "assets/icons/play_arrow.svg"
-                            tint: Theme.emerald
+                            tint: Theme.accent
                             visible: row.current
                         }
 
@@ -427,7 +428,7 @@ Rectangle {
                                   ? ReaderCaptions.where("", row.modelData.label,
                                                          row.modelData.title)
                                   : ""
-                            color: row.current ? Theme.emerald
+                            color: row.current ? Theme.accent
                                                : (row.jumps ? Theme.ink : Theme.inkFaint)
                             font.family: Theme.textFamily
                             font.pixelSize: Widths.scale.body(14)

@@ -8,7 +8,7 @@ import Leaf
 Canvas {
     id: edge
 
-    property color ink: Theme.emerald
+    property color ink: Theme.accent
     property color fill: Theme.surface
     /// A pill by default; a box's own corner when it edges a box.
     property real radius: (height - 1) / 2

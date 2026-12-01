@@ -123,6 +123,8 @@ QVariant Shelf::data(const QModelIndex &index, int role) const
         return one.oneShotEntry.value_or(QString());
     case VolumeCount:
         return one.holding.ownedVolumes;
+    case Webtoon:
+        return one.medium == Api::Medium::Webtoon;
     default:
         // Reached for `Qt::DisplayRole` and everything else a view asks about by habit, so it
         // is an ordinary answer rather than a case that should not happen.
@@ -147,6 +149,7 @@ QHash<int, QByteArray> Shelf::roleNames() const
     named.insert(qToUnderlying(HowFarRead), "howFarRead");
     named.insert(qToUnderlying(OneShotEntry), "oneShotEntry");
     named.insert(qToUnderlying(VolumeCount), "volumeCount");
+    named.insert(qToUnderlying(Webtoon), "webtoon");
     return named;
 }
 

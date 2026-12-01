@@ -1,7 +1,7 @@
 // Where a value came from, as a small rounded word beside it: Dit, Repris, Deviné, Manquant.
 //
 // Four looks and no fifth, each from the theme's own tokens, so that the dark theme is decided
-// where every other colour of the client is: said is the emerald on its wash, taken an emerald
+// where every other colour of the client is: said is the accent on its wash, taken an accent
 // outline round nothing, guessed the ink on a card's surface, missing the alert on its wash.
 // Guessed also wears the theme's rule as its edge: on the window's paper a surface is one shade
 // off, and without an edge the chip was a word floating beside its field.
@@ -38,12 +38,12 @@ Rectangle {
     height: implicitHeight
     radius: height / 2
     antialiasing: true
-    color: chip.origin === chip.said ? Theme.emeraldWash
+    color: chip.origin === chip.said ? Theme.accentWash
          : chip.origin === chip.missing ? Theme.alertWash
          : chip.origin === chip.guessed ? Theme.surface
                                         : "transparent"
     border.width: chip.origin === chip.taken || chip.origin === chip.guessed ? 1 : 0
-    border.color: chip.origin === chip.taken ? Theme.emerald : Theme.rule
+    border.color: chip.origin === chip.taken ? Theme.accent : Theme.rule
 
     Accessible.role: Accessible.StaticText
     Accessible.name: chip.label
@@ -58,7 +58,7 @@ Rectangle {
         textFormat: Text.PlainText
         color: chip.origin === chip.missing ? Theme.alert
              : chip.origin === chip.guessed ? Theme.ink
-                                            : Theme.emerald
+                                            : Theme.accent
         font.family: Theme.textFamily
         font.pixelSize: chip.textSize
         font.weight: Font.DemiBold

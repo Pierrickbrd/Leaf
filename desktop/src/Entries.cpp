@@ -154,6 +154,8 @@ QVariant fileRow(const Api::Entry &file, const std::optional<Api::Progress> &rea
         return mixed ? Words::coverWord(file.kind) : QString();
     case ReadPercent:
         return percentShown(read);
+    case IsChapter:
+        return file.kind == Api::Entry::Kind::Chapter;
     case Detail:
     case Depth:
         return {};
@@ -354,6 +356,7 @@ QHash<int, QByteArray> Entries::roleNames() const
     named.insert(qToUnderlying(CoverNumber), "coverNumber");
     named.insert(qToUnderlying(KindWord), "kindWord");
     named.insert(qToUnderlying(ReadPercent), "readPercent");
+    named.insert(qToUnderlying(IsChapter), "isChapter");
     return named;
 }
 
@@ -617,6 +620,8 @@ QVariantMap Entries::forEditing(const QString &entryId) const
             continue;
         return {{u"number"_s, line.file.number.has_value() ? Words::number(*line.file.number)
                                                            : QString()},
+                // A chapter on its own: it has no ISBN to offer and no number it must have.
+                {u"chapter"_s, line.file.kind == Api::Entry::Kind::Chapter},
                 {u"title"_s, line.file.title.value_or(QString())},
                 {u"isbn"_s, line.file.isbn.value_or(QString())},
                 {u"publishedOn"_s, line.file.publishedOn.value_or(QString())},

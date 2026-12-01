@@ -21,7 +21,7 @@ Item {
         anchors.fill: parent
         radius: Theme.coverRadius
         color: "transparent"
-        border.color: Theme.emerald
+        border.color: Theme.accent
         border.width: 3
         antialiasing: true
     }
@@ -40,7 +40,7 @@ Item {
             anchors.centerIn: parent
             side: Math.round(parent.width * 0.62)
             source: "assets/icons/check.svg"
-            tint: Theme.emerald
+            tint: Theme.accent
         }
     }
 }

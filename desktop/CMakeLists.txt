@@ -29,7 +29,7 @@ endif()
 
 # DBus is asked for by name although qtkeychain already pulls it in for the keyring: a
 # link that happens to work through somebody else's dependency breaks the day they drop it.
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Concurrent DBus Test)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Concurrent DBus Test LinguistTools)
 # The session keyring — GNOME's or KDE's, and the code never learns which.
 find_package(Qt6Keychain REQUIRED)
 # The archive reader unpacks one small member of a CBZ and never a page — see Cbz.h.
@@ -97,6 +97,10 @@ qt_add_executable(leaf-desktop
     src/Health.cpp
     src/Profiles.h
     src/Profiles.cpp
+    src/Libraries.h
+    src/Libraries.cpp
+    src/LibraryCaptions.h
+    src/LibraryCaptions.cpp
     src/Scan.h
     src/Scan.cpp
     src/CachePurge.h
@@ -378,6 +382,11 @@ set(LEAF_QML
     qml/ReaderVolumePanel.qml
     qml/ReaderStrip.qml
     qml/ReaderStripMark.qml
+    qml/SealedPage.qml
+    qml/PersonalDialog.qml
+    qml/PaletteChoice.qml
+    qml/LeaveDialog.qml
+    qml/PersonalCard.qml
 )
 foreach(qml_file IN LISTS LEAF_QML)
     string(REGEX REPLACE "^qml/" "" alias "${qml_file}")
@@ -419,6 +428,7 @@ set(LEAF_IMAGES
     qml/assets/icons/library_add.svg
     qml/assets/icons/light_mode.svg
     qml/assets/icons/lock.svg
+    qml/assets/icons/lock_open.svg
     qml/assets/icons/more_vert.svg
     qml/assets/icons/public.svg
     qml/assets/icons/refresh.svg
@@ -505,6 +515,31 @@ qt_add_resources(leaf-desktop "leaf-fonts"
     PREFIX "/fonts"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts"
     FILES ${LEAF_FONTS})
+# The eight palettes of the personal libraries: the file `Theme` reads, and the one the guard
+# `palettes_stay_distinct.py` checks, so there is one list and not a copy of it in C++.
+qt_add_resources(leaf-desktop "leaf-palettes"
+    PREFIX "/leaf"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    FILES data/palettes.json)
+
+# The sentences are French in the source and said in other languages from a catalogue each
+# (`translations/leaf_<code>.ts`, compiled to `:/i18n/leaf_<code>.qm` and chosen by
+# `Words::chooseLanguage`). French has none: it is the source, and asking for it asks for
+# nothing. `lupdate` reads `say("…")` as `tr("…")` — `say` is what `Words.cpp` calls, and the
+# only way a sentence gets there — and is told the source is French so a new catalogue
+# starts right. `cmake --build build --target update_translations` refreshes them.
+qt_add_translations(leaf-desktop
+    TS_FILES
+        translations/leaf_de.ts
+        translations/leaf_en.ts
+        translations/leaf_es.ts
+        translations/leaf_it.ts
+        translations/leaf_ja.ts
+        translations/leaf_nl.ts
+        translations/leaf_pt_BR.ts
+        translations/leaf_pt_PT.ts
+    LUPDATE_OPTIONS -tr-function-alias tr+=say -source-language fr -locations none -no-obsolete
+)
 
 target_link_libraries(leaf-desktop PRIVATE
     Qt6::Core
@@ -584,6 +619,17 @@ qt_add_executable(writes-french tests/writes_french.cpp
 target_include_directories(writes-french PRIVATE src)
 target_link_libraries(writes-french PRIVATE Qt6::Core Qt6::Qml Qt6::Test ZLIB::ZLIB)
 add_test(NAME writes-french COMMAND writes-french)
+
+# The catalogues are read where the build compiled them, not from the program's resources: a
+# test that linked the program's would have to be the program.
+qt_add_executable(speaks-other-languages tests/speaks_other_languages.cpp
+    src/Api.h src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp src/Manifest.h src/Manifest.cpp
+    src/Cbz.h src/Cbz.cpp)
+target_include_directories(speaks-other-languages PRIVATE src)
+target_link_libraries(speaks-other-languages PRIVATE Qt6::Core Qt6::Qml Qt6::Test ZLIB::ZLIB)
+add_dependencies(speaks-other-languages release_translations)
+target_compile_definitions(speaks-other-languages PRIVATE LEAF_QM_DIR="${CMAKE_CURRENT_BINARY_DIR}")
+add_test(NAME speaks-other-languages COMMAND speaks-other-languages)
 
 qt_add_executable(keeps-its-contrast tests/keeps_its_contrast.cpp
     src/Theme.h src/Theme.cpp src/Fonts.h src/Fonts.cpp)
@@ -669,7 +715,8 @@ qt_add_executable(crosses-the-seam
     src/Captions.h src/Captions.cpp src/BarCaptions.h src/BarCaptions.cpp
     src/Filters.h src/Filters.cpp
     src/Health.h src/Health.cpp
-    src/Profiles.h src/Profiles.cpp
+    src/Profiles.h src/Profiles.cpp src/Libraries.h src/Libraries.cpp
+    src/LibraryCaptions.h src/LibraryCaptions.cpp
     src/Scan.h src/Scan.cpp src/CachePurge.h src/CachePurge.cpp
     src/ReadingExport.h src/ReadingExport.cpp
     src/Preferences.h src/Preferences.cpp
@@ -703,6 +750,10 @@ qt_add_resources(crosses-the-seam "leaf-fonts-for-the-seam-test"
     PREFIX "/fonts"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts"
     FILES ${LEAF_FONTS})
+qt_add_resources(crosses-the-seam "leaf-palettes-for-the-seam-test"
+    PREFIX "/leaf"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    FILES data/palettes.json)
 target_link_libraries(crosses-the-seam PRIVATE
     Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Qml Qt6::Concurrent
     Qt6::DBus Qt6::Test ZLIB::ZLIB qrcodegen ${QTKEYCHAIN_LIBRARIES})
@@ -895,6 +946,8 @@ qt_add_executable(holds-the-volumes
     # `SeriesCaptions` speaks for the universe block as well, so it carries that block with it
     # wherever it is built: a caption bound to two models links against both.
     src/SeriesCaptions.h src/SeriesCaptions.cpp
+    # And it says what the page holds, which is what `Series` knows.
+    src/Series.h src/Series.cpp src/Description.h src/Description.cpp
     src/Elsewhere.h src/Elsewhere.cpp)
 target_include_directories(holds-the-volumes PRIVATE src)
 target_link_libraries(holds-the-volumes PRIVATE
@@ -910,6 +963,7 @@ qt_add_executable(holds-elsewhere
     src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Entries.h src/Entries.cpp src/Rearrange.h src/Rearrange.cpp src/SeriesCaptions.h src/SeriesCaptions.cpp
+    src/Series.h src/Series.cpp src/Description.h src/Description.cpp
     src/Elsewhere.h src/Elsewhere.cpp)
 target_include_directories(holds-elsewhere PRIVATE src)
 target_link_libraries(holds-elsewhere PRIVATE
@@ -1026,6 +1080,18 @@ target_link_libraries(holds-the-profiles PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
 add_test(NAME holds-the-profiles COMMAND holds-the-profiles)
 
+qt_add_executable(holds-the-libraries
+    tests/holds_the_libraries.cpp tests/Pretend.h
+    src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
+    src/Pinning.h src/Pinning.cpp
+    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
+    src/Libraries.h src/Libraries.cpp)
+target_include_directories(holds-the-libraries PRIVATE src)
+target_link_libraries(holds-the-libraries PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
+add_test(NAME holds-the-libraries COMMAND holds-the-libraries)
+
 qt_add_executable(holds-the-filters
     tests/holds_the_filters.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
@@ -1123,6 +1189,9 @@ add_test(NAME knows-the-contract
 
 add_test(NAME bytes-stay-utf8
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/bytes_stay_utf8.py)
+
+add_test(NAME palettes-stay-distinct
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/palettes_stay_distinct.py)
 
 add_test(NAME nothing-talks-to-the-console
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/nothing_talks_to_the_console.py)

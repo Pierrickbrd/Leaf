@@ -1,5 +1,5 @@
 // Two columns beside each other: what the library holds of a volume, and what the file
-// brings. A value that differs is set in the emerald, so the eye goes to what a replacement
+// brings. A value that differs is set in the accent, so the eye goes to what a replacement
 // would change and not to the many things it leaves as they are.
 
 pragma ComponentBehavior: Bound
@@ -65,7 +65,7 @@ Row {
                         width: parent.width - x
                         textFormat: Text.PlainText
                         text: line.modelData.value
-                        color: line.modelData.differs ? Theme.emerald : Theme.ink
+                        color: line.modelData.differs ? Theme.accent : Theme.ink
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.body(13)
                         font.weight: line.modelData.differs ? Font.DemiBold : Font.Normal

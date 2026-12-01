@@ -325,6 +325,8 @@ Item {
                         required property string fileName
                         required property int chapters
                         required property string credits
+                        required property string readPercent
+                        required property bool isChapter
 
                         width: parent.width
                         // Above its neighbours while the keys are on it: a row hovered below
@@ -350,6 +352,9 @@ Item {
                                 fileName: line.fileName
                                 last: line.index === view.volumes.count - 1
                                 chapters: line.chapters
+                                noun: view.page.entryNoun(line.isChapter)
+                                readPercent: line.readPercent
+                                webtoon: view.page.webtoon
                                 credits: line.credits
                                 onReimportAsked: view.reimportAsked("ENTRY", line.entryId, line.number, 0)
                                 onChapterAsked: view.chapterAsked(line.entryId, line.number)
@@ -428,6 +433,7 @@ Item {
                         required property string cover
                         required property string fileName
                         required property int chapters
+                        required property bool isChapter
                         required property int state
                         required property real howFarRead
                         required property int kind
@@ -462,6 +468,7 @@ Item {
                                 coverWidth: asGrid.side
                                 coverHeight: asGrid.side * 1.5
                                 chapters: cell.chapters
+                                noun: view.page.entryNoun(cell.isChapter)
                                 onReimportAsked: view.reimportAsked("ENTRY", cell.entryId, cell.number, 0)
                                 onChapterAsked: view.chapterAsked(cell.entryId, cell.number)
                             }

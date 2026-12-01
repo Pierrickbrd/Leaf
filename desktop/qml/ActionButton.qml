@@ -1,4 +1,4 @@
-// The emerald pill: one shape, one set of states, for every screen's main action.
+// The accent pill: one shape, one set of states, for every screen's main action.
 //
 // It is a file rather than a block inside ResumeBand because the second one of these — on a
 // series page, in the reader — must behave identically without anyone remembering to copy the
@@ -7,11 +7,11 @@
 //
 // The two states say different things and must therefore look different:
 //
-//   · **hover** is the pointer saying "this one". The pill is already filled with emerald, so
+//   · **hover** is the pointer saying "this one". The pill is already filled with accent, so
 //     it cannot take a background the way the bar's icon buttons will — it grows instead;
 //   · **focus** is the keyboard saying where it stands, and that is the ring, which never
-//     touches what it rings: the gap puts it on the card where the emerald's contrast is the
-//     measured one, rather than on the emerald itself where it would vanish.
+//     touches what it rings: the gap puts it on the card where the accent's contrast is the
+//     measured one, rather than on the accent itself where it would vanish.
 //
 // The glyph goes in as a child — `ActionButton { Canvas { … } }` — because the client embeds
 // two text families and neither carries an icon set. A glyph borrowed from whatever the
@@ -38,7 +38,7 @@ Rectangle {
     /// pressed — « Importer » with a question still unanswered is exactly that.
     property bool ready: true
 
-    /// Painted in the alert colour rather than the emerald. For the one button in this client
+    /// Painted in the alert colour rather than the accent. For the one button in this client
     /// that unmakes files: everything else about it is the same pill, so it is a colour and
     /// not a second component.
     property bool danger: false
@@ -65,7 +65,7 @@ Rectangle {
     height: pill.sized(32)
     width: compact ? height : 2 * pill.pad + glyphs.width + pill.apart + word.implicitWidth
     radius: height / 2
-    color: !ready ? Theme.onPaper : (danger ? Theme.alert : Theme.emerald)
+    color: !ready ? Theme.onPaper : (danger ? Theme.alert : Theme.accent)
     opacity: ready ? 1.0 : 0.7
     activeFocusOnTab: visible
     /// A stop of a screen that walks its stops with `KeyWalk` — the band of a series page.
@@ -138,9 +138,9 @@ Rectangle {
         text: pill.label
         // « Supprimer X » carries a profile's name, which is shown as typed, never as markup.
         textFormat: Text.PlainText
-        // The word of a button that cannot fire is faint, not the dark that sits on emerald:
+        // The word of a button that cannot fire is faint, not the dark that sits on accent:
         // on the sunk hollow of a disabled pill that dark was one shade off invisible.
-        color: pill.ready ? Theme.onEmerald : Theme.inkFaint
+        color: pill.ready ? Theme.onAccent : Theme.inkFaint
         font.family: Theme.textFamily
         font.pixelSize: pill.scaled ? Widths.scale.body(14) : 14
         font.weight: Font.Medium

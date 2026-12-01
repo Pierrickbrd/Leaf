@@ -36,8 +36,8 @@ QVariantMap seriesFields(const Api::Series &one, const QString &address)
         // three albums, became the writer of every album that names nobody.
         {u"authors"_s, QVariant::fromValue(one.declared.authors)},
         {u"artists"_s, QVariant::fromValue(one.declared.artists)},
-        {u"authorsDefault"_s, Words::creditDefault(false, one.medium)},
-        {u"artistsDefault"_s, Words::creditDefault(true, one.medium)},
+        {u"authorsDefault"_s, Words::creditDefault(false, one.medium, Words::entriesOf(one))},
+        {u"artistsDefault"_s, Words::creditDefault(true, one.medium, Words::entriesOf(one))},
         {u"genres"_s, QVariant::fromValue(one.genres)},
         {u"tags"_s, QVariant::fromValue(one.tags)},
         {u"publisher"_s, text(one.publication.publisher)},
@@ -45,6 +45,15 @@ QVariantMap seriesFields(const Api::Series &one, const QString &address)
         {u"language"_s, text(one.publication.language)},
         {u"ageRating"_s, text(one.ageRating)},
         {u"volumeCount"_s, one.publication.declaredVolumes.value_or(0)},
+        // Chapters and no volume, as the shelf counts it (`Words::holdings`): a webtoon is
+        // announced in chapters, in the same field.
+        {u"volumeCountLabel"_s,
+         Words::editedCount(one.holding.ownedVolumes <= 0 && one.counts.entries > 0,
+                            Words::nounOf(one) == Words::Noun::Album)},
+        // What the cover falls back on, in what the series is made of: it is its first
+        // chapter in a webtoon, and « tome 1 » was written over it.
+        {u"backToFirst"_s, Words::coverBackTo(Words::nounOf(one))},
+        {u"coverFirst"_s, Words::coverIsFirst(Words::nounOf(one))},
         // The run's own number (`Api::Run`), −1 not said: the window's choice speaks integers.
         {u"status"_s, one.run ? std::to_underlying(*one.run) : -1},
         {u"medium"_s, one.medium ? std::to_underlying(*one.medium) : -1}};

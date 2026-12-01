@@ -7,7 +7,7 @@
 //
 // The travel is the whole of it: the knob moves, the track fills, and neither is a colour on
 // its own. A switch that only changed colour would say nothing to a reader who cannot tell
-// this emerald from this grey.
+// this accent from this grey.
 //
 // Drawn as this client draws a chosen thing, and moved the way the iOS switch moves: the
 // travel overshoots its stop and comes back, the knob stretches towards where it is going
@@ -82,12 +82,12 @@ Item {
 
         anchors.fill: parent
         radius: height / 2
-        // A wash and a ring rather than a slab of emerald: it is how a chosen pill is drawn
+        // A wash and a ring rather than a slab of accent: it is how a chosen pill is drawn
         // everywhere else in this client, and what moves is the knob.
         // Off and held, one step darker: the iOS switch fills its track under the press, and
         // this is that gesture in this client's colours.
-        color: lever.on ? Theme.emeraldWash : (press.pressed ? Theme.rule : Theme.onPaper)
-        border.color: lever.on ? Theme.emerald
+        color: lever.on ? Theme.accentWash : (press.pressed ? Theme.rule : Theme.onPaper)
+        border.color: lever.on ? Theme.accent
                                : (pointer.hovered ? Theme.inkFaint : Theme.rule)
         border.width: 1
         antialiasing: true
@@ -129,7 +129,7 @@ Item {
         // Held down, longer by two fifths of its height: what the iOS switch does.
         width: press.pressed ? height * 1.4 : height
         radius: height / 2
-        color: lever.on ? Theme.emerald : Theme.inkFaint
+        color: lever.on ? Theme.accent : Theme.inkFaint
         antialiasing: true
 
         Behavior on color {

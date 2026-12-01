@@ -20,6 +20,7 @@ import client_knows_the_contract as contract
 import covers_stay_round
 import nothing_talks_to_the_console as console
 import one_file_owns_it as owns
+import palettes_stay_distinct as palettes
 import requests_stay_on_http1 as http1
 import taps_stay_where_they_land as taps
 import tests_stay_off_the_bus as bus
@@ -266,6 +267,21 @@ class KeepsFrenchTypography(unittest.TestCase):
                     return words_stay_french.main(), said.getvalue()
             finally:
                 words_stay_french.SOURCE, words_stay_french.ROOT = was
+
+    def test_a_sentence_given_to_say_is_read_like_a_literal(self):
+        # `say("…")` is how a sentence reaches a catalogue: a plain narrow literal that
+        # `lupdate` reads as `tr`. A guard that read only `u"…"_s` would have gone blind the
+        # day the first sentence moved there.
+        code, said = self.against('auto a = say("c\'est prêt");\n')
+        self.assertEqual(code, 1)
+        self.assertIn("a straight apostrophe", said)
+
+    def test_a_word_ending_in_u_before_a_quote_is_not_the_start_of_a_literal(self):
+        # `say("Inconnu")` ends in a `u` that touches the closing quote: read as `u"…"` it
+        # swallowed everything up to the next quote and reported sixteen literals joined to
+        # nothing, when the file was correct.
+        code, said = self.against('auto a = say("Inconnu");\nauto b = say("Menu");\n')
+        self.assertEqual(code, 0, said)
 
     def test_a_straight_apostrophe_is_refused(self):
         code, said = self.against('auto a = u"c\'est prêt"_s;\n')
@@ -869,3 +885,52 @@ class TapsStayWhereTheyLand(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PalettesStayDistinct(unittest.TestCase):
+    def one(self, **accent):
+        """A palette whose light and dark accents are the given ones, everything else fine."""
+        def mode(a, on):
+            return dict(paper="#111111", surface="#222222", onPaper="#333333", rule="#444444",
+                        ink="#EEEEEE", inkSoft="#AAAAAA", inkFaint="#888888", accent=a,
+                        wash="#202020", lip="#303030", on=on, cover=a)
+        return [dict(id="x", name="X", light=mode(accent["light"], "#FFFFFF"),
+                     dark=mode(accent["dark"], "#0C100E"))]
+
+    def test_a_colour_that_is_nearly_black_is_refused(self):
+        found = palettes.problems(self.one(light="#B0644F", dark="#101010"))
+        self.assertTrue(any("close to black or white" in f for f in found), found)
+
+    def test_a_colour_that_is_nearly_white_is_refused(self):
+        found = palettes.problems(self.one(light="#B0644F", dark="#F4F0F0"))
+        self.assertTrue(any("close to black or white" in f for f in found), found)
+
+    def test_a_green_that_is_the_communes_cousin_is_refused(self):
+        found = palettes.problems(self.one(light="#1F7A4A", dark="#40C080"))
+        self.assertTrue(any("commune's green" in f for f in found), found)
+
+    def test_a_word_that_cannot_be_read_on_its_accent_is_refused(self):
+        found = palettes.problems(self.one(light="#C9A050", dark="#C9806F"))
+        self.assertTrue(any("word on the accent" in f for f in found), found)
+
+    def test_a_palette_missing_a_token_is_refused(self):
+        p = self.one(light="#B0644F", dark="#C9806F")
+        del p[0]["dark"]["lip"]
+        self.assertTrue(any("must say exactly" in f for f in palettes.problems(p)))
+
+    def test_an_id_the_server_would_refuse_is_refused(self):
+        p = self.one(light="#B0644F", dark="#C9806F")
+        p[0]["id"] = "Terre cuite"
+        self.assertTrue(any("lowercase" in f for f in palettes.problems(p)))
+
+    def test_it_refuses_to_see_nothing(self):
+        self.assertTrue(palettes.problems([]))
+
+    def test_the_palettes_as_they_stand_pass(self):
+        found = palettes.problems(json.loads(palettes.PALETTES.read_text(encoding="utf-8")))
+        self.assertEqual(found, [])
+
+    def test_the_client_no_longer_names_its_colour_where_it_means_its_role(self):
+        found, read = palettes.uses_the_old_word()
+        self.assertGreater(read, 100)
+        self.assertEqual(found, [])

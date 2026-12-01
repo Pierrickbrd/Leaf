@@ -1125,8 +1125,9 @@ Read<QList<DeviceSeat>> deviceSeats(const QJsonObject &from);
 /// only to a profile that may have one, and what it says is what this device may do with it.
 enum class LibraryKind { Common, Personal, Other };
 /// `Other` for a word this client was not taught, read as the narrowest: closed. A state it
-/// cannot name must never open a library.
-enum class LibraryState { Open, Locked, Absent, Suspended, Other };
+/// cannot name must never open a library. `Opening` is the common library's alone: sealed,
+/// and its index being built.
+enum class LibraryState { Open, Locked, Opening, Absent, Suspended, Other };
 
 struct Library {
     /// `common`, or `personal:` and the owner's profile id.
@@ -1147,6 +1148,18 @@ LibraryState libraryState(const QString &word);
 /// is refused, since a window that says « notez-la » over nothing would lose the one chance
 /// there is.
 Read<QString> recoveryKey(const QJsonObject &from);
+
+/// A recovery key as the server shows it: thirteen groups of four symbols, in capitals,
+/// dashes between. What the window that shows it written once prints, and what a key typed
+/// back is turned into.
+QString groupedKey(const QString &key);
+
+/// A recovery key typed any how — any case, dashes or spaces or none, `O` for 0 and `I` or
+/// `L` for 1 — in the one spelling the server shows, or nothing when it cannot be a key: not
+/// 52 symbols of its alphabet (no 0/O, 1/I/L, nor U confusions: Crockford's), or a last symbol
+/// that leaves bits set where the key has none. Refused here so that a slip costs no round
+/// trip and, above all, no guess against the brake.
+std::optional<QString> typedKey(const QString &typed);
 
 /// What `POST /profiles/code/recovery` and `/recover` answer with: the recovery code, in the
 /// clear this once. A body without it is refused, since a window that says « notez-le » over

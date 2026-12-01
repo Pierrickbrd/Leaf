@@ -262,8 +262,8 @@ LeafDialog {
             textFormat: Text.PlainText
             text: Profiles.words.resetCodeCommand
             color: Theme.ink
-            selectionColor: Theme.emerald
-            selectedTextColor: Theme.onEmerald
+            selectionColor: Theme.accent
+            selectedTextColor: Theme.onAccent
             font.family: Theme.commandFamily
             font.pixelSize: 13
         }
@@ -313,12 +313,12 @@ LeafDialog {
                     width: 14
                     height: 14
                     radius: 7
-                    // The round the next digit fills, in the field's emerald while the keys
+                    // The round the next digit fills, in the field's accent while the keys
                     // are in it: the input itself is never drawn, and tabbed back to, nothing
                     // said where the keys had gone.
                     readonly property bool next: field.activeFocus && index === field.length
                     color: filled ? Theme.ink : "transparent"
-                    border.color: filled ? Theme.ink : (next ? Theme.emerald : Theme.inkSoft)
+                    border.color: filled ? Theme.ink : (next ? Theme.accent : Theme.inkSoft)
                     border.width: next ? 2 : 1.5
                     antialiasing: true
                 }

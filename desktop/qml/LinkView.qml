@@ -84,7 +84,7 @@ FocusScope {
             visible: !view.found
             source: "assets/icons/cloud_off.svg"
             side: 34
-            tint: Theme.emerald
+            tint: Theme.accent
         }
 
         Text {
@@ -162,7 +162,7 @@ FocusScope {
                 visible: view.found
                 height: foundWords.height + 18
                 radius: 9
-                color: Theme.emeraldWash
+                color: Theme.accentWash
 
                 Glyph {
                     id: foundGlyph
@@ -171,7 +171,7 @@ FocusScope {
                     anchors.verticalCenter: parent.verticalCenter
                     source: "assets/icons/check_circle.svg"
                     side: 20
-                    tint: Theme.emerald
+                    tint: Theme.accent
                 }
 
                 Column {

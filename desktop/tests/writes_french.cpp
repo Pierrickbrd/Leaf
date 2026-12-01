@@ -11,6 +11,8 @@
 #include <QSet>
 #include <QTest>
 
+#include <tuple>
+
 using Qt::Literals::StringLiterals::operator""_s;
 
 class WritesFrench : public QObject
@@ -36,7 +38,7 @@ private slots:
         Api::Series manga;
         manga.medium = Api::Medium::Manga;
         manga.holding.ownedVolumes = 7;
-        manga.counts.entries = 9;
+        manga.counts.entries = 7;
         QCOMPARE(Words::holdings(manga), u"7 tomes"_s);
         // Nothing at all is still a volume count: there is nothing else to say.
         QCOMPARE(Words::holdings(Api::Series{}), u"0 tome"_s);
@@ -244,6 +246,144 @@ private slots:
             QVERIFY2(Words::command(one).endsWith(u"…"_s),
                      qPrintable(Words::command(one)));
         }
+    }
+
+    /// « Supprimer le tome… » on a chapter of a webtoon, and « tomes » over an edition of
+    /// albums: a menu said the word of a volume of whatever the file was. Said in one place, by
+    /// what the files are — all volumes, all chapters, albums in a BD, anything else generic.
+    void a_file_is_called_by_what_it_is()
+    {
+        using enum Words::Command;
+        using Words::Noun;
+        QCOMPARE(Words::nounOf(Words::Entries::Volumes, std::nullopt), Noun::Volume);
+        QCOMPARE(Words::nounOf(Words::Entries::Volumes, Api::Medium::Bd), Noun::Album);
+        QCOMPARE(Words::nounOf(Words::Entries::Chapters, Api::Medium::Bd), Noun::Chapter);
+        QCOMPARE(Words::nounOf(Words::Entries::Mixed, Api::Medium::Bd), Noun::Item);
+        QCOMPARE(Words::nounOf(Api::Entry::Kind::Chapter, Api::Medium::Webtoon), Noun::Chapter);
+
+        QCOMPARE(Words::command(ReimportEntry, Noun::Chapter), u"Réimporter ce chapitre…"_s);
+        QCOMPARE(Words::command(EraseEntry, Noun::Chapter), u"Supprimer le chapitre…"_s);
+        QCOMPARE(Words::command(EditEntry, Noun::Chapter), u"Modifier le chapitre…"_s);
+        QCOMPARE(Words::command(ReimportEntry, Noun::Album), u"Réimporter cet album…"_s);
+        QCOMPARE(Words::command(EraseEntry, Noun::Album), u"Supprimer l’album…"_s);
+        QCOMPARE(Words::command(EditEntry, Noun::Album), u"Modifier l’album…"_s);
+        // What a series says of itself does not change with the word of its files.
+        QCOMPARE(Words::command(EraseSeries, Noun::Chapter), u"Supprimer la série…"_s);
+        QCOMPARE(Words::command(EditEntry), u"Modifier le tome…"_s);
+
+        QCOMPARE(Words::tab(Words::Tab::Volumes, Noun::Chapter), u"Chapitres"_s);
+        QCOMPARE(Words::tab(Words::Tab::Volumes, Noun::Album), u"Albums"_s);
+        QCOMPARE(Words::tab(Words::Tab::Volumes, Noun::Item), u"Éléments"_s);
+        QCOMPARE(Words::volumesAxis(Noun::Chapter), u"les chapitres"_s);
+        QCOMPARE(Words::volumesAxis(Noun::Album), u"les albums"_s);
+        QCOMPARE(Words::noVolumeByThatName(Noun::Chapter), u"Aucun chapitre ne porte ce nom."_s);
+        QCOMPARE(Words::noVolumeByThatName(Noun::Album), u"Aucun album ne porte ce nom."_s);
+        QCOMPARE(Words::selectionCount(3, true, Noun::Chapter), u"3 chapitres sélectionnés"_s);
+        QCOMPARE(Words::selectionCount(1, true, Noun::Album), u"1 album sélectionné"_s);
+        QCOMPARE(Words::selectionCount(3, true, Noun::Item), u"3 éléments sélectionnés"_s);
+        QCOMPARE(Words::selectionCount(3, false, Noun::Chapter), u"3 séries sélectionnées"_s);
+        QCOMPARE(Words::eraseEntryQuestion(98, Noun::Chapter), u"Supprimer le chapitre 98 ?"_s);
+        QCOMPARE(Words::eraseEntryQuestion(2, Noun::Album), u"Supprimer l’album 2 ?"_s);
+        QCOMPARE(Words::reimportVolume(u"98"_s, Noun::Chapter), u"Réimporter le chapitre 98"_s);
+        QCOMPARE(Words::reimportVolume(u"2"_s, Noun::Album), u"Réimporter l’album 2"_s);
+        QCOMPARE(Words::reimportVolume(u"2"_s), u"Réimporter le tome 2"_s);
+
+        // What remains of a webtoon once a chapter goes is chapters, and a whole webtoon that
+        // goes takes « chapitres lus » with it — both said « tomes » over a series with none.
+        QCOMPARE(Words::whatWouldRemain(119, Api::Medium::Webtoon, 98, true, std::optional<double>(99),
+                                        Words::Entries::Chapters),
+                 u"Il restera 119 chapitres, et le 98 rejoindra les manquants."
+                 " La numérotation ne bouge pas\u00A0: le 99 reste le 99."_s);
+        QCOMPARE(Words::whatAWholeEditionTakes(120, 1503238553, 4, true, 5, Noun::Chapter),
+                 u"120 fichiers, 1,4 Gio. Les 4 chapitres lus et la position dans le 5ᵉ seront "
+                 "oubliés avec eux."_s);
+        QCOMPARE(Words::whatAWholeEditionTakes(12, 1503238553, 1, false, 1, Noun::Album),
+                 u"12 fichiers, 1,4 Gio. L’album lu sera oublié avec eux."_s);
+        QCOMPARE(Words::whatAWholeEditionTakes(12, 1503238553, 3, false, 1, Noun::Item),
+                 u"12 fichiers, 1,4 Gio. Les 3 éléments lus seront oubliés avec eux."_s);
+    }
+
+    /// Each noun has its own whole sentence for what a deletion forgets, and the five cases of
+    /// each (the place alone, one read, several read, and the last two with the place) read
+    /// the same in French as the assembled pieces did. The mixed kind says « élément ».
+    void what_a_deletion_forgets_is_said_whole_for_each_kind_of_entry()
+    {
+        for (const auto &[noun, one, many, place] : {
+                 std::tuple{Words::Noun::Chapter, u"Le chapitre lu"_s, u"chapitres"_s, u"La position dans le 3ᵉ"_s},
+                 std::tuple{Words::Noun::Album, u"L’album lu"_s, u"albums"_s, u"La position dans le 3ᵉ"_s},
+                 std::tuple{Words::Noun::Item, u"L’élément lu"_s, u"éléments"_s, u"La position dans le 3ᵉ"_s},
+                 std::tuple{Words::Noun::Volume, u"Le tome lu"_s, u"tomes"_s, u"La position dans le 3ᵉ"_s}}) {
+            const QString head = Words::whatAWholeEditionTakes(2, 10, 0, false, 1) + u" "_s;
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 0, true, 3, noun), head + place + u" sera oubliée avec eux."_s);
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 1, false, 3, noun), head + one + u" sera oublié avec eux."_s);
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 1, true, 3, noun),
+                     head + one + u" et la position dans le 3ᵉ seront oubliés avec eux."_s);
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 4, false, 3, noun),
+                     head + u"Les 4 "_s + many + u" lus seront oubliés avec eux."_s);
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 4, true, 3, noun),
+                     head + u"Les 4 "_s + many + u" lus et la position dans le 3ᵉ seront oubliés avec eux."_s);
+        }
+    }
+
+    /// What remains is one whole sentence per noun, the count inside it: a BD says albums, a
+    /// series of chapters chapters, a mixture éléments, and one left says « 1 tome ».
+    void what_would_remain_is_said_whole_for_each_kind_of_entry()
+    {
+        QCOMPARE(Words::whatWouldRemain(9, std::nullopt, 3, true, std::nullopt, Words::Entries::Mixed),
+                 u"Il restera 9 éléments, et le 3 rejoindra les manquants."_s);
+        QCOMPARE(Words::whatWouldRemain(1, std::nullopt, 3, false, std::nullopt, Words::Entries::Chapters),
+                 u"Il restera 1 chapitre."_s);
+        QCOMPARE(Words::whatWouldRemain(1, Api::Medium::Manga, 3, false, std::nullopt),
+                 u"Il restera 1 tome."_s);
+    }
+
+    /// Five volumes and forty chapters of their own were counted « 5 tomes », and a scan that
+    /// counted every file said « 120 tomes, 120 chapitres » over a webtoon. The count is in the
+    /// generic word wherever it mixes, and « En cours » was the edit window's name for what the
+    /// page calls « En parution ».
+    void a_count_of_a_mixture_is_not_a_count_of_volumes()
+    {
+        Api::Series mixed;
+        mixed.holding.ownedVolumes = 5;
+        mixed.counts.entries = 45;
+        QCOMPARE(Words::holdings(mixed), u"45 éléments"_s);
+        QCOMPARE(Words::weights(mixed), u"45 éléments"_s);
+        Api::ScanCounts counted;
+        counted.editions = 6;
+        counted.entries = 120;
+        counted.chapters = 120;
+        QCOMPARE(Words::scanCounts(counted), u"6 séries, 120 éléments, 120 chapitres"_s);
+
+        QCOMPARE(Words::heldLabel(Words::Noun::Chapter), u"Chapitres détenus"_s);
+        QCOMPARE(Words::heldLabel(Words::Noun::Album), u"Albums détenus"_s);
+        QCOMPARE(Words::missingLabel(2, Words::Noun::Chapter), u"Chapitres manquants"_s);
+        QCOMPARE(Words::missingVolumes({7, 9}, Words::Noun::Album), u"Albums 7, 9"_s);
+        QCOMPARE(Words::peopleCount(3, std::nullopt, Words::Entries::Chapters),
+                 u"3 personnes · rangées par nombre de chapitres"_s);
+        QCOMPARE(Words::creditDefault(false, std::nullopt, Words::Entries::Chapters),
+                 u"Pour les chapitres ne précisant pas de scénariste"_s);
+        QCOMPARE(Words::editing().value(u"ongoing"_s).toString(),
+                 Words::editionStatus(u"ongoing"_s));
+    }
+
+    /// A button with an empty label, a card that ended on nothing, and « fin du tome » over a
+    /// chapter: what the reader says of the end follows what it is reading.
+    void the_end_of_a_file_is_said_of_what_it_is()
+    {
+        QCOMPARE(Words::readOnNamed(u"Hors-série"_s), u"Lire «\u00A0Hors-série\u00A0»"_s);
+        QCOMPARE(Words::readOnNamed(QString()), u"Lire"_s);
+        QCOMPARE(Words::endingUnnumbered(Api::Entry::Kind::Volume, false), u"Terminé"_s);
+        QCOMPARE(Words::endingUnnumbered(Api::Entry::Kind::Volume, true),
+                 u"Terminé\u00A0· dernier tome de la série"_s);
+        QCOMPARE(Words::readerVolumeEnd(u"Chap.13"_s, QString(), Words::Noun::Chapter),
+                 u"Chap.13\u00A0· fin du chapitre"_s);
+        QCOMPARE(Words::readerVolumeEnd(QString(), QString(), Words::Noun::Album),
+                 u"fin de l’album"_s);
+        QCOMPARE(Words::readerVolumePanel(Words::Noun::Chapter), u"Le chapitre"_s);
+        QCOMPARE(Words::readerVolumePanel(), u"Le tome"_s);
+        QCOMPARE(Words::shortcutDoes(Words::ShortcutDoes::VolumeInfo, Words::Noun::Chapter),
+                 u"Les infos du chapitre"_s);
+        QCOMPARE(Words::shortcutDoes(Words::ShortcutDoes::VolumeInfo), u"Les infos du tome"_s);
     }
 
     /// The sentence that changes with the volume, and the whole reason it is composed rather
@@ -584,7 +724,7 @@ private slots:
         // a criterion that carries one of them in its name contradicts the other half.
         QCOMPARE(Words::sortOrder(Api::Sort::Added), u"Ajout"_s);
         QCOMPARE(Words::sortOrder(Api::Sort::Read), u"Dernière lecture"_s);
-        QCOMPARE(Words::sortOrder(Api::Sort::Volumes), u"Nombre de tomes"_s);
+        QCOMPARE(Words::sortOrder(Api::Sort::Volumes), u"Nombre d’éléments"_s);
         QCOMPARE(Words::labelled(u"Trier"_s, Words::sortOrder(Api::Sort::Name)),
                  u"Trier"_s + Words::Nbsp + u": Nom"_s);
     }
@@ -713,7 +853,7 @@ private slots:
                  u"Blue Period existe déjà dans la bibliothèque\u00A0: 12 tomes sur 14. "
                  u"Cet apport sera traité comme un réimport."_s);
         QCOMPARE(Words::readHow(0), u"Complet"_s);
-        QCOMPARE(Words::readHow(1), u"Komga"_s);
+        QCOMPARE(Words::readHow(1), u"ComicInfo"_s);
         QCOMPARE(Words::readHow(3), u"Nu"_s);
     }
 
@@ -780,8 +920,8 @@ private slots:
         QCOMPARE(Words::sortValue(Api::Sort::Added, true), u"Ajout · ancien → récent"_s);
         QCOMPARE(Words::sortValue(Api::Sort::Read, false), u"Lecture · récente → ancienne"_s);
         QCOMPARE(Words::sortValue(Api::Sort::Read, true), u"Lecture · ancienne → récente"_s);
-        QCOMPARE(Words::sortValue(Api::Sort::Volumes, false), u"Tomes · plus → moins"_s);
-        QCOMPARE(Words::sortValue(Api::Sort::Volumes, true), u"Tomes · moins → plus"_s);
+        QCOMPARE(Words::sortValue(Api::Sort::Volumes, false), u"Éléments · plus → moins"_s);
+        QCOMPARE(Words::sortValue(Api::Sort::Volumes, true), u"Éléments · moins → plus"_s);
 
         // Every one of the eight is a sentence, never an empty string from a value the
         // enumeration grew and this file was not told about.
@@ -1294,8 +1434,8 @@ private slots:
     void what_a_scan_counted_is_said_once_or_not_at_all()
     {
         QVERIFY(Words::reanalysed(0).isEmpty());
-        QCOMPARE(Words::reanalysed(1), u"1 tome relu"_s);
-        QCOMPARE(Words::reanalysed(7), u"7 tomes relus"_s);
+        QCOMPARE(Words::reanalysed(1), u"1 élément relu"_s);
+        QCOMPARE(Words::reanalysed(7), u"7 éléments relus"_s);
         // Silent at nought on both halves, because on every scan but one both are nought
         // and a line of two zeroes teaches a reader to stop reading the card.
         // The folder is named, not described « ailleurs »: a reader has to recognise the
@@ -1949,8 +2089,10 @@ private slots:
     /// tome, forty-one tomes — the role, never « Scénariste ».
     void a_credit_lacking_says_how_many_volumes_wait_for_it()
     {
-        QCOMPARE(Words::creditLacking(u"authors"_s, 41), u"Scénario manquant pour 41 tomes"_s);
-        QCOMPARE(Words::creditLacking(u"artists"_s, 1), u"Dessin manquant pour 1 tome"_s);
+        QCOMPARE(Words::creditLacking(41), u"Aucun auteur ni dessinateur pour 41 tomes"_s);
+        QCOMPARE(Words::creditLacking(1), u"Aucun auteur ni dessinateur pour 1 tome"_s);
+        QCOMPARE(Words::creditLacking(12, Words::Entries::Chapters),
+                 u"Aucun auteur ni dessinateur pour 12 chapitres"_s);
     }
 
     /// The line under an order counts its series and its steps; what is not written in it is
@@ -2444,6 +2586,82 @@ private slots:
         QCOMPARE(Words::closeIt(), u"Fermer"_s);
     }
 
+    /// A webtoon of 120 chapters read « 120 tomes » on every line of its import: the kind of
+    /// what is counted is decided once (`entriesOf`) and each sentence takes its noun from it.
+    void the_import_counts_chapters_as_chapters_and_a_mixture_as_elements()
+    {
+        using Words::Entries;
+        const QString nbsp = Words::Nbsp;
+        QCOMPARE(Words::entriesOf(0, 120), Entries::Chapters);
+        QCOMPARE(Words::entriesOf(14, 0), Entries::Volumes);
+        QCOMPARE(Words::entriesOf(3, 2), Entries::Mixed);
+        // Nothing known is not volumes: the generic word is the one that is never wrong.
+        QCOMPARE(Words::entriesOf(0, 0), Entries::Mixed);
+
+        QCOMPARE(Words::recapTitle(120, Entries::Chapters),
+                 u"Prêt à envoyer"_s + nbsp + u": 120 chapitres"_s);
+        QCOMPARE(Words::recapTitle(1, Entries::Chapters),
+                 u"Prêt à envoyer"_s + nbsp + u": 1 chapitre"_s);
+        QCOMPARE(Words::recapTitle(5, Entries::Mixed),
+                 u"Prêt à envoyer"_s + nbsp + u": 5 éléments"_s);
+        QCOMPARE(Words::recapVolumes(Entries::Chapters), u"Chapitres"_s);
+        QCOMPARE(Words::recapVolumes(Entries::Mixed), u"Éléments"_s);
+        QVERIFY(Words::recapVerifies(Entries::Chapters).contains(u"un chapitre qui diffère"_s));
+        QVERIFY(Words::recapVerifies(Entries::Mixed).contains(u"un élément qui diffère"_s));
+        QCOMPARE(Words::verifyEachFile(Entries::Chapters),
+                 u"Vérifier que chaque chapitre arrive intact"_s);
+        QCOMPARE(Words::verifyEachFile(Entries::Mixed),
+                 u"Vérifier que chaque élément arrive intact"_s);
+        QCOMPARE(Words::checkingAll(true, 76, 120, Entries::Chapters),
+                 u"Vérification"_s + nbsp + u": 76 chapitres sur 120"_s);
+        QCOMPARE(Words::checkingAll(false, 1, 120, Entries::Mixed),
+                 u"Lecture"_s + nbsp + u": 1 élément sur 120"_s);
+        QCOMPARE(Words::checking(12, 68, Entries::Chapters), u"Vérification · 12/68 chapitres"_s);
+        QCOMPARE(Words::reading(0, 1, Entries::Mixed), u"Lecture · 0/1 élément"_s);
+        QCOMPARE(Words::sendingTitle(4, 12, Entries::Chapters),
+                 u"Envoi en cours"_s + nbsp + u": 4 chapitres sur 12"_s);
+        QCOMPARE(Words::sentTitle(120, 120, Entries::Chapters),
+                 u"Envoi terminé"_s + nbsp + u": 120 chapitres"_s);
+        QCOMPARE(Words::sentTitle(4, 12, Entries::Mixed),
+                 u"Envoi interrompu"_s + nbsp + u": 4 éléments sur 12"_s);
+        QCOMPARE(Words::whatLanded(1, 0, 0, 0, Entries::Chapters), u"1 chapitre envoyé"_s);
+        QCOMPARE(Words::whatLanded(3, 0, 0, 0, Entries::Mixed), u"3 éléments envoyés"_s);
+        QCOMPARE(Words::nodeHolds(120, 1048576, Entries::Chapters),
+                 u"120 chapitres\u00A0· 1,0 Mio"_s);
+        QCOMPARE(Words::seriesHolds(2, 120, 1048576, Entries::Chapters),
+                 u"2 éditions\u00A0· 120 chapitres\u00A0· 1,0 Mio"_s);
+        QCOMPARE(Words::heldNamed(u"Cohabitation"_s, 3, 14, Entries::Chapters),
+                 u"Cohabitation existe déjà dans la bibliothèque"_s + nbsp
+                     + u": 3 chapitres sur 14. Cet apport sera traité comme un réimport."_s);
+        QCOMPARE(Words::holdsReplacements(1, 0, Entries::Chapters), u"1 chapitre remplaçable"_s);
+        QCOMPARE(Words::holdsReplacements(6, 2, Entries::Chapters),
+                 u"2 chapitres seront remplacés"_s);
+        QCOMPARE(Words::holdsReplacements(6, 0, Entries::Mixed), u"6 éléments remplaçables"_s);
+        QCOMPARE(Words::volumesOf(u"Cohabitation"_s, Entries::Chapters),
+                 u"Chapitres de Cohabitation"_s);
+        QCOMPARE(Words::volumesOf(u"Elfes"_s, Entries::Mixed), u"Éléments d’Elfes"_s);
+        QCOMPARE(Words::dropProgress({1, 4, 1, 37, 120, true, 0, 5, Entries::Chapters}),
+                 Words::checkingAll(true, 37, 120, Entries::Chapters));
+    }
+
+    /// The same `volumeCount` in the file, said by the word of what the series holds.
+    void the_announced_count_of_a_series_of_chapters_says_chapters()
+    {
+        using Words::Entries;
+        const auto level = Manifest::Level::Work;
+        QCOMPARE(Words::fieldLabel(u"volumeCount"_s, level), u"Tomes prévus"_s);
+        QCOMPARE(Words::fieldLabel(u"volumeCount"_s, level, Entries::Volumes), u"Tomes prévus"_s);
+        QCOMPARE(Words::fieldLabel(u"volumeCount"_s, level, Entries::Chapters),
+                 u"Chapitres prévus"_s);
+        QCOMPARE(Words::fieldLabel(u"medium"_s, level), u"Type"_s);
+        QCOMPARE(Words::editedCount(true), u"Nombre de chapitres"_s);
+        QCOMPARE(Words::editedCount(false), u"Nombre de tomes"_s);
+        QCOMPARE(Words::editedCount(false, true), u"Nombre d’albums"_s);
+        QCOMPARE(Words::editEntryTitle(Words::Noun::Chapter), u"Modifier le chapitre"_s);
+        QCOMPARE(Words::editEntryTitle(Words::Noun::Volume), u"Modifier le tome"_s);
+        QCOMPARE(Words::medium(Api::Medium::Artbook), u"Livre d’art"_s);
+    }
+
     /// The third step counts volumes, which is what a reader counts — « 53 tomes », and not the
     /// A send that ended with a line short is not « terminé »: « Envoi terminé : 0 tome sur
     /// 76 » read as a success that had sent nothing.
@@ -2465,6 +2683,8 @@ private slots:
         QCOMPARE(Words::recapState(), u"État"_s);
         QCOMPARE(Words::sendingTitle(69, 79),
                  u"Envoi en cours"_s + nbsp + u": 69 tomes sur 79"_s);
+        // No count in it: once everything is up, a number would be a count that is over.
+        QCOMPARE(Words::finalisingTitle(), u"Finalisation…"_s);
         QCOMPARE(Words::sentTitle(79, 79), u"Envoi terminé"_s + nbsp + u": 79 tomes"_s);
         QCOMPARE(Words::sentAbout((qint64(1) << 30), 2),
                  Words::size((qint64(1) << 30)) + u" envoyés · 2 lignes en échec"_s);

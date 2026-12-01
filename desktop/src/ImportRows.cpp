@@ -266,7 +266,7 @@ QVariant ImportRows::data(const QModelIndex &index, int role) const
     case ReadHow: {
         // How the whole card was read, as the legend names it: something said by the
         // folder's own JSON, else something taken from a ComicInfo, else nothing — « Complet »,
-        // « Komga », « Nu ». -1 while the sheets are not read yet.
+        // « ComicInfo », « Nu ». -1 while the sheets are not read yet.
         if (one.road.sheets.isEmpty())
             return -1;
         return readHow(one.road.sheets);

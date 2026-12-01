@@ -214,6 +214,11 @@ QVariantList ReaderCaptions::fits() const
             aFit(Fit::Original, u"original"_s)};
 }
 
+QString ReaderCaptions::closeNextOffer() const
+{
+    return Words::closeNextOffer();
+}
+
 QString ReaderCaptions::loupe() const
 {
     return Words::readerLoupe();
@@ -350,9 +355,14 @@ QString ReaderCaptions::besideLabel(const QString &label, const QString &title) 
     return Words::readerBesideLabel(label, title);
 }
 
-QString ReaderCaptions::volumeEnd(const QString &label, const QString &title) const
+QString ReaderCaptions::volumeEnd(const QString &label, const QString &title, int noun) const
 {
-    return Words::readerVolumeEnd(label, title);
+    return Words::readerVolumeEnd(label, title, Words::Noun(noun));
+}
+
+QString ReaderCaptions::volumePanelOf(int noun) const
+{
+    return Words::readerVolumePanel(Words::Noun(noun));
 }
 
 QString ReaderCaptions::outOf(int count) const
@@ -389,7 +399,7 @@ QVariantMap group(const QString &name, Words::ShortcutGroup which, const QVarian
 
 } // namespace
 
-QVariantList ReaderCaptions::shortcutGroups(bool rightToLeft, bool webtoon) const
+QVariantList ReaderCaptions::shortcutGroups(bool rightToLeft, bool webtoon, int noun) const
 {
     using Words::KeyName;
     using enum Words::ShortcutDoes;
@@ -423,7 +433,11 @@ QVariantList ReaderCaptions::shortcutGroups(bool rightToLeft, bool webtoon) cons
         group(u"navigate"_s, Words::ShortcutGroup::Navigate, navigate),
         group(u"display"_s, Words::ShortcutGroup::Display,
               {row(FullScreen, {key(KeyName::F), either, key(KeyName::F11)}),
-               row(VolumeInfo, {key(KeyName::I)}),
+               [&] {
+                   // Said of what is being read: « Les infos du chapitre » over a chapter.
+                   return QVariantMap{{u"does"_s, Words::shortcutDoes(VolumeInfo, Words::Noun(noun))},
+                                      {u"keys"_s, QVariantList{key(KeyName::I)}}};
+               }(),
                row(ReaderSettings, {key(KeyName::S)}),
                row(TheseShortcuts, {key(KeyName::Question), either, key(KeyName::F1)})}),
         group(u"zoom"_s, Words::ShortcutGroup::Zoom,

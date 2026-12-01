@@ -223,6 +223,44 @@ Popup {
                     font.pixelSize: Widths.scale.caption(12)
                     elide: Text.ElideRight
                 }
+
+                // Which library the files go into, said where the eyes are when they choose:
+                // the same window files into either, and the bar behind it is under the veil.
+                // Only for a profile that has a second library to mistake it for.
+                Rectangle {
+                    objectName: "import-library-pill"
+                    visible: Libraries.available
+                    width: pillRow.width + 2 * Widths.scale.size(10)
+                    height: Widths.scale.size(22)
+                    radius: height / 2
+                    color: Libraries.inPersonal ? Theme.accentWash : Theme.onPaper
+
+                    Row {
+                        id: pillRow
+
+                        anchors.centerIn: parent
+                        spacing: Widths.scale.size(5)
+
+                        Glyph {
+                            anchors.verticalCenter: parent.verticalCenter
+                            side: Widths.scale.icon(12)
+                            source: Libraries.inPersonal ? "assets/icons/lock_open.svg"
+                                                         : "assets/icons/lock.svg"
+                            tint: Libraries.inPersonal ? Theme.accent : Theme.inkSoft
+                        }
+
+                        Text {
+                            objectName: "import-library-name"
+                            anchors.verticalCenter: parent.verticalCenter
+                            textFormat: Text.PlainText
+                            text: Libraries.inPersonal ? LibraryCaptions.importIntoPersonal
+                                                       : LibraryCaptions.importIntoCommon
+                            color: Libraries.inPersonal ? Theme.accent : Theme.inkSoft
+                            font.family: Theme.textFamily
+                            font.pixelSize: Widths.scale.caption(11)
+                        }
+                    }
+                }
             }
 
             // Against the cross, and not centred: centred, they cut the title in half the
@@ -302,13 +340,13 @@ Popup {
                 onPaint: {
                     const ink = getContext("2d")
                     ink.reset()
-                    // Emerald and washed always, as the drawing has it: grey dashes read as
+                    // Accent and washed always, as the drawing has it: grey dashes read as
                     // a place nothing is expected, and this is the one the window asks for.
-                    ink.fillStyle = Theme.emeraldWash
+                    ink.fillStyle = Theme.accentWash
                     ink.beginPath()
                     ink.roundedRect(0, 0, width, height, Theme.cardRadius, Theme.cardRadius)
                     ink.fill()
-                    ink.strokeStyle = Theme.emerald
+                    ink.strokeStyle = Theme.accent
                     ink.lineWidth = well.containsDrag ? 2 : 1
                     ink.setLineDash([7, 6])
                     ink.beginPath()
@@ -359,7 +397,7 @@ Popup {
                         const ink = getContext("2d")
                         ink.reset()
                         ink.scale(width / 24, height / 24)
-                        ink.strokeStyle = Theme.emerald
+                        ink.strokeStyle = Theme.accent
                         ink.lineWidth = 1.6
                         ink.lineCap = "round"
                         ink.lineJoin = "round"
@@ -398,7 +436,7 @@ Popup {
                     textFormat: Text.PlainText
                     text: dialog.aimKind.length > 0 ? DropCaptions.aimedDropLabel(dialog.aimKind)
                                                     : DropCaptions.dropHereLabel
-                    color: Theme.emerald
+                    color: Theme.accent
                     font.family: Theme.displayFamily
                     font.pixelSize: Widths.scale.title(26)
                     font.weight: Font.DemiBold
@@ -413,7 +451,7 @@ Popup {
                     visible: dialog.aimKind.length === 0
                     textFormat: Text.PlainText
                     text: DropCaptions.dropWhatLabel
-                    color: Theme.emerald
+                    color: Theme.accent
                     font.family: Theme.textFamily
                     font.pixelSize: Widths.scale.body(13)
                     horizontalAlignment: Text.AlignHCenter
@@ -423,7 +461,7 @@ Popup {
                 // Two pickers and not one, because the desktop has two: `FileDialog` cannot
                 // return a folder and `FolderDialog` cannot return a file, and a single
                 // button would do half the job without saying which half. Two buttons of one
-                // size — the folder first, in the emerald, being what a library is made of.
+                // size — the folder first, in the accent, being what a library is made of.
                 Row {
                     anchors.horizontalCenter: parent.horizontalCenter
                     topPadding: Widths.space.row
@@ -519,7 +557,7 @@ Popup {
                 activeFocusOnTab: enabled
                 enabled: Imports.count === 0
                 opacity: enabled ? 1.0 : 0.6
-                label: DropCaptions.verifyLabel
+                label: DropCaptions.verifyLabel(ImportTally.entries)
                 aside: dialog.cramped ? "" : DropCaptions.verifyAside
                 checked: Imports.verifying
                 onToggled: wanted => Imports.verifying = wanted
@@ -539,7 +577,8 @@ Popup {
                     toCheck: ImportTally.volumesToCheck,
                     hashing: Imports.verifying,
                     deciding: Imports.deciding,
-                    listed: ImportTally.listed
+                    listed: ImportTally.listed,
+                    entries: ImportTally.entries
                 })
                 // The volumes once a folder has said how many it holds, the folders before.
                 fraction: ImportTally.volumesToCheck > 0

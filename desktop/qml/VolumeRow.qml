@@ -19,6 +19,10 @@ Item {
     required property string number
     required property string title
     required property string pages
+    /// « 42 % », what a webtoon says in place of its pages, as its tile does: a chapter is one
+    /// strip, and « 187 p. » beside it counts nothing a reader goes by.
+    property string readPercent: ""
+    property bool webtoon: false
     required property int state
     required property real howFarRead
     required property string timesFinished
@@ -39,6 +43,8 @@ Item {
     signal reimportAsked()
     signal chapterAsked()
     property int chapters: 0
+    /// What the file is called, for its menu: `Series.entryNoun`.
+    property int noun: 0
     /// Who made this volume, when it is not who the series says: a grey line under the title.
     property string credits: ""
 
@@ -53,7 +59,7 @@ Item {
     /// Opens, unless something is already picked: then it picks one more. See `SeriesTile`.
     function activate() {
         if (Selection.active)
-            Selection.toggle(row.entryId, row.seriesId)
+            Selection.toggle(row.entryId, row.seriesId, row.noun)
         else
             row.opened()
     }
@@ -73,7 +79,7 @@ Item {
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
                 || event.key === Qt.Key_Enter) {
             if (event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))
-                Selection.toggle(row.entryId, row.seriesId)
+                Selection.toggle(row.entryId, row.seriesId, row.noun)
             else
                 row.activate()
             event.accepted = true
@@ -108,7 +114,7 @@ Item {
 
     PickHandler {
         enabled: !row.missing
-        onToggled: Selection.toggle(row.entryId, row.seriesId)
+        onToggled: Selection.toggle(row.entryId, row.seriesId, row.noun)
     }
 
     // The secondary button opens the same menu as the three dots, under the pointer.
@@ -132,7 +138,7 @@ Item {
         anchors.fill: parent
         anchors.topMargin: -1
         radius: 8
-        color: row.state === 1 ? Theme.emeraldWash
+        color: row.state === 1 ? Theme.accentWash
                                : (row.hovered ? Theme.onPaper : "transparent")
     }
 
@@ -144,7 +150,7 @@ Item {
         radius: 8
         visible: row.picked
         color: "transparent"
-        border.color: Theme.emerald
+        border.color: Theme.accent
         border.width: 2
         antialiasing: true
     }
@@ -247,7 +253,7 @@ Item {
             id: weight
 
             textFormat: Text.PlainText
-            text: row.pages
+            text: row.webtoon ? row.readPercent : row.pages
             color: Theme.inkFaint
             font.family: Theme.textFamily
             font.pixelSize: 13
@@ -304,6 +310,7 @@ Item {
             fileName: row.fileName
             label: row.title
             chapters: row.chapters
+            noun: row.noun
             onReimportAsked: row.reimportAsked()
             onChapterAsked: row.chapterAsked()
         }

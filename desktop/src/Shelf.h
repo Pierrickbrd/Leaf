@@ -16,7 +16,7 @@
 // Nothing here needs a window.
 //
 // Whether a series is being read is a **fact the tile draws**, not a word: §01 asks for an
-// emerald bar on a cover that is in progress, nothing at all on one never opened, and no mark
+// accent bar on a cover that is in progress, nothing at all on one never opened, and no mark
 // on one finished. So the role is a boolean and not the enumeration — QML draws or does not
 // draw, and never sorts three cases. The *word* is still missing on purpose: the plural from
 // `Words::readStatus` says « Terminées », which is right on a filter pill and wrong on one
@@ -80,6 +80,8 @@ public:
         OneShotEntry,
         /// The volumes held, as a number: `Volumes` is the sentence a tile prints.
         VolumeCount,
+        /// A webtoon, which is not read in a direction: its menu does not offer to choose one.
+        Webtoon,
     };
     Q_ENUM(Role)
 

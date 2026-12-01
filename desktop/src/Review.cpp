@@ -21,6 +21,7 @@
 #include <QSet>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <functional>
 #include <memory>
@@ -307,6 +308,20 @@ private:
     QHash<const Card *, QHash<QString, qint64>> m_sizes;
 };
 
+/// What a series holds, as its sentences count it: chapters only, volumes only, or either.
+Words::Entries entriesHeld(const Sheet &sheet)
+{
+    return Words::entriesOf(sheet.entries.volumes, sheet.entries.chapters);
+}
+
+/// What a list of files is, in the same words: its chapters against everything else.
+Words::Entries entriesOfFiles(const QList<Item> &files)
+{
+    const qint64 chapters = std::ranges::count_if(
+        files, [](const Item &one) { return one.sheet->level == Level::Chapter; });
+    return Words::entriesOf(files.size() - chapters, chapters);
+}
+
 /// What a line is worth a word for: the one field it lacks or doubts, by its name, or
 /// « Manquant » when there are several. Nothing otherwise.
 ///
@@ -322,9 +337,15 @@ std::pair<QString, Facts::Origin> chipOf(const Sheet &sheet)
     if (asking.isEmpty())
         return {QString(), Said};
     if (asking.size() == 1)
-        return {Words::fieldLabel(asking.constFirst()->key, sheet.level), Missing};
+        return {Words::fieldLabel(asking.constFirst()->key, sheet.level, entriesHeld(sheet)),
+                Missing};
     return {Words::missing(), Missing};
 }
+
+/// The types a series may be, in the order the sheet offers them: the contract's eight.
+constexpr std::array<Api::Medium, 8> Mediums{
+    Api::Medium::Manga,  Api::Medium::Bd,      Api::Medium::Comics,  Api::Medium::Manhwa,
+    Api::Medium::Manhua, Api::Medium::Webtoon, Api::Medium::Artbook, Api::Medium::Other};
 
 /// What a field shows inside itself: the value as a reader writes it.
 QString textOf(const Field &field)
@@ -339,6 +360,15 @@ QString textOf(const Field &field)
     }
     if (field.key == u"status"_s && value.isString())
         return Words::editionStatus(value.toString());
+    // A type the contract has a word for is said in French; one it has not is shown as it was
+    // written, which is the file's own word and not a « Autre » the file never said.
+    if (field.key == u"medium"_s && value.isString()) {
+        for (const Api::Medium one : Mediums) {
+            if (Api::spell(one).compare(value.toString().trimmed(), Qt::CaseInsensitive) == 0)
+                return Words::medium(one);
+        }
+        return value.toString();
+    }
     if (value.isDouble())
         return Words::number(value.toDouble());
     if (value.isArray()) {
@@ -615,6 +645,9 @@ QVariantList choicesOf(const QString &key)
         for (const Api::ReadingDirection one : {LeftToRight, RightToLeft, Vertical})
             out << QVariantMap{{u"value"_s, Api::spell(one)},
                                {u"label"_s, Words::readingDirection(one)}};
+    } else if (key == u"medium"_s) {
+        for (const Api::Medium one : Mediums)
+            out << QVariantMap{{u"value"_s, Api::spell(one)}, {u"label"_s, Words::medium(one)}};
     } else if (key == u"status"_s) {
         // The contract's four words, and `editionStatus`'s French for them — « En parution »
         // and not « En cours », which already says how far *you* have read.
@@ -2245,7 +2278,8 @@ QVariantMap listLine(const Imports *imports, const Item &item, Filter group, Wei
     } else if (item.sheet->level == Level::Work && !editionsOf(item).isEmpty()) {
         // How many editions the series has before how many volumes: 76 volumes read as one
         // long edition when they are two.
-        detail = Words::seriesHolds(editionsOf(item).size(), filesOf(item).size(), weights.of(item));
+        detail = Words::seriesHolds(editionsOf(item).size(), filesOf(item).size(), weights.of(item),
+                                    entriesOfFiles(filesOf(item)));
     } else if (const QStringList authors = wordsOf(fieldIn(*item.sheet, u"authors"_s)),
                artists = wordsOf(fieldIn(*item.sheet, u"artists"_s));
                credits && isFile(item.sheet->level)
@@ -2254,7 +2288,8 @@ QVariantMap listLine(const Imports *imports, const Item &item, Filter group, Wei
     } else {
         detail = isFile(item.sheet->level)
             ? Words::fileDetail(item.sheet->name, weights.of(item))
-            : Words::nodeHolds(filesOf(item).size(), weights.of(item));
+            : Words::nodeHolds(filesOf(item).size(), weights.of(item),
+                               entriesOfFiles(filesOf(item)));
     }
     return QVariantMap{{u"header"_s, false},
                        {u"id"_s, idOf(item)},
@@ -2470,7 +2505,7 @@ QString Review::listTitle() const
         return Words::seriesOfTheUniverse();
     if (m_frame->creditsShown())
         return Words::volumesCredited(nameOf(*item.sheet));
-    return Words::volumesOf(nameOf(*item.sheet));
+    return Words::volumesOf(nameOf(*item.sheet), entriesOfFiles(filesOf(item)));
 }
 
 QString Review::railTitle() const
@@ -2623,6 +2658,12 @@ QVariantList fieldsOf(const Sheet &sheet, bool writable, const QHash<QString, QS
         // The orders are a list of their own (`orders`), not a box to type JSON into.
         if (field.key == u"orders"_s || field.key == u"defaultOrder"_s)
             continue;
+        // Hidden, not greyed, on a webtoon: « Verticale » is a direction for reading a BD or a
+        // manga vertically, and a webtoon has none — its reader is vertical by itself. What the
+        // file says is left as it is, and nothing is put in it: a field nobody is shown is
+        // neither filled in nor emptied, and it is no longer asked for (`Facts::lacks`).
+        if (sheet.webtoon && field.key == u"readingDirection"_s)
+            continue;
         // As the orders: a list of ranges is edited in a window of its own, not typed.
         if (field.key == u"arcs"_s)
             continue;
@@ -2634,7 +2675,8 @@ QVariantList fieldsOf(const Sheet &sheet, bool writable, const QHash<QString, QS
         // and never drawn. A list draws its own (`inheritedWords`).
         const bool given = missing && inherited.held && !isListKey(field.key);
         QVariantMap shown{{u"key"_s, field.key},
-                          {u"label"_s, Words::fieldLabel(field.key, sheet.level)},
+                          {u"label"_s,
+                           Words::fieldLabel(field.key, sheet.level, entriesHeld(sheet))},
                           {u"text"_s, missing ? QString() : textOf(field)},
                           // Whether it is red, and nothing of where it was read: a field
                           // shows what it holds.
@@ -2753,16 +2795,16 @@ QVariantList notesOf(const Item &item)
     if (!sheet.trouble.isEmpty() && !(failed && sheet.trouble == item.card->trouble))
         notes << QVariantMap{{u"text"_s, sheet.trouble}, {u"alarming"_s, true}};
     if (const Field *direction = fieldIn(sheet, u"readingDirection"_s);
-        direction && direction->origin == Facts::Origin::Missing)
+        direction && direction->origin == Facts::Origin::Missing && !sheet.webtoon)
         notes << QVariantMap{{u"text"_s, Words::readingDirectionUnsaid()}, {u"alarming"_s, true}};
     // On the series only: its volumes lacking a credit are counted there, where one name
     // typed releases them all, and not said again on each of forty volumes.
-    for (const QString &key : {u"authors"_s, u"artists"_s}) {
-        if (const Field *credit = fieldIn(sheet, key);
-            credit && sheet.level == Level::Work && Facts::lacks(sheet, *credit))
-            notes << QVariantMap{{u"text"_s, Words::creditLacking(key, Facts::lackingFor(sheet, key))},
-                                 {u"alarming"_s, true}};
-    }
+    // One note for the two roles: either names somebody, and the note says that neither does.
+    if (const Field *credit = fieldIn(sheet, u"authors"_s);
+        credit && sheet.level == Level::Work && Facts::lacks(sheet, *credit))
+        notes << QVariantMap{{u"text"_s, Words::creditLacking(Facts::lackingFor(sheet, u"authors"_s),
+                                                              entriesOfFiles(filesOf(item)))},
+                             {u"alarming"_s, true}};
     if (sheet.comicInfo.unreadable && sheet.trouble.isEmpty())
         notes << QVariantMap{{u"text"_s, Words::comicInfoUnreadable()}, {u"alarming"_s, false}};
     // `Facts` reads it as the server will, no book, and the sheet has to say why « Livre

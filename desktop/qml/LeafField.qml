@@ -31,8 +31,8 @@ TextField {
     activeFocusOnTab: false
     color: Theme.ink
     placeholderTextColor: Theme.inkFaint
-    selectionColor: Theme.emerald
-    selectedTextColor: Theme.onEmerald
+    selectionColor: Theme.accent
+    selectedTextColor: Theme.onAccent
     font.family: Theme.textFamily
     font.pixelSize: field.scaled ? Widths.scale.body(14) : 14
     // Room round a word follows the word: a field of a `fit` width kept its text at 1920.
@@ -46,7 +46,7 @@ TextField {
         radius: field.sized(6)
         color: field.bare ? "transparent" : Theme.onBar
         border.color: field.bare ? "transparent"
-                      : field.activeFocus ? Theme.emerald : field.edged ? Theme.rule : "transparent"
+                      : field.activeFocus ? Theme.accent : field.edged ? Theme.rule : "transparent"
         border.width: 1
     }
 }

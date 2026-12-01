@@ -83,10 +83,10 @@ private slots:
         };
         static const Pair pairs[] = {
             {false, "ink",      13.29, 7.0}, {false, "inkSoft",  5.38, 4.5},
-            {false, "inkFaint",  4.22, 3.0}, {false, "emerald",  5.12, 4.5},
+            {false, "inkFaint",  4.22, 3.0}, {false, "accent",  5.12, 4.5},
             {false, "alert",     6.90, 4.5},
             {true,  "ink",      15.91, 7.0}, {true,  "inkSoft",  7.36, 7.0},
-            {true,  "inkFaint",  4.01, 3.0}, {true,  "emerald",  7.69, 7.0},
+            {true,  "inkFaint",  4.01, 3.0}, {true,  "accent",  7.69, 7.0},
             {true,  "alert",     5.71, 4.5},
         };
 
@@ -189,8 +189,8 @@ private slots:
         QCOMPARE(pale.size(), 23);
         for (auto it = pale.constBegin(); it != pale.constEnd(); ++it) {
             // The one token that is meant to be the same in both themes: it is drawn on an
-            // illustration, which has no theme (`Theme.h`, `coverEmerald`).
-            if (it.key() == u"coverEmerald"_s) {
+            // illustration, which has no theme (`Theme.h`, `coverAccent`).
+            if (it.key() == u"coverAccent"_s) {
                 QCOMPARE(it.value(), deep.value(it.key()));
                 continue;
             }
@@ -200,9 +200,9 @@ private slots:
     }
 
     /// The one token in the palette that is not read against the page: the resume band's
-    /// button is an emerald pill, and its word sits on the emerald. Measured against the paper
+    /// button is an accent pill, and its word sits on the accent. Measured against the paper
     /// it would pass at any tone and still be unreadable where it is actually drawn.
-    void the_word_on_the_emerald_is_measured_against_the_emerald()
+    void the_word_on_the_accent_is_measured_against_the_accent()
     {
         struct Pair {
             bool dark;
@@ -213,8 +213,8 @@ private slots:
         for (const Pair &pair : pairs) {
             Theme theme;
             theme.setDark(pair.dark);
-            const double measured = contrast(theme.onEmerald(), theme.emerald());
-            const QString what = pair.dark ? u"dark onEmerald"_s : u"light onEmerald"_s;
+            const double measured = contrast(theme.onAccent(), theme.accent());
+            const QString what = pair.dark ? u"dark onAccent"_s : u"light onAccent"_s;
             QVERIFY2(measured >= 4.5,
                      qPrintable(u"%1 falls to %2:1, under its 4.5:1 floor"_s
                                     .arg(what).arg(measured, 0, 'f', 2)));
@@ -231,13 +231,13 @@ private slots:
         for (const bool dark : {false, true}) {
             Theme theme;
             theme.setDark(dark);
-            QVERIFY2(theme.emeraldLip().lightnessF() < theme.emerald().lightnessF(),
+            QVERIFY2(theme.accentLip().lightnessF() < theme.accent().lightnessF(),
                      dark ? "dark lip" : "light lip");
         }
     }
 
     /// The ISBN's barcode is dark bars on a lighter ground in both themes, or a scanner reads
-    /// it inverted: in the light theme the emerald key drew light bars on dark (22/10/2026).
+    /// it inverted: in the light theme the accent key drew light bars on dark (22/10/2026).
     /// The dark theme stays the key that was approved.
     void the_barcode_is_dark_on_light_in_both_themes()
     {
@@ -261,9 +261,9 @@ private slots:
         }
         Theme dark;
         dark.setDark(true);
-        QCOMPARE(dark.barcodeFace(), dark.emerald());
-        QCOMPARE(dark.barcodeInk(), dark.onEmerald());
-        QCOMPARE(dark.barcodeLip(), dark.emeraldLip());
+        QCOMPARE(dark.barcodeFace(), dark.accent());
+        QCOMPARE(dark.barcodeInk(), dark.onAccent());
+        QCOMPARE(dark.barcodeLip(), dark.accentLip());
     }
 
     /// The alert colour is not read on the paper alone: it is written on a card, in the

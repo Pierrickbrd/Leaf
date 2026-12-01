@@ -112,8 +112,8 @@ Item {
                 visible: sheet.include
                 height: explained.implicitHeight + 2 * Widths.space.row
                 radius: Widths.scale.size(10)
-                color: Theme.emeraldWash
-                border.color: Theme.emerald
+                color: Theme.accentWash
+                border.color: Theme.accent
                 border.width: 1
 
                 Column {
@@ -130,7 +130,7 @@ Item {
                         text: sheet.words.includeInstead
                         textFormat: Text.PlainText
                         wrapMode: Text.WordWrap
-                        color: Theme.emerald
+                        color: Theme.accent
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.body(13)
                         font.weight: Font.DemiBold

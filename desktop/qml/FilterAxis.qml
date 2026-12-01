@@ -147,7 +147,7 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: axisItem.litHere > 0 ? String(axisItem.litHere) : String(axisItem.values.length)
-            color: axisItem.litHere > 0 ? Theme.emerald : Theme.inkFaint
+            color: axisItem.litHere > 0 ? Theme.accent : Theme.inkFaint
             font.family: Theme.textFamily
             font.pixelSize: Widths.scale.body(13)
             font.weight: axisItem.litHere > 0 ? Font.Medium : Font.Normal

@@ -124,7 +124,7 @@ Column {
                     height: Math.max(Widths.scale.size(34),
                                      wayName.implicitHeight + 2 * Widths.scale.size(8))
                     radius: Theme.cardRadius
-                    color: modelData.chosen ? Theme.emeraldWash : Theme.surface
+                    color: modelData.chosen ? Theme.accentWash : Theme.surface
 
                     /// A stop of the page's walk — see `KeyWalk`.
                     readonly property bool keyStop: true

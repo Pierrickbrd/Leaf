@@ -46,6 +46,9 @@ Column {
     /// of its own colour: in the dark theme `onBar` and `onPaper` are one, and the field of a
     /// step's unit could not be told from the line it stands on.
     property bool edged: false
+    /// A picture drawn before the value, for a field that says what it is about (the globe of
+    /// the language list). Empty: the value starts at the edge, as it always did.
+    property url icon: ""
 
     signal picked(int value)
 
@@ -154,7 +157,7 @@ Column {
         height: Widths.scale.size(34)
         radius: 6
         color: pointer.hovered && !select.opened ? Theme.onPaper : Theme.onBar
-        border.color: select.opened || activeFocus ? Theme.emerald
+        border.color: select.opened || activeFocus ? Theme.accent
                     : select.edged ? Theme.rule : "transparent"
         border.width: 1
         activeFocusOnTab: select.tabStops
@@ -203,10 +206,23 @@ Column {
             cornerRadius: field.radius
         }
 
-        Text {
-            objectName: select.objectName + "-text"
+        Glyph {
+            id: picture
+
+            objectName: select.objectName + "-icon"
+            visible: select.icon.toString().length > 0
             anchors.left: parent.left
             anchors.leftMargin: Widths.scale.size(10)
+            anchors.verticalCenter: parent.verticalCenter
+            side: Widths.scale.icon(16)
+            source: select.icon
+            tint: Theme.inkFaint
+        }
+
+        Text {
+            objectName: select.objectName + "-text"
+            anchors.left: picture.visible ? picture.right : parent.left
+            anchors.leftMargin: picture.visible ? Widths.space.compact : Widths.scale.size(10)
             anchors.right: chevron.left
             anchors.rightMargin: Widths.space.tight
             anchors.verticalCenter: parent.verticalCenter
@@ -399,8 +415,8 @@ Column {
                                                                   + Widths.space.tight : 0)
                                              + 2 * Widths.scale.size(8))
                             radius: 9
-                            color: here ? Theme.onPaper : (lit ? Theme.emeraldWash : "transparent")
-                            border.color: lit ? Theme.emerald : "transparent"
+                            color: here ? Theme.onPaper : (lit ? Theme.accentWash : "transparent")
+                            border.color: lit ? Theme.accent : "transparent"
                             border.width: lit ? 1 : 0
 
                             Behavior on color {
@@ -468,7 +484,7 @@ Column {
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                     color: !row.possible ? Theme.inkFaint
-                                         : row.lit ? Theme.emerald : Theme.ink
+                                         : row.lit ? Theme.accent : Theme.ink
                                     font.family: Theme.textFamily
                                     font.pixelSize: Widths.scale.body(14)
                                     font.weight: row.lit ? Font.Medium : Font.Normal

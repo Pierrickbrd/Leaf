@@ -39,7 +39,7 @@ Rectangle {
     width: implicitWidth
     height: Widths.scale.size(34)
     radius: Theme.buttonRadius
-    color: held ? Theme.emeraldWash : (hovered ? Theme.onPaper : "transparent")
+    color: held ? Theme.accentWash : (hovered ? Theme.onPaper : "transparent")
     /// Out of Qt's own traversal: the bar walks its stops itself, and the page walks from the
     /// bar into the screen below and back round. That order follows what the eye reads, which
     /// the item tree cannot express — see AppBar and ShelfView.
@@ -106,7 +106,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         side: Widths.scale.icon(24)
         source: button.source
-        tint: button.held ? Theme.emerald : Theme.inkSoft
+        tint: button.held ? Theme.accent : Theme.inkSoft
     }
 
     Text {
@@ -118,7 +118,7 @@ Rectangle {
         textFormat: Text.PlainText
         text: button.value
         visible: text.length > 0
-        color: button.held ? Theme.emerald : Theme.inkSoft
+        color: button.held ? Theme.accent : Theme.inkSoft
         font.family: Theme.textFamily
         font.pixelSize: 14
         font.weight: Font.Medium

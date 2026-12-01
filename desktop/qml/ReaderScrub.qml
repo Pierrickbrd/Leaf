@@ -1,7 +1,7 @@
 // How far into the volume, cut where each chapter begins.
 //
 // What no other reader can draw, because no other reader knows the chapters inside a volume:
-// a mark at every `startPage`, emerald once it is behind the page on screen. A chapter that
+// a mark at every `startPage`, accent once it is behind the page on screen. A chapter that
 // does not say where it begins has no mark — a mark guessed would be a jump to the wrong page.
 //
 // It fills the way the book reads. A manga's bar filling from the left would say the reader
@@ -97,7 +97,7 @@ Item {
             width: parent.width * (scrub.shown + 1) / scrub.count
             height: parent.height
             radius: parent.radius
-            color: Theme.emerald
+            color: Theme.accent
         }
 
         // A count, as `ReaderVolumePanel` reads the same list: `Reader.changed` is emitted at
@@ -120,7 +120,7 @@ Item {
                 width: Widths.scale.size(2)
                 height: Widths.scale.size(11)
                 radius: width / 2
-                color: mark.past ? Theme.emerald : Theme.rule
+                color: mark.past ? Theme.accent : Theme.rule
                 opacity: mark.past ? 0.55 : 1
             }
         }
@@ -133,7 +133,7 @@ Item {
             width: Widths.scale.size(13)
             height: width
             radius: width / 2
-            color: Theme.emerald
+            color: Theme.accent
             border.color: Theme.surface
             border.width: Widths.scale.size(3)
         }
@@ -231,7 +231,8 @@ Item {
             Layout.alignment: Qt.AlignVCenter
             text: scrub.captioned
                   ? ReaderCaptions.volumeEnd(Reader.chapters[Reader.chapters.length - 1].label,
-                                             Reader.chapters[Reader.chapters.length - 1].title)
+                                             Reader.chapters[Reader.chapters.length - 1].title,
+                                             Reader.noun)
                   : ""
             textFormat: Text.PlainText
             color: Theme.inkSoft

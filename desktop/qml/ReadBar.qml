@@ -17,7 +17,7 @@ Item {
     required property bool started
     required property bool finished
     required property real howFarRead
-    /// On a cover, the vivid emerald of both themes (`Theme.coverEmerald`); on paper — the
+    /// On a cover, the vivid accent of both themes (`Theme.coverAccent`); on paper — the
     /// volume panel, the file's details — the theme's own.
     property bool onCover: true
 
@@ -31,7 +31,7 @@ Item {
         anchors.bottom: parent.bottom
         height: 4
         // The alpha is in the colour, never in `opacity`: `opacity` on an item is applied to
-        // everything it holds, so a track at 0.45 was drawing the emerald inside it at 0.45
+        // everything it holds, so a track at 0.45 was drawing the accent inside it at 0.45
         // too. The design says `rgba(0,0,0,.45)` for exactly this reason — the track is what
         // is translucent, and what it measures is not.
         color: Qt.rgba(0, 0, 0, 0.45)
@@ -44,7 +44,7 @@ Item {
             // Full when finished whatever the count says, and never so short it cannot be
             // seen when merely started: a first page turned is still « started ».
             width: parent.width * (bar.finished ? 1 : Math.max(0.04, bar.howFarRead))
-            color: bar.onCover ? Theme.coverEmerald : Theme.emerald
+            color: bar.onCover ? Theme.coverAccent : Theme.accent
         }
     }
 }

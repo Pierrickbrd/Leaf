@@ -112,7 +112,7 @@ LeafDialog {
                     anchors.margins: -Widths.scale.size(3)
                     radius: Widths.scale.size(Theme.coverRadius)
                     color: "transparent"
-                    border.color: Theme.emerald
+                    border.color: Theme.accent
                     border.width: 2
                     visible: grid.activeFocus && grid.currentIndex === cell.index
                 }

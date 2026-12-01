@@ -76,6 +76,12 @@ class Reader : public QObject
     /// What was chosen for this series, −1 for « Par défaut ».
     Q_PROPERTY(int chosenDirection READ chosenDirection NOTIFY changed)
     Q_PROPERTY(bool webtoon READ webtoon NOTIFY changed)
+    /// What the file being read is called — `Words::Noun` as an int — for the words that say
+    /// « tome » of a chapter: the end of the bar, the panel, the keys.
+    Q_PROPERTY(int noun READ noun NOTIFY changed)
+    /// The file is a chapter of its own and not a volume: the panel lists no chapters of it,
+    /// since the one it would list is the file itself.
+    Q_PROPERTY(bool chapterEntry READ chapterEntry NOTIFY changed)
     /// The width most of this volume's pages are, in the file's own pixels, 0 when the server
     /// measured none. A webtoon's chapter is drawn from it, page by page in proportion, so a
     /// credits page narrower than the rest stays narrower instead of setting the width of all.
@@ -145,6 +151,8 @@ public:
     int declaredDirection() const;
     int chosenDirection() const;
     bool webtoon() const;
+    int noun() const;
+    bool chapterEntry() const;
     int commonWidth() const { return m_common; }
     qreal stripWidth() const { return m_strip.chapter > 0 ? m_strip.chapter : m_strip.width; }
     qreal stripBase() const { return m_strip.base; }

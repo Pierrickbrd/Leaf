@@ -201,6 +201,15 @@ namespace {
 /// thousand. Nothing is lost when one fails: the next attempt resumes at the byte.
 constexpr qint64 ChunkBytes = 4 * 1024 * 1024;
 
+/// How many files of a folder go up at the same time. Each one still sends a chunk, waits for
+/// its answer, then sends the next: only the files are parallel, never the chunks of one.
+///
+/// Two, because a lone file leaves the line idle for as long as the server takes to write a
+/// chunk and answer, and a second one fills exactly that gap. More would only split the same
+/// bandwidth and leave more files half-written when a cable is cut, each of them one more to
+/// resume.
+constexpr int FilesInFlight = 2;
+
 /// How long to wait before trying again, and it grows. The server's own `Retry-After` is
 /// already honoured by `Server` for a 429; this is for the cut cable, which nobody times.
 int waitFor(int attempts)
@@ -485,7 +494,7 @@ void Carrier::announceFolder(int row, const Manifest::Folder &tree)
     if (!m_server || row < 0 || row >= m_of->m_rows.size())
         return;
 
-    // What was read, composed, and not the sidecars as the disk holds them: a Komga folder
+    // What was read, composed, and not the sidecars as the disk holds them: a ComicInfo folder
     // announced with its own bytes alone reached the server with no `work.json` and no
     // `entry.json`, and was filed under its folder's name with no numbers at all. The
     // archives are not touched here — the server rewrites them as they are installed.
@@ -680,7 +689,8 @@ void Carrier::tookFolder(const QString &path, const Server::Answer &answer)
                   });
     });
     m_of->m_rows[row].road.at = 0;
-    m_of->m_rows[row].road.sentInFile = 0;
+    m_of->m_rows[row].road.landedAhead.clear();
+    m_of->m_rows[row].road.lanes.clear();
     // What is already there costs nothing and is not sent again, so the bar measures what
     // will actually travel rather than what the folder weighs.
     m_of->m_rows[row].size = read.value->bytesToSend;
@@ -750,7 +760,9 @@ bool Cargo::travels(const Card &card, const Facts::Sheet &sheet)
 
 bool Cargo::startedSending(const Card &card)
 {
-    return card.sent > 0 || card.road.at > 0 || card.road.sentInFile > 0;
+    return card.sent > 0 || card.road.at > 0 || !card.road.landedAhead.isEmpty()
+           || std::ranges::any_of(card.road.lanes,
+                                  [](const Card::Road::Lane &one) { return one.sent > 0; });
 }
 
 bool Cargo::heldBack(const Card &card)
@@ -935,6 +947,11 @@ void Carrier::pump(int first)
     // moved because a different one finished, and the order they dropped the folders in was
     // gone. The badge says which one is going; the list does not have to.
     m_of->m_rows[taken].stage = Stage::Sending;
+    // A new sending: what was in the air under the last one answers into the void, and the
+    // files it had on the road start again from what they had really sent.
+    ++m_of->m_rows[taken].road.epoch;
+    for (Card::Road::Lane &one : m_of->m_rows[taken].road.lanes)
+        one.flying = false;
     announce(taken);
     sendMore(taken);
 }
@@ -974,7 +991,8 @@ void Carrier::restart(int row)
     const quint64 token = card.token;
     card.sent = 0;
     card.road.at = 0;
-    card.road.sentInFile = 0;
+    card.road.landedAhead.clear();
+    card.road.lanes.clear();
     card.road.released = false;
     card.road.edited = false;
     card.retryIn = 0;
@@ -1057,80 +1075,143 @@ void Carrier::sendMoreOfFolder(int row)
 {
     if (row < 0 || row >= m_of->m_rows.size())
         return;
-    const Card &one = m_of->m_rows.at(row);
+    // Every lane's answer comes here: a card that has stopped, failed or gone on to its commit
+    // starts nothing more.
+    if (m_of->m_rows.at(row).stage != Stage::Sending)
+        return;
+    if (m_of->m_rows.at(row).road.lanes.size() < FilesInFlight)
+        m_of->m_rows[row].road.lanes.resize(FilesInFlight);
 
-    if (one.road.at >= one.road.toSend.size()) {
+    for (int lane = 0; lane < FilesInFlight; ++lane) {
+        if (!startLane(row, lane))
+            return;
+    }
+    const Card::Road &road = m_of->m_rows.at(row).road;
+    if (road.at >= road.toSend.size()
+        && std::ranges::none_of(road.lanes, [](const Card::Road::Lane &one) { return one.flying; }))
         commitFolder(row);
-        return;
-    }
-    const QString relative = one.road.toSend.at(one.road.at);
-    const qint64 whole = one.sizeOf(relative);
-    // What the server asks for is read from the disk, so it must be what the walk found:
-    // a path it names that was never in the folder — `../`, an absolute one — is not read.
-    if (!one.walked(relative)) {
-        settle(row, Stage::Failed, Words::couldNotBeRead(relative));
-        pump();
-        return;
-    }
-
-    // The folder the paths are relative to: a file dropped on a volume is its own tree
-    // (`Manifest::single`), and its card's path is the file, which has nothing under it.
-    const QFileInfo about(one.path);
-    // An image the reader chose is read from where it is, which is not in the folder.
-    const QString chosenAt = one.pickedSource(relative);
-    const QString folder = about.isFile() ? about.absolutePath() : one.path;
-    QFile file(!chosenAt.isEmpty() ? chosenAt : folder + u'/' + relative);
-    if (!file.open(QIODevice::ReadOnly) || !file.seek(one.road.sentInFile)) {
-        settle(row, Stage::Failed, Words::couldNotBeRead(relative));
-        pump();
-        return;
-    }
-    const QByteArray chunk = file.read(qMin(ChunkBytes, whole - one.road.sentInFile));
-    if (chunk.isEmpty()) {
-        // Nothing left of this one. On to the next, without a request that would carry no
-        // bytes and no range.
-        m_of->m_rows[row].road.at += 1;
-        m_of->m_rows[row].road.sentInFile = 0;
-        sendMoreOfFolder(row);
-        return;
-    }
-
-    // From the moment a byte leaves, the session may hold some: an application quit during
-    // the first request would otherwise find the session kept as empty at its next start and
-    // delete a volume that had half arrived. A session that holds bytes is worth what it
-    // holds and is never dropped on start.
-    m_of->forget(one.id);
-
-    const QString path = one.path;
-    const qint64 from = one.road.sentInFile;
-    QUrlQuery query;
-    query.addQueryItem(u"path"_s, relative);
-    m_server->put(u"/import/"_s + one.id + u"/file"_s, query, chunk, from, whole, this,
-                  [this, path, went = chunk.size(), whole](const Server::Answer &answer) {
-                      const int at = rowOf(path);
-                      if (at < 0 || m_of->m_rows.at(at).stage != Stage::Sending)
-                          return;
-                      // The one answer that is not a failure and not a success: the server
-                      // holds less than this client believed. It says how much, and the
-                      // next attempt starts exactly there rather than at the beginning.
-                      if (answer.status == 409) {
-                          resumeFrom(at);
-                          return;
-                      }
-                      if (!answer.went()) {
-                          retryLater(at, answer);
-                          return;
-                      }
-                      chunkLanded(at, went, whole);
-                      sendMoreOfFolder(at);
-                  });
 }
 
-void Carrier::chunkLanded(int row, qint64 went, qint64 whole)
+namespace {
+
+/// The first file that is neither whole on the server nor already on a lane.
+int nextToSend(const Card::Road &road)
+{
+    for (int file = road.at; file < road.toSend.size(); ++file) {
+        if (road.landedAhead.contains(file))
+            continue;
+        if (std::ranges::none_of(road.lanes,
+                                 [file](const Card::Road::Lane &one) { return one.file == file; }))
+            return file;
+    }
+    return -1;
+}
+
+} // namespace
+
+bool Carrier::startLane(int row, int lane)
+{
+    for (;;) {
+        if (m_of->m_rows.at(row).road.lanes.at(lane).flying)
+            return true;
+        if (m_of->m_rows.at(row).road.lanes.at(lane).file < 0) {
+            const int file = nextToSend(m_of->m_rows.at(row).road);
+            if (file < 0)
+                return true;
+            m_of->m_rows[row].road.lanes[lane] = {.file = file, .sent = 0, .flying = false};
+            // The tree says which volume is on its way: a lane taking one up is a change of
+            // state for it, once per file and not once per chunk.
+            emit m_of->dataChanged(m_of->index(row), m_of->index(row),
+                                   {std::to_underlying(Imports::Role::Nodes)});
+        }
+        const Card &one = m_of->m_rows.at(row);
+        const Card::Road::Lane &mine = one.road.lanes.at(lane);
+        const QString relative = one.road.toSend.at(mine.file);
+        const qint64 whole = one.sizeOf(relative);
+        // What the server asks for is read from the disk, so it must be what the walk found:
+        // a path it names that was never in the folder — `../`, an absolute one — is not read.
+        if (!one.walked(relative)) {
+            settle(row, Stage::Failed, Words::couldNotBeRead(relative));
+            pump();
+            return false;
+        }
+
+        // The folder the paths are relative to: a file dropped on a volume is its own tree
+        // (`Manifest::single`), and its card's path is the file, which has nothing under it.
+        const QFileInfo about(one.path);
+        // An image the reader chose is read from where it is, which is not in the folder.
+        const QString chosenAt = one.pickedSource(relative);
+        const QString folder = about.isFile() ? about.absolutePath() : one.path;
+        QFile file(!chosenAt.isEmpty() ? chosenAt : folder + u'/' + relative);
+        if (!file.open(QIODevice::ReadOnly) || !file.seek(mine.sent)) {
+            settle(row, Stage::Failed, Words::couldNotBeRead(relative));
+            pump();
+            return false;
+        }
+        const QByteArray chunk = file.read(qMin(ChunkBytes, whole - mine.sent));
+        if (chunk.isEmpty()) {
+            // Nothing left of this one. On to the next, without a request that would carry no
+            // bytes and no range.
+            fileLanded(row, lane);
+            continue;
+        }
+
+        // From the moment a byte leaves, the session may hold some: an application quit during
+        // the first request would otherwise find the session kept as empty at its next start and
+        // delete a volume that had half arrived. A session that holds bytes is worth what it
+        // holds and is never dropped on start.
+        m_of->forget(one.id);
+
+        const QString path = one.path;
+        const qint64 from = mine.sent;
+        const int epoch = one.road.epoch;
+        const int index = mine.file;
+        QUrlQuery query;
+        query.addQueryItem(u"path"_s, relative);
+        m_of->m_rows[row].road.lanes[lane].flying = true;
+        m_server->put(u"/import/"_s + one.id + u"/file"_s, query, chunk, from, whole, this,
+                      [this, path, lane, epoch, index, went = chunk.size(),
+                       whole](const Server::Answer &answer) {
+                          const int at = rowOf(path);
+                          if (at < 0)
+                              return;
+                          const Card::Road &road = m_of->m_rows.at(at).road;
+                          // Sent under a sending that has since stopped and begun again: the
+                          // lane it was for starts over from what it really sent.
+                          if (road.epoch != epoch || lane >= road.lanes.size()
+                              || road.lanes.at(lane).file != index)
+                              return;
+                          const bool going = m_of->m_rows.at(at).stage == Stage::Sending;
+                          // The one answer that is not a failure and not a success: the
+                          // server holds less than this client believed. It says how much,
+                          // and the next attempt starts exactly there rather than at the
+                          // beginning.
+                          if (answer.status == 409) {
+                              if (going)
+                                  resumeFrom(at, lane);
+                              return;
+                          }
+                          m_of->m_rows[at].road.lanes[lane].flying = false;
+                          if (!answer.went()) {
+                              if (going)
+                                  retryLater(at, answer);
+                              return;
+                          }
+                          // Kept even when the card stepped aside while these bytes were in
+                          // the air: they arrived, and the next attempt resumes past them.
+                          chunkLanded(at, lane, went, whole);
+                          if (going)
+                              sendMoreOfFolder(at);
+                      });
+        return true;
+    }
+}
+
+void Carrier::chunkLanded(int row, int lane, qint64 went, qint64 whole)
 {
     m_of->m_rows[row].attempts = 0;
     m_of->m_rows[row].sent += went;
-    m_of->m_rows[row].road.sentInFile += went;
+    m_of->m_rows[row].road.lanes[lane].sent += went;
     // Only the roles this chunk actually changed, not `announce()`'s full `dataChanged` —
     // the same fix `2614544` made for the hash tick, left on this path: a 7.9 GiB folder is
     // about two thousand chunks, and an unscoped signal here invalidated `Role::Nodes` on
@@ -1139,9 +1220,8 @@ void Carrier::chunkLanded(int row, qint64 went, qint64 whole)
     // recreated every `ImportNode`, every chevron `Canvas`, every level `Image`, once per
     // chunk rather than once per volume.
     QList roles{std::to_underlying(Imports::Role::Sent)};
-    if (m_of->m_rows.at(row).road.sentInFile >= whole) {
-        m_of->m_rows[row].road.at += 1;
-        m_of->m_rows[row].road.sentInFile = 0;
+    if (m_of->m_rows.at(row).road.lanes.at(lane).sent >= whole) {
+        fileLanded(row, lane);
         // The tree's own state moves here, not on every chunk: `stateOfVolume` reads
         // `Road::at` to say which node is « envoi » rather than « à envoyer » or « rangé »,
         // and that only changes once a whole file is done.
@@ -1150,28 +1230,52 @@ void Carrier::chunkLanded(int row, qint64 went, qint64 whole)
     emit m_of->dataChanged(m_of->index(row), m_of->index(row), roles);
 }
 
-void Carrier::resumeFrom(int row)
+void Carrier::fileLanded(int row, int lane)
+{
+    Card::Road &road = m_of->m_rows[row].road;
+    const int file = std::exchange(road.lanes[lane].file, -1);
+    road.lanes[lane].sent = 0;
+    if (file != road.at) {
+        // Whole before the ones in front of it: counted, and `at` catches up when they land.
+        road.landedAhead.insert(file);
+        return;
+    }
+    ++road.at;
+    while (road.landedAhead.remove(road.at))
+        ++road.at;
+}
+
+void Carrier::resumeFrom(int row, int lane)
 {
     if (row < 0 || row >= m_of->m_rows.size())
         return;
     const QString path = m_of->m_rows.at(row).path;
+    const int epoch = m_of->m_rows.at(row).road.epoch;
+    const int index = m_of->m_rows.at(row).road.lanes.at(lane).file;
+    // The lane stays `flying` until the server has said how much it holds, so the other
+    // lane's answers do not start this one again at the offset it was refused.
     m_server->get(u"/import/"_s + m_of->m_rows.at(row).id, this,
-                  [this, path](const Server::Answer &answer) {
+                  [this, path, lane, epoch, index](const Server::Answer &answer) {
                       const int at = rowOf(path);
                       if (at < 0)
                           return;
+                      const Card::Road &road = m_of->m_rows.at(at).road;
+                      if (road.epoch != epoch || lane >= road.lanes.size()
+                          || road.lanes.at(lane).file != index)
+                          return;
+                      m_of->m_rows[at].road.lanes[lane].flying = false;
+                      const bool going = m_of->m_rows.at(at).stage == Stage::Sending;
                       const Api::Read<Api::Session> read = Api::session(answer.body.object());
                       if (!answer.went() || !read.ok()) {
-                          retryLater(at, answer);
+                          if (going)
+                              retryLater(at, answer);
                           return;
                       }
-                      if (const Card &one = m_of->m_rows.at(at);
-                          one.road.at < one.road.toSend.size()) {
-                          m_of->m_rows[at].road.sentInFile =
-                              read.value->received.value(one.road.toSend.at(one.road.at), 0);
-                      }
+                      m_of->m_rows[at].road.lanes[lane].sent =
+                          read.value->received.value(m_of->m_rows.at(at).road.toSend.at(index), 0);
                       announce(at);
-                      sendMoreOfFolder(at);
+                      if (going)
+                          sendMoreOfFolder(at);
                   });
 }
 
@@ -1238,7 +1342,8 @@ void Carrier::committed(int row, const Server::Answer &answer)
     // sent against.
     settle(row, Stage::Filed,
            Words::whatLanded(read.value->installed, int(read.value->pending.size()),
-                             int(read.value->corrupt.size()), int(read.value->orphans.size())));
+                             int(read.value->corrupt.size()), int(read.value->orphans.size()),
+                             m_of->m_rows.at(row).entries()));
     pump();
 }
 

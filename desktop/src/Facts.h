@@ -116,8 +116,21 @@ struct Sheet {
     /// the server reads it, no book, and never written over: « Livre seul » is greyed on it.
     bool oneShotUnreadable = false;
     /// On a series: the `medium` its `work.json` says, empty when it says none — what the words
-    /// under its credits count its volumes in, albums or tomes.
+    /// under its credits count its volumes in, albums or tomes. Kept in step with the sheet's
+    /// `medium` field, so a type chosen on the sheet changes it at once (`weighKinds`).
     QString medium;
+    /// On a series and its editions: whether the type is « webtoon ». A webtoon has no reading
+    /// direction to ask about — « Verticale » is a direction for reading a BD or a manga
+    /// vertically, and the webtoon reader is vertical by itself — so the field is neither
+    /// drawn nor required there, and nothing is written into it or taken out of it.
+    bool webtoon = false;
+    /// On a series and its editions: how many volumes (a book counts as one) and how many
+    /// chapters the series holds, which is what its sentences count in (`Words::entriesOf`).
+    struct Entries {
+        qint64 volumes = 0;
+        qint64 chapters = 0;
+    };
+    Entries entries;
     /// Who the sheet is credited with, as the volumes, the series and ComicInfo each say it,
     /// and what is still missing of it: weighed together (`weighCredits`), each one is read
     /// only beside the others.

@@ -2,7 +2,7 @@
 // it again after a failure, and says it arrived — one place on the line, one shape, whatever
 // the line is doing.
 //
-// The only circle it ever draws is how far the line has gone: an arc in the emerald, or in the
+// The only circle it ever draws is how far the line has gone: an arc in the accent, or in the
 // alert when the line failed, and only once the line has begun. At rest — to send, to send
 // again, paused at nothing — the button is its symbol and nothing round it: a track and an
 // outline drawn at every state made a button of every line look already started, and the ring
@@ -25,8 +25,8 @@ Item {
     required property string kind
     /// How far the line has gone, 0 to 1.
     property real fraction: 0
-    /// The emerald, or the alert for a line that failed.
-    property color tone: Theme.emerald
+    /// The accent, or the alert for a line that failed.
+    property color tone: Theme.accent
     /// What it does, for a tooltip and for whoever reads the screen aloud.
     property string label: ""
     /// Drawn and not pressable: a line the server has not answered yet.
@@ -84,10 +84,10 @@ Item {
             if (done) {
                 ink.beginPath()
                 ink.arc(centre, centre, radius, 0, 2 * Math.PI)
-                ink.fillStyle = Theme.emeraldWash
+                ink.fillStyle = Theme.accentWash
                 ink.fill()
                 ink.lineWidth = stroke
-                ink.strokeStyle = Theme.emerald
+                ink.strokeStyle = Theme.accent
                 ink.stroke()
                 return
             }
@@ -125,7 +125,7 @@ Item {
                                    : mark.kind === "pause" ? "pause"
                                    : mark.kind === "retry" ? "refresh" : "check") + ".svg"
         // The hover is the symbol lightening, since there is no outline left to light.
-        tint: mark.kind === "done" ? Theme.emerald
+        tint: mark.kind === "done" ? Theme.accent
               : mark.hovered && mark.pressable ? Qt.lighter(mark.tone, 1.3) : mark.tone
     }
 

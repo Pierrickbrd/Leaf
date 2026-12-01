@@ -858,6 +858,8 @@ LibraryState libraryState(const QString &word)
         return LibraryState::Open;
     if (word == u"locked"_s)
         return LibraryState::Locked;
+    if (word == u"opening"_s)
+        return LibraryState::Opening;
     if (word == u"absent"_s)
         return LibraryState::Absent;
     if (word == u"suspended"_s)
@@ -897,6 +899,46 @@ Read<QList<Library>> libraries(const QJsonObject &from)
         said.append(*one.value);
     }
     return {said, {}};
+}
+
+QString groupedKey(const QString &key)
+{
+    QString bare;
+    for (const QChar c : key) {
+        if (c != u'-' && !c.isSpace())
+            bare += c.toUpper();
+    }
+    QString grouped;
+    for (qsizetype i = 0; i < bare.size(); i += 4) {
+        if (i > 0)
+            grouped += u'-';
+        grouped += bare.mid(i, 4);
+    }
+    return grouped;
+}
+
+std::optional<QString> typedKey(const QString &typed)
+{
+    // Crockford's alphabet, as the server's: no letter that reads as a digit.
+    static const QString symbols = QStringLiteral("0123456789ABCDEFGHJKMNPQRSTVWXYZ");
+    QString bare;
+    for (const QChar c : typed) {
+        if (c == u'-' || c.isSpace())
+            continue;
+        QChar up = c.toUpper();
+        if (up == u'O')
+            up = u'0';
+        else if (up == u'I' || up == u'L')
+            up = u'1';
+        if (!symbols.contains(up))
+            return std::nullopt;
+        bare += up;
+    }
+    // 52 symbols carry 260 bits for a key of 256: the last four are zeros, and the only two
+    // symbols whose low four bits are zero are 0 and G.
+    if (bare.size() != 52 || (symbols.indexOf(bare.back()) & 0xF) != 0)
+        return std::nullopt;
+    return groupedKey(bare);
 }
 
 Read<QString> recoveryKey(const QJsonObject &from)

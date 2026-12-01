@@ -137,6 +137,8 @@ public:
     QString stripDeskNote() const;
     /// The line under the pills for the one chosen.
     Q_INVOKABLE QString controlsHint(int which) const;
+    /// What the cross of the next chapter's offer does, for the screen reader.
+    Q_INVOKABLE QString closeNextOffer() const;
     QString zoomIn() const;
     QString zoomOut() const;
     QVariantList backdrops() const;
@@ -150,7 +152,8 @@ public:
     ///
     /// For the book open, and not once for every book: in a book read right to left ← and
     /// Ctrl ← go on, and the lines for the arrows say so.
-    Q_INVOKABLE QVariantList shortcutGroups(bool rightToLeft, bool webtoon = false) const;
+    Q_INVOKABLE QVariantList shortcutGroups(bool rightToLeft, bool webtoon = false,
+                                            int noun = 0) const;
 
     /// The line under the directions, for what `Reader.declaredDirection` holds (−1 for
     /// nothing). Styled text: the declared way is in `<b>`.
@@ -166,7 +169,10 @@ public:
     /// is that label again, and the title alone when there is no label.
     Q_INVOKABLE QString besideLabel(const QString &label, const QString &title) const;
     /// « Chap.107 · fin du tome ».
-    Q_INVOKABLE QString volumeEnd(const QString &label, const QString &title) const;
+    Q_INVOKABLE QString volumeEnd(const QString &label, const QString &title,
+                                  int noun = 0) const;
+    /// « Le tome », « Le chapitre », « L’album » — the panel of the file being read, by `Reader.noun`.
+    Q_INVOKABLE QString volumePanelOf(int noun) const;
     /// « Tome 12 · Le temps des examens ».
     Q_INVOKABLE QString volumeHead(const QString &entry, const QString &title) const;
     /// « 4 mars 2015 », from the server's « 2015-03-04 ».

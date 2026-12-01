@@ -41,7 +41,7 @@ Item {
         width: track.width
         height: track.height * mark.strip.fraction
         radius: width / 2
-        color: Theme.emerald
+        color: Theme.accent
     }
 
     Rectangle {
@@ -53,7 +53,7 @@ Item {
         height: Widths.scale.size(36)
         y: (track.height - handle.height) * mark.strip.fraction
         radius: width / 2
-        color: Theme.emerald
+        color: Theme.accent
     }
 
     Rectangle {

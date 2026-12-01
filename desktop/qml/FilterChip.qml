@@ -3,7 +3,7 @@
 // The only visual state that matters on a chip is **lit or not** — which is the artifact's
 // argument for refusing a colour per value: if "terminées" were always green, that green would
 // mean nothing when the chip is off, and the one thing worth seeing would become the harder
-// one to see. So the emerald here says *selected*, and never *what*.
+// one to see. So the accent here says *selected*, and never *what*.
 //
 // Hover takes a colour rather than the growth `ActionButton` uses: a row of six pills that each
 // jump under the pointer is a row that twitches. Which colour is `Pill`'s, shared with the

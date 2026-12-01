@@ -41,9 +41,9 @@ void Warnings::importSettled(bool went, const QString &subject, const QString &s
     using Offer = Toasts::Offer;
     if (went) {
         // The subject on the first line and the work's own words on the second: « 29 tomes
-        // envoyés · 1 encore à venir » is `whatLanded` word for word, and it counts in
-        // « tomes » whatever the medium — an import may cross several series and does not
-        // know theirs yet.
+        // envoyés · 1 encore à venir » is `whatLanded` word for word, and it counts in the
+        // word the card's files are (« chapitres » for a webtoon) and not in the word of a
+        // medium — an import may cross several series and does not know theirs yet.
         say(Imports, Tone::Done, subject, said, Offer::See, subject);
         return;
     }
@@ -70,6 +70,20 @@ void Warnings::exported(const QString &name, const QString &path, const QStringL
 {
     say(Preferences::Warns::Downloads, Toasts::Tone::Done, Words::exportDone(),
         Words::exportDoneDetail(name, missing), Toasts::Offer::OpenFolder, path);
+}
+
+void Warnings::personalCreated()
+{
+    say(Preferences::Warns::Imports, Toasts::Tone::Done, Words::personalCreated(),
+        Words::personalCreatedDetail());
+}
+
+void Warnings::personalLocked()
+{
+    // Under « Failures », which a reader does not silence by silencing their imports: a library
+    // that closed under their hands is not news they asked not to hear.
+    say(Preferences::Warns::Failures, Toasts::Tone::Done, Words::personalLockedIdle(),
+        Words::personalLockedIdleDetail(), Toasts::Offer::Reopen);
 }
 
 void Warnings::exportFailed(const QString &why)

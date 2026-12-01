@@ -9,6 +9,8 @@
 #include <QQmlEngine>
 
 #include <algorithm>
+#include <optional>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 using Lines::bytesToSend;
@@ -26,7 +28,8 @@ int filesSent(const Card &card)
         return Lines::filesToSend(card);
     if (!card.folder)
         return 0;
-    return std::min(card.road.at, Lines::filesToSend(card));
+    // The files whole ahead of the first one that is not count too: two travel at once.
+    return std::min(card.road.at + int(card.road.landedAhead.size()), Lines::filesToSend(card));
 }
 
 /// Whether a line has gone: let go, moving, stopped part-way, done or failed after leaving. A
@@ -120,6 +123,20 @@ int ImportTally::listed() const
     }));
 }
 
+int ImportTally::entries() const
+{
+    using Words::Entries;
+    std::optional<Entries> joined;
+    for (const Card &card : m_imports->m_rows) {
+        if (card.stage == Stage::Failed || card.road.node.volumes() <= 0)
+            continue;
+        const Entries own = card.entries();
+        // A card that is a mixture makes the drop one, whatever the others are.
+        joined = !joined || *joined == own ? own : Entries::Mixed;
+    }
+    return std::to_underlying(joined.value_or(Entries::Mixed));
+}
+
 int ImportTally::toSendFiles() const
 {
     const QList<Card> &rows = m_imports->m_rows;
@@ -204,6 +221,15 @@ bool ImportTally::finished() const
     return any;
 }
 
+bool ImportTally::filing() const
+{
+    const QList<Card> &rows = m_imports->m_rows;
+    // Not while another line still has files to send behind the one that is being filed: the
+    // count is not over then, and it is the one the banner should keep showing.
+    return std::ranges::any_of(rows, [](const Card &one) { return one.shown() && one.stage == Stage::Filing; })
+           && sentFiles() >= sendingFiles();
+}
+
 bool ImportTally::completed() const
 {
     const QList<Card> &rows = m_imports->m_rows;
@@ -286,7 +312,7 @@ QString ImportTally::heldNote() const
         }));
         if (held == 0)
             continue;
-        return Words::heldNamed(name, held, whole);
+        return Words::heldNamed(name, held, whole, card.entries());
     }
     return {};
 }

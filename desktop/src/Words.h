@@ -23,6 +23,7 @@
 #include "Widths.h"
 
 #include <QDateTime>
+#include <QList>
 #include <QString>
 #include <QVariantMap>
 #include <QStringList>
@@ -30,6 +31,45 @@
 #include <optional>
 
 namespace Words {
+
+/// Says every sentence below in this language (« en », « es », « ja »…) from now on, and
+/// returns whether it could: a code with no catalogue leaves the language as it was. « fr » and
+/// the empty string are French, the source language, which has no catalogue of its own.
+/// Called before the first window is built — sentences already drawn are not rewritten.
+/// The catalogues are looked for in `folder`, which is where the build put them into the
+/// program; a test points it at the folder it built them in.
+bool chooseLanguage(const QString &code, const QString &folder = QStringLiteral(":/i18n"));
+/// The code of the language the sentences are said in, « fr » until another is chosen.
+QString spokenLanguage();
+
+/// A language Leaf can be read in: its code, as the preferences file holds it, and its own
+/// name, which is never translated.
+struct Language
+{
+    QString code;
+    QString name;
+};
+/// **The one list of the languages**: the code the file may hold, in the order the settings
+/// offer them. What the settings list, what a preferences file may say, and the name shown
+/// for each are all read from here; a language is added by adding a line.
+const QList<Language> &languages();
+/// The code of the list that `code` is — « pt-br » is « pt_BR » — or empty when it names none.
+QString knownLanguage(const QString &code);
+/// The own name of `code`, or empty when it is not in the list.
+QString languageNamed(const QString &code);
+/// The language of the list that a system whose locale is `localeName` (« en_US », « pt_PT »,
+/// « C ») is read in: the one the catalogue would be loaded for, and French — the source —
+/// when it has none.
+QString systemLanguage(const QString &localeName);
+
+/// « Langue » — the heading of the settings card, and the name of its list.
+QString languageTitle();
+/// « Système (English) » — follow the system; %1 is the own name of the language it resolves to.
+QString languageOfTheSystem(const QString &name);
+/// « Prend effet au prochain démarrage. » — said once a language has been chosen.
+QString languageTakesEffectAtNextStart();
+/// « Langue imposée par LEAF_LANGUAGE : ce choix n’agit pas… » — said when the variable is set.
+QString languageImposed();
 
 /// A non-breaking space. French puts one before every two-part punctuation mark, and a normal
 /// space lets the line break in front of the colon.
@@ -65,6 +105,46 @@ QString pill(const QString &label, int count);
 
 /// The pills, right: « Manga », « BD », « Comics ». The acronym stays an acronym.
 QString medium(Api::Medium value);
+
+/// What the entries a sentence counts are: every one a volume, every one a chapter, or
+/// anything else — a mixture, a book among them, or nothing known yet. The import counts what
+/// it holds in the word its files are, and a webtoon of 120 chapters read « 120 tomes » on
+/// every line of it.
+///
+/// **The one place this is decided**: `entriesOf` turns two counts into a kind, and every
+/// sentence below that counts entries takes the kind and picks its own noun from it. A
+/// default of `Volumes` keeps a caller that has no kind to give saying what it always said.
+enum class Entries { Mixed, Volumes, Chapters };
+
+/// All chapters is `Chapters`, all volumes `Volumes`; a mixture, and a count of nothing, is
+/// `Mixed` — the generic « éléments » is the one word that is never wrong.
+Entries entriesOf(qint64 volumes, qint64 chapters);
+
+/// What an edition holds, read from its counts the way `holdings` reads them: the volumes it
+/// owns, and what is left of its entries once they are taken out is chapters.
+Entries entriesOf(const Api::Series &one);
+
+/// The word a sentence calls an entry by. `Entries` says what a drop or an edition holds;
+/// this adds what the medium changes — a BD comes in albums, not in tomes — so that the word
+/// of an entry is decided in one place and not once per sentence.
+///
+/// « Tome » for volumes, « chapitre » for chapters, « album » for the volumes of a BD, and
+/// the generic « élément » for a mixture or nothing known: the one word that is never wrong.
+enum class Noun { Volume, Chapter, Album, Item };
+
+/// What an `Entries` is called in a medium. Only volumes change with it; a chapter of a BD is
+/// still a chapter, and a mixture is still a mixture.
+Noun nounOf(Entries kind, std::optional<Api::Medium> medium);
+
+/// What one file is called: the volumes of a BD are albums, a chapter is a chapter.
+Noun nounOf(Api::Entry::Kind kind, std::optional<Api::Medium> medium);
+
+/// What an edition is called, from `entriesOf(one)` and its medium.
+Noun nounOf(const Api::Series &one);
+
+/// « 28 albums », « 120 chapitres », « 12 tomes », « 9 éléments » — a count in the word of
+/// the noun. `volumes` is the same sentence for the two nouns a volume can have.
+QString counted(int count, Noun noun);
 
 /// « Tout effacer » — the one command of the filter panel's heading, and the only way out of
 /// a selection spread across eight axes that a reader has lost track of.
@@ -221,7 +301,12 @@ QString editionStatus(const QString &word);
 /// « En parution · 30 albums annoncés » — the state of the run beside what the publisher
 /// announces, one line, because « En parution » alone leaves « out of how many? » unanswered.
 /// The space before « · » does not break.
-QString runAnnounced(const QString &status, int declared, std::optional<Api::Medium> medium);
+///
+/// What the publisher announces is a count of volumes in the contract, and read as one for a
+/// series that holds chapters only: « 120 chapitres annoncés » is the same field in the word
+/// of what the series is made of (`kind`).
+QString runAnnounced(const QString &status, int declared, std::optional<Api::Medium> medium,
+                     Entries kind = Entries::Volumes);
 
 /// « Français », « Japonais » — a language tag as a reader's word for it. Read from the
 /// system rather than from a table here: a table of every tag a library might carry is a
@@ -238,6 +323,11 @@ QString sortValue(Api::Sort value, bool reversed);
 
 /// « Trier : Nom » — with the space that will not break before the colon.
 QString labelled(const QString &label, const QString &value);
+
+/// « Trier : Nom · A → Z » — the sort the bar shows on its button, said as one sentence with a
+/// hole, so the word that precedes the colon is the language's own and not a literal of the
+/// bar.
+QString sortedBy(const QString &value);
 
 /// « Tome 12 · Page 47/190 · Chapitre 98 ».
 ///
@@ -293,7 +383,7 @@ QString number(double value);
 /// The three tabs, in the order they are drawn. An enumeration and not three functions,
 /// because the tab bar repeats over them and a fourth would otherwise be a fourth call site.
 enum class Tab { Volumes, Description, Elsewhere };
-QString tab(Tab which);
+QString tab(Tab which, Noun noun = Noun::Volume);
 
 /// « Collectif · Soleil · BD · En cours » — who made it and what it is, in one line. Absent
 /// facts are left out rather than shown empty, the way the resume band does it.
@@ -314,7 +404,7 @@ QString volumeCredits(const Api::Entry &one);
 /// « Les auteurs de Lucky Luke » and « 11 personnes · rangées par nombre d’albums » — the
 /// window listing everyone.
 QString peopleTitle(const QString &work);
-QString peopleCount(int count, std::optional<Api::Medium> medium);
+QString peopleCount(int count, std::optional<Api::Medium> medium, Entries kind = Entries::Volumes);
 
 /// One line of who made a work: « Auteur », « Scénario » or « Dessin », and whom.
 struct CreditLine {
@@ -330,7 +420,8 @@ QList<CreditLine> creditLines(const QStringList &authors, const QStringList &art
 /// Under a series' credit in its window: « Pour les albums ne précisant pas de scénariste ».
 /// What the field holds is the default its volumes draw on, not the union of what they name,
 /// and nothing else on the window said so. `drawing` for « Dessin ».
-QString creditDefault(bool drawing, std::optional<Api::Medium> medium);
+QString creditDefault(bool drawing, std::optional<Api::Medium> medium,
+                     Entries kind = Entries::Volumes);
 
 /// « 29 albums · 5 arcs · Tout public · Gauche à droite » — what it weighs. The count of
 /// volumes follows the medium, so a BD is counted in albums; the rest is left out when it is
@@ -354,12 +445,17 @@ QString neverRead();
 QString timesFinished(int times);
 
 /// « Manquant » · « Manquants ». The label agrees, and the value below enumerates.
-QString missingLabel(int count);
+QString missingLabel(int count, Noun noun = Noun::Volume);
+
+/// « Chapitres détenus », « Albums détenus » — the label of what the library holds of an edition,
+/// in the word of what it is made of. « Tomes détenus : 0 » was shown over a webtoon of 120
+/// chapters.
+QString heldLabel(Noun noun);
 
 /// « Tome 7 », « Tomes 7, 9, 12, 18 » — commas to the end and no « et »: this is a list of
 /// identifiers, not a sentence, and « 7, 9, 12, 21, 24 et 30 » is a preciosity on a series
 /// with holes in it.
-QString missingVolumes(const QList<double> &numbers);
+QString missingVolumes(const QList<double> &numbers, Noun noun = Noun::Volume);
 
 /// « 29 sur 30 » — what this library holds of what the edition runs to.
 QString heldOutOf(int owned, int ceiling);
@@ -414,11 +510,11 @@ QString viewAsGrid();
 /// « les tomes » — the axis the field of a series page narrows, handed to `searchWithin`
 /// rather than spelled into a sentence of its own. One rule writes « Chercher dans … », and
 /// a second copy of it would be a second thing to keep in step.
-QString volumesAxis();
+QString volumesAxis(Noun noun = Noun::Volume);
 
 /// « Aucun tome ne porte ce nom. » — said under an emptied list rather than leaving a blank,
 /// the way the shelf says it of a search that found nothing.
-QString noVolumeByThatName();
+QString noVolumeByThatName(Noun noun = Noun::Volume);
 
 // ——— Where to go from a series that is not this series ————————————————————————————
 
@@ -472,11 +568,23 @@ enum class Command {
     ExportWork,
     ExportUniverse,
 };
-QString command(Command which);
+///
+/// `noun` is what the entry commanded is called — « ce tome », « ce chapitre », « cet album »:
+/// the three entries of the menu that name a file said « tome » of a chapter.
+QString command(Command which, Noun noun = Noun::Volume);
+
+/// « Modifier le tome », « Modifier le chapitre », « Modifier l’album » — the title of the
+/// window that edits one file, said of what the file is.
+QString editEntryTitle(Noun noun);
+
+/// What the cover of a series falls back on, said of what the series is made of: « Revenir au
+/// tome 1 » and « Couverture du tome 1 » said tome over a webtoon of chapters, which has none.
+QString coverBackTo(Noun noun);
+QString coverIsFirst(Noun noun);
 
 /// « 3 séries sélectionnées », « 2 tomes sélectionnés » — what a selection holds, said on its
 /// bar. One is singular like nought: French counts 0 and 1 in the singular.
-QString selectionCount(int count, bool volumes);
+QString selectionCount(int count, bool volumes, Noun noun = Noun::Volume);
 
 /// « Marquer la sélection comme lue » / « …comme non lue » — one sentence for series and for
 /// volumes, since « sélection » is the same word for both and the bar says which it holds.
@@ -486,7 +594,7 @@ QString markSelection(bool read);
 QString clearSelection();
 
 /// « Supprimer le tome 23 ? » — the question a deletion asks, naming the one thing that goes.
-QString eraseEntryQuestion(double number);
+QString eraseEntryQuestion(double number, Noun noun = Noun::Volume);
 
 /// « Supprimer « Elfes » ? » — with its guillemets, because an edition's name is a name and
 /// « Supprimer Elfes ? » reads as a sentence about elves.
@@ -508,12 +616,14 @@ QString whichFile(const QString &name);
 /// the floor goes up — while erasing one in the middle leaves one for ever. A confirmation
 /// that said the same thing every time would only ever be clicked.
 QString whatWouldRemain(int remaining, std::optional<Api::Medium> medium, double number,
-                        bool between, std::optional<double> nextHeld);
+                        bool between, std::optional<double> nextHeld,
+                        Entries kind = Entries::Volumes);
 
 /// « 29 fichiers, 1,4 Gio. Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec
 /// eux. » — what a whole edition takes with it. A deletion that speaks only of files hides
 /// half of what it carries away.
-QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOpen, int which);
+QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOpen, int which,
+                               Noun noun = Noun::Volume);
 
 /// « Le fichier est supprimé du disque. Leaf n'a pas de corbeille — un scan ne le ramènera
 /// pas. » Plural when a whole edition goes, because thirty files are not a file.
@@ -684,6 +794,18 @@ QString readerChapter(double number);
 /// would send the reader looking for a book that does not exist.
 QString readOn(Api::Entry::Kind kind, double number);
 
+/// The same button when the next file has no number — a side story, an artbook, a one-shot:
+/// « Lire « Hors-série » », and « Lire » alone when it has no name either. The button was
+/// drawn with an empty label, which is a button that says nothing.
+QString readOnNamed(const QString &name);
+
+/// « Chapitre suivant », « Tome suivant »: under the button of the card offered at the foot of a
+/// chapter, which no longer says the name of what follows beside a number.
+QString nextEntryCaption(Api::Entry::Kind kind);
+
+/// The cross of that card, which a reader puts away for the rest of the chapter.
+QString closeNextOffer();
+
 /// « Tome 12 terminé » — what the end card says first. A chapter has its own, for the
 /// button's reason.
 QString finishedVolume(double number);
@@ -698,6 +820,10 @@ QString lastOfSeries(Api::Entry::Kind kind);
 /// la série » when nothing follows. The space before « · » does not break, so the second
 /// half never opens a line on its separator.
 QString ending(Api::Entry::Kind kind, double number, bool last);
+
+/// The same line for a file with no number: « Terminé », and « Terminé · dernier tome de la
+/// série » when nothing follows. A side story or an artbook ended with a card that said nothing.
+QString endingUnnumbered(Api::Entry::Kind kind, bool last);
 
 /// « Tome 12 · Chap.099 : Coup de sifflet » — the second line of the reader's bar: the book,
 /// then the chapter the page on screen belongs to, named by `chapterName`. A book with no
@@ -718,7 +844,7 @@ QString readerBesideLabel(const QString &label, const QString &title);
 
 /// « Chap.107 · fin du tome » — the other end of that line: the last chapter of the volume by
 /// its label, by its title when it has no label, and « fin du tome » alone when it has neither.
-QString readerVolumeEnd(const QString &label, const QString &title);
+QString readerVolumeEnd(const QString &label, const QString &title, Noun noun = Noun::Volume);
 
 /// « / 190 », drawn fainter after the page number. The slash never ends a line nor opens one.
 QString readerOutOf(int count);
@@ -763,6 +889,9 @@ QString fileFact(FileFact which);
 /// typed, and what saving a volume costs. One map for the lot (`Editing.words`) rather
 /// than a function a field.
 QVariantMap editing();
+/// « Nombre de tomes » over the announced count of a series' edit window, « Nombre de
+/// chapitres » when the series holds chapters and no volume: the same field, `volumeCount`.
+QString editedCount(bool chapters, bool albums = false);
 
 /// « Cliquer pour copier », under the ISBN drawn as a barcode in the volume's panel.
 QString readerCopyIsbn();
@@ -778,7 +907,7 @@ QString readerReadAt(int page, int count, bool finished);
 QString readerChapterPage(int page);
 
 /// The reader's buttons, said by their tooltips and to whoever reads the screen aloud.
-QString readerVolumePanel();
+QString readerVolumePanel(Noun noun = Noun::Volume);
 QString readerSettings();
 QString readerFullScreen(bool on);
 QString readerPage(bool forward);
@@ -874,7 +1003,7 @@ enum class ShortcutDoes {
     BackToSeries,
     CloseReader,
 };
-QString shortcutDoes(ShortcutDoes which);
+QString shortcutDoes(ShortcutDoes which, Noun noun = Noun::Volume);
 
 /// What is written on a key. A letter and a function key are words of the card like the
 /// others, and kept here with them: « Échap », not « Esc », is a decision about French.
@@ -1117,27 +1246,32 @@ QString toSendTotal(int files, qint64 bytes);
 /// The third step, « Envoyer »: what is about to travel, said once at the top and then line by
 /// line, and the same frame once a line has gone. Volumes, which is what a reader counts:
 /// the archives are what a folder holds that is sent.
-QString recapTitle(int volumes);
+QString recapTitle(int volumes, Entries kind = Entries::Volumes);
 QString recapAbout(qint64 bytes, int cards);
 QString recapExplains();
 QString recapSeries();
-QString recapVolumes();
+QString recapVolumes(Entries kind = Entries::Volumes);
 QString recapSize();
 QString recapState();
 /// Under the checking box of the third step, which only recalls what the first chose.
-QString recapVerifies();
+QString recapVerifies(Entries kind = Entries::Volumes);
 /// « Importer tout » — the button that sends every line not yet going nor done.
 QString importAll();
 /// « Terminer » — that same button once every line has arrived: it closes the window.
 QString finishIt();
 /// « Envoi en cours : 69 tomes sur 79 » and « 3,1 Gio sur 7,5 Gio » — the banner once a line
 /// has gone.
-QString sendingTitle(int done, int whole);
+QString sendingTitle(int done, int whole, Entries kind = Entries::Volumes);
+
+/// The banner once everything is sent and the server has not yet answered the commit: the
+/// count above is over, and « Envoi en cours : 120 sur 120 » for several silent seconds said
+/// something was still going up.
+QString finalisingTitle();
 QString sendingAbout(qint64 sent, qint64 whole);
 QString sendingExplains();
 /// « Envoi terminé : 79 tomes », or « Envoi interrompu : 69 tomes sur 79 » when a line did
 /// not arrive.
-QString sentTitle(int done, int whole);
+QString sentTitle(int done, int whole, Entries kind = Entries::Volumes);
 /// The sentence under the banner: what « Envoyer » will do before the send, what each line's
 /// button does during it, and nothing once it is over.
 QString bannerExplains(bool going, bool finished);
@@ -1165,11 +1299,11 @@ QString lineRetry();
 QString lineCancel();
 /// « 12 fichiers déjà dans la bibliothèque, non renvoyés » — empty when none is.
 QString heldNotResent(int files);
-/// How a whole card was read — « Complet » (its own JSON), « Komga » (a ComicInfo), « Nu » (nothing).
+/// How a whole card was read — « Complet » (its own JSON), « ComicInfo » (a ComicInfo.xml), « Nu » (nothing).
 QString readHow(int origin);
 /// « Blue Period existe déjà dans la bibliothèque : 12 tomes sur 14. Cet apport sera traité
 /// comme un réimport. » — the drop held in part, by name.
-QString heldNamed(const QString &name, int held, int whole);
+QString heldNamed(const QString &name, int held, int whole, Entries kind = Entries::Volumes);
 /// What a line of the choosing step says of its own count: « Vérification · 6 / 14 » while the
 /// walk hashes, « Lecture · 6 / 14 » while it only reads, and bare « 6 / 14 » when the line has
 /// no room for the word (`brief`). Said over the line and not under its name: the second line
@@ -1185,7 +1319,7 @@ QString lineChecked(bool hashed, qint64 whole, bool brief);
 QString lineCheckedFileOnly(bool brief);
 /// « Vérification : 37 tomes sur 120 » over the whole drop, « Lecture : … » when nothing is
 /// hashed — the one line that says why « Suivant » is not yet there.
-QString checkingAll(bool hashing, qint64 done, qint64 whole);
+QString checkingAll(bool hashing, qint64 done, qint64 whole, Entries kind = Entries::Volumes);
 /// « Lecture en cours : 2 séries sur 5 » — before any folder has said how many volumes it holds.
 QString readingAll(int done, int whole);
 /// « Prêt : 5 séries à importer » — everything read, nothing left to answer.
@@ -1205,6 +1339,7 @@ struct DropCounts
     bool hashing;
     int deciding;
     int listed;
+    Entries entries = Entries::Volumes;
 };
 QString dropProgress(const DropCounts &counts);
 /// « Suivant s’active à la fin » — beside the count, for as long as it counts.
@@ -1250,7 +1385,8 @@ QString decisionsWaiting(int many);
 /// « 38 tomes envoyés · 2 encore à venir · 1 mal arrivé » — what a commit did, and what it
 /// could not. Said even when everything went home, because « rien à signaler » and a row
 /// that simply stopped saying anything look the same.
-QString whatLanded(int installed, int pending, int corrupt, int orphans);
+QString whatLanded(int installed, int pending, int corrupt, int orphans,
+                   Entries kind = Entries::Volumes);
 
 /// « « Tome 7.cbz » n'a pas pu être lu. » — the local file went away, or turned
 /// unreadable, between the moment it was chosen and the moment its bytes were wanted.
@@ -1283,7 +1419,7 @@ QString alreadyElsewhere(const QString &name, const QString &folder);
 ///
 /// Checked by default: a volume that travelled wrong is worse than one that did not travel,
 /// because nothing afterwards would say so.
-QString verifyEachFile();
+QString verifyEachFile(Entries kind = Entries::Volumes);
 QString verifyingMeans();
 
 /// « ou choisir » — the verb, said once and in faint ink, for the two pickers under it.
@@ -1445,7 +1581,7 @@ QString declarationDiffers(const QString &presentName, const QStringList &differ
 /// A series every volume of which the library already holds, minus one, used to read
 /// « Série · déjà là » — true of twenty volumes out of twenty-one, and the twenty-first is
 /// the point.
-QString holdsReplacements(int count, int chosen);
+QString holdsReplacements(int count, int chosen, Entries kind = Entries::Volumes);
 
 /// « 4,1 Gio » — sizes, in binary units correctly named. The only formatter before this
 /// one was a lambda inside `howFar` dividing by 1024² and writing « Mo » — wrong by five
@@ -1455,9 +1591,10 @@ QString size(qint64 bytes);
 /// « 34 tomes · 4,1 Gio » — what a node holds. Empty when it holds nothing, because a line
 /// reading « 0 tome · 0 o » says nothing a reader needs. The space before « · » does not
 /// break, as in `fileDetail` beside it in the same column.
-QString nodeHolds(qint64 volumes, qint64 bytes);
+QString nodeHolds(qint64 volumes, qint64 bytes, Entries kind = Entries::Volumes);
 /// A series in a list: « 2 éditions · 76 tomes · 1,2 Gio ».
-QString seriesHolds(int editions, qint64 volumes, qint64 bytes);
+QString seriesHolds(int editions, qint64 volumes, qint64 bytes,
+                    Entries kind = Entries::Volumes);
 /// A volume called by its number and its title: « Tome 1 · Son Gokû et ses amis ».
 QString titled(const QString &name, const QString &title);
 
@@ -1469,12 +1606,12 @@ QString fileDetail(const QString &fileName, qint64 bytes);
 /// « Vérification · 12/68 tomes ». The count is what tells a wait from a freeze: the word
 /// alone, fixed for thirty seconds, has already made the application look crashed for long
 /// enough that the desktop offered to kill it.
-QString checking(qint64 done, qint64 whole);
+QString checking(qint64 done, qint64 whole, Entries kind = Entries::Volumes);
 /// « Lecture · 23/50 tomes » — the same count when no checksum is computed. The walk still
 /// opens every archive to read what it says about itself, which takes long enough on a real
 /// series to need a count, and is not a verification: « Vérification » would name a hash
 /// nobody is computing.
-QString reading(qint64 done, qint64 whole);
+QString reading(qint64 done, qint64 whole, Entries kind = Entries::Volumes);
 
 /// « En attente » — a folder at `Stage::Asking` that is not the one the pool is actually
 /// walking: still queued behind another one (`describeNext` reads a single folder at a
@@ -1974,7 +2111,10 @@ QString missing();
 /// sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is
 /// the « Dessin » beside it), and those of a series are the « Auteurs » of all its volumes. A
 /// key this client has not been taught comes back as itself rather than as nothing.
-QString fieldLabel(const QString &key, Manifest::Level level);
+///
+/// `entries` is what the sheet's own entries are: « Tomes prévus » on a series of volumes,
+/// « Chapitres prévus » on one of chapters — the same field `volumeCount` either way.
+QString fieldLabel(const QString &key, Manifest::Level level, Entries entries = Entries::Volumes);
 
 /// « Non renseigné » — what an empty field shows inside itself, so that a value nobody said
 /// is never a blank box that looks like one still loading.
@@ -2027,7 +2167,7 @@ QString withoutUniverse();
 
 /// Over the list: « Séries de l’univers », « Tomes de Blue Period ».
 QString seriesOfTheUniverse();
-QString volumesOf(const QString &name);
+QString volumesOf(const QString &name, Entries kind = Entries::Volumes);
 
 /// Under the tree, when ComicInfo.xml will be converted: how many of the files that travel
 /// carry one, and what becomes of it.
@@ -2048,10 +2188,10 @@ QString sheetSubtitle(Manifest::Level level, const QString &from, bool guessedFr
 /// read the wrong way round is not noticed until page forty.
 QString readingDirectionUnsaid();
 
-/// « Scénario manquant pour 41 tomes » — on a series some of whose volumes nobody is said to
-/// have written (`authors`) or drawn (`artists`), neither they nor the series: the one place a
-/// name typed releases them all. The role and not the person, as the field is labelled.
-QString creditLacking(const QString &key, int volumes);
+/// « Aucun auteur ni dessinateur pour 41 tomes » — on a series some of whose volumes name
+/// nobody, neither a writer nor a drawer, neither they nor the series: the one place a name
+/// typed releases them all. One of the two is enough, so the sentence says that none is there.
+QString creditLacking(int volumes, Entries kind = Entries::Volumes);
 
 /// Under a number field, when what was typed does not read as a number (`whole`: as a whole
 /// number). Quoted, so that what was typed is seen as typed.
@@ -2474,7 +2614,7 @@ QString stepKeys();
 // ——— Réimporter : le cadre d'un tome ou d'une série visés ——————————————————————————————
 
 /// « Réimporter le tome 2 » — over the frame of a reimport aimed at a volume.
-QString reimportVolume(const QString &number);
+QString reimportVolume(const QString &number, Noun noun = Noun::Volume);
 /// « Réimporter Blue Period » — aimed at anything else.
 QString reimportTitle(const QString &name);
 /// « Blue Period · Édition française » — a volume, under the series and edition it is in.
@@ -2678,5 +2818,74 @@ QString reshelved(int count, const QString &edition);
 QString renamedExample(const QString &was, const QString &now);
 /// « Deux fichiers prendraient le même nom : a.cbz et b.cbz. »
 QString namesMeet(const QString &first, const QString &second);
+
+/// « La bibliothèque est fermée. » — said in place of an answer that was not asked for.
+QString libraryClosed();
+/// « La bibliothèque s’ouvre. Un instant. »
+QString libraryOpening();
+QString wrongPassword();
+QString notARecoveryKey();
+QString recoveryKeyRefused();
+QString alreadyHasAPersonalLibrary();
+/// « Trop d’essais ratés. Réessayez dans 12 secondes. » — the seconds left of the server's brake.
+QString tryAgainIn(int seconds);
+QString sealedTitle();
+QString sealedForThePrincipal();
+QString sealedForAReader();
+QString recoveryKeyField();
+QString recoveryKeyHint();
+QString openTheLibrary();
+QString openingTitle();
+QString openingBody();
+
+QString personalLabel();
+QString personalTip();
+QString personalPasswordTitle();
+QString personalPasswordBody();
+QString passwordField();
+QString passwordAgainField();
+QString passwordsDiffer();
+QString forgotPassword();
+QString createTitle();
+QString createBody();
+QString colourHeading();
+QString createAction();
+QString keyTitle();
+QString keyBody();
+QString keyNoted();
+QString keyCopy();
+QString keyDone();
+QString recoverTitle();
+QString recoverBody();
+QString newPasswordField();
+QString currentPasswordField();
+QString changePasswordTitle();
+QString changeAction();
+QString deleteTitle();
+QString deleteBody();
+QString deleteAction();
+QString deletePersonal();
+QString createPersonal();
+QString cancelAction();
+QString stateOpen();
+QString stateLocked();
+QString stateAbsent();
+QString lockAfterIdle();
+QString lockNow();
+QString leaveTitle();
+QString leaveBody();
+QString leaveStay();
+QString leaveGo();
+QString importIntoCommon();
+QString importIntoPersonal();
+QString emptyPersonalTitle();
+QString emptyPersonalBody();
+QString emptyPersonalAction();
+QString personalCreated();
+QString personalCreatedDetail();
+QString personalLockedIdle();
+QString personalLockedIdleDetail();
+QString reopen();
+QString personalShortcut();
 
 } // namespace Words

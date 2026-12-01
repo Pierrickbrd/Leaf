@@ -279,8 +279,8 @@ Popup {
                     width: calendar.cell
                     height: calendar.cell
                     radius: width / 2
-                    color: chosen ? Theme.emerald : (pointer.hovered ? Theme.onPaper : "transparent")
-                    border.color: now && !chosen ? Theme.emerald : "transparent"
+                    color: chosen ? Theme.accent : (pointer.hovered ? Theme.onPaper : "transparent")
+                    border.color: now && !chosen ? Theme.accent : "transparent"
                     border.width: 1
 
                     Accessible.role: Accessible.Button
@@ -314,7 +314,7 @@ Popup {
                         anchors.centerIn: parent
                         textFormat: Text.PlainText
                         text: day.date.getDate()
-                        color: day.chosen ? Theme.onEmerald : (day.here ? Theme.ink : Theme.inkFaint)
+                        color: day.chosen ? Theme.onAccent : (day.here ? Theme.ink : Theme.inkFaint)
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.body(14)
                         font.weight: day.chosen || day.now ? Font.Medium : Font.Normal

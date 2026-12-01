@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 
+#include <QLocale>
 #include <QScopeGuard>
 #include <QVariantMap>
 #include <memory>
@@ -252,6 +253,8 @@ Preferences::Preferences(QObject *parent)
     : QObject(parent)
 {
     m_appearance = read(m_file.value(u"appearance"_s).toString());
+    m_language = chosenLanguage();
+    m_languageAtStart = m_language;
     m_lastPlace = QUrl(m_file.value(u"lastPlace"_s).toString());
     m_volumesAsGrid = m_file.value(u"volumesAsGrid"_s, false).toBool();
 
@@ -415,6 +418,82 @@ QVariantList Preferences::appearances() const
                     {u"label"_s, Words::appearanceChoice(Words::Looks::Dark)},
                     {u"icon"_s, u"dark_mode"_s}},
     };
+}
+
+QString Preferences::chosenLanguage()
+{
+    // Not the program's own preferences object: this is read before the engine that would
+    // build it, and a second reader of the same file sees what the first one wrote. A code
+    // the list does not hold — written by a later version, or by hand — is the system's
+    // language, without a word: a sentence in a language nobody offered is worse than none.
+    return Words::knownLanguage(opened().value(u"language"_s).toString());
+}
+
+QString Preferences::imposedLanguage()
+{
+    return qEnvironmentVariable("LEAF_LANGUAGE").trimmed();
+}
+
+QString Preferences::languageTitle() const
+{
+    return Words::languageTitle();
+}
+
+QVariantList Preferences::languageOptions() const
+{
+    // The system, said in the language it comes to: « Système (English) » on an English one,
+    // and « Système (Français) » when Leaf has no catalogue for it, since French is what it
+    // is then shown in.
+    const QString system = Words::languageNamed(Words::systemLanguage(QLocale::system().name()));
+    QVariantList said{QVariantMap{{u"value"_s, 0}, {u"label"_s, Words::languageOfTheSystem(system)}}};
+    int at = 1;
+    for (const Words::Language &one : Words::languages())
+        said.append(QVariantMap{{u"value"_s, at++}, {u"label"_s, one.name}});
+    return said;
+}
+
+int Preferences::languageChosen() const
+{
+    const QList<Words::Language> &all = Words::languages();
+    for (qsizetype at = 0; at < all.size(); ++at) {
+        if (all.at(at).code == m_language)
+            return int(at) + 1;
+    }
+    return 0;
+}
+
+QString Preferences::languageNote() const
+{
+    if (!imposedLanguage().isEmpty())
+        return Words::languageImposed();
+    return m_language == m_languageAtStart ? QString() : Words::languageTakesEffectAtNextStart();
+}
+
+void Preferences::chooseLanguage(const QString &code)
+{
+    const QString wanted = Words::knownLanguage(code);
+    // Empty is « the system »; anything else must be in the list.
+    if ((wanted.isEmpty() && !code.trimmed().isEmpty()) || wanted == m_language)
+        return;
+
+    m_language = wanted;
+    // The system is the absence of a key, so that a file never says « system » in a word a
+    // later version might spell differently.
+    if (wanted.isEmpty())
+        m_file.remove(u"language"_s);
+    else
+        m_file.setValue(u"language"_s, wanted);
+    m_file.sync();
+    emit changed();
+}
+
+void Preferences::chooseLanguageAt(int value)
+{
+    const QList<Words::Language> &all = Words::languages();
+    if (value == 0)
+        chooseLanguage(QString());
+    else if (value > 0 && value <= all.size())
+        chooseLanguage(all.at(value - 1).code);
 }
 
 void Preferences::chooseAppearance(Appearance wanted)

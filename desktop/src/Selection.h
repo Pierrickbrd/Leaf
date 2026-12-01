@@ -11,6 +11,7 @@
 // It holds ids and nothing else: the commands are `Commands`', so that a mark means the same
 // whether it was asked for on one tile or on twenty.
 
+#include <QHash>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
@@ -60,7 +61,9 @@ public:
     QString exportWord() const;
 
     /// Picks `id` if it was not, puts it back if it was. `seriesId` is empty for an edition.
-    Q_INVOKABLE void toggle(const QString &id, const QString &seriesId = QString());
+    /// `noun` is what a picked file is called (`Series.entryNoun`), so that the bar counts
+    /// chapters as chapters; a pick of both kinds is counted in the generic word.
+    Q_INVOKABLE void toggle(const QString &id, const QString &seriesId = QString(), int noun = 0);
     Q_INVOKABLE void clear();
 
 signals:
@@ -69,4 +72,6 @@ signals:
 private:
     QStringList m_ids;
     QString m_seriesId;
+    /// What each picked file is called, by id: the bar's word is theirs when they agree.
+    QHash<QString, int> m_nouns;
 };

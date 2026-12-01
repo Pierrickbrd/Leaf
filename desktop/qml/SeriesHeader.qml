@@ -151,9 +151,9 @@ Item {
                 }
 
                 // Under the words *and* under the icon: it is how a link says it is one
-                // without borrowing the emerald a command wears.
+                // without borrowing the accent a command wears.
                 //
-                // The keys' focus is this same rule, thicker and emerald: a ring round a short
+                // The keys' focus is this same rule, thicker and accent: a ring round a short
                 // link was a frame round a line of words, and the rule is already where a
                 // link says it is one.
                 Rectangle {
@@ -162,7 +162,7 @@ Item {
                     anchors.right: parent.right
                     anchors.bottom: parent.bottom
                     height: universeName.keyed ? 2 : 1
-                    color: universeName.keyed ? Theme.emerald
+                    color: universeName.keyed ? Theme.accent
                                               : (pointer.hovered ? Theme.inkSoft : Theme.rule)
                 }
             }
@@ -199,6 +199,7 @@ Item {
                     glyphSide: 20
                     visible: header.seriesId.length > 0
                     seriesId: header.seriesId
+                    webtoon: Series.webtoon
                     edition: header.edition.length > 0
                     label: header.work
                     universeId: header.universeId
@@ -241,7 +242,7 @@ Item {
                 // the names.
                 textFormat: Text.StyledText
                 text: header.makers
-                linkColor: Theme.emerald
+                linkColor: Theme.accent
                 onLinkActivated: header.peopleAsked()
                 color: Theme.inkSoft
                 font.family: Theme.textFamily

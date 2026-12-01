@@ -243,7 +243,7 @@ Item {
                 anchors.right: parent.right
                 anchors.rightMargin: Widths.space.card
                 anchors.verticalCenter: parent.verticalCenter
-                text: "<b><font color=\"" + Theme.emerald + "\">*</font></b> "
+                text: "<b><font color=\"" + Theme.accent + "\">*</font></b> "
                       + ReviewCaptions.requiredLegend
                 textFormat: Text.StyledText
                 color: Theme.inkSoft

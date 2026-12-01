@@ -52,6 +52,10 @@ protected:
         // factory's own thread, because this runs on whichever thread Qt loads an image on.
         if (QByteArray key; m_covers && m_covers->carry(request.url(), key)) {
             carried.setRawHeader(Server::KeyHeader, key);
+            // The library the page is in. A cover asked without it is the common library's, and
+            // a personal one's would be answered 403 as somebody else's.
+            if (const QString library = Server::activeLibrary(); !library.isEmpty())
+                carried.setRawHeader(Server::LibraryHeader, library.toUtf8());
             // Never followed with the key on it: Qt carries a request's headers across a
             // redirect, to another host as to the same, so the server of the library could
             // hand the key to any address by answering a cover with a 302.

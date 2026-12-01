@@ -282,16 +282,16 @@ Item {
                     }
 
                     // An archive no role reads is written in the alert's ink, as its chip, and
-                    // lit in the alert's wash when it is the node shown: in the emerald, it
+                    // lit in the alert's wash when it is the node shown: in the accent, it
                     // looked like the one line that was fine.
                     readonly property bool unread: line.node.unread === true
                     readonly property color ink: line.unread ? Theme.alert
-                                               : line.selected ? Theme.emerald : Theme.ink
+                                               : line.selected ? Theme.accent : Theme.ink
 
                     Rectangle {
                         anchors.fill: parent
                         radius: Widths.scale.size(9)
-                        color: line.selected ? (line.unread ? Theme.alertWash : Theme.emeraldWash)
+                        color: line.selected ? (line.unread ? Theme.alertWash : Theme.accentWash)
                              : pointer.hovered ? Theme.rule : "transparent"
                     }
 
@@ -312,7 +312,7 @@ Item {
                         visible: line.expandable
                         open: line.node.expanded === true
                         warm: pointer.hovered
-                        tint: line.selected ? Theme.emerald : warm ? Theme.ink : Theme.inkFaint
+                        tint: line.selected ? Theme.accent : warm ? Theme.ink : Theme.inkFaint
                     }
 
                     Text {
@@ -348,7 +348,7 @@ Item {
                         visible: !role.visible
                         textFormat: Text.PlainText
                         text: line.node.count
-                        color: line.selected ? Theme.emerald : Theme.inkSoft
+                        color: line.selected ? Theme.accent : Theme.inkSoft
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.caption(12)
                     }
@@ -503,7 +503,7 @@ Item {
                     Rectangle {
                         anchors.fill: parent
                         radius: Widths.scale.size(9)
-                        color: order.tab.chosen ? Theme.emeraldWash
+                        color: order.tab.chosen ? Theme.accentWash
                              : orderPointer.hovered ? Theme.rule : "transparent"
                     }
 
@@ -524,7 +524,7 @@ Item {
                         text: order.tab.name
                         textFormat: Text.PlainText
                         elide: Text.ElideRight
-                        color: order.tab.chosen ? Theme.emerald : Theme.ink
+                        color: order.tab.chosen ? Theme.accent : Theme.ink
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.body(13)
                         font.weight: order.tab.chosen ? Font.DemiBold : Font.Normal
@@ -538,7 +538,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         textFormat: Text.PlainText
                         text: order.tab.works
-                        color: order.tab.chosen ? Theme.emerald : Theme.inkSoft
+                        color: order.tab.chosen ? Theme.accent : Theme.inkSoft
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.caption(12)
                     }

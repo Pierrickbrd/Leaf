@@ -41,6 +41,11 @@ public:
     Q_INVOKABLE void exported(const QString &name, const QString &path,
                               const QStringList &missing);
     Q_INVOKABLE void exportFailed(const QString &why);
+    /// « Bibliothèque perso créée »: said once, after the key was noted.
+    Q_INVOKABLE void personalCreated();
+    /// « Bibliothèque perso verrouillée »: the server locked it for inactivity while the
+    /// reader was elsewhere; the bubble offers to ask the password again.
+    Q_INVOKABLE void personalLocked();
     /// « ISBN copié », the number under it. Outside every family the settings screen answers
     /// for, and never sent to the desktop: it answers a click made in this window a moment
     /// ago, and a reader who silenced the reports of imports and scans still wants to know

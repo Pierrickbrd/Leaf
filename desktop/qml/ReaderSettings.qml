@@ -304,7 +304,9 @@ Rectangle {
             DeskRow {
                 key: "reader-layout"
                 name: ReaderCaptions.layoutName
-                visible: !Reader.webtoon
+                // A book read vertically is turned down, one page at a time: `Reader.layout`
+                // forces a single page, and a choice offered would be ignored.
+                visible: !Reader.webtoon && Reader.direction !== Reader.Vertical
                 stacked: card.stacked
                 labelColumn: card.labelColumn
                 labelGap: card.labelGap

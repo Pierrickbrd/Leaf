@@ -1,7 +1,7 @@
 // A word that is not a value anyone said, as a small rounded label edged in dashes: « Calculé ·
 // lecture seule » over the credits a series computes from its volumes.
 //
-// Dashed, and not the plain emerald outline of `OriginChip`'s « Repris »: that one says where
+// Dashed, and not the plain accent outline of `OriginChip`'s « Repris »: that one says where
 // a value was read, this one that it is nobody's to type — a solid edge beside the field read
 // as one more origin among the four. The edge is `DashedEdge`'s.
 
@@ -32,7 +32,7 @@ Item {
         anchors.centerIn: parent
         text: chip.label
         textFormat: Text.PlainText
-        color: Theme.emerald
+        color: Theme.accent
         font.family: Theme.textFamily
         font.pixelSize: Widths.scale.caption(12)
     }

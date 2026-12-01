@@ -173,8 +173,8 @@ LeafDialog {
             kept: (dialog.loaded.coverImage ?? false) || dialog.loaded.coverVolume !== undefined
             keptVolume: dialog.loaded.coverVolume
             volumes: dialog.volumes
-            revertLabel: dialog.words.backToFirst
-            defaultStatus: dialog.words.coverFirst
+            revertLabel: dialog.loaded.backToFirst ?? dialog.words.backToFirst
+            defaultStatus: dialog.loaded.coverFirst ?? dialog.words.coverFirst
         }
         EditField {
             id: titleLine
@@ -203,7 +203,7 @@ LeafDialog {
             height: Widths.scale.size(110)
             radius: 6
             color: Theme.onBar
-            border.color: summary.activeFocus ? Theme.emerald : "transparent"
+            border.color: summary.activeFocus ? Theme.accent : "transparent"
 
             Flickable {
                 anchors.fill: parent
@@ -219,8 +219,8 @@ LeafDialog {
                     activeFocusOnTab: true
                     wrapMode: TextEdit.Wrap
                     color: Theme.ink
-                    selectionColor: Theme.emerald
-                    selectedTextColor: Theme.onEmerald
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.onAccent
                     font.family: Theme.textFamily
                     font.pixelSize: 14
                     background: null
@@ -337,7 +337,7 @@ LeafDialog {
 
             objectName: "series-edit-count"
             width: (parent.width - parent.spacing) / 2
-            name: dialog.words.volumeCount
+            name: dialog.loaded.volumeCountLabel ?? dialog.words.volumeCount
             inputMethodHints: Qt.ImhDigitsOnly
         }
     }

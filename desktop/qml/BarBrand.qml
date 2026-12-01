@@ -5,6 +5,7 @@
 // (spacing audit, 23/10/2026).
 
 import QtQuick
+import Qt5Compat.GraphicalEffects
 import Leaf
 
 Item {
@@ -32,6 +33,15 @@ Item {
                 ? "assets/logos/leaf-mark-dark.svg"
                 : "assets/logos/leaf-mark-light.svg"
         sourceSize: Qt.size(width, height)
+        // The mark is green; in a personal library it turns to that library's hue, keeping its
+        // own light and dark so that it stays a leaf and not a flat blob. The commune keeps the
+        // file as drawn: no effect at all, not an effect that changes nothing.
+        layer.enabled: Theme.palette.length > 0
+        layer.effect: Colorize {
+            hue: Theme.accent.hslHue
+            saturation: Math.min(1, Theme.accent.hslSaturation + 0.25)
+            lightness: Theme.dark ? 0 : 0.2
+        }
     }
 
     Text {

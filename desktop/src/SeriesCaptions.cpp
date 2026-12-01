@@ -2,6 +2,7 @@
 
 #include "Elsewhere.h"
 #include "Entries.h"
+#include "Series.h"
 #include "Words.h"
 
 #include <QDebug>
@@ -21,14 +22,24 @@ SeriesCaptions *SeriesCaptions::create(QQmlEngine *engine, QJSEngine *)
             << QStringLiteral("error resolving the Elsewhere singleton — the universe block "
                               "will be drawn without its heading");
     }
-    return new SeriesCaptions(entries, elsewhere);
+    auto *series = engine->singletonInstance<Series *>(qmlTypeId("Leaf", 1, 0, "Series"));
+    if (!series) {
+        qWarning().noquote()
+            << QStringLiteral("error resolving the Series singleton — the page will call "
+                              "everything it holds a volume");
+    }
+    return new SeriesCaptions(entries, elsewhere, series);
 }
 
-SeriesCaptions::SeriesCaptions(Entries *entries, Elsewhere *elsewhere, QObject *parent)
+SeriesCaptions::SeriesCaptions(Entries *entries, Elsewhere *elsewhere, Series *series,
+                               QObject *parent)
     : QObject(parent)
     , m_entries(entries)
     , m_elsewhere(elsewhere)
+    , m_series(series)
 {
+    if (m_series)
+        connect(m_series, &Series::changed, this, &SeriesCaptions::changed);
     if (m_entries)
         connect(m_entries, &Entries::changed, this, &SeriesCaptions::changed);
     if (m_elsewhere)
@@ -72,9 +83,14 @@ QString SeriesCaptions::hereToo(const QString &detail) const
     return Words::hereToo(detail);
 }
 
+Words::Noun SeriesCaptions::noun() const
+{
+    return m_series ? Words::Noun(m_series->noun()) : Words::Noun::Volume;
+}
+
 QString SeriesCaptions::volumesTab() const
 {
-    return Words::tab(Words::Tab::Volumes);
+    return Words::tab(Words::Tab::Volumes, noun());
 }
 
 QString SeriesCaptions::descriptionTab() const
@@ -99,7 +115,7 @@ QString SeriesCaptions::inThisLibrary() const
 
 QString SeriesCaptions::volumesAxis() const
 {
-    return Words::volumesAxis();
+    return Words::volumesAxis(noun());
 }
 
 QString SeriesCaptions::asList() const
@@ -114,7 +130,7 @@ QString SeriesCaptions::asGrid() const
 
 QString SeriesCaptions::nothingFound() const
 {
-    return narrowedToNothing() ? Words::noVolumeByThatName() : QString();
+    return narrowedToNothing() ? Words::noVolumeByThatName(noun()) : QString();
 }
 
 bool SeriesCaptions::narrowedToNothing() const

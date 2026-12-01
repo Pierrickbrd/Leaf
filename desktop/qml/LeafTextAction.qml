@@ -2,7 +2,7 @@
 //
 // « Tout effacer » is not a destination and not a choice among others: giving it a button's
 // weight would make it compete with the axes it sits above. It earns emphasis by being the
-// one emerald thing in a heading otherwise written in faint ink.
+// one accent thing in a heading otherwise written in faint ink.
 
 import QtQuick
 import Leaf
@@ -11,10 +11,10 @@ Item {
     id: action
 
     required property string label
-    /// Drawn in the alert colour, for a command that throws something away. Emerald says
+    /// Drawn in the alert colour, for a command that throws something away. Accent says
     /// "the one thing worth doing here"; a command that destroys is not that.
     property bool alarming: false
-    /// Written in soft ink instead of emerald, for a link that must not compete with the
+    /// Written in soft ink instead of accent, for a link that must not compete with the
     /// filled button beside it (the end card's two ways out).
     property bool quiet: false
     /// Whether it follows the window (`Widths.scale`): only on the reader's end card yet, so
@@ -74,7 +74,7 @@ Item {
         anchors.centerIn: parent
         textFormat: Text.PlainText
         text: action.label
-        color: action.alarming ? Theme.alert : (action.quiet ? Theme.inkSoft : Theme.emerald)
+        color: action.alarming ? Theme.alert : (action.quiet ? Theme.inkSoft : Theme.accent)
         font.family: Theme.textFamily
         font.pixelSize: action.scaled ? Widths.scale.caption(13) : 13
         font.weight: Font.Medium

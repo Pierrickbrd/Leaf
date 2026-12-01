@@ -97,9 +97,9 @@ Item {
         anchors.fill: parent
         radius: Widths.scale.size(10)
         color: row.doubt.length > 0 ? Theme.alertWash
-             : row.selected ? Theme.emeraldWash : Theme.onPaper
+             : row.selected ? Theme.accentWash : Theme.onPaper
         border.color: row.doubt.length > 0 ? Theme.alert
-                    : row.selected ? Theme.emerald : Theme.rule
+                    : row.selected ? Theme.accent : Theme.rule
         border.width: 1
 
         CardLift {

@@ -8,6 +8,7 @@
 
 #include <QJsonObject>
 #include <QJsonParseError>
+#include <QMutex>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QTimer>
@@ -15,6 +16,8 @@
 
 #include <memory>
 #include <utility>
+
+using namespace Qt::StringLiterals;
 
 namespace {
 /// How many requests may be waiting on the keyring at once.
@@ -25,6 +28,33 @@ namespace {
 /// moment the keyring answers — not a budget anybody is meant to spend.
 constexpr int MostWaiting = 32;
 } // namespace
+
+namespace {
+QMutex namedLock;
+QString named;
+} // namespace
+
+void Server::setActiveLibrary(const QString &id)
+{
+    const QMutexLocker held(&namedLock);
+    named = id;
+}
+
+QString Server::activeLibrary()
+{
+    const QMutexLocker held(&namedLock);
+    return named;
+}
+
+bool Server::besideTheGate(const QString &path)
+{
+    for (const QString &prefix : {u"/libraries"_s, u"/profile"_s, u"/devices"_s, u"/device"_s,
+                                  u"/health"_s, u"/format"_s, u"/link"_s}) {
+        if (path.startsWith(prefix))
+            return true;
+    }
+    return false;
+}
 
 Server::Server(Settings *settings, QObject *parent) : QObject(parent), m_settings(settings)
 {
@@ -225,6 +255,16 @@ void Server::send(const Sending &what, const QObject *caller,
         then({0, {}, m_stopped});
         return;
     }
+    // A library the server has already said is closed is not asked again for what it holds. The
+    // shelf, the covers and the search each asked once more, and each was answered the same
+    // refusal — a wall of errors where one sentence is owed, and ten more guesses at a server
+    // that is busy building the index.
+    if (activeLibrary().isEmpty() && m_gate != Gate::Open && !besideTheGate(what.path)) {
+        const bool shut = m_gate == Gate::Closed;
+        then({shut ? 423 : 503, {}, shut ? Words::libraryClosed() : Words::libraryOpening(), {},
+              shut ? QString() : u"2"_s});
+        return;
+    }
     if (m_notBefore.isValid() && QDateTime::currentDateTime() < m_notBefore) {
         then({0, {},
               Words::waitingBeforeAsking(
@@ -285,6 +325,9 @@ void Server::send(const Sending &what, const QObject *caller,
     }
     QNetworkRequest request = Pinning::request(url);
     request.setRawHeader(KeyHeader, m_settings->key().toUtf8());
+    const QString library = activeLibrary();
+    if (!library.isEmpty())
+        request.setRawHeader(LibraryHeader, library.toUtf8());
     // Never followed: the key is on this request, and a redirect names an address the
     // library's owner did not write. Qt carries custom headers across one, to another host
     // as to the same, so a server that answered with a 302 was handed the key by the client.
@@ -325,7 +368,7 @@ void Server::send(const Sending &what, const QObject *caller,
         });
     }
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, what, alive, reading, key = m_settings->key(), sentTo = address,
+            [this, reply, what, alive, reading, library, key = m_settings->key(), sentTo = address,
              then = std::move(then)] {
                 reply->deleteLater();
                 // Cancelled because the pin changed — a device just linked, or moved — and
@@ -377,9 +420,23 @@ void Server::send(const Sending &what, const QObject *caller,
                 // or one it does not know, which it counts towards its throttle. A route that
                 // refuses this key a right (a read-only key asking to import, or to make a
                 // code) answers that request alone: the key still opens everything else.
+                // Whether it is still the library on screen that was asked: an answer from the one
+                // just left says nothing about this one.
+                const bool stillAsked = current && library == activeLibrary();
+                if (answer.status == 423 && stillAsked && !besideTheGate(what.path)) {
+                    emit library.isEmpty() ? commonShut() : personalShut();
+                } else if (answer.status == 503 && stillAsked && library.isEmpty()
+                           && !besideTheGate(what.path)) {
+                    emit commonOpening();
+                }
                 if (keyRefused && current) {
                     m_stopped = answer.trouble;
                     emit keyUnknown();
+                } else if (answer.status == 429 && what.verb != "GET"
+                           && what.path.startsWith(u"/libraries/"_s)) {
+                    // The brake on guesses at a password or a key, which is per device and runs
+                    // fifteen minutes: the screen that guessed says so and waits, and the rest of
+                    // the application, which asked nothing wrong, is not made to wait with it.
                 } else if (answer.status == 429) {
                     const int seconds = reply->rawHeader("Retry-After").toInt();
                     m_notBefore =
@@ -456,6 +513,11 @@ Server::Answer Server::read(QNetworkReply *reply, Reading reading) const
     }
     case 404:
         return {status, body, said.isEmpty() ? Words::noSuchThing() : said};
+    case 423:
+        return {status, body, Words::libraryClosed()};
+    case 503:
+        return {status, body, Words::libraryOpening(), {},
+                QString::fromUtf8(reply->rawHeader("Retry-After"))};
     default:
         return {status, body,
                 Words::serverAnswered(status, said)};

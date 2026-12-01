@@ -793,7 +793,8 @@ QString title(const Card &card)
     if (onAChapter(card))
         return Words::replaceChapterTitle(volumeNumberText(card));
     if (onAVolume(card))
-        return Words::reimportVolume(volumeNumberText(card));
+        return Words::reimportVolume(volumeNumberText(card),
+                                    Words::nounOf(card.entries(), std::nullopt));
     if (const Api::TrailStep *work = stepOf(card, u"WORK"_s))
         return Words::reimportTitle(work->name);
     return Words::reimportTitle(card.road.target ? card.road.target->name : card.name);

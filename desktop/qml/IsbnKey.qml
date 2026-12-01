@@ -2,17 +2,17 @@
 //
 // The choice of 22/10/2026, from four drawn side by side: the one fact of a volume
 // that is carried elsewhere — into a bookseller's search, a library's catalogue — had been a
-// line of text among the others, with nothing to say it could be taken. On an emerald key, the
+// line of text among the others, with nothing to say it could be taken. On an accent key, the
 // last thing in the panel after the chapters (see `ReaderVolumePanel`), it reads as the thing
 // on a book that is scanned, and as a key that is pressed: a click, Enter or Space copies the
 // thirteen digits and a bubble says so, since a copy changes nothing on the screen.
 //
 // **The key is the shortcuts card's** (`Keycap`): a lip showing six pixels under the face, and
 // `CardLift`'s shadow, never a second darker shape. Pressed, the face goes down half its lip,
-// as a key does. Its colours are `Theme.barcode*` and not the emerald's: in the light theme
-// the emerald is dark and what is written on it light, and a barcode drawn light on dark is
+// as a key does. Its colours are `Theme.barcode*` and not the accent's: in the light theme
+// the accent is dark and what is written on it light, and a barcode drawn light on dark is
 // read inverted or not at all (ruling of 22/10/2026). Dark bars on a light ground in both
-// themes; the dark theme's key is the emerald one approved.
+// themes; the dark theme's key is the accent one approved.
 //
 // **The bars are `Isbn`'s**, one rounded rectangle per run of dark modules, the guards longer;
 // no digits under them, since the number is written beside them at a size that can be read.

@@ -144,7 +144,7 @@ Item {
                         textFormat: Text.PlainText
                         color: line.uncovered ? Theme.alert
                                               : line.progress.state === line.waitingToBeRead ? Theme.inkSoft
-                                                                                              : Theme.emerald
+                                                                                              : Theme.accent
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.caption(12)
                     }
@@ -169,12 +169,12 @@ Item {
                                                               / Math.max(1, line.progress.whole))
                             height: parent.height
                             radius: parent.radius
-                            color: Theme.emerald
+                            color: Theme.accent
                         }
                     }
                 }
 
-                // What the whole was read from — « Complet », « Komga » or « Nu »: a kind of
+                // What the whole was read from — « Complet », « ComicInfo » or « Nu »: a kind of
                 // folder, said once per line, and not where each of its values came from.
                 OriginChip {
                     objectName: line.objectName + "-read"

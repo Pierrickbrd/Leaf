@@ -57,7 +57,7 @@ Item {
             context.beginPath()
             context.arc(middle, middle, radius, -Math.PI / 2,
                         -Math.PI / 2 + part * 2 * Math.PI)
-            context.strokeStyle = Theme.emerald
+            context.strokeStyle = Theme.accent
             context.stroke()
         }
     }
@@ -70,7 +70,7 @@ Item {
         height: 16
         radius: 99
         visible: state.finished
-        color: Theme.emerald
+        color: Theme.accent
         antialiasing: true
     }
 
@@ -84,7 +84,7 @@ Item {
         radius: 1
         rotation: 45
         visible: state.finished
-        color: Theme.onEmerald
+        color: Theme.onAccent
         antialiasing: true
     }
 
@@ -96,7 +96,7 @@ Item {
         radius: 1
         rotation: -45
         visible: state.finished
-        color: Theme.onEmerald
+        color: Theme.onAccent
         antialiasing: true
     }
 
@@ -114,7 +114,7 @@ Item {
             context.lineTo(width / 2 + 3.2, height / 2)
             context.lineTo(width / 2 - 1.8, height / 2 + 3)
             context.closePath()
-            context.fillStyle = Theme.emerald
+            context.fillStyle = Theme.accent
             context.fill()
         }
     }
