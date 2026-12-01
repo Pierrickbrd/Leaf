@@ -17,14 +17,15 @@ namespace {
 
 QString spell(Api::Kind kind)
 {
+    using enum Api::Kind;
     switch (kind) {
-    case Api::Kind::Principal:
+    case Principal:
         return u"principal"_s;
-    case Api::Kind::Reader:
+    case Reader:
         return u"reader"_s;
-    case Api::Kind::Restricted:
+    case Restricted:
         return u"restricted"_s;
-    case Api::Kind::Other:
+    case Other:
         break;
     }
     return u"other"_s;
@@ -44,9 +45,8 @@ QString initialOf(const QString &name)
 {
     if (name.isEmpty())
         return {};
-    const QList<uint> points = name.toUcs4();
-    return QString::fromUcs4(reinterpret_cast<const char32_t *>(points.constData()), 1)
-        .toUpper();
+    const char32_t first = name.toUcs4().constFirst();
+    return QString::fromUcs4(&first, 1).toUpper();
 }
 
 QVariantMap shown(const Api::Profile &profile, bool current)
@@ -60,7 +60,7 @@ QVariantMap shown(const Api::Profile &profile, bool current)
             {u"current"_s, current},
             {u"maxAge"_s, profile.maxAge.value_or(0)},
             {u"rights"_s,
-             QVariantMap{{u"import"_s, !narrow(profile) && profile.rights.import},
+             QVariantMap{{u"import"_s, !narrow(profile) && profile.rights.imports},
                          {u"edit"_s, !narrow(profile) && profile.rights.edit},
                          {u"erase"_s, !narrow(profile) && profile.rights.erase}}}};
 }
@@ -158,7 +158,7 @@ bool Profiles::isRestricted() const
 bool Profiles::canImport() const
 {
     const Api::Profile *it = current();
-    return it && !narrow(*it) && it->rights.import;
+    return it && !narrow(*it) && it->rights.imports;
 }
 
 bool Profiles::canEdit() const
@@ -426,8 +426,8 @@ bool Profiles::failed(const Server::Answer &answer)
     // different thing.
     const bool recovering = std::exchange(m_recovering, false);
     const bool drawing = std::exchange(m_drawing, false);
-    const bool afterNewCode = std::exchange(m_afterNewCode, false);
-    if (drawing && afterNewCode) {
+    if (const bool afterNewCode = std::exchange(m_afterNewCode, false);
+        drawing && afterNewCode) {
         emit recoveryFailed(Words::recoveryNotDrawn(answer.trouble));
         return true;
     }
@@ -658,7 +658,7 @@ void Profiles::devices()
                                          {u"profile"_s, one.profile},
                                          {u"kept"_s, one.kept},
                                          {u"here"_s, one.here},
-                                         {u"seenAt"_s, one.seenAt ? QVariant(*one.seenAt)
+                                         {u"seenAt"_s, one.seenAt.has_value() ? QVariant(*one.seenAt)
                                                                   : QVariant()}});
         }
         emit changed();

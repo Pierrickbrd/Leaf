@@ -18,19 +18,19 @@
 #include <QString>
 
 #include <functional>
+#include <optional>
 #include <type_traits>
 
 class Settings;
 
-class Server : public QObject
+/// What speaks to the server: the key, the library, the queue held while the keyring answers,
+/// the refusals that stop the client, and the signals those raise. Apart from `Server`, which
+/// is the list of questions a screen can ask, because the two grow for different reasons and
+/// one class carrying both was past what a reader can hold at once.
+class Wire : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-
-    /// How many times a cover has been changed from this window, for a picture to be asked for
-    /// again. See `coverChanged`.
-    Q_PROPERTY(int coverStamp READ coverStamp NOTIFY coverStampChanged)
+    QML_ANONYMOUS
 
 public:
     /// The header the key rides on. Spelled once because two different network managers write
@@ -82,13 +82,220 @@ public:
         bool went() const { return trouble.isEmpty(); }
     };
 
-    explicit Server(Settings *settings, QObject *parent = nullptr);
+    explicit Wire(Settings *settings, QObject *parent = nullptr);
 
     /// How long a request may stall — no byte sent or received — before it fails as an
     /// unreachable server. Without one a server that accepted the connection and never
     /// answered held a screen on « loading » for ever. Two minutes by default: a scan or a
     /// large opening answers late, but not silently.
     void setPatience(int milliseconds) { m_patience = milliseconds; }
+
+    /// Where the server is, tidied — for whoever has to build a URL this class will not fetch
+    /// itself. A cover is one: it is drawn by an `Image`, not asked for here.
+    QString address() const;
+
+    /// Runs `then` once `Settings` has loaded: at once if it has, otherwise on the change that
+    /// says so. For what must name the address it speaks to — an address read before the
+    /// keyring answered is empty, and a thing done under it is done under no server at all.
+    /// Dropped with `caller`.
+    void whenLoaded(const QObject *caller, std::function<void()> then) const;
+
+    /// What to make of the bytes that come back. A route that answers with an archive and a
+    /// route that answers with a document are read differently, and nothing else about the
+    /// call changes — so it is one word here rather than a second `send`.
+    enum class Reading { Document, Bytes, Stream };
+
+    /// Whether anything more will be sent.
+    ///
+    /// A refused key is not a hiccup: it stays refused until somebody changes a file, and the
+    /// server counts wrong keys — ten in five minutes and the address is shut out for a
+    /// quarter of an hour. A client that retried a 403 would lock itself out, and with it
+    /// everything else answering from that address.
+    ///
+    /// So one refusal of the key — `403 unknown key`, the only one the server counts — stops
+    /// the client for good, and a 429 stops it until Retry-After. A route refusing this key a
+    /// right it lacks is not counted, and stops nothing: the key still opens the rest. The
+    /// distinction is the whole reason there is no generic "something went wrong, try again".
+    bool stopped() const { return !m_stopped.isEmpty(); }
+
+    /// Why it stopped, in the words the server used. Empty while it will still send.
+    QString whyStopped() const { return m_stopped; }
+
+    /// The address with its edges filed off: a scheme if none was given, no trailing slash.
+    /// Typing `leaf.local:8081` into a box is not a mistake anybody should be corrected for.
+    static QString tidy(const QString &address);
+
+    /// The loopback, the one place plain http is allowed: nothing on it leaves the machine.
+    /// Asked of the host alone, no port, no brackets.
+    static bool loopback(const QString &host);
+
+signals:
+    /// The server refused the key as one it does not know — `403 unknown key`. Not a key
+    /// that lacks a right, nor a library that is shut: this device was removed from it with
+    /// `device revoke`, or never was in it. Said once per refusal, and only for the key this
+    /// device still holds; whoever listens decides what forgetting means — see `Bond`.
+    void keyUnknown();
+    /// Some route answered `409 choose a profile`: the profile this device sat on was deleted,
+    /// and the server refuses everything but « Qui lit ? » until it chooses. Said by whichever
+    /// request met it first — the shelf, a cover, a progress write — because no screen knows
+    /// it is the one that will; whoever listens (`Profiles`) turns it into the question.
+    /// Said once per refusal, for the key still held only, like `keyUnknown`.
+    void mustChoose();
+    /// A request that reads the common library was answered 423: sealed, and nothing has opened
+    /// it. Said once per refusal while the request's library is still the one on screen.
+    void commonShut();
+    /// The same, 503: its index is being built.
+    void commonOpening();
+    /// A request that named the personal library was answered 423: the server let go of its key
+    /// (thirty minutes without a request), and it is closed.
+    void personalShut();
+
+
+protected:
+    /// One request, as the five things that make it. Grouped rather than passed loose: they
+    /// travel together everywhere — the queue holds them, the drain replays them — and a
+    /// function taking eight arguments is a call site where two of them get swapped.
+    struct Sending {
+        /// `GET`, `POST`, `PATCH`, `PUT` or `DELETE`.
+        QByteArray verb;
+        QString path;
+        /// Encoded, and named so, for what `Waiting::encodedQuery` says of it. A `QUrlQuery`
+        /// here would also make a request a thing that cannot promise a `noexcept` move: it
+        /// declares a copy and no move, so moving one copies it, and a copy can throw.
+        QString query;
+        QByteArray body;
+        /// What a PUT carries beyond the key: the range its body starts at.
+        QByteArray range;
+        /// Part of a file, sent as octets; everything else this client sends is JSON. Said by
+        /// the caller rather than read off the verb, since `set` is a PUT that carries a
+        /// document — the one PUT in the contract that is not part of a file.
+        bool octets = false;
+        /// Where the pieces of the answer go, for a download too big to hold. Empty for
+        /// everything else.
+        std::function<bool(const QByteArray &)> chunks = {};
+    };
+    static_assert(std::is_nothrow_move_constructible_v<Sending>,
+                  "a request has to move without throwing: a held one is relocated with it");
+
+    void send(const Sending &what, const QObject *caller,
+              std::function<void(const Answer &)> then,
+              Reading reading = Reading::Document);
+
+private:
+    Gate m_gate = Gate::Open;
+
+    /// A request made before `Settings` had finished loading, kept until it can be sent.
+    ///
+    /// A keyring is a service: for the first moments of a run there is no address, and no
+    /// answer worth giving either. Held here rather than refused, because a refusal is
+    /// final — a screen told "Leaf is still looking" had nothing to tell it the looking had
+    /// ended half a second later, and stayed on that sentence for the rest of the session.
+    ///
+    /// It is emptied on the next `Settings::changed`, which `Settings` emits however the
+    /// keyring went — refused included — so nothing is held for ever.
+    ///
+    /// Bounded, and watched. A request held here is one nobody has answered yet, so the two
+    /// things a queue can do wrong are both open: a caller that retries on a timer while
+    /// `loaded()` is false appends every time and nothing ever leaves, and a caller destroyed
+    /// while its request waits is a `std::function` holding a `this` that the drain would
+    /// call. Before this branch neither could happen, because an unloaded client answered on
+    /// the spot and no request outlived the call that made it.
+    struct Waiting {
+        /// `GET` or `POST`. Held rather than assumed: a command held back until the keyring
+        /// answers and then replayed as a question would silently do nothing.
+        QByteArray verb;
+        QString path;
+        /// Encoded, and named so — not a `QUrlQuery`, and not a query anybody can read.
+        ///
+        /// `QUrlQuery` declares a copy constructor, a copy assignment and a destructor, and
+        /// no move constructor — so moving one calls the copy, which Qt does not mark
+        /// `noexcept`. Held by value in a `QList` that grows, that is a relocation which may
+        /// throw while it is carrying up to thirty-two `std::function`s, each holding a
+        /// screen's `this`. The round trip costs nothing: measured on the very string this
+        /// file was written for, `q=Haiky%C5%AB%20!!%20%26%20l'%C3%A9t%C3%A9` parses back
+        /// equal to the query it came from, ampersand included.
+        QString encodedQuery;
+        QByteArray body;
+        /// What a PUT carries beyond the key: the range its body starts at. Held with the
+        /// rest, because a transfer replayed after the keyring answers and stripped of its
+        /// offset would write the middle of a volume over its beginning.
+        QByteArray range;
+        /// Whether the body is part of a file rather than a document. Held for `range`'s reason:
+        /// a transfer replayed as JSON is refused by a server reading the type it was sent.
+        bool octets = false;
+        /// Whether the answer is a document or a file. Held with the rest: a download held
+        /// back until the keyring answers and then replayed as a document would come back
+        /// « unreadable », which is the one thing it is not.
+        Reading reading = Reading::Document;
+        QPointer<const QObject> caller;
+        std::function<void(const Answer &)> then;
+    };
+
+    /// Checked, not assumed. Every member above promises a `noexcept` move, so `QList`
+    /// relocates the queue rather than copying it. A member added later that does not
+    /// promise it fails this line, instead of failing the next time the queue grows.
+    static_assert(std::is_nothrow_move_constructible_v<Waiting>,
+                  "a held request has to move without throwing: QList relocates them");
+
+    /// What one request that went out remembers for when it comes back. Held whole, in one
+    /// place, because the answer's bookkeeping needs the key and the address it left under,
+    /// not the ones in force by then.
+    struct Flight {
+        Sending what;
+        QPointer<const QObject> alive;
+        Reading reading = Reading::Document;
+        QString library;
+        QString key;
+        QString sentTo;
+        std::function<void(const Answer &)> then;
+    };
+    static_assert(std::is_nothrow_move_constructible_v<Flight>,
+                  "a request in flight has to move without throwing");
+
+    /// The answer a request is owed without anything being sent, or nothing when it may go.
+    std::optional<Answer> refusedAtOnce(const Sending &what) const;
+    /// Keeps `what` until `Settings` has loaded, or says why it cannot. True when it did either,
+    /// and `then` is moved from only when it was kept.
+    bool holdUntilLoaded(const Sending &what, const QPointer<const QObject> &alive,
+                         std::function<void(const Answer &)> &then, Reading reading);
+    /// The answer owed for an address that cannot be sent to, or nothing when it can.
+    std::optional<Answer> unusableAddress(const QString &address) const;
+    /// Puts on `request` what every request carries: the key, the library, the redirect policy,
+    /// the timeout and, for a body, its type and range.
+    void dress(class QNetworkRequest &request, const Sending &what, const QString &library) const;
+    /// What a request does once it came back, before its caller hears of it.
+    void finished(class QNetworkReply *reply, const Flight &flight);
+    /// This client's own bookkeeping on an answer, which stands whoever asked.
+    void keepAccount(const class QNetworkReply *reply, const Answer &answer,
+                     const Flight &flight);
+
+    Answer read(class QNetworkReply *reply, Reading reading) const;
+
+    /// Guarded: the engine tears its singletons down in an order nobody promised, and a reader
+    /// closing writes its page through this on the way out — after the settings are gone, that
+    /// write has nobody to ask and says nothing.
+    QPointer<Settings> m_settings;
+    QNetworkAccessManager m_network;
+    /// How long a transfer may go without a byte either way before it is given up.
+    int m_patience = 120000;
+    /// Empty while it will still send. Set by a refusal, cleared when the key changes.
+    QString m_stopped;
+    QDateTime m_notBefore;
+    QList<Waiting> m_waiting;
+};
+
+class Server : public Wire
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    /// How many times a cover has been changed from this window, for a picture to be asked for
+    /// again. See `coverChanged`.
+    Q_PROPERTY(int coverStamp READ coverStamp NOTIFY coverStampChanged)
+
+public:
+    using Wire::Wire;
 
     /// The one instance the application talks through, built by the engine from the `Settings`
     /// singleton.
@@ -99,17 +306,7 @@ public:
     /// the address out for a quarter of an hour.
     static Server *create(QQmlEngine *engine, QJSEngine *);
 
-    /// Where the server is, tidied — for whoever has to build a URL this class will not fetch
-    /// itself. A cover is one: it is drawn by an `Image`, not asked for here.
-    QString address() const;
-
     int coverStamp() const { return m_coverStamp; }
-
-    /// Runs `then` once `Settings` has loaded: at once if it has, otherwise on the change that
-    /// says so. For what must name the address it speaks to — an address read before the
-    /// keyring answered is empty, and a thing done under it is done under no server at all.
-    /// Dropped with `caller`.
-    void whenLoaded(const QObject *caller, std::function<void()> then) const;
 
     /// A cover was chosen, replaced or taken back, and every picture of a cover is now asked for
     /// again.
@@ -193,27 +390,6 @@ public:
     void set(const QString &path, const QByteArray &body, const QObject *caller,
              std::function<void(const Answer &)> then);
 
-    /// What to make of the bytes that come back. A route that answers with an archive and a
-    /// route that answers with a document are read differently, and nothing else about the
-    /// call changes — so it is one word here rather than a second `send`.
-    enum class Reading { Document, Bytes, Stream };
-
-    /// Whether anything more will be sent.
-    ///
-    /// A refused key is not a hiccup: it stays refused until somebody changes a file, and the
-    /// server counts wrong keys — ten in five minutes and the address is shut out for a
-    /// quarter of an hour. A client that retried a 403 would lock itself out, and with it
-    /// everything else answering from that address.
-    ///
-    /// So one refusal of the key — `403 unknown key`, the only one the server counts — stops
-    /// the client for good, and a 429 stops it until Retry-After. A route refusing this key a
-    /// right it lacks is not counted, and stops nothing: the key still opens the rest. The
-    /// distinction is the whole reason there is no generic "something went wrong, try again".
-    bool stopped() const { return !m_stopped.isEmpty(); }
-
-    /// Why it stopped, in the words the server used. Empty while it will still send.
-    QString whyStopped() const { return m_stopped; }
-
     /// Changes part of something that is already there. The verb the contract uses wherever
     /// a screen edits one field of many — a reading state, a sidecar — and never the one that
     /// creates. `sendCustomRequest` carries it, as it carries DELETE.
@@ -233,129 +409,13 @@ public:
     void remove(const QString &path, const QByteArray &body, const QObject *caller,
                 std::function<void(const Answer &)> then);
 
-    /// The address with its edges filed off: a scheme if none was given, no trailing slash.
-    /// Typing `leaf.local:8081` into a box is not a mistake anybody should be corrected for.
-    static QString tidy(const QString &address);
-
-    /// The loopback, the one place plain http is allowed: nothing on it leaves the machine.
-    /// Asked of the host alone, no port, no brackets.
-    static bool loopback(const QString &host);
-
     /// An identifier as one segment of a path. They come from the server and are put into
     /// addresses the key rides to: one holding `/`, `..` or `?` would name another route.
     static QString segment(const QString &id);
 
 signals:
     void coverStampChanged();
-    /// The server refused the key as one it does not know — `403 unknown key`. Not a key
-    /// that lacks a right, nor a library that is shut: this device was removed from it with
-    /// `device revoke`, or never was in it. Said once per refusal, and only for the key this
-    /// device still holds; whoever listens decides what forgetting means — see `Bond`.
-    void keyUnknown();
-    /// Some route answered `409 choose a profile`: the profile this device sat on was deleted,
-    /// and the server refuses everything but « Qui lit ? » until it chooses. Said by whichever
-    /// request met it first — the shelf, a cover, a progress write — because no screen knows
-    /// it is the one that will; whoever listens (`Profiles`) turns it into the question.
-    /// Said once per refusal, for the key still held only, like `keyUnknown`.
-    void mustChoose();
-    /// A request that reads the common library was answered 423: sealed, and nothing has opened
-    /// it. Said once per refusal while the request's library is still the one on screen.
-    void commonShut();
-    /// The same, 503: its index is being built.
-    void commonOpening();
-    /// A request that named the personal library was answered 423: the server let go of its key
-    /// (thirty minutes without a request), and it is closed.
-    void personalShut();
 
 private:
-    Gate m_gate = Gate::Open;
     int m_coverStamp = 0;
-
-    /// A request made before `Settings` had finished loading, kept until it can be sent.
-    ///
-    /// A keyring is a service: for the first moments of a run there is no address, and no
-    /// answer worth giving either. Held here rather than refused, because a refusal is
-    /// final — a screen told "Leaf is still looking" had nothing to tell it the looking had
-    /// ended half a second later, and stayed on that sentence for the rest of the session.
-    ///
-    /// It is emptied on the next `Settings::changed`, which `Settings` emits however the
-    /// keyring went — refused included — so nothing is held for ever.
-    ///
-    /// Bounded, and watched. A request held here is one nobody has answered yet, so the two
-    /// things a queue can do wrong are both open: a caller that retries on a timer while
-    /// `loaded()` is false appends every time and nothing ever leaves, and a caller destroyed
-    /// while its request waits is a `std::function` holding a `this` that the drain would
-    /// call. Before this branch neither could happen, because an unloaded client answered on
-    /// the spot and no request outlived the call that made it.
-    struct Waiting {
-        /// `GET` or `POST`. Held rather than assumed: a command held back until the keyring
-        /// answers and then replayed as a question would silently do nothing.
-        QByteArray verb;
-        QString path;
-        /// Encoded, and named so — not a `QUrlQuery`, and not a query anybody can read.
-        ///
-        /// `QUrlQuery` declares a copy constructor, a copy assignment and a destructor, and
-        /// no move constructor — so moving one calls the copy, which Qt does not mark
-        /// `noexcept`. Held by value in a `QList` that grows, that is a relocation which may
-        /// throw while it is carrying up to thirty-two `std::function`s, each holding a
-        /// screen's `this`. The round trip costs nothing: measured on the very string this
-        /// file was written for, `q=Haiky%C5%AB%20!!%20%26%20l'%C3%A9t%C3%A9` parses back
-        /// equal to the query it came from, ampersand included.
-        QString encodedQuery;
-        QByteArray body;
-        /// What a PUT carries beyond the key: the range its body starts at. Held with the
-        /// rest, because a transfer replayed after the keyring answers and stripped of its
-        /// offset would write the middle of a volume over its beginning.
-        QByteArray range;
-        /// Whether the body is part of a file rather than a document. Held for `range`'s reason:
-        /// a transfer replayed as JSON is refused by a server reading the type it was sent.
-        bool octets = false;
-        /// Whether the answer is a document or a file. Held with the rest: a download held
-        /// back until the keyring answers and then replayed as a document would come back
-        /// « unreadable », which is the one thing it is not.
-        Reading reading = Reading::Document;
-        QPointer<const QObject> caller;
-        std::function<void(const Answer &)> then;
-    };
-
-    /// Checked, not assumed. Every member above promises a `noexcept` move, so `QList`
-    /// relocates the queue rather than copying it. A member added later that does not
-    /// promise it fails this line, instead of failing the next time the queue grows.
-    static_assert(std::is_nothrow_move_constructible_v<Waiting>,
-                  "a held request has to move without throwing: QList relocates them");
-
-    /// One request, as the five things that make it. Grouped rather than passed loose: they
-    /// travel together everywhere — the queue holds them, the drain replays them — and a
-    /// function taking eight arguments is a call site where two of them get swapped.
-    struct Sending {
-        /// `GET`, `POST`, `PATCH`, `PUT` or `DELETE`.
-        QByteArray verb;
-        QString path;
-        QUrlQuery query;
-        QByteArray body;
-        /// What a PUT carries beyond the key: the range its body starts at.
-        QByteArray range;
-        /// Part of a file, sent as octets; everything else this client sends is JSON. Said by
-        /// the caller rather than read off the verb, since `set` is a PUT that carries a
-        /// document — the one PUT in the contract that is not part of a file.
-        bool octets = false;
-        /// Where the pieces of the answer go, for a download too big to hold. Empty for
-        /// everything else.
-        std::function<bool(const QByteArray &)> chunks = {};
-    };
-
-    void send(const Sending &what, const QObject *caller,
-              std::function<void(const Answer &)> then,
-              Reading reading = Reading::Document);
-
-    Answer read(class QNetworkReply *reply, Reading reading) const;
-
-    Settings *m_settings;
-    QNetworkAccessManager m_network;
-    /// How long a transfer may go without a byte either way before it is given up.
-    int m_patience = 120000;
-    /// Empty while it will still send. Set by a refusal, cleared when the key changes.
-    QString m_stopped;
-    QDateTime m_notBefore;
-    QList<Waiting> m_waiting;
 };

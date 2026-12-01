@@ -334,9 +334,9 @@ bool Preferences::concerns(Warns which) const
 {
     using enum Warns;
     switch (which) {
-    case Imports: return m_concernsImports;
-    case Scans: return m_concernsScans;
-    case Downloads: return m_concernsDownloads;
+    case Imports: return m_concerned.imports;
+    case Scans: return m_concerned.scans;
+    case Downloads: return m_concerned.downloads;
     case Failures: break;
     }
     return true;
@@ -344,12 +344,12 @@ bool Preferences::concerns(Warns which) const
 
 void Preferences::concern(bool imports, bool scans, bool downloads)
 {
-    if (imports == m_concernsImports && scans == m_concernsScans
-        && downloads == m_concernsDownloads)
+    if (imports == m_concerned.imports && scans == m_concerned.scans
+        && downloads == m_concerned.downloads)
         return;
-    m_concernsImports = imports;
-    m_concernsScans = scans;
-    m_concernsDownloads = downloads;
+    m_concerned.imports = imports;
+    m_concerned.scans = scans;
+    m_concerned.downloads = downloads;
     emit changed();
 }
 

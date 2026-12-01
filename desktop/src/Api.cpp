@@ -717,23 +717,25 @@ Kind kind(const QString &word)
 
 CodeScope codeScope(const QString &word)
 {
+    using enum CodeScope;
     if (word == u"restricted"_s)
-        return CodeScope::Restricted;
+        return Restricted;
     if (word == u"everything"_s)
-        return CodeScope::Everything;
+        return Everything;
     // `none` and any word not taught: no code is the one reading that asks nothing of a
     // reader, and a server that grew a fourth scope is still guarding with it.
-    return CodeScope::None;
+    return None;
 }
 
 QString spell(CodeScope value)
 {
+    using enum CodeScope;
     switch (value) {
-    case CodeScope::Restricted:
+    case Restricted:
         return QStringLiteral("restricted");
-    case CodeScope::Everything:
+    case Everything:
         return QStringLiteral("everything");
-    case CodeScope::None:
+    case None:
         break;
     }
     return QStringLiteral("none");
@@ -744,7 +746,7 @@ Read<ProfileRights> rights(const QJsonObject &from)
     Fields field(from);
     ProfileRights said;
 
-    said.import = field.flag(u"import"_s);
+    said.imports = field.flag(u"import"_s);
     said.edit = field.flag(u"edit"_s);
     said.erase = field.flag(u"delete"_s);
     if (field.broken())
@@ -920,7 +922,7 @@ QString groupedKey(const QString &key)
 std::optional<QString> typedKey(const QString &typed)
 {
     // Crockford's alphabet, as the server's: no letter that reads as a digit.
-    static const QString symbols = QStringLiteral("0123456789ABCDEFGHJKMNPQRSTVWXYZ");
+    static const auto symbols = QStringLiteral("0123456789ABCDEFGHJKMNPQRSTVWXYZ");
     QString bare;
     for (const QChar c : typed) {
         if (c == u'-' || c.isSpace())
@@ -1064,9 +1066,9 @@ Read<UpNext> upNext(const QJsonObject &from)
         if (chapter.isObject()) {
             // Named, not a temporary: Fields keeps a reference to what it reads.
             const QJsonObject inChapter = chapter.toObject();
-            Fields inside(inChapter);
-            card.chapterLabel = inside.maybeText(u"label"_s);
-            card.chapterTitle = inside.maybeText(u"title"_s);
+            Fields within(inChapter);
+            card.chapterLabel = within.maybeText(u"label"_s);
+            card.chapterTitle = within.maybeText(u"title"_s);
         }
     }
 

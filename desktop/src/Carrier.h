@@ -76,13 +76,77 @@ protected:
     static bool asksToBeChecked(const Card &card);
 };
 
-class Carrier final : public QObject, public Cargo
+/// Where the cards are, and the few things that change one of them without asking anybody:
+/// finding a row, announcing it, and the bookkeeping of a lane whose file or chunk landed.
+///
+/// A base of `Carrier` and not a part of it for the reason `Cargo` is one: `cpp:S1448` counted
+/// thirty-seven methods on the carrier, and these are the ones that read or write the model's
+/// rows and call nothing else the carrier owns — no server, no timer, no queue. The model
+/// itself stays private here and is reached by `model()`, so a derived class cannot be handed
+/// a different one.
+class Roster : public QObject, public Cargo
+{
+public:
+    using Stage = Card::Stage;
+
+    explicit Roster(Imports *of);
+
+    /// The row of the card at `path`, or -1.
+    int rowOf(const QString &path) const;
+
+    /// The row of the card holding the one sending slot — sending or filing — or -1.
+    int holding() const;
+
+    /// Tells the model that the card at `row` changed, and that the list did: a screen never
+    /// has to sort or recount what it is handed.
+    void announce(int row) const;
+
+protected:
+    /// The model this carries for, and the one copy of the cards. Never null: it is the
+    /// object that made this one, and it outlives it by construction.
+    Imports *model() const { return m_of; }
+
+    /// What an answer that comes back for one lane needs to find that lane again.
+    struct LaneAsk {
+        QString path;
+        int lane;
+        int epoch;
+        int index;
+    };
+
+    /// The row an answer for `ask` belongs to, or -1 when there is nobody to tell: the card is
+    /// gone, or the lane was started over since — sent under a sending that has stopped and
+    /// begun again, an answer lands on the lane it was not asked of.
+    int rowOfLane(const LaneAsk &ask) const;
+
+    /// Only `describe`, `described` and `hashedSoFar` use this — the rest of the queue
+    /// still finds its row by `path`, matching every request the server itself tracks by
+    /// path. Narrowing the walk alone to `token` is the whole of what this round fixes;
+    /// widening it to every network callback here would be a much bigger change than one
+    /// commit correcting the checking count should carry.
+    int rowOfToken(quint64 token) const;
+
+    /// Gives `lane` the next file still to send, unless it has one already. False when there
+    /// is none left to give.
+    bool takeUp(int row, int lane) const;
+
+    /// One chunk of `lane`'s file arrived, and what that changes; the file is whole when the
+    /// last one has. Out of the callback that used to hold it because a lambda long enough to
+    /// carry its own reasoning is a function that has not been given a name.
+    void chunkLanded(int row, int lane, qint64 went, qint64 whole) const;
+
+    /// `lane`'s file is whole on the server: the lane is free for the next one.
+    void fileLanded(int row, int lane) const;
+
+private:
+    Imports *m_of;
+};
+
+class Carrier final : public Roster
 {
     Q_OBJECT
 
 public:
-    using Stage = Card::Stage;
-
     explicit Carrier(Imports *of, Server *server);
 
     // ——— What the model asks of it —————————————————————————————————————————
@@ -96,7 +160,7 @@ public:
     /// request, and the model makes none.
     void abandon(int row);
 
-    void ask(int row);
+    void ask(int row) const;
 
     /// A row for one thing `offer` found, folder or file — the model insert lives here once
     /// rather than twice.
@@ -122,15 +186,7 @@ public:
     /// the card announced again, still on the list.
     void restart(int row);
 
-    void settle(int row, Stage stage, const QString &trouble = {});
-
-    /// Moves a row, telling the model. The queue's order is the model's order, so that a
-    /// screen never has to sort what it is handed.
-    int rowOf(const QString &path) const;
-
-    int holding() const;
-
-    void announce(int row);
+    void settle(int row, Stage stage, const QString &trouble = {}) const;
 
     /// Drops the card's session and announces the folder again, carrying what was corrected
     /// since. `DELETE /import/{id}` first: the server remembers the rewrites a session was
@@ -168,7 +224,7 @@ private:
     /// once crashed this client in one launch out of five, and that a raw
     /// `QMetaObject::invokeMethod` from that same pool would have repeated in a new shape.
     /// `token`, for the same reason `described` takes one rather than a path.
-    void hashedSoFar(quint64 token, qint64 done);
+    void hashedSoFar(quint64 token, qint64 done) const;
 
     void announceFolder(int row, const Manifest::Folder &tree);
 
@@ -178,7 +234,7 @@ private:
     /// is. `abandon` and `reannounce` both end here when their `DELETE` is refused and the
     /// row is already gone: the session it named is still on the server, and a refusal said
     /// to nobody is the box of bytes nothing afterwards would sweep up.
-    void cameBack(Card kept);
+    void cameBack(Card kept) const;
 
     void sendMoreOfFolder(int row);
 
@@ -191,19 +247,17 @@ private:
     /// Starts, or carries on, the file of one lane: false when the card failed doing so.
     bool startLane(int row, int lane);
 
-    /// One chunk of `lane`'s file arrived, and what that changes; the file is whole when the
-    /// last one has. Out of the callback that used to hold it because a lambda long enough to
-    /// carry its own reasoning is a function that has not been given a name.
-    void chunkLanded(int row, int lane, qint64 went, qint64 whole);
-
-    /// `lane`'s file is whole on the server: the lane is free for the next one.
-    void fileLanded(int row, int lane);
+    /// What the server answered for a chunk of `ask`'s lane.
+    void chunkAnswered(const LaneAsk &ask, qint64 went, qint64 whole, const Server::Answer &answer);
 
     /// The server holds less of `lane`'s file than was sent: asks how much and goes on from
     /// there.
     void resumeFrom(int row, int lane);
 
-    void took(const QString &path, const Server::Answer &answer);
+    /// What the server said it holds of the file `ask` names.
+    void resumeAnswered(const LaneAsk &ask, const Server::Answer &answer);
+
+    void took(const QString &path, const Server::Answer &answer) const;
 
     void sendMore(int row);
 
@@ -213,16 +267,6 @@ private:
     /// will not mend it.
     void retryLater(int row, const Server::Answer &answer);
 
-    /// Only `describe`, `described` and `hashedSoFar` use this — the rest of the queue
-    /// still finds its row by `path`, matching every request the server itself tracks by
-    /// path. Narrowing the walk alone to `token` is the whole of what this round fixes;
-    /// widening it to every network callback here would be a much bigger change than one
-    /// commit correcting the checking count should carry.
-    int rowOfToken(quint64 token) const;
-
-    /// The model this carries for, and the one copy of the cards. Never null: it is the
-    /// object that made this one, and it outlives it by construction.
-    Imports *m_of;
     Server *m_server;
     /// Set while a folder is being walked, so `describeNext` never starts a second one.
     bool m_describing = false;

@@ -24,9 +24,6 @@ const QString FingerprintName = QStringLiteral("fingerprint");
 const QString DeviceName = QStringLiteral("name");
 const QString LinkedName = QStringLiteral("linked");
 
-/// See `refuseTheKeyringForTests`.
-bool keyringRefused = false;
-
 /// Lowercase and trimmed, whether handed in or read back: `Pinning` compares the whole
 /// string, and a pin typed in capitals is the same pin.
 QString normalised(const QString &fingerprint)
@@ -108,7 +105,7 @@ void Settings::setFingerprint(const QString &fingerprint)
 void Settings::refuseTheKeyringForTests(bool refuse)
 {
     // Inert outside test mode, so that nothing a real run does can turn the keyring off.
-    keyringRefused = refuse && QStandardPaths::isTestModeEnabled();
+    s_keyringRefused = refuse && QStandardPaths::isTestModeEnabled();
 }
 
 void Settings::putBackInTheKeyring(const QString &key)
@@ -139,7 +136,8 @@ bool Settings::refusedByEnvironment()
     return true;
 }
 
-bool Settings::write(const std::function<void(QSettings &)> &edit)
+template <typename Edit>
+bool Settings::write(const Edit &edit)
 {
     const QString path = configurationFile();
     const auto ownerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
@@ -192,11 +190,11 @@ void Settings::remember(const QUrl &address, const QString &fingerprint, const Q
     }
     const quint64 generation = ++m_generation;
 
-    if (keyringRefused && QStandardPaths::isTestModeEnabled()) {
+    if (s_keyringRefused && QStandardPaths::isTestModeEnabled()) {
         // Queued, so that the test sees the same order as a real refusal: after this returns.
         QMetaObject::invokeMethod(
             this,
-            [=, this] {
+            [this, generation, address, fingerprint, key, deviceName, linkedAt] {
                 if (generation == m_generation) {
                     keyStored(false, address, fingerprint, key, deviceName, linkedAt);
                 }
@@ -213,7 +211,8 @@ void Settings::remember(const QUrl &address, const QString &fingerprint, const Q
     owned->setTextData(key);
     const auto *job = owned.get();
     QPointer<Settings> alive(this);
-    connect(job, &QKeychain::Job::finished, job, [=, this] {
+    connect(job, &QKeychain::Job::finished, job,
+            [this, job, alive, generation, address, fingerprint, key, deviceName, linkedAt] {
         // Overtaken by a `forget` or a later `remember`: whatever this one meant to write is
         // no longer what the person asked for.
         if (!alive || generation != m_generation) {
@@ -233,16 +232,17 @@ void Settings::keyStored(bool accepted, const QUrl &address, const QString &fing
     // What the keyring held before this link, if the key lived there: put back should the
     // file refuse the address that goes with the new one.
     const QString before = m_storage == Storage::Keyring ? m_key : QString();
-    const bool written = write([&](QSettings &file) {
-        file.setValue(AddressName, address.toString());
-        put(file, FingerprintName, pin);
-        put(file, DeviceName, deviceName);
-        put(file, LinkedName, linkedAt.isValid() ? linkedAt.toUTC().toString(Qt::ISODate)
-                                                 : QString());
-        // In the file only when the keyring would not take it — and taken out of the file
-        // when it did, so a key from an earlier fallback is not left lying beside it.
-        put(file, KeyName, accepted ? QString() : key);
-    });
+    const bool written =
+        write([&address, &pin, &deviceName, &linkedAt, &key, accepted](QSettings &file) {
+            file.setValue(AddressName, address.toString());
+            put(file, FingerprintName, pin);
+            put(file, DeviceName, deviceName);
+            put(file, LinkedName, linkedAt.isValid() ? linkedAt.toUTC().toString(Qt::ISODate)
+                                                     : QString());
+            // In the file only when the keyring would not take it — and taken out of the file
+            // when it did, so a key from an earlier fallback is not left lying beside it.
+            put(file, KeyName, accepted ? QString() : key);
+        });
 
     if (!written) {
         // Nothing adopted, nothing announced — `trouble` has said why. A new key left in the
@@ -270,7 +270,7 @@ void Settings::keyStored(bool accepted, const QUrl &address, const QString &fing
 
 void Settings::rename(const QString &deviceName)
 {
-    if (!write([&](QSettings &file) { put(file, DeviceName, deviceName); })) {
+    if (!write([&deviceName](QSettings &file) { put(file, DeviceName, deviceName); })) {
         return;
     }
     m_deviceName = deviceName;
@@ -283,7 +283,7 @@ void Settings::moveTo(const QUrl &address, const QString &fingerprint)
         return;
     }
     const QString pin = normalised(fingerprint);
-    if (!write([&](QSettings &file) {
+    if (!write([&address, &pin](QSettings &file) {
             file.setValue(AddressName, address.toString());
             put(file, FingerprintName, pin);
         })) {
@@ -303,14 +303,16 @@ void Settings::forget()
     }
     // The file first, and nothing else changes if it refuses: a screen saying « délié »
     // over a leaf.conf that still holds the key would be lying. `trouble` says why.
-    if (QFile::exists(configurationFile())
-        && !write([](QSettings &file) {
-               for (const QString &name :
-                    {AddressName, KeyName, FingerprintName, DeviceName, LinkedName}) {
-                   file.remove(name);
-               }
-           })) {
-        return;
+    if (QFile::exists(configurationFile())) {
+        const bool cleared = write([](QSettings &file) {
+            for (const QString &name :
+                 {AddressName, KeyName, FingerprintName, DeviceName, LinkedName}) {
+                file.remove(name);
+            }
+        });
+        if (!cleared) {
+            return;
+        }
     }
     const quint64 generation = ++m_generation;
     const bool wasInTheKeyring = m_storage == Storage::Keyring;
@@ -499,8 +501,7 @@ void Settings::fromFile()
     // keyring refused it, so the keyring's can only be older: linked once with the keyring
     // open, then again with it locked, the keyring still held the first server's key, and
     // reading it first sent that key to the second server.
-    const QString filed = file.value(KeyName).toString().trimmed();
-    if (!filed.isEmpty()) {
+    if (const QString filed = file.value(KeyName).toString().trimmed(); !filed.isEmpty()) {
         m_key = filed;
         m_storage = Storage::ProtectedFile;
     }

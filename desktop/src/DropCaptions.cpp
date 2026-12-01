@@ -3,6 +3,8 @@
 #include "Card.h"
 #include "Words.h"
 
+#include <utility>
+
 using namespace Qt::StringLiterals;
 
 DropCaptions::DropCaptions(QObject *parent)
@@ -145,7 +147,9 @@ QString DropCaptions::dropProgressLabel(const QVariantMap &counts) const
                                 counts.value(u"hashing"_s).toBool(),
                                 counts.value(u"deciding"_s).toInt(),
                                 counts.value(u"listed"_s).toInt(),
-                                Words::Entries(counts.value(u"entries"_s,
-                                                            int(Words::Entries::Volumes))
+                                Words::Entries(counts
+                                                   .value(u"entries"_s,
+                                                          std::to_underlying(
+                                                              Words::Entries::Volumes))
                                                    .toInt())});
 }

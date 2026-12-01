@@ -1020,9 +1020,10 @@ enum class Kind { Principal, Reader, Restricted, Other };
 enum class CodeScope { None, Restricted, Everything };
 
 /// Always the three, for every profile: all true for the principal, all false for a
-/// restricted one. `erase` is the contract's `delete`, which is a keyword here.
+/// restricted one. `erase` is the contract's `delete` and `imports` its `import`: both are
+/// keywords here.
 struct ProfileRights {
-    bool import = false;
+    bool imports = false;
     bool edit = false;
     bool erase = false;
 };

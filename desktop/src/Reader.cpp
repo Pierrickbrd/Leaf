@@ -14,6 +14,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 using namespace Qt::StringLiterals;
 
@@ -38,10 +39,12 @@ constexpr int NearTheEnd = 3;
 /// of a strip whose pages are long.
 constexpr int AheadOfAChapter = 3;
 
-static_assert(int(Reader::Direction::LeftToRight) == int(Api::ReadingDirection::LeftToRight)
-                  && int(Reader::Direction::RightToLeft)
-                         == int(Api::ReadingDirection::RightToLeft)
-                  && int(Reader::Direction::Vertical) == int(Api::ReadingDirection::Vertical),
+static_assert(std::to_underlying(Reader::Direction::LeftToRight)
+                      == std::to_underlying(Api::ReadingDirection::LeftToRight)
+                  && std::to_underlying(Reader::Direction::RightToLeft)
+                         == std::to_underlying(Api::ReadingDirection::RightToLeft)
+                  && std::to_underlying(Reader::Direction::Vertical)
+                         == std::to_underlying(Api::ReadingDirection::Vertical),
               "QML compares Reader.direction with Reader.Direction: the two must agree");
 
 /// Every element of an array answer, or the first reason one of them is not what it says.
@@ -79,7 +82,7 @@ QString seriesPath(const QString &id)
 
 QString entryName(const Api::Entry &one)
 {
-    if (!one.number)
+    if (!one.number.has_value())
         return one.title.value_or(QString());
     return one.kind == Api::Entry::Kind::Chapter ? Words::readerChapter(*one.number)
                                                  : Words::readerVolume(*one.number);
@@ -185,21 +188,23 @@ int Reader::secondPage() const
 int Reader::direction() const
 {
     if (m_series && m_series->readingDirectionChosen)
-        return int(*m_series->readingDirectionChosen);
+        return std::to_underlying(*m_series->readingDirectionChosen);
     if (m_series && m_series->readingDirection)
-        return int(*m_series->readingDirection);
-    return int(Api::ReadingDirection::LeftToRight);
+        return std::to_underlying(*m_series->readingDirection);
+    return std::to_underlying(Api::ReadingDirection::LeftToRight);
 }
 
 int Reader::declaredDirection() const
 {
-    return m_series && m_series->readingDirection ? int(*m_series->readingDirection) : -1;
+    return m_series && m_series->readingDirection
+               ? std::to_underlying(*m_series->readingDirection)
+               : -1;
 }
 
 int Reader::chosenDirection() const
 {
     return m_series && m_series->readingDirectionChosen
-               ? int(*m_series->readingDirectionChosen)
+               ? std::to_underlying(*m_series->readingDirectionChosen)
                : -1;
 }
 
@@ -211,8 +216,9 @@ bool Reader::webtoon() const
 int Reader::noun() const
 {
     if (!m_entry)
-        return int(Words::Noun::Volume);
-    return int(Words::nounOf(m_entry->kind, m_series ? m_series->medium : std::nullopt));
+        return std::to_underlying(Words::Noun::Volume);
+    return std::to_underlying(
+        Words::nounOf(m_entry->kind, m_series ? m_series->medium : std::nullopt));
 }
 
 bool Reader::chapterEntry() const
@@ -240,6 +246,11 @@ QVariantMap Reader::volume() const
         return {};
     const int shown = std::max(firstPage(), secondPage());
     const bool finished = m_finishedBefore && !m_moved;
+    qreal howFar = 0.0;
+    if (finished)
+        howFar = 1.0;
+    else if (pageCount() > 0)
+        howFar = std::clamp(qreal(std::max(0, shown)) / pageCount(), 0.0, 1.0);
     QVariantMap about{{u"cover"_s, m_server->address() + entryPath(m_entry->id) + u"/cover"_s},
                       {u"pageCount"_s, pageCount()},
                       {u"page"_s, firstPage() + 1},
@@ -248,11 +259,7 @@ QVariantMap Reader::volume() const
                       // The shelf's own count (`Entries`): the page index over the pages, and
                       // full once finished — so the bar here and the row on the series page
                       // never disagree by a page about one record.
-                      {u"howFarRead"_s,
-                       finished ? 1.0
-                                : pageCount() > 0
-                                      ? std::clamp(qreal(std::max(0, shown)) / pageCount(), 0.0, 1.0)
-                                      : 0.0}};
+                      {u"howFarRead"_s, howFar}};
     const auto when = [&about](const QString &key, const std::optional<QString> &value) {
         if (value && !value->isEmpty())
             about.insert(key, *value);
@@ -277,14 +284,14 @@ QVariantMap Reader::volume() const
     std::optional<double> from;
     std::optional<double> to;
     for (const Api::Chapter &one : m_chapters) {
-        if (!one.number)
+        if (!one.number.has_value())
             continue;
-        from = from ? std::min(*from, *one.number) : *one.number;
-        to = to ? std::max(*to, *one.number) : *one.number;
+        from = from.has_value() ? std::min(*from, *one.number) : *one.number;
+        to = to.has_value() ? std::max(*to, *one.number) : *one.number;
     }
     // A file that is itself a chapter has no stretch of chapters to name: it would give its
     // own number back as if it were a span.
-    if (from && to && !chapterEntry())
+    if (from.has_value() && to.has_value() && !chapterEntry())
         about.insert(u"chapters"_s, Words::readerChapterSpan(*from, *to));
     return about;
 }
@@ -298,10 +305,11 @@ QVariantMap Reader::next() const
             {u"label"_s, entryName(*m_next)},
             {u"cover"_s, m_server->address() + entryPath(m_next->id) + u"/cover"_s},
             {u"kind"_s, chapter ? u"Chapter"_s : u"Volume"_s},
-            {u"number"_s, m_next->number ? Words::number(*m_next->number) : QString()},
+            {u"number"_s,
+             m_next->number.has_value() ? Words::number(*m_next->number) : QString()},
             {u"caption"_s, Words::nextEntryCaption(m_next->kind)},
             {u"action"_s,
-             m_next->number ? Words::readOn(m_next->kind, *m_next->number)
+             m_next->number.has_value() ? Words::readOn(m_next->kind, *m_next->number)
                             : Words::readOnNamed(entryName(*m_next))}};
 }
 
@@ -311,7 +319,7 @@ QString Reader::ending() const
         return {};
     // Only once the series has answered: before that, no suite is not yet the same fact as
     // nothing after this one.
-    if (!m_entry->number)
+    if (!m_entry->number.has_value())
         return Words::endingUnnumbered(m_entry->kind, lastOfSeries());
     return Words::ending(m_entry->kind, *m_entry->number, lastOfSeries());
 }
@@ -423,7 +431,7 @@ void Reader::openAt(const QString &seriesId, const QString &entryId, bool atTheE
 }
 
 void Reader::ask(const QString &path, const QUrlQuery &query,
-                 std::function<QString(const Server::Answer &)> take)
+                 const std::function<QString(const Server::Answer &)> &take)
 {
     const int mine = m_generation;
     m_server->get(path, query, this, [this, mine, take](const Server::Answer &answer) {
@@ -433,8 +441,7 @@ void Reader::ask(const QString &path, const QUrlQuery &query,
             stopOpening(answer.trouble);
             return;
         }
-        const QString why = take(answer);
-        if (!why.isEmpty()) {
+        if (const QString why = take(answer); !why.isEmpty()) {
             stopOpening(why);
             return;
         }
@@ -473,9 +480,11 @@ void Reader::arrived()
     m_hadProgress = where.has_value();
     m_finishedBefore = finished;
     m_moved = false;
-    const int page = m_landAtTheEnd ? int(m_pages.size()) - 1
-                     : where && !finished ? where->page
-                                          : 0;
+    int page = 0;
+    if (m_landAtTheEnd)
+        page = int(m_pages.size()) - 1;
+    else if (where.has_value() && !finished)
+        page = where->page;
     m_landAtTheEnd = false;
 
     lay();
@@ -492,7 +501,7 @@ Spreads::Layout Reader::layout() const
 {
     // Two pages only where a book is read page by page across: a vertical one turns down,
     // and a webtoon is one strip (spec §04).
-    if (webtoon() || direction() == int(Api::ReadingDirection::Vertical) || !m_preferences)
+    if (webtoon() || direction() == std::to_underlying(Api::ReadingDirection::Vertical) || !m_preferences)
         return Spreads::Layout::Single;
     return m_preferences->layoutFor(m_window);
 }
@@ -639,10 +648,11 @@ void Reader::nextChapter()
     std::optional<int> target;
     for (const Api::Chapter &one : std::as_const(m_chapters)) {
         // No start page is no jump: « I do not know » is not the cover.
-        if (one.startPage && *one.startPage > here && (!target || *one.startPage < *target))
+        if (one.startPage.has_value() && *one.startPage > here
+            && (!target.has_value() || *one.startPage < *target))
             target = one.startPage;
     }
-    if (target)
+    if (target.has_value())
         goToPage(*target);
 }
 
@@ -651,10 +661,11 @@ void Reader::previousChapter()
     const int here = firstPage();
     std::optional<int> target;
     for (const Api::Chapter &one : std::as_const(m_chapters)) {
-        if (one.startPage && *one.startPage < here && (!target || *one.startPage > *target))
+        if (one.startPage.has_value() && *one.startPage < here
+            && (!target.has_value() || *one.startPage > *target))
             target = one.startPage;
     }
-    if (target)
+    if (target.has_value())
         goToPage(*target);
 }
 
@@ -695,7 +706,7 @@ int Reader::chapterAt(int page) const
 void Reader::chooseDirection(int direction)
 {
     if (!m_server || !m_series || webtoon() || direction < -1
-        || direction > int(Api::ReadingDirection::Vertical))
+        || direction > std::to_underlying(Api::ReadingDirection::Vertical))
         return;
     // `null` and not an absent field: « Par défaut » is taking the choice away.
     const QJsonValue said =
@@ -814,37 +825,41 @@ void Reader::askTheWayOn()
     const int mine = m_generation;
     m_server->get(seriesPath(m_seriesId) + u"/entries"_s, this,
                   [this, mine](const Server::Answer &answer) {
-                      if (mine != m_generation)
-                          return;
-                      QList<Api::Entry> all;
-                      // Unanswered is not « nothing follows »: asked again on the next screen.
-                      if (!answer.went() || !readAll(answer.body, &Api::entry, all).isEmpty()) {
-                          m_wayOnAsked = false;
-                          return;
-                      }
-                      // The entries on either side of this one in the order received,
-                      // which is the edition's: the client never re-sorts what the server
-                      // ordered.
-                      m_entryCount = int(all.size());
-                      for (int i = 0; i < all.size(); ++i) {
-                          if (all.at(i).id != m_entryId)
-                              continue;
-                          m_entryPosition = i + 1;
-                          if (i + 1 < all.size())
-                              m_next = all.at(i + 1);
-                          if (i > 0)
-                              m_previous = all.at(i - 1);
-                          break;
-                      }
-                      m_wayOnKnown = true;
-                      emit changed();
-                      // Still on the first page, and still going back: nothing turned since.
-                      if (m_backOwed) {
-                          m_backOwed = false;
-                          if (m_previous && m_display == 0 && !m_atTheEnd)
-                              openAt(m_seriesId, m_previous->id, true);
-                      }
+                      if (mine == m_generation)
+                          wayOnHeard(answer);
                   });
+}
+
+void Reader::wayOnHeard(const Server::Answer &answer)
+{
+    QList<Api::Entry> all;
+    // Unanswered is not « nothing follows »: asked again on the next screen.
+    if (!answer.went() || !readAll(answer.body, &Api::entry, all).isEmpty()) {
+        m_wayOnAsked = false;
+        return;
+    }
+    // The entries on either side of this one in the order received,
+    // which is the edition's: the client never re-sorts what the server
+    // ordered.
+    m_entryCount = int(all.size());
+    for (int i = 0; i < all.size(); ++i) {
+        if (all.at(i).id != m_entryId)
+            continue;
+        m_entryPosition = i + 1;
+        if (i + 1 < all.size())
+            m_next = all.at(i + 1);
+        if (i > 0)
+            m_previous = all.at(i - 1);
+        break;
+    }
+    m_wayOnKnown = true;
+    emit changed();
+    // Still on the first page, and still going back: nothing turned since.
+    if (m_backOwed) {
+        m_backOwed = false;
+        if (m_previous && m_display == 0 && !m_atTheEnd)
+            openAt(m_seriesId, m_previous->id, true);
+    }
 }
 
 QString Reader::pageUrl(int page, int width) const
@@ -918,7 +933,9 @@ qreal Reader::pageRatio(int page) const
     if (page < 0 || page >= m_pages.size())
         return 0;
     const Api::PageInfo &one = m_pages.at(page);
-    return one.width && one.height && *one.width > 0 ? qreal(*one.height) / *one.width : 0;
+    return one.width.has_value() && one.height.has_value() && *one.width > 0
+               ? qreal(*one.height) / *one.width
+               : 0;
 }
 
 int Reader::pageNativeWidth(int page) const
@@ -950,7 +967,7 @@ QStringList Reader::ahead(int width) const
             return;
         const Spreads::Display &one = m_displays.at(display);
         wanted << pageUrl(one.first, width);
-        if (one.second)
+        if (one.second.has_value())
             wanted << pageUrl(*one.second, width);
     };
     // Two screens forward so that turning never shows a gap, one back so that turning back

@@ -5,7 +5,7 @@ namespace Spreads {
 QList<Display> lay(const QList<Api::PageInfo> &pages, Layout layout)
 {
     QList<Display> displays;
-    const int count = static_cast<int>(pages.size());
+    const auto count = static_cast<int>(pages.size());
     displays.reserve(count);
 
     // The cover is printed on its own, so pairing from page 0 would put every pair across a

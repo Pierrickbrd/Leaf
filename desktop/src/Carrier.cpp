@@ -19,6 +19,7 @@
 
 #include <algorithm>
 #include <array>
+#include <optional>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -253,9 +254,12 @@ qint64 Cargo::looked()
     return s_looked;
 }
 
+Roster::Roster(Imports *of) : QObject(of), m_of(of)
+{
+}
+
 Carrier::Carrier(Imports *of, Server *server)
-    : QObject(of)
-    , m_of(of)
+    : Roster(of)
     , m_server(server)
 {
     // A card that failed is parked at `Paused` with seconds on it, and this is what counts
@@ -263,16 +267,16 @@ Carrier::Carrier(Imports *of, Server *server)
     m_retry.setInterval(1000);
     connect(&m_retry, &QTimer::timeout, this, [this] {
         bool any = false;
-        for (int row = 0; row < m_of->m_rows.size(); ++row) {
-            if (m_of->m_rows[row].retryIn <= 0)
+        for (int row = 0; row < model()->m_rows.size(); ++row) {
+            if (model()->m_rows[row].retryIn <= 0)
                 continue;
-            --m_of->m_rows[row].retryIn;
+            --model()->m_rows[row].retryIn;
             // The one role the card reads from this count: the whole `dataChanged` rebuilt the
             // tree of every folder card once a second for as long as it was paused.
-            emit m_of->dataChanged(m_of->index(row), m_of->index(row),
+            emit model()->dataChanged(model()->index(row), model()->index(row),
                                    {std::to_underlying(Imports::Role::RetryIn)});
-            emit m_of->changed();
-            if (m_of->m_rows[row].retryIn > 0) {
+            emit model()->changed();
+            if (model()->m_rows[row].retryIn > 0) {
                 any = true;
                 continue;
             }
@@ -285,10 +289,10 @@ Carrier::Carrier(Imports *of, Server *server)
 }
 
 /// The row that holds the one slot, or -1 when nobody does.
-int Carrier::holding() const
+int Roster::holding() const
 {
-    for (int row = 0; row < m_of->m_rows.size(); ++row) {
-        if (const Stage stage = m_of->m_rows.at(row).stage;
+    for (int row = 0; row < model()->m_rows.size(); ++row) {
+        if (const Stage stage = model()->m_rows.at(row).stage;
             stage == Stage::Sending || stage == Stage::Filing) {
             return row;
         }
@@ -296,57 +300,57 @@ int Carrier::holding() const
     return -1;
 }
 
-int Carrier::rowOf(const QString &path) const
+int Roster::rowOf(const QString &path) const
 {
-    for (int row = 0; row < m_of->m_rows.size(); ++row) {
-        if (m_of->m_rows.at(row).path == path)
+    for (int row = 0; row < model()->m_rows.size(); ++row) {
+        if (model()->m_rows.at(row).path == path)
             return row;
     }
     return -1;
 }
 
-int Carrier::rowOfToken(quint64 token) const
+int Roster::rowOfToken(quint64 token) const
 {
-    for (int row = 0; row < m_of->m_rows.size(); ++row) {
-        if (m_of->m_rows.at(row).token == token)
+    for (int row = 0; row < model()->m_rows.size(); ++row) {
+        if (model()->m_rows.at(row).token == token)
             return row;
     }
     return -1;
 }
 
-void Carrier::announce(int row)
+void Roster::announce(int row) const
 {
     // A batch of corrections says it once, when it ends (`Imports::edit`).
-    if (m_of->m_quiet)
+    if (model()->m_quiet)
         return;
-    if (row >= 0 && row < m_of->m_rows.size()) {
-        emit m_of->dataChanged(m_of->index(row), m_of->index(row));
+    if (row >= 0 && row < model()->m_rows.size()) {
+        emit model()->dataChanged(model()->index(row), model()->index(row));
     }
-    emit m_of->changed();
+    emit model()->changed();
 }
 
-void Carrier::settle(int row, Stage stage, const QString &trouble)
+void Carrier::settle(int row, Stage stage, const QString &trouble) const
 {
     using enum Card::Stage;
 
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
-    m_of->m_rows[row].stage = stage;
-    m_of->m_rows[row].trouble = stage == Failed ? Words::answerNotUnderstood(trouble) : trouble;
+    model()->m_rows[row].stage = stage;
+    model()->m_rows[row].trouble = stage == Failed ? Words::answerNotUnderstood(trouble) : trouble;
     // A card that failed is no reading of its drop any more, wherever it failed — a walk, an
     // announcement, a refused drop of its session: nothing can correct it, and left among
     // the drop's cards it refused every role changed beside it and kept the drop for ever.
     // Only a card that leaves one forgets drops: a refused card `addCard` poses had none,
     // and in the middle of a regroup the drop is briefly without cards on purpose.
-    if (stage == Failed && std::exchange(m_of->m_rows[row].road.drop, 0) != 0)
-        m_of->forgetDropsWithoutCards();
+    if (stage == Failed && std::exchange(model()->m_rows[row].road.drop, 0) != 0)
+        model()->forgetDropsWithoutCards();
     announce(row);
 
     // The end of the road, and only the end: a card is settled into `Filing` and `Sending` on
     // its way there, and something that warned at each of those would warn four times about
     // one folder.
     if (stage == Filed || stage == Failed) {
-        emit m_of->settled(stage == Filed, m_of->m_rows.at(row).name, trouble);
+        emit model()->settled(stage == Filed, model()->m_rows.at(row).name, trouble);
     }
 }
 
@@ -358,17 +362,17 @@ void Carrier::appendRow(const QString &path, const QString &name, bool folder, q
     one.name = name;
     one.folder = folder;
     one.size = size;
-    m_of->beginInsertRows({}, int(m_of->m_rows.size()), int(m_of->m_rows.size()));
-    m_of->m_rows.append(one);
-    m_of->endInsertRows();
+    model()->beginInsertRows({}, int(model()->m_rows.size()), int(model()->m_rows.size()));
+    model()->m_rows.append(one);
+    model()->endInsertRows();
 }
 
 void Carrier::describeNext()
 {
     if (m_describing)
         return;
-    for (int row = 0; row < m_of->m_rows.size(); ++row) {
-        if (m_of->m_rows.at(row).folder && !m_of->m_rows.at(row).road.described) {
+    for (int row = 0; row < model()->m_rows.size(); ++row) {
+        if (model()->m_rows.at(row).folder && !model()->m_rows.at(row).road.described) {
             m_describing = true;
             describe(row);
             return;
@@ -378,15 +382,15 @@ void Carrier::describeNext()
 
 void Carrier::describe(int row)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
-    const QString path = m_of->m_rows.at(row).path;
+    const QString path = model()->m_rows.at(row).path;
     // Carried into every callback below instead of `path`: a folder abandoned and
     // redropped while this very walk is still on the pool gives the new row the old
     // row's path, and a lookup by path would hand this walk's answer to a folder it was
     // never reading. `token` cannot collide — `m_nextToken` only grows.
-    const quint64 token = m_of->m_rows.at(row).token;
-    const bool verifying = m_of->m_verifying;
+    const quint64 token = model()->m_rows.at(row).token;
+    const bool verifying = model()->m_verifying;
 
     // Parented, so shutting the application down takes the watcher with it. The walk itself
     // carries on for as long as it takes and touches nothing here — it has a copy of the
@@ -401,8 +405,8 @@ void Carrier::describe(int row)
     // checksum because it was then a `stat` of every file, over before a second report could
     // matter. It now opens every archive to read what it says about itself — the checking
     // step's whole source — which on a real series is long enough to look stuck without one.
-    m_of->m_rows[row].road.hashing = verifying;
-    m_of->m_walkingToken = token;
+    model()->m_rows[row].road.hashing = verifying;
+    model()->m_walkingToken = token;
     // `progressValueChanged` is `QFutureWatcherBase`'s own signal, marshaled onto this
     // object's thread exactly the way `finished` above already is — the pool thread only
     // ever writes into the `QPromise`, which is Qt's own thread-safe channel for exactly
@@ -416,7 +420,7 @@ void Carrier::describe(int row)
     connect(watcher, &QFutureWatcherBase::progressValueChanged, this,
             [this, token](int done) { hashedSoFar(token, done); });
 
-    const qint64 total = m_of->m_rows.at(row).road.node.volumes();
+    const qint64 total = model()->m_rows.at(row).road.node.volumes();
     watcher->setFuture(QtConcurrent::run(
         [path, total, verifying](QPromise<Manifest::Folder> &promise) {
             promise.setProgressRange(0, int(total));
@@ -428,7 +432,7 @@ void Carrier::describe(int row)
         }));
 }
 
-void Carrier::hashedSoFar(quint64 token, qint64 done)
+void Carrier::hashedSoFar(quint64 token, qint64 done) const
 {
     // By token and not by path — see `describe()` — for the same reason `described()`
     // looks up by token: the row may have been abandoned, or replaced by a redrop sharing
@@ -436,13 +440,13 @@ void Carrier::hashedSoFar(quint64 token, qint64 done)
     const int at = rowOfToken(token);
     if (at < 0)
         return;
-    m_of->m_rows[at].road.hashed = done;
+    model()->m_rows[at].road.hashed = done;
     // Only the one role, not `announce()`'s full `dataChanged`: that would invalidate every
     // role the card reads, and `Role::Nodes` rebuilds the whole flattened tree from scratch
     // — turning the count that was meant to prove the wait is alive into rebuilding an
     // unfolded tree once per volume, quadratic in exactly the folder size this exists to
     // reassure about.
-    emit m_of->dataChanged(m_of->index(at), m_of->index(at),
+    emit model()->dataChanged(model()->index(at), model()->index(at),
                            {std::to_underlying(Imports::Role::Checking)});
 }
 
@@ -452,8 +456,8 @@ void Carrier::described(quint64 token, const Manifest::Folder &tree)
     // walk ending and the next one starting, nothing is on the pool, and the model's
     // `m_walkingToken` saying otherwise would show a stale count against whichever row
     // happens to be walking next.
-    if (m_of->m_walkingToken == token)
-        m_of->m_walkingToken = 0;
+    if (model()->m_walkingToken == token)
+        model()->m_walkingToken = 0;
 
     // By token, not by path: rows can be abandoned while a folder is being read, and a
     // folder redropped at the same path while that walk is still running would otherwise
@@ -466,18 +470,18 @@ void Carrier::described(quint64 token, const Manifest::Folder &tree)
     }
     // Whatever the walk found, it is over: from here the card is waiting on the server and
     // not on the disk, and until this flag existed nothing on screen said so.
-    m_of->m_rows[at].road.checked = true;
-    m_of->m_rows[at].road.described = true;
+    model()->m_rows[at].road.checked = true;
+    model()->m_rows[at].road.described = true;
     if (!tree.read()) {
         settle(at, Stage::Failed, tree.trouble);
     } else {
-        m_of->m_rows[at].road.tree = tree;
+        model()->m_rows[at].road.tree = tree;
         // Before the server answers nothing is held, and every folder holding a file goes.
-        indexTravelling(m_of->m_rows[at].road);
-        m_of->m_rows[at].size = tree.bytes();
+        indexTravelling(model()->m_rows[at].road);
+        model()->m_rows[at].size = tree.bytes();
         // Read here, from the node the shape gave the card and the walk that just opened every
         // archive: the announcement composes from it, and the checking step shows it.
-        readSheets(m_of->m_rows[at]);
+        readSheets(model()->m_rows[at]);
         // Said now, not at the server's answer: the frame opened while fifty folders are read
         // takes each one into its tree and its count as soon as it is walked.
         announce(at);
@@ -491,7 +495,7 @@ void Carrier::described(quint64 token, const Manifest::Folder &tree)
 
 void Carrier::announceFolder(int row, const Manifest::Folder &tree)
 {
-    if (!m_server || row < 0 || row >= m_of->m_rows.size())
+    if (!m_server || row < 0 || row >= model()->m_rows.size())
         return;
 
     // What was read, composed, and not the sidecars as the disk holds them: a ComicInfo folder
@@ -499,14 +503,14 @@ void Carrier::announceFolder(int row, const Manifest::Folder &tree)
     // `entry.json`, and was filed under its folder's name with no numbers at all. The
     // archives are not touched here — the server rewrites them as they are installed.
     const Facts::Composed composed =
-        Facts::compose(m_of->m_rows.at(row).road.sheets, tree.sidecars);
+        Facts::compose(model()->m_rows.at(row).road.sheets, tree.sidecars);
     QJsonArray files;
     for (const Manifest::Entry &entry : tree.files) {
         // An archive no one will read stays here: installed, it would sit on the library's
         // disk in `disregarded`, where nothing ever reads it again.
         if (composed.leftOut.contains(entry.path))
             continue;
-        files.append(announcedFile(entry, composed, m_of->m_rows.at(row).road));
+        files.append(announcedFile(entry, composed, model()->m_rows.at(row).road));
     }
     // The series' cover travels with its volumes: path, size and checksum, nothing a volume
     // would be asked.
@@ -518,7 +522,7 @@ void Carrier::announceFolder(int row, const Manifest::Folder &tree)
             one.insert(u"checksum"_s, cover.checksum);
         files.append(one);
     };
-    const Card::Road &chosen = m_of->m_rows.at(row).road;
+    const Card::Road &chosen = model()->m_rows.at(row).road;
     for (const Manifest::Entry &cover : tree.covers) {
         const qsizetype slash = cover.path.lastIndexOf(u'/');
         if (!chosen.picked.contains(slash < 0 ? QString() : cover.path.left(slash)))
@@ -526,12 +530,12 @@ void Carrier::announceFolder(int row, const Manifest::Folder &tree)
     }
     for (const Card::CoverPick &one : chosen.picked)
         announcedCover(one.entry);
-    m_of->m_rows[row].road.coversSent = m_of->m_rows.at(row).coversSaid();
+    model()->m_rows[row].road.coversSent = model()->m_rows.at(row).coversSaid();
     QJsonArray sidecars;
-    const Card::Road &aimed = m_of->m_rows.at(row).road;
+    const Card::Road &aimed = model()->m_rows.at(row).road;
     // The names typed for the editions an import adds are written into their `edition.json`,
     // which is where the server reads a name from: a folder with none gets one made.
-    m_of->m_rows[row].road.namesSent = aimed.editionNames;
+    model()->m_rows[row].road.namesSent = aimed.editionNames;
     const QList<Manifest::Sidecar> declared = withTypedNames(composed.sidecars, aimed.editionNames);
     for (const Manifest::Sidecar &one : declared) {
         // A declaration the reader did not write, at the root of a drop laid on a volume or
@@ -578,7 +582,7 @@ void Carrier::announceFolder(int row, const Manifest::Folder &tree)
         body.insert(u"target"_s, QJsonObject{{u"kind"_s, aimed.target->kind},
                                              {u"id"_s, aimed.target->id}});
     }
-    const QString path = m_of->m_rows.at(row).path;
+    const QString path = model()->m_rows.at(row).path;
     m_server->post(u"/import"_s, QJsonDocument(body).toJson(QJsonDocument::Compact), this,
                    [this, path](const Server::Answer &answer) { tookFolder(path, answer); });
 }
@@ -651,14 +655,14 @@ void Carrier::tookFolder(const QString &path, const Server::Answer &answer)
         return;
     }
 
-    m_of->m_rows[row].id = read.value->id;
-    m_of->remember(read.value->id);
-    Card::Road &answered = m_of->m_rows[row].road;
+    model()->m_rows[row].id = read.value->id;
+    model()->remember(read.value->id);
+    Card::Road &answered = model()->m_rows[row].road;
     takeRoadFrom(answered, *read.value);
     // A name typed while this answer was awaited is not in it: the folder is announced again
     // with it, and what was typed is not lost.
     if (answered.editionNames != answered.namesSent
-        || m_of->m_rows.at(row).coversSaid() != answered.coversSent) {
+        || model()->m_rows.at(row).coversSaid() != answered.coversSent) {
         reannounce(row);
         return;
     }
@@ -682,20 +686,20 @@ void Carrier::tookFolder(const QString &path, const Server::Answer &answer)
     // Kept for the moves the new answer still names: a move matched by title is announced
     // again once ticked, to carry the identity it is made by, and that answer must not undo
     // the tick it was asked for. One it no longer names is dropped.
-    m_of->m_rows[row].road.filing.removeIf([&answered, &read](const QString &workId) {
+    model()->m_rows[row].road.filing.removeIf([&answered, &read](const QString &workId) {
         return !answered.target
                || std::ranges::none_of(read.value->moves, [&workId](const Api::Relocation &one) {
                       return one.workId == workId;
                   });
     });
-    m_of->m_rows[row].road.at = 0;
-    m_of->m_rows[row].road.landedAhead.clear();
-    m_of->m_rows[row].road.lanes.clear();
+    model()->m_rows[row].road.at = 0;
+    model()->m_rows[row].road.landedAhead.clear();
+    model()->m_rows[row].road.lanes.clear();
     // What is already there costs nothing and is not sent again, so the bar measures what
     // will actually travel rather than what the folder weighs.
-    m_of->m_rows[row].size = read.value->bytesToSend;
+    model()->m_rows[row].size = read.value->bytesToSend;
 
-    Card &card = m_of->m_rows[row];
+    Card &card = model()->m_rows[row];
     // Stopped on what was guessed or is missing — unless « Importer » was already pressed
     // for this card, whose re-announcement only carries what was corrected. And only on
     // what will travel: a series the library holds whole sends nothing and writes nothing,
@@ -716,7 +720,7 @@ void Carrier::tookFolder(const QString &path, const Server::Answer &answer)
     if (ready && card.road.awaited && !card.road.confirmed) {
         if (card.nothingToDo()) {
             abandon(row);
-            m_of->forgetDropsWithoutCards();
+            model()->forgetDropsWithoutCards();
             return;
         }
         card.road.confirmed = true;
@@ -832,9 +836,9 @@ bool Cargo::asksToBeChecked(const Card &card)
 
 void Carrier::reannounce(int row)
 {
-    if (!m_server || row < 0 || row >= m_of->m_rows.size())
+    if (!m_server || row < 0 || row >= model()->m_rows.size())
         return;
-    Card &card = m_of->m_rows[row];
+    Card &card = model()->m_rows[row];
     // The server remembers the rewrites a session was announced with, and a correction is
     // a different rewrite: the first session goes, and the folder is announced again. The
     // id is let go as the request leaves, so an abandon in between does not drop the same
@@ -849,9 +853,9 @@ void Carrier::reannounce(int row)
     m_server->remove(u"/import/"_s + id, this, [this, token, kept](const Server::Answer &answer) {
         const int at = rowOfToken(token);
         if (answer.went()) {
-            m_of->forget(kept.id);
+            model()->forget(kept.id);
             if (at >= 0)
-                announceFolder(at, m_of->m_rows.at(at).road.tree);
+                announceFolder(at, model()->m_rows.at(at).road.tree);
             return;
         }
         // Refused, as `abandon` reads a refusal: this card's own fact, never the queue's.
@@ -861,16 +865,16 @@ void Carrier::reannounce(int row)
             cameBack(kept);
             return;
         }
-        m_of->m_rows[at].id = kept.id;
+        model()->m_rows[at].id = kept.id;
         settle(at, Stage::Failed, Words::couldNotCleanUp(kept.name));
     });
 }
 
-void Carrier::ask(int row)
+void Carrier::ask(int row) const
 {
-    if (!m_server || row < 0 || row >= m_of->m_rows.size())
+    if (!m_server || row < 0 || row >= model()->m_rows.size())
         return;
-    const Card &one = m_of->m_rows.at(row);
+    const Card &one = model()->m_rows.at(row);
 
     // Read here and not on a thread: the catalogue of a zip is a seek and a few kilobytes,
     // and a file that cannot be opened is answered by `Cbz` rather than by an exception.
@@ -884,7 +888,7 @@ void Carrier::ask(int row)
                    [this, path](const Server::Answer &answer) { took(path, answer); });
 }
 
-void Carrier::took(const QString &path, const Server::Answer &answer)
+void Carrier::took(const QString &path, const Server::Answer &answer) const
 {
     const int row = rowOf(path);
     if (row < 0)
@@ -900,14 +904,14 @@ void Carrier::took(const QString &path, const Server::Answer &answer)
         return;
     }
 
-    m_of->m_rows[row].id = read.value->id;
-    m_of->m_rows[row].proposal = read.value->proposal;
+    model()->m_rows[row].id = read.value->id;
+    model()->m_rows[row].proposal = read.value->proposal;
 
     // Sure of itself and one series named: there is nothing to ask, and asking anyway would
     // be fifty clicks for a shelf that was never in doubt.
     if (const Api::Proposal &said = read.value->proposal;
         said.confidence == Api::Proposal::Confidence::Certain && !said.candidates.isEmpty()) {
-        m_of->m_rows[row].chosen = said.candidates.constFirst().seriesId;
+        model()->m_rows[row].chosen = said.candidates.constFirst().seriesId;
         settle(row, Stage::Ready);
         return;
     }
@@ -916,7 +920,7 @@ void Carrier::took(const QString &path, const Server::Answer &answer)
 
 void Carrier::pump(int first)
 {
-    if (!m_server || !m_of->m_trouble.isEmpty() || holding() >= 0)
+    if (!m_server || !model()->m_trouble.isEmpty() || holding() >= 0)
         return;
 
     // Only what its reader let go. The third step lists every card before any moves, and a
@@ -924,15 +928,15 @@ void Carrier::pump(int first)
     // card that was ready the moment the slot was free, so the line of a series nobody had
     // sent started when the one before it ended.
     const auto goes = [this](int row) {
-        const Card &card = m_of->m_rows.at(row);
+        const Card &card = model()->m_rows.at(row);
         return card.stage == Stage::Ready && card.road.released
                && (card.folder || !card.chosen.isEmpty());
     };
     int taken = -1;
-    if (first >= 0 && first < m_of->m_rows.size() && goes(first)) {
+    if (first >= 0 && first < model()->m_rows.size() && goes(first)) {
         taken = first;
     } else {
-        for (int row = 0; row < m_of->m_rows.size() && taken < 0; ++row) {
+        for (int row = 0; row < model()->m_rows.size() && taken < 0; ++row) {
             // A folder has no series to choose: it declares one. Asking it for a `chosen`
             // before letting it go left it Ready for ever, which looks exactly like a queue
             // that decided not to bother.
@@ -946,11 +950,11 @@ void Carrier::pump(int first)
     // under the reader's eyes every time a transfer ended — a card they were looking at
     // moved because a different one finished, and the order they dropped the folders in was
     // gone. The badge says which one is going; the list does not have to.
-    m_of->m_rows[taken].stage = Stage::Sending;
+    model()->m_rows[taken].stage = Stage::Sending;
     // A new sending: what was in the air under the last one answers into the void, and the
     // files it had on the road start again from what they had really sent.
-    ++m_of->m_rows[taken].road.epoch;
-    for (Card::Road::Lane &one : m_of->m_rows[taken].road.lanes)
+    ++model()->m_rows[taken].road.epoch;
+    for (Card::Road::Lane &one : model()->m_rows[taken].road.lanes)
         one.flying = false;
     announce(taken);
     sendMore(taken);
@@ -958,21 +962,21 @@ void Carrier::pump(int first)
 
 void Carrier::release(int row, bool now)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
     using enum Card::Stage;
-    if (Card &card = m_of->m_rows[row]; card.stage == Paused || card.stage == Failed) {
+    if (Card &card = model()->m_rows[row]; card.stage == Paused || card.stage == Failed) {
         card.retryIn = 0;
         card.attempts = 0;
         settle(row, Ready);
     }
-    if (m_of->m_rows.at(row).stage != Ready)
+    if (model()->m_rows.at(row).stage != Ready)
         return;
-    m_of->m_rows[row].road.released = true;
+    model()->m_rows[row].road.released = true;
     // Asked to go now, a card in flight steps behind and waits its turn: it was not stopped by
     // anyone, so it is not paused, and nothing about it needs its reader a second time.
     if (const int held = holding(); now && held >= 0 && held != row) {
-        m_of->m_rows[held].stage = Ready;
+        model()->m_rows[held].stage = Ready;
         announce(held);
     }
     pump(now ? row : -1);
@@ -980,9 +984,9 @@ void Carrier::release(int row, bool now)
 
 void Carrier::restart(int row)
 {
-    if (!m_server || row < 0 || row >= m_of->m_rows.size())
+    if (!m_server || row < 0 || row >= model()->m_rows.size())
         return;
-    Card &card = m_of->m_rows[row];
+    Card &card = model()->m_rows[row];
     const bool wasHolding = holding() == row;
     // Back to nothing sent: what the server received of this card goes with its session. Kept
     // whole, as `reannounce` keeps it, for the one path where the server refuses to drop it.
@@ -1005,11 +1009,11 @@ void Carrier::restart(int row)
     m_server->remove(route, this, [this, token, kept](const Server::Answer &answer) {
         const int at = rowOfToken(token);
         if (answer.went()) {
-            m_of->forget(kept.id);
+            model()->forget(kept.id);
             if (at < 0)
                 return;
             if (kept.folder)
-                announceFolder(at, m_of->m_rows.at(at).road.tree);
+                announceFolder(at, model()->m_rows.at(at).road.tree);
             else
                 ask(at);
             return;
@@ -1018,7 +1022,7 @@ void Carrier::restart(int row)
             cameBack(kept);
             return;
         }
-        m_of->m_rows[at].id = kept.id;
+        model()->m_rows[at].id = kept.id;
         settle(at, Stage::Failed, Words::couldNotCleanUp(kept.name));
     });
     if (wasHolding)
@@ -1027,13 +1031,13 @@ void Carrier::restart(int row)
 
 void Carrier::sendMore(int row)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
-    if (m_of->m_rows.at(row).folder) {
+    if (model()->m_rows.at(row).folder) {
         sendMoreOfFolder(row);
         return;
     }
-    const Card &one = m_of->m_rows.at(row);
+    const Card &one = model()->m_rows.at(row);
 
     if (one.sent >= one.size) {
         confirm(row);
@@ -1058,14 +1062,14 @@ void Carrier::sendMore(int row)
                           return;
                       // Stepped aside, or thrown out, while these bytes were in the air.
                       // Whatever arrived is kept — the next attempt resumes past it.
-                      if (m_of->m_rows.at(at).stage != Stage::Sending)
+                      if (model()->m_rows.at(at).stage != Stage::Sending)
                           return;
                       if (!answer.went()) {
                           retryLater(at, answer);
                           return;
                       }
-                      m_of->m_rows[at].attempts = 0;
-                      m_of->m_rows[at].sent += chunk.size();
+                      model()->m_rows[at].attempts = 0;
+                      model()->m_rows[at].sent += chunk.size();
                       announce(at);
                       sendMore(at);
                   });
@@ -1073,20 +1077,20 @@ void Carrier::sendMore(int row)
 
 void Carrier::sendMoreOfFolder(int row)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
     // Every lane's answer comes here: a card that has stopped, failed or gone on to its commit
     // starts nothing more.
-    if (m_of->m_rows.at(row).stage != Stage::Sending)
+    if (model()->m_rows.at(row).stage != Stage::Sending)
         return;
-    if (m_of->m_rows.at(row).road.lanes.size() < FilesInFlight)
-        m_of->m_rows[row].road.lanes.resize(FilesInFlight);
+    if (model()->m_rows.at(row).road.lanes.size() < FilesInFlight)
+        model()->m_rows[row].road.lanes.resize(FilesInFlight);
 
     for (int lane = 0; lane < FilesInFlight; ++lane) {
         if (!startLane(row, lane))
             return;
     }
-    const Card::Road &road = m_of->m_rows.at(row).road;
+    const Card::Road &road = model()->m_rows.at(row).road;
     if (road.at >= road.toSend.size()
         && std::ranges::none_of(road.lanes, [](const Card::Road::Lane &one) { return one.flying; }))
         commitFolder(row);
@@ -1109,47 +1113,74 @@ int nextToSend(const Card::Road &road)
 
 } // namespace
 
+bool Roster::takeUp(int row, int lane) const
+{
+    if (model()->m_rows.at(row).road.lanes.at(lane).file >= 0)
+        return true;
+    const int file = nextToSend(model()->m_rows.at(row).road);
+    if (file < 0)
+        return false;
+    model()->m_rows[row].road.lanes[lane] = {.file = file, .sent = 0, .flying = false};
+    // The tree says which volume is on its way: a lane taking one up is a change of
+    // state for it, once per file and not once per chunk.
+    emit model()->dataChanged(model()->index(row), model()->index(row),
+                              {std::to_underlying(Imports::Role::Nodes)});
+    return true;
+}
+
+int Roster::rowOfLane(const LaneAsk &ask) const
+{
+    const int at = rowOf(ask.path);
+    if (at < 0)
+        return -1;
+    if (const Card::Road &road = model()->m_rows.at(at).road;
+        road.epoch != ask.epoch || ask.lane >= road.lanes.size()
+        || road.lanes.at(ask.lane).file != ask.index)
+        return -1;
+    return at;
+}
+
+namespace {
+/// What the next chunk of the file a lane carries holds, read from the disk, or nothing when
+/// the file cannot be read from where it is.
+std::optional<QByteArray> chunkOf(const Card &one, const Card::Road::Lane &mine,
+                                  const QString &relative, qint64 whole)
+{
+    // What the server asks for is read from the disk, so it must be what the walk found:
+    // a path it names that was never in the folder — `../`, an absolute one — is not read.
+    if (!one.walked(relative))
+        return std::nullopt;
+    // The folder the paths are relative to: a file dropped on a volume is its own tree
+    // (`Manifest::single`), and its card's path is the file, which has nothing under it.
+    const QFileInfo about(one.path);
+    // An image the reader chose is read from where it is, which is not in the folder.
+    const QString chosenAt = one.pickedSource(relative);
+    const QString folder = about.isFile() ? about.absolutePath() : one.path;
+    QFile file(!chosenAt.isEmpty() ? chosenAt : folder + u'/' + relative);
+    if (!file.open(QIODevice::ReadOnly) || !file.seek(mine.sent))
+        return std::nullopt;
+    return file.read(qMin(ChunkBytes, whole - mine.sent));
+}
+} // namespace
+
 bool Carrier::startLane(int row, int lane)
 {
     for (;;) {
-        if (m_of->m_rows.at(row).road.lanes.at(lane).flying)
+        if (model()->m_rows.at(row).road.lanes.at(lane).flying)
             return true;
-        if (m_of->m_rows.at(row).road.lanes.at(lane).file < 0) {
-            const int file = nextToSend(m_of->m_rows.at(row).road);
-            if (file < 0)
-                return true;
-            m_of->m_rows[row].road.lanes[lane] = {.file = file, .sent = 0, .flying = false};
-            // The tree says which volume is on its way: a lane taking one up is a change of
-            // state for it, once per file and not once per chunk.
-            emit m_of->dataChanged(m_of->index(row), m_of->index(row),
-                                   {std::to_underlying(Imports::Role::Nodes)});
-        }
-        const Card &one = m_of->m_rows.at(row);
+        if (!takeUp(row, lane))
+            return true;
+        const Card &one = model()->m_rows.at(row);
         const Card::Road::Lane &mine = one.road.lanes.at(lane);
         const QString relative = one.road.toSend.at(mine.file);
         const qint64 whole = one.sizeOf(relative);
-        // What the server asks for is read from the disk, so it must be what the walk found:
-        // a path it names that was never in the folder — `../`, an absolute one — is not read.
-        if (!one.walked(relative)) {
+        const std::optional<QByteArray> chunk = chunkOf(one, mine, relative, whole);
+        if (!chunk) {
             settle(row, Stage::Failed, Words::couldNotBeRead(relative));
             pump();
             return false;
         }
-
-        // The folder the paths are relative to: a file dropped on a volume is its own tree
-        // (`Manifest::single`), and its card's path is the file, which has nothing under it.
-        const QFileInfo about(one.path);
-        // An image the reader chose is read from where it is, which is not in the folder.
-        const QString chosenAt = one.pickedSource(relative);
-        const QString folder = about.isFile() ? about.absolutePath() : one.path;
-        QFile file(!chosenAt.isEmpty() ? chosenAt : folder + u'/' + relative);
-        if (!file.open(QIODevice::ReadOnly) || !file.seek(mine.sent)) {
-            settle(row, Stage::Failed, Words::couldNotBeRead(relative));
-            pump();
-            return false;
-        }
-        const QByteArray chunk = file.read(qMin(ChunkBytes, whole - mine.sent));
-        if (chunk.isEmpty()) {
+        if (chunk->isEmpty()) {
             // Nothing left of this one. On to the next, without a request that would carry no
             // bytes and no range.
             fileLanded(row, lane);
@@ -1160,58 +1191,56 @@ bool Carrier::startLane(int row, int lane)
         // the first request would otherwise find the session kept as empty at its next start and
         // delete a volume that had half arrived. A session that holds bytes is worth what it
         // holds and is never dropped on start.
-        m_of->forget(one.id);
+        model()->forget(one.id);
 
-        const QString path = one.path;
+        const LaneAsk ask{one.path, lane, one.road.epoch, mine.file};
         const qint64 from = mine.sent;
-        const int epoch = one.road.epoch;
-        const int index = mine.file;
         QUrlQuery query;
         query.addQueryItem(u"path"_s, relative);
-        m_of->m_rows[row].road.lanes[lane].flying = true;
-        m_server->put(u"/import/"_s + one.id + u"/file"_s, query, chunk, from, whole, this,
-                      [this, path, lane, epoch, index, went = chunk.size(),
-                       whole](const Server::Answer &answer) {
-                          const int at = rowOf(path);
-                          if (at < 0)
-                              return;
-                          const Card::Road &road = m_of->m_rows.at(at).road;
-                          // Sent under a sending that has since stopped and begun again: the
-                          // lane it was for starts over from what it really sent.
-                          if (road.epoch != epoch || lane >= road.lanes.size()
-                              || road.lanes.at(lane).file != index)
-                              return;
-                          const bool going = m_of->m_rows.at(at).stage == Stage::Sending;
-                          // The one answer that is not a failure and not a success: the
-                          // server holds less than this client believed. It says how much,
-                          // and the next attempt starts exactly there rather than at the
-                          // beginning.
-                          if (answer.status == 409) {
-                              if (going)
-                                  resumeFrom(at, lane);
-                              return;
-                          }
-                          m_of->m_rows[at].road.lanes[lane].flying = false;
-                          if (!answer.went()) {
-                              if (going)
-                                  retryLater(at, answer);
-                              return;
-                          }
-                          // Kept even when the card stepped aside while these bytes were in
-                          // the air: they arrived, and the next attempt resumes past them.
-                          chunkLanded(at, lane, went, whole);
-                          if (going)
-                              sendMoreOfFolder(at);
+        model()->m_rows[row].road.lanes[lane].flying = true;
+        m_server->put(u"/import/"_s + one.id + u"/file"_s, query, *chunk, from, whole, this,
+                      [this, ask, went = chunk->size(), whole](const Server::Answer &answer) {
+                          chunkAnswered(ask, went, whole, answer);
                       });
         return true;
     }
 }
 
-void Carrier::chunkLanded(int row, int lane, qint64 went, qint64 whole)
+void Carrier::chunkAnswered(const LaneAsk &ask, qint64 went, qint64 whole,
+                            const Server::Answer &answer)
 {
-    m_of->m_rows[row].attempts = 0;
-    m_of->m_rows[row].sent += went;
-    m_of->m_rows[row].road.lanes[lane].sent += went;
+    const int at = rowOfLane(ask);
+    if (at < 0)
+        return;
+    const int lane = ask.lane;
+    const bool going = model()->m_rows.at(at).stage == Stage::Sending;
+    // The one answer that is not a failure and not a success: the
+    // server holds less than this client believed. It says how much,
+    // and the next attempt starts exactly there rather than at the
+    // beginning.
+    if (answer.status == 409) {
+        if (going)
+            resumeFrom(at, lane);
+        return;
+    }
+    model()->m_rows[at].road.lanes[lane].flying = false;
+    if (!answer.went()) {
+        if (going)
+            retryLater(at, answer);
+        return;
+    }
+    // Kept even when the card stepped aside while these bytes were in
+    // the air: they arrived, and the next attempt resumes past them.
+    chunkLanded(at, lane, went, whole);
+    if (going)
+        sendMoreOfFolder(at);
+}
+
+void Roster::chunkLanded(int row, int lane, qint64 went, qint64 whole) const
+{
+    model()->m_rows[row].attempts = 0;
+    model()->m_rows[row].sent += went;
+    model()->m_rows[row].road.lanes[lane].sent += went;
     // Only the roles this chunk actually changed, not `announce()`'s full `dataChanged` —
     // the same fix `2614544` made for the hash tick, left on this path: a 7.9 GiB folder is
     // about two thousand chunks, and an unscoped signal here invalidated `Role::Nodes` on
@@ -1220,19 +1249,19 @@ void Carrier::chunkLanded(int row, int lane, qint64 went, qint64 whole)
     // recreated every `ImportNode`, every chevron `Canvas`, every level `Image`, once per
     // chunk rather than once per volume.
     QList roles{std::to_underlying(Imports::Role::Sent)};
-    if (m_of->m_rows.at(row).road.lanes.at(lane).sent >= whole) {
+    if (model()->m_rows.at(row).road.lanes.at(lane).sent >= whole) {
         fileLanded(row, lane);
         // The tree's own state moves here, not on every chunk: `stateOfVolume` reads
         // `Road::at` to say which node is « envoi » rather than « à envoyer » or « rangé »,
         // and that only changes once a whole file is done.
         roles.append(std::to_underlying(Imports::Role::Nodes));
     }
-    emit m_of->dataChanged(m_of->index(row), m_of->index(row), roles);
+    emit model()->dataChanged(model()->index(row), model()->index(row), roles);
 }
 
-void Carrier::fileLanded(int row, int lane)
+void Roster::fileLanded(int row, int lane) const
 {
-    Card::Road &road = m_of->m_rows[row].road;
+    Card::Road &road = model()->m_rows[row].road;
     const int file = std::exchange(road.lanes[lane].file, -1);
     road.lanes[lane].sent = 0;
     if (file != road.at) {
@@ -1247,74 +1276,73 @@ void Carrier::fileLanded(int row, int lane)
 
 void Carrier::resumeFrom(int row, int lane)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
-    const QString path = m_of->m_rows.at(row).path;
-    const int epoch = m_of->m_rows.at(row).road.epoch;
-    const int index = m_of->m_rows.at(row).road.lanes.at(lane).file;
+    const Card &one = model()->m_rows.at(row);
+    const LaneAsk ask{one.path, lane, one.road.epoch, one.road.lanes.at(lane).file};
     // The lane stays `flying` until the server has said how much it holds, so the other
     // lane's answers do not start this one again at the offset it was refused.
-    m_server->get(u"/import/"_s + m_of->m_rows.at(row).id, this,
-                  [this, path, lane, epoch, index](const Server::Answer &answer) {
-                      const int at = rowOf(path);
-                      if (at < 0)
-                          return;
-                      const Card::Road &road = m_of->m_rows.at(at).road;
-                      if (road.epoch != epoch || lane >= road.lanes.size()
-                          || road.lanes.at(lane).file != index)
-                          return;
-                      m_of->m_rows[at].road.lanes[lane].flying = false;
-                      const bool going = m_of->m_rows.at(at).stage == Stage::Sending;
-                      const Api::Read<Api::Session> read = Api::session(answer.body.object());
-                      if (!answer.went() || !read.ok()) {
-                          if (going)
-                              retryLater(at, answer);
-                          return;
-                      }
-                      m_of->m_rows[at].road.lanes[lane].sent =
-                          read.value->received.value(m_of->m_rows.at(at).road.toSend.at(index), 0);
-                      announce(at);
-                      if (going)
-                          sendMoreOfFolder(at);
-                  });
+    m_server->get(u"/import/"_s + one.id, this,
+                  [this, ask](const Server::Answer &answer) { resumeAnswered(ask, answer); });
+}
+
+void Carrier::resumeAnswered(const LaneAsk &ask, const Server::Answer &answer)
+{
+    const int at = rowOfLane(ask);
+    if (at < 0)
+        return;
+    const int lane = ask.lane;
+    model()->m_rows[at].road.lanes[lane].flying = false;
+    const bool going = model()->m_rows.at(at).stage == Stage::Sending;
+    const Api::Read<Api::Session> read = Api::session(answer.body.object());
+    if (!answer.went() || !read.ok()) {
+        if (going)
+            retryLater(at, answer);
+        return;
+    }
+    model()->m_rows[at].road.lanes[lane].sent =
+        read.value->received.value(model()->m_rows.at(at).road.toSend.at(ask.index), 0);
+    announce(at);
+    if (going)
+        sendMoreOfFolder(at);
 }
 
 void Carrier::commitFolder(int row)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
-    m_of->m_rows[row].stage = Stage::Filing;
+    model()->m_rows[row].stage = Stage::Filing;
     announce(row);
 
-    const QString path = m_of->m_rows.at(row).path;
+    const QString path = model()->m_rows.at(row).path;
     // The answers travel with the commit rather than as a call of their own: the folder is
     // filed under the one that is being installed, and until that install runs there is no
     // "here" to file anything under.
     QJsonArray filing;
-    for (const Api::Relocation &one : m_of->m_rows.at(row).road.moves) {
-        if (m_of->m_rows.at(row).road.filing.contains(one.workId))
+    for (const Api::Relocation &one : model()->m_rows.at(row).road.moves) {
+        if (model()->m_rows.at(row).road.filing.contains(one.workId))
             filing << one.workId;
     }
     // And what may land on something already there. Only what was ticked: the server
     // installs over nothing it was not told to, and a path left out comes back in `pending`
     // rather than being quietly skipped.
     QJsonArray replacing;
-    for (const QString &landing : m_of->m_rows.at(row).road.replacing)
+    for (const QString &landing : model()->m_rows.at(row).road.replacing)
         replacing << landing;
     QJsonArray declaring;
-    for (const QString &said : m_of->m_rows.at(row).road.declaring)
+    for (const QString &said : model()->m_rows.at(row).road.declaring)
         declaring << said;
     QJsonObject asked{{u"move"_s, filing}, {u"replace"_s, replacing}, {u"declare"_s, declaring}};
     // Only when somebody asked: a place started again is a decision about one profile, and
     // an empty list would say the commit had been asked something.
-    if (const auto &starting = m_of->m_rows.at(row).road.resetting; !starting.isEmpty()) {
+    if (const auto &starting = model()->m_rows.at(row).road.resetting; !starting.isEmpty()) {
         QJsonArray starts;
         for (const QString &one : starting)
             starts << one;
         asked.insert(u"reset"_s, starts);
     }
     const QByteArray body = QJsonDocument(asked).toJson(QJsonDocument::Compact);
-    m_server->post(u"/import/"_s + m_of->m_rows.at(row).id + u"/commit"_s, body, this,
+    m_server->post(u"/import/"_s + model()->m_rows.at(row).id + u"/commit"_s, body, this,
                    [this, path](const Server::Answer &answer) {
                        committed(rowOf(path), answer);
                    });
@@ -1322,7 +1350,7 @@ void Carrier::commitFolder(int row)
 
 void Carrier::committed(int row, const Server::Answer &answer)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
     if (!answer.went()) {
         settle(row, Stage::Failed, answer.trouble);
@@ -1335,28 +1363,28 @@ void Carrier::committed(int row, const Server::Answer &answer)
         pump();
         return;
     }
-    m_of->m_rows[row].road.replaced = read.value->replaced;
-    m_of->forget(m_of->m_rows.at(row).id);
+    model()->m_rows[row].road.replaced = read.value->replaced;
+    model()->forget(model()->m_rows.at(row).id);
     // A commit that could not install everything is not a failure and does not lose the
     // session: what is still coming is said out loud, and the row keeps the id it would be
     // sent against.
     settle(row, Stage::Filed,
            Words::whatLanded(read.value->installed, int(read.value->pending.size()),
                              int(read.value->corrupt.size()), int(read.value->orphans.size()),
-                             m_of->m_rows.at(row).entries()));
+                             model()->m_rows.at(row).entries()));
     pump();
 }
 
 void Carrier::confirm(int row)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
-    m_of->m_rows[row].stage = Stage::Filing;
+    model()->m_rows[row].stage = Stage::Filing;
     announce(row);
 
-    const QString path = m_of->m_rows.at(row).path;
-    const QJsonObject body{{u"seriesId"_s, m_of->m_rows.at(row).chosen}};
-    m_server->post(u"/intake/"_s + m_of->m_rows.at(row).id + u"/file"_s,
+    const QString path = model()->m_rows.at(row).path;
+    const QJsonObject body{{u"seriesId"_s, model()->m_rows.at(row).chosen}};
+    m_server->post(u"/intake/"_s + model()->m_rows.at(row).id + u"/file"_s,
                    QJsonDocument(body).toJson(QJsonDocument::Compact), this,
                    [this, path](const Server::Answer &answer) {
                        const int at = rowOf(path);
@@ -1375,29 +1403,28 @@ void Carrier::confirm(int row)
 void Carrier::retryLater(int row, const Server::Answer &answer)
 {
     using enum Stage;
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
     // The key was refused, or lacks the right to import: that is not this file's fault and
     // not something waiting will mend. Said once, and the queue stops. A missing right no
     // longer stops `Server` — the key still reads — so it is read off the answer itself.
-    const bool stopped = m_server && m_server->stopped();
-    if (stopped || answer.status == 403) {
-        m_of->m_trouble = stopped ? m_server->whyStopped() : answer.trouble;
-        for (int at = 0; at < m_of->m_rows.size(); ++at) {
-            if (m_of->m_rows.at(at).stage == Sending
-                || (m_of->m_rows.at(at).stage == Ready && m_of->m_rows.at(at).road.released))
+    if (const bool stopped = m_server && m_server->stopped(); stopped || answer.status == 403) {
+        model()->m_trouble = stopped ? m_server->whyStopped() : answer.trouble;
+        for (int at = 0; at < model()->m_rows.size(); ++at) {
+            if (model()->m_rows.at(at).stage == Sending
+                || (model()->m_rows.at(at).stage == Ready && model()->m_rows.at(at).road.released))
                 settle(at, Failed);
         }
-        emit m_of->changed();
+        emit model()->changed();
         return;
     }
 
     // Read before it is raised, so the first wait is the first step. Raised first, the
     // table began at its second entry: the two seconds it opens with were never served to
     // anybody, and a cut cable waited five before it tried again.
-    m_of->m_rows[row].retryIn = waitFor(m_of->m_rows.at(row).attempts);
-    ++m_of->m_rows[row].attempts;
-    m_of->m_rows[row].stage = Paused;
+    model()->m_rows[row].retryIn = waitFor(model()->m_rows.at(row).attempts);
+    ++model()->m_rows[row].attempts;
+    model()->m_rows[row].stage = Paused;
     announce(row);
     if (!m_retry.isActive())
         m_retry.start();
@@ -1406,32 +1433,32 @@ void Carrier::retryLater(int row, const Server::Answer &answer)
     pump();
 }
 
-void Carrier::cameBack(Card kept)
+void Carrier::cameBack(Card kept) const
 {
     kept.stage = Stage::Failed;
     kept.trouble = Words::couldNotCleanUp(kept.name);
     // Failed, so out of its drop: the rule `settle` keeps for every other failure.
     kept.road.drop = 0;
-    m_of->beginInsertRows({}, int(m_of->m_rows.size()), int(m_of->m_rows.size()));
-    m_of->m_rows.append(kept);
-    m_of->endInsertRows();
-    emit m_of->changed();
+    model()->beginInsertRows({}, int(model()->m_rows.size()), int(model()->m_rows.size()));
+    model()->m_rows.append(kept);
+    model()->endInsertRows();
+    emit model()->changed();
 }
 
 void Carrier::abandon(int row)
 {
-    if (row < 0 || row >= m_of->m_rows.size())
+    if (row < 0 || row >= model()->m_rows.size())
         return;
     // Kept whole, not just the id: the one path where the server refuses to let this go
     // reinserts exactly this — same tree, same name, everything a card needs to draw
     // itself — as the failed row it now is, rather than rebuilding one from whatever
     // scraps a callback captured.
-    const Card kept = m_of->m_rows.at(row);
+    const Card kept = model()->m_rows.at(row);
     const bool wasHolding = holding() == row;
 
-    m_of->beginRemoveRows({}, row, row);
-    m_of->m_rows.remove(row);
-    m_of->endRemoveRows();
+    model()->beginRemoveRows({}, row, row);
+    model()->m_rows.remove(row);
+    model()->endRemoveRows();
 
     // The server keeps what nobody named, so it has to be told. A file's session lives
     // under `/intake/{id}` and a folder's under `/import/{id}` — two different routes for
@@ -1444,7 +1471,7 @@ void Carrier::abandon(int row)
         const QString route = (kept.folder ? u"/import/"_s : u"/intake/"_s) + kept.id;
         m_server->remove(route, this, [this, kept](const Server::Answer &answer) {
             if (answer.went()) {
-                m_of->forget(kept.id);
+                model()->forget(kept.id);
                 return;
             }
             // Said on the one card it is true of, and nowhere else: abandoning it says
@@ -1459,7 +1486,7 @@ void Carrier::abandon(int row)
         });
     }
 
-    emit m_of->changed();
+    emit model()->changed();
     if (wasHolding)
         pump();
 }

@@ -27,6 +27,7 @@
 #include <QPointer>
 #include <QQmlEngine>
 #include <QString>
+#include <QSysInfo>
 
 #include <optional>
 
@@ -173,5 +174,5 @@ private:
     QString m_detail;
     QString m_typed;
     QString m_notice;
-    QString m_name;
+    QString m_name = QSysInfo::machineHostName();
 };

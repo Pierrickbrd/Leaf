@@ -257,7 +257,7 @@ private:
     /// reached by going back from the first page of this one.
     void openAt(const QString &seriesId, const QString &entryId, bool atTheEnd);
     void ask(const QString &path, const QUrlQuery &query,
-             std::function<QString(const Server::Answer &)> take);
+             const std::function<QString(const Server::Answer &)> &take);
     void arrived();
     void stopOpening(const QString &why);
     Spreads::Layout layout() const;
@@ -269,6 +269,8 @@ private:
     bool write();
     bool flush();
     void askTheWayOn();
+    /// What the series' entries say of the ones either side of this one.
+    void wayOnHeard(const Server::Answer &answer);
     bool nearTheEnd() const;
     int currentChapter() const;
     /// Held, written to the preferences, and said — unless nothing changed.

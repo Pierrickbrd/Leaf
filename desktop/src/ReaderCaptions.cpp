@@ -177,10 +177,10 @@ QString ReaderCaptions::chapterPage(int startPage) const
 
 QVariantList ReaderCaptions::directions() const
 {
-    using Way = Api::ReadingDirection;
+    using enum Api::ReadingDirection;
     QVariantList all{QVariantMap{{u"value"_s, -1},
                                  {u"label"_s, Words::readerDirection(std::nullopt)}}};
-    for (const Way way : {Way::LeftToRight, Way::RightToLeft, Way::Vertical})
+    for (const auto way : {LeftToRight, RightToLeft, Vertical})
         all.append(QVariantMap{{u"value"_s, std::to_underlying(way)},
                                {u"label"_s, Words::readerDirection(way)}});
     return all;
@@ -188,14 +188,13 @@ QVariantList ReaderCaptions::directions() const
 
 QVariantList ReaderCaptions::layouts() const
 {
-    using Shape = Preferences::PageLayout;
-    const auto one = [](Shape which, const QString &name) {
+    using enum Preferences::PageLayout;
+    const auto one = [](Preferences::PageLayout which, const QString &name) {
         return QVariantMap{{u"value"_s, std::to_underlying(which)},
                            {u"label"_s, Words::readerLayout(which)},
                            {u"name"_s, name}};
     };
-    return {one(Shape::Single, u"single"_s), one(Shape::Double, u"double"_s),
-            one(Shape::Auto, u"auto"_s)};
+    return {one(Single, u"single"_s), one(Double, u"double"_s), one(Auto, u"auto"_s)};
 }
 
 namespace {
@@ -209,9 +208,8 @@ QVariantMap aFit(Preferences::Fit which, const QString &name)
 
 QVariantList ReaderCaptions::fits() const
 {
-    using Fit = Preferences::Fit;
-    return {aFit(Fit::Height, u"height"_s), aFit(Fit::Width, u"width"_s),
-            aFit(Fit::Original, u"original"_s)};
+    using enum Preferences::Fit;
+    return {aFit(Height, u"height"_s), aFit(Width, u"width"_s), aFit(Original, u"original"_s)};
 }
 
 QString ReaderCaptions::closeNextOffer() const
@@ -401,7 +399,7 @@ QVariantMap group(const QString &name, Words::ShortcutGroup which, const QVarian
 
 QVariantList ReaderCaptions::shortcutGroups(bool rightToLeft, bool webtoon, int noun) const
 {
-    using Words::KeyName;
+    using enum Words::KeyName;
     using enum Words::ShortcutDoes;
     const QString left = u"tabler-arrow-left"_s;
     const QString right = u"tabler-arrow-right"_s;
@@ -418,38 +416,38 @@ QVariantList ReaderCaptions::shortcutGroups(bool rightToLeft, bool webtoon, int 
         webtoon
             ? QVariantList{row(ScrollByArrow,
                                {key(u"tabler-arrow-up"_s), key(u"tabler-arrow-down"_s)}),
-                           row(ScrollBySpace, {key(KeyName::Space), sign(Words::shortcutSlash()),
-                                               key(KeyName::Shift), plus, key(KeyName::Space)}),
-                           row(ToTheEndsOfChapter, {key(KeyName::Home), key(KeyName::End)}),
-                           row(AutoRead, {key(KeyName::A)})}
+                           row(ScrollBySpace, {key(Space), sign(Words::shortcutSlash()),
+                                               key(Shift), plus, key(Space)}),
+                           row(ToTheEndsOfChapter, {key(Home), key(End)}),
+                           row(AutoRead, {key(A)})}
             : QVariantList{
                   row(turnByArrow, {key(left), key(right)}),
-                  row(TurnBySpace, {key(KeyName::Space), sign(Words::shortcutSlash()),
-                                    key(KeyName::Shift), plus, key(KeyName::Space)}),
-                  row(toTheEnds, {key(KeyName::Ctrl), plus, key(left), key(right)}),
+                  row(TurnBySpace, {key(Space), sign(Words::shortcutSlash()),
+                                    key(Shift), plus, key(Space)}),
+                  row(toTheEnds, {key(Ctrl), plus, key(left), key(right)}),
                   row(BackAPage, {key(u"tabler-backspace"_s, true)})};
 
     return {
         group(u"navigate"_s, Words::ShortcutGroup::Navigate, navigate),
         group(u"display"_s, Words::ShortcutGroup::Display,
-              {row(FullScreen, {key(KeyName::F), either, key(KeyName::F11)}),
+              {row(FullScreen, {key(F), either, key(F11)}),
                [&] {
                    // Said of what is being read: « Les infos du chapitre » over a chapter.
                    return QVariantMap{{u"does"_s, Words::shortcutDoes(VolumeInfo, Words::Noun(noun))},
-                                      {u"keys"_s, QVariantList{key(KeyName::I)}}};
+                                      {u"keys"_s, QVariantList{key(I)}}};
                }(),
-               row(ReaderSettings, {key(KeyName::S)}),
-               row(TheseShortcuts, {key(KeyName::Question), either, key(KeyName::F1)})}),
+               row(ReaderSettings, {key(S)}),
+               row(TheseShortcuts, {key(Question), either, key(F1)})}),
         group(u"zoom"_s, Words::ShortcutGroup::Zoom,
-              {row(ZoomByKey, {key(KeyName::Ctrl), plus, key(u"tabler-plus"_s),
+              {row(ZoomByKey, {key(Ctrl), plus, key(u"tabler-plus"_s),
                                key(u"tabler-minus"_s)}),
-               row(BackToWhole, {key(KeyName::Ctrl), plus, key(KeyName::Zero)}),
-               row(ZoomByWheel, {key(KeyName::Ctrl), plus, gesture(u"tabler-mouse"_s)}),
+               row(BackToWhole, {key(Ctrl), plus, key(Zero)}),
+               row(ZoomByWheel, {key(Ctrl), plus, gesture(u"tabler-mouse"_s)}),
                row(ZoomWhereAimed, {gesture(u"tabler-mouse"_s), hint(Words::doubleClick())}),
                row(Pinch, {gesture(u"tabler-hand-two-fingers"_s)})}),
         group(u"leave"_s, Words::ShortcutGroup::Leave,
-              {row(CloseWhatIsOpen, {key(KeyName::Escape)}),
-               row(BackToSeries, {key(KeyName::Alt), plus, key(left)}),
-               row(CloseReader, {key(KeyName::Ctrl), plus, key(KeyName::W)})}),
+              {row(CloseWhatIsOpen, {key(Escape)}),
+               row(BackToSeries, {key(Alt), plus, key(left)}),
+               row(CloseReader, {key(Ctrl), plus, key(W)})}),
     };
 }

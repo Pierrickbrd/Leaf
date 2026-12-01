@@ -345,7 +345,7 @@ void Shelf::refresh()
     m_trouble.clear();
     // Whole pages, so that the next one is still numbered in the shelf's own: what is held
     // rounded up to a hundred, and never past the five hundred the server will hand over.
-    const int held = int(m_held.size());
+    const auto held = int(m_held.size());
     ask(0, qBound(Size, (held + Size - 1) / Size * Size, MostAtOnce));
 }
 

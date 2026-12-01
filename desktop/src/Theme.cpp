@@ -8,6 +8,8 @@
 #include <QGuiApplication>
 #include <QPalette>
 
+#include <array>
+
 using namespace Qt::StringLiterals;
 
 namespace {
@@ -30,7 +32,7 @@ struct Tint {
     QRgb light;
     QRgb night;
 };
-constexpr Tint Tints[] = {
+constexpr std::array<Tint, 16> Tints{{
     {"emeraude", 0x0A6A55u, 0x2FB98Bu}, {"sapin", 0x2E5E2Au, 0x7CC46Fu},
     {"sauge", 0x4A6650u, 0x9DBEA2u},    {"olive", 0x5E6216u, 0xC2C55Au},
     {"ocre", 0x855A0Cu, 0xE5B04Au},     {"ambre", 0x8F4A0Au, 0xF0A050u},
@@ -39,7 +41,7 @@ constexpr Tint Tints[] = {
     {"violet", 0x5B3A8Eu, 0xB49AEEu},   {"indigo", 0x3B4392u, 0x949DF0u},
     {"bleu", 0x1F5590u, 0x6FA8EEu},     {"azur", 0x0C6283u, 0x4FBCE4u},
     {"ardoise", 0x4A5768u, 0xA6B4C6u},  {"terre", 0x6B4E3Au, 0xC9A58Au},
-};
+}};
 constexpr int Slate = 14;
 } // namespace
 
@@ -101,8 +103,9 @@ QVariantList Theme::palettes() const
 QColor Theme::tinted(const char *token, QRgb light, QRgb night) const
 {
     const QHash<QString, QRgb> &mine = m_dark ? m_night : m_light;
-    const auto found = mine.constFind(QString::fromUtf8(token));
-    return QColor::fromRgb(found != mine.constEnd() ? *found : (m_dark ? night : light));
+    if (const auto found = mine.constFind(QString::fromUtf8(token)); found != mine.constEnd())
+        return QColor::fromRgb(*found);
+    return QColor::fromRgb(m_dark ? night : light);
 }
 
 void Theme::setDark(bool dark)
@@ -204,8 +207,7 @@ QVariantMap Theme::profileTints() const
 
 QColor Theme::profileTintIn(const QVariantMap &tints, const QString &color) const
 {
-    const QVariant found = tints.value(color);
-    if (found.isValid())
+    if (const QVariant found = tints.value(color); found.isValid())
         return found.value<QColor>();
     return pick(m_dark, Tints[Slate].light, Tints[Slate].night);
 }

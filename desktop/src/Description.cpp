@@ -86,8 +86,8 @@ QVariantList holding(const Api::Series &one)
     const Words::Noun noun = Words::nounOf(one);
     const bool chapters = noun == Words::Noun::Chapter;
     const int held = chapters || noun == Words::Noun::Item ? one.counts.entries : has.ownedVolumes;
-    const QString value = Words::heldOutOf(held, noun == Words::Noun::Item ? 0 : ceiling);
-    if (!value.trimmed().isEmpty())
+    if (const QString value = Words::heldOutOf(held, noun == Words::Noun::Item ? 0 : ceiling);
+        !value.trimmed().isEmpty())
         said.append(QVariantMap{{u"label"_s, Words::heldLabel(noun)}, {u"value"_s, value}});
     // The only place that says something is missing, and the only line painted in alert. The
     // gaps of the story are the gaps of a series of chapters; in volumes they are the gaps of

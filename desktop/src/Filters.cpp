@@ -8,6 +8,7 @@
 #include <QUrlQuery>
 #include <QVariantMap>
 
+#include <algorithm>
 #include <optional>
 #include <utility>
 
@@ -319,20 +320,14 @@ void Filters::follow(bool held, int before, int after)
     const QString from = Api::spell(Api::ReadStatus(before));
     const QString to = Api::spell(Api::ReadStatus(after));
     QList<Api::Facet> &statuses = m_counted->readStatuses;
-    bool moved = false;
-    for (qsizetype at = 0; at < statuses.size(); ++at) {
-        if (statuses[at].value != from)
-            continue;
-        if (--statuses[at].count <= 0)
-            statuses.removeAt(at);
-        moved = true;
-        break;
-    }
-    if (!moved) {
+    const auto counted = std::ranges::find(statuses, from, &Api::Facet::value);
+    if (counted == statuses.end()) {
         // Counted nowhere before, which these counts cannot be: they are not this library's.
         askAgain();
         return;
     }
+    if (--counted->count <= 0)
+        statuses.erase(counted);
     bool landed = false;
     for (Api::Facet &one : statuses) {
         if (one.value == to) {

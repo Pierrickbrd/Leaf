@@ -310,10 +310,14 @@ private:
     /// nobody. It is being pestered that makes somebody open this screen, not silence.
     QHash<Warns, bool> m_bubbles;
     QHash<Warns, bool> m_desktop;
-    /// Failures concern everybody and are not a member.
-    bool m_concernsImports = true;
-    bool m_concernsScans = true;
-    bool m_concernsDownloads = true;
+    /// Failures concern everybody and are not a member. The three together, so that a class of
+    /// preferences stays within what `cpp:S1820` allows one structure.
+    struct Concerned {
+        bool imports = true;
+        bool scans = true;
+        bool downloads = true;
+    };
+    Concerned m_concerned;
     bool concerns(Warns which) const;
     /// Where the desktop puts its own, so the place one has already learned to look — and
     /// the middle stays clear, which is where the eye goes on a wall of covers.

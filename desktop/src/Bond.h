@@ -31,6 +31,8 @@
 // trying an address this device is not linked to yet must not change the pin every request
 // on screen is held to.
 
+#include "Server.h"
+
 #include <QDeadlineTimer>
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -44,7 +46,6 @@ struct IssuedCode;
 }
 class Linking;
 class QNetworkReply;
-class Server;
 class Settings;
 
 class Bond : public QObject
@@ -183,10 +184,16 @@ private:
     bool forget(const QString &why);
     void say(const QString &sentence);
     void setBusy(bool busy);
+    /// The server's answer to `PATCH /device`, which asked for the name `wanted`.
+    void renamed(const Server::Answer &answer, const QString &wanted);
     /// The server's answer to `POST /link/codes`.
+    void relayAnswered(const Server::Answer &answer);
+    /// The code `POST /link/codes` made, once its answer was read.
     void issued(const Api::IssuedCode &code);
     /// Asks whether the code has been used, unless the last question is still out.
     void follow();
+    /// The server's answer to the question whether the code with this `id` has been used.
+    void followed(const Server::Answer &answer, const QString &id);
     /// Counts the second down, and lets the link go when there are none left.
     void tick();
     /// Takes the code back on the server. Its answer changes nothing here: the link is

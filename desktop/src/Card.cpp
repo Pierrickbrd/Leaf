@@ -348,12 +348,12 @@ Answered answeredBy(const Card &card)
     answered.done = card.stage == Card::Stage::Filed;
     answered.failed = card.stage == Card::Stage::Failed;
     answered.announced = !card.id.isEmpty();
+    using enum Manifest::Level;
     for (const Facts::Sheet &sheet : road.sheets) {
-        if (sheet.level != Manifest::Level::Chapter && sheet.level != Manifest::Level::Volume
-            && sheet.level != Manifest::Level::Book)
+        if (sheet.level != Chapter && sheet.level != Volume && sheet.level != Book)
             continue;
         answered.read.insert(sheet.at);
-        if (sheet.level == Manifest::Level::Chapter)
+        if (sheet.level == Chapter)
             answered.chapters.insert(sheet.at);
     }
     return answered;

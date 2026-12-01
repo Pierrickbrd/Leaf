@@ -33,7 +33,7 @@ bool sameLink(const std::optional<Link> &one, const Link &other)
 } // namespace
 
 Linking::Linking(Settings *settings, QObject *parent)
-    : QObject(parent), m_settings(settings), m_name(QSysInfo::machineHostName())
+    : QObject(parent), m_settings(settings)
 {
     // Asked at each handshake rather than copied: the pin is the link's, and it changes with
     // the link offered.
@@ -305,6 +305,7 @@ void Linking::link()
 
 void Linking::answered(QNetworkReply *reply)
 {
+    using enum Stage;
     reply->deleteLater();
     if (reply != m_reply) {
         return;
@@ -312,7 +313,7 @@ void Linking::answered(QNetworkReply *reply)
     if (Pinning::mismatched(reply) || reply->error() == QNetworkReply::SslHandshakeFailedError) {
         m_found.clear();
         m_detail.clear();
-        become(Stage::Mismatch, Words::certificateMismatch());
+        become(Mismatch, Words::certificateMismatch());
         return;
     }
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -321,7 +322,7 @@ void Linking::answered(QNetworkReply *reply)
     case 201: {
         const Api::Read<Api::Linked> said = Api::linked(body);
         if (!said.ok()) {
-            become(Stage::Found, Words::unreadableAnswer());
+            become(Found, Words::unreadableAnswer());
             return;
         }
         m_key = said.value->key;
@@ -330,17 +331,17 @@ void Linking::answered(QNetworkReply *reply)
         return;
     }
     case 409:
-        become(Stage::NameTaken,
+        become(NameTaken,
                Words::nameTaken(body.value(u"name"_s).toString(m_name.trimmed())));
         return;
     case 410:
-        become(Stage::CodeNotValid, Words::linkNoLongerValid());
+        become(CodeNotValid, Words::linkNoLongerValid());
         return;
     case 400:
-        become(Stage::Found, Words::nameNotAccepted());
+        become(Found, Words::nameNotAccepted());
         return;
     case 429:
-        become(Stage::Found,
+        become(Found,
                Words::tooManyTries(QString::fromUtf8(reply->rawHeader("Retry-After"))));
         return;
     case 0:
@@ -348,10 +349,10 @@ void Linking::answered(QNetworkReply *reply)
         // link may be offered again once the address answers.
         m_found.clear();
         m_detail.clear();
-        become(Stage::Unreachable, Words::noLibraryAnswers());
+        become(Unreachable, Words::noLibraryAnswers());
         return;
     default:
-        become(Stage::Found,
+        become(Found,
                Words::serverAnswered(status, body.value(u"error"_s).toString()));
         return;
     }

@@ -14,7 +14,10 @@
 #include <QTimer>
 #include <QUrl>
 
+#include <algorithm>
+#include <array>
 #include <memory>
+#include <optional>
 #include <utility>
 
 using namespace Qt::StringLiterals;
@@ -30,33 +33,44 @@ constexpr int MostWaiting = 32;
 } // namespace
 
 namespace {
-QMutex namedLock;
-QString named;
+/// The library the requests name, and the lock that guards it. Behind a function, not in the
+/// namespace: a mutable global is read from every thread Qt loads pictures on, and one built
+/// on first use cannot be reached before it exists.
+struct Named {
+    QMutex lock;
+    QString id;
+};
+
+Named &named()
+{
+    static Named theOne;
+    return theOne;
+}
 } // namespace
 
-void Server::setActiveLibrary(const QString &id)
+void Wire::setActiveLibrary(const QString &id)
 {
-    const QMutexLocker held(&namedLock);
-    named = id;
+    Named &mine = named();
+    const QMutexLocker held(&mine.lock);
+    mine.id = id;
 }
 
-QString Server::activeLibrary()
+QString Wire::activeLibrary()
 {
-    const QMutexLocker held(&namedLock);
-    return named;
+    Named &mine = named();
+    const QMutexLocker held(&mine.lock);
+    return mine.id;
 }
 
-bool Server::besideTheGate(const QString &path)
+bool Wire::besideTheGate(const QString &path)
 {
-    for (const QString &prefix : {u"/libraries"_s, u"/profile"_s, u"/devices"_s, u"/device"_s,
-                                  u"/health"_s, u"/format"_s, u"/link"_s}) {
-        if (path.startsWith(prefix))
-            return true;
-    }
-    return false;
+    static const std::array prefixes{u"/libraries"_s, u"/profile"_s, u"/devices"_s, u"/device"_s,
+                                     u"/health"_s,    u"/format"_s,  u"/link"_s};
+    return std::ranges::any_of(
+        prefixes, [&path](const QString &prefix) { return path.startsWith(prefix); });
 }
 
-Server::Server(Settings *settings, QObject *parent) : QObject(parent), m_settings(settings)
+Wire::Wire(Settings *settings, QObject *parent) : QObject(parent), m_settings(settings)
 {
     // Asked at each handshake rather than copied now: the pin changes with the link, and a
     // manager holding the one it was built with would refuse the server it was just moved to.
@@ -77,14 +91,14 @@ Server::Server(Settings *settings, QObject *parent) : QObject(parent), m_setting
             if (!one.caller) {
                 continue;
             }
-            send({one.verb, one.path, QUrlQuery(one.encodedQuery), one.body, one.range,
+            send({one.verb, one.path, one.encodedQuery, one.body, one.range,
                   one.octets},
                  one.caller, one.then, one.reading);
         }
     });
 }
 
-void Server::whenLoaded(const QObject *caller, std::function<void()> then) const
+void Wire::whenLoaded(const QObject *caller, std::function<void()> then) const
 {
     if (m_settings->loaded()) {
         then();
@@ -126,7 +140,7 @@ Server *Server::create(QQmlEngine *engine, QJSEngine *)
     return new Server(settings);
 }
 
-QString Server::address() const
+QString Wire::address() const
 {
     return tidy(m_settings->address());
 }
@@ -136,13 +150,13 @@ QString Server::segment(const QString &id)
     return QString::fromUtf8(QUrl::toPercentEncoding(id));
 }
 
-bool Server::loopback(const QString &host)
+bool Wire::loopback(const QString &host)
 {
     return host == QStringLiteral("127.0.0.1") || host == QStringLiteral("::1")
            || host.compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0;
 }
 
-QString Server::tidy(const QString &address)
+QString Wire::tidy(const QString &address)
 {
     QString out = address.trimmed();
     if (out.isEmpty()) {
@@ -168,44 +182,44 @@ void Server::get(const QString &path, const QObject *caller,
 void Server::post(const QString &path, const QByteArray &body, const QObject *caller,
                   std::function<void(const Answer &)> then)
 {
-    send({"POST", path, QUrlQuery(), body, {}}, caller, std::move(then));
+    send({"POST", path, QString(), body, {}}, caller, std::move(then));
 }
 
 void Server::get(const QString &path, const QUrlQuery &query, const QObject *caller,
                  std::function<void(const Answer &)> then)
 {
-    send({"GET", path, query, {}, {}}, caller, std::move(then));
+    send({"GET", path, query.toString(QUrl::FullyEncoded), {}, {}}, caller, std::move(then));
 }
 
 void Server::remove(const QString &path, const QObject *caller,
                     std::function<void(const Answer &)> then)
 {
-    send({"DELETE", path, QUrlQuery(), {}, {}}, caller, std::move(then));
+    send({"DELETE", path, QString(), {}, {}}, caller, std::move(then));
 }
 
 void Server::remove(const QString &path, const QByteArray &body, const QObject *caller,
                     std::function<void(const Answer &)> then)
 {
-    send({"DELETE", path, QUrlQuery(), body, {}, false}, caller, std::move(then));
+    send({"DELETE", path, QString(), body, {}, false}, caller, std::move(then));
 }
 
 void Server::patch(const QString &path, const QByteArray &body, const QObject *caller,
                    std::function<void(const Answer &)> then)
 {
-    send({"PATCH", path, QUrlQuery(), body, {}}, caller, std::move(then));
+    send({"PATCH", path, QString(), body, {}}, caller, std::move(then));
 }
 
 void Server::getFile(const QString &path, const QObject *caller,
                      std::function<void(const Answer &)> then)
 {
-    send({"GET", path, QUrlQuery(), {}, {}}, caller, std::move(then), Reading::Bytes);
+    send({"GET", path, QString(), {}, {}}, caller, std::move(then), Reading::Bytes);
 }
 
 void Server::download(const QString &path, const QObject *caller,
                       std::function<bool(const QByteArray &)> chunk,
                       std::function<void(const Answer &)> then)
 {
-    send({"GET", path, QUrlQuery(), {}, {}, false, std::move(chunk)}, caller, std::move(then),
+    send({"GET", path, QString(), {}, {}, false, std::move(chunk)}, caller, std::move(then),
          Reading::Stream);
 }
 
@@ -229,75 +243,69 @@ void Server::put(const QString &path, const QUrlQuery &query, const QByteArray &
                 + QByteArray::number(from + body.size() - 1) + '/'
                 + QByteArray::number(whole);
     }
-    send({"PUT", path, query, body, range, true}, caller, std::move(then));
+    send({"PUT", path, query.toString(QUrl::FullyEncoded), body, range, true}, caller, std::move(then));
 }
 
 void Server::set(const QString &path, const QByteArray &body, const QObject *caller,
                  std::function<void(const Answer &)> then)
 {
-    send({"PUT", path, QUrlQuery(), body, {}, false}, caller, std::move(then));
+    send({"PUT", path, QString(), body, {}, false}, caller, std::move(then));
 }
 
-void Server::send(const Sending &what, const QObject *caller,
-                  std::function<void(const Answer &)> then, Reading reading)
+std::optional<Wire::Answer> Wire::refusedAtOnce(const Sending &what) const
 {
-    // Nothing given is this client itself: the answer then stands for as long as the thing
-    // that would send it, which is what every caller had before there was anything to say.
-    QPointer<const QObject> alive(caller != nullptr ? caller : this);
-
     // A caller that built its own query string has already lost the ampersands. Saying so
     // is better than encoding it twice or sending it broken.
-    if (what.path.contains(u'?')) {
-        then({0, {}, Words::queryBelongsApart()});
-        return;
-    }
-    if (!m_stopped.isEmpty()) {
-        then({0, {}, m_stopped});
-        return;
-    }
+    if (what.path.contains(u'?'))
+        return Answer{0, {}, Words::queryBelongsApart()};
+    if (!m_stopped.isEmpty())
+        return Answer{0, {}, m_stopped};
     // A library the server has already said is closed is not asked again for what it holds. The
     // shelf, the covers and the search each asked once more, and each was answered the same
     // refusal — a wall of errors where one sentence is owed, and ten more guesses at a server
     // that is busy building the index.
     if (activeLibrary().isEmpty() && m_gate != Gate::Open && !besideTheGate(what.path)) {
         const bool shut = m_gate == Gate::Closed;
-        then({shut ? 423 : 503, {}, shut ? Words::libraryClosed() : Words::libraryOpening(), {},
-              shut ? QString() : u"2"_s});
-        return;
+        return Answer{shut ? 423 : 503, {}, shut ? Words::libraryClosed() : Words::libraryOpening(),
+                      {}, shut ? QString() : u"2"_s};
     }
     if (m_notBefore.isValid() && QDateTime::currentDateTime() < m_notBefore) {
-        then({0, {},
-              Words::waitingBeforeAsking(
-                  int(QDateTime::currentDateTime().secsTo(m_notBefore)))});
-        return;
+        return Answer{0, {},
+                      Words::waitingBeforeAsking(
+                          int(QDateTime::currentDateTime().secsTo(m_notBefore)))};
     }
+    return std::nullopt;
+}
 
+bool Wire::holdUntilLoaded(const Sending &what, const QPointer<const QObject> &alive,
+                             std::function<void(const Answer &)> &then, Reading reading)
+{
     // Nothing is decided while the keyring is still answering — see `Waiting`. Past this
-    // line `missing()` speaks for certain, because it is silent only before `loaded`.
-    if (!m_settings->loaded()) {
-        // A download is not held back: its pieces are owed to someone who is watching them
-        // arrive, and a queue of closures cannot hold that.
-        if (what.chunks) {
-            then({0, {}, Words::noLibrary()});
-            return;
-        }
-        if (m_waiting.size() >= MostWaiting) {
-            // Said, and not held. A queue that quietly stops taking requests is a screen
-            // waiting on an answer that was never going to come.
-            then({0, {},
-                  Words::tooManyWaiting()});
-            return;
-        }
-        // Encoded here and parsed back on the way out — see `Waiting::encodedQuery` for why
-        // it is not the `QUrlQuery` itself. `FullyEncoded` is the only form that survives the
-        // round trip: a `PrettyDecoded` query hands its own ampersands back to the parser.
-        m_waiting.append({what.verb, what.path, what.query.toString(QUrl::FullyEncoded),
-                          what.body, what.range, what.octets, reading, alive,
-                          std::move(then)});
-        return;
+    // point `missing()` speaks for certain, because it is silent only before `loaded`.
+    if (m_settings->loaded())
+        return false;
+    // A download is not held back: its pieces are owed to someone who is watching them
+    // arrive, and a queue of closures cannot hold that.
+    if (what.chunks) {
+        then({0, {}, Words::noLibrary()});
+        return true;
     }
+    if (m_waiting.size() >= MostWaiting) {
+        // Said, and not held. A queue that quietly stops taking requests is a screen
+        // waiting on an answer that was never going to come.
+        then({0, {}, Words::tooManyWaiting()});
+        return true;
+    }
+    // Already encoded when it was made into a `Sending` — see `Waiting::encodedQuery` for why
+    // it is not the `QUrlQuery` itself. `FullyEncoded` is the only form that survives the
+    // round trip: a `PrettyDecoded` query hands its own ampersands back to the parser.
+    m_waiting.append({what.verb, what.path, what.query, what.body,
+                      what.range, what.octets, reading, alive, std::move(then)});
+    return true;
+}
 
-    const QString address = tidy(m_settings->address());
+std::optional<Wire::Answer> Wire::unusableAddress(const QString &address) const
+{
     if (address.isEmpty()) {
         // `trouble` empty is what `went()` reads as success, and nothing was sent at all: a
         // caller took a null document for an answer and showed an empty shelf as though the
@@ -305,27 +313,21 @@ void Server::send(const Sending &what, const QObject *caller,
         // request that did not happen always says why — so the sentence below stands even
         // for the case `missing()` should have covered and did not.
         const QString said = m_settings->missing();
-        then({0, {},
-              said.isEmpty() ? Words::noLibrary() : said});
-        return;
+        return Answer{0, {}, said.isEmpty() ? Words::noLibrary() : said};
     }
-
     // The key is on every request, and in clear on a network it is anyone's who listens. The
     // refusal that `Link` and `Bond` make for an address typed in the application, made here
     // for one written by hand in the file or the environment (`LEAF_ADDRESS`), which neither
     // of them sees.
-    if (const QUrl typed(address); typed.scheme() == QStringLiteral("http") && !loopback(typed.host())) {
-        then({0, {}, Words::httpsElsewhere()});
-        return;
-    }
+    if (const QUrl typed(address);
+        typed.scheme() == QStringLiteral("http") && !loopback(typed.host()))
+        return Answer{0, {}, Words::httpsElsewhere()};
+    return std::nullopt;
+}
 
-    QUrl url(address + what.path);
-    if (!what.query.isEmpty()) {
-        url.setQuery(what.query);
-    }
-    QNetworkRequest request = Pinning::request(url);
+void Wire::dress(QNetworkRequest &request, const Sending &what, const QString &library) const
+{
     request.setRawHeader(KeyHeader, m_settings->key().toUtf8());
-    const QString library = activeLibrary();
     if (!library.isEmpty())
         request.setRawHeader(LibraryHeader, library.toUtf8());
     // Never followed: the key is on this request, and a redirect names an address the
@@ -348,6 +350,37 @@ void Server::send(const Sending &what, const QObject *caller,
     if (!what.range.isEmpty()) {
         request.setRawHeader("Content-Range", what.range);
     }
+}
+
+void Wire::send(const Sending &what, const QObject *caller,
+                  std::function<void(const Answer &)> then, Reading reading)
+{
+    // Nothing given is this client itself: the answer then stands for as long as the thing
+    // that would send it, which is what every caller had before there was anything to say.
+    QPointer<const QObject> alive(caller != nullptr ? caller : this);
+
+    if (!m_settings)
+        return;
+    if (const auto refused = refusedAtOnce(what)) {
+        then(*refused);
+        return;
+    }
+    if (holdUntilLoaded(what, alive, then, reading))
+        return;
+
+    const QString address = tidy(m_settings->address());
+    if (const auto unusable = unusableAddress(address)) {
+        then(*unusable);
+        return;
+    }
+
+    const QString library = activeLibrary();
+    QUrl url(address + what.path);
+    if (!what.query.isEmpty()) {
+        url.setQuery(QUrlQuery(what.query));
+    }
+    QNetworkRequest request = Pinning::request(url);
+    dress(request, what, library);
     Pinning::renew(m_network, m_settings->fingerprint());
     QNetworkReply *reply =
         what.verb == "GET" ? m_network.get(request)
@@ -367,92 +400,102 @@ void Server::send(const Sending &what, const QObject *caller,
                 reply->abort();
         });
     }
+    const auto flight = std::make_shared<const Flight>(
+        what, alive, reading, library, m_settings->key(), address, std::move(then));
     connect(reply, &QNetworkReply::finished, this,
-            [this, reply, what, alive, reading, library, key = m_settings->key(), sentTo = address,
-             then = std::move(then)] {
-                reply->deleteLater();
-                // Cancelled because the pin changed — a device just linked, or moved — and
-                // not answered: shown, it read « Le serveur est injoignable — Operation
-                // canceled » about a server nobody had asked anything yet. A question is
-                // asked again of whatever the settings now name. A turn later and not from
-                // here: this runs inside `renew`, whose next step drops the connections, and
-                // a request started now would be orphaned by it and never finish.
-                //
-                // Only a question. A command may already have reached the server before the
-                // cancel, and sending it twice is not this file's call to make.
-                if (Pinning::renewed(reply) && what.verb == "GET" && !what.chunks) {
-                    QTimer::singleShot(0, this, [this, what, alive, reading, then] {
-                        if (alive) {
-                            send(what, alive.data(), then, reading);
-                        }
-                    });
-                    return;
-                }
-                // A command is answered — but not as a failure of the server, which never
-                // saw the cancel and may well have done what was asked. Said as what it is,
-                // so the screen that sent it does not read « injoignable » about a library
-                // that answers.
-                if (Pinning::renewed(reply)) {
-                    if (alive) {
-                        then({0, {}, Words::cutShortByANewPin()});
-                    }
-                    return;
-                }
-                const Answer answer = read(reply, reading);
-                // Only for the key still held, at the address still used: a refusal on its
-                // way back for a key since replaced, or from the address a device has just
-                // moved away from, says nothing about the link as it now stands.
-                const bool current =
-                    key == m_settings->key() && sentTo == tidy(m_settings->address());
-                const bool keyRefused =
-                    answer.status == 403
-                    && answer.body.object().value(QStringLiteral("error")).toString()
-                           == QStringLiteral("unknown key");
-                // A device that must choose is refused by every route but two, and the refusal
-                // is the same wherever it lands: said here, once, so that a screen which only
-                // asked for a shelf does not have to know what to do with it.
-                if (answer.status == 409 && current
-                    && answer.body.object().value(QStringLiteral("error")).toString()
-                           == QStringLiteral("choose a profile")) {
-                    emit mustChoose();
-                }
-                // Only the key's own refusal stops the client — the server's answer to no key
-                // or one it does not know, which it counts towards its throttle. A route that
-                // refuses this key a right (a read-only key asking to import, or to make a
-                // code) answers that request alone: the key still opens everything else.
-                // Whether it is still the library on screen that was asked: an answer from the one
-                // just left says nothing about this one.
-                const bool stillAsked = current && library == activeLibrary();
-                if (answer.status == 423 && stillAsked && !besideTheGate(what.path)) {
-                    emit library.isEmpty() ? commonShut() : personalShut();
-                } else if (answer.status == 503 && stillAsked && library.isEmpty()
-                           && !besideTheGate(what.path)) {
-                    emit commonOpening();
-                }
-                if (keyRefused && current) {
-                    m_stopped = answer.trouble;
-                    emit keyUnknown();
-                } else if (answer.status == 429 && what.verb != "GET"
-                           && what.path.startsWith(u"/libraries/"_s)) {
-                    // The brake on guesses at a password or a key, which is per device and runs
-                    // fifteen minutes: the screen that guessed says so and waits, and the rest of
-                    // the application, which asked nothing wrong, is not made to wait with it.
-                } else if (answer.status == 429) {
-                    const int seconds = reply->rawHeader("Retry-After").toInt();
-                    m_notBefore =
-                        QDateTime::currentDateTime().addSecs(seconds > 0 ? seconds : 60);
-                }
-                // The two lines above are this client's own bookkeeping and stand whoever
-                // asked: a refusal is a refusal, and a 429 is owed by every request after it.
-                // The answer itself is the caller's, and there is nobody to hand it to.
-                if (!alive) {
-                    return;
-                }
-                then(answer);
-            });
+            [this, reply, flight] { finished(reply, *flight); });
 }
 
-Server::Answer Server::read(QNetworkReply *reply, Reading reading) const
+void Wire::finished(QNetworkReply *reply, const Flight &flight)
+{
+    const Sending &what = flight.what;
+    reply->deleteLater();
+    // Cancelled because the pin changed — a device just linked, or moved — and
+    // not answered: shown, it read « Le serveur est injoignable — Operation
+    // canceled » about a server nobody had asked anything yet. A question is
+    // asked again of whatever the settings now name. A turn later and not from
+    // here: this runs inside `renew`, whose next step drops the connections, and
+    // a request started now would be orphaned by it and never finish.
+    //
+    // Only a question. A command may already have reached the server before the
+    // cancel, and sending it twice is not this file's call to make.
+    if (Pinning::renewed(reply) && what.verb == "GET" && !what.chunks) {
+        QTimer::singleShot(0, this, [this, what, alive = flight.alive, reading = flight.reading,
+                                     then = flight.then] {
+            if (alive) {
+                send(what, alive.data(), then, reading);
+            }
+        });
+        return;
+    }
+    // A command is answered — but not as a failure of the server, which never
+    // saw the cancel and may well have done what was asked. Said as what it is,
+    // so the screen that sent it does not read « injoignable » about a library
+    // that answers.
+    if (Pinning::renewed(reply)) {
+        if (flight.alive) {
+            flight.then({0, {}, Words::cutShortByANewPin()});
+        }
+        return;
+    }
+    const Answer answer = read(reply, flight.reading);
+    keepAccount(reply, answer, flight);
+    // The bookkeeping above stands whoever asked: a refusal is a refusal, and a 429 is owed by
+    // every request after it. The answer itself is the caller's, and there is nobody to hand
+    // it to.
+    if (!flight.alive) {
+        return;
+    }
+    flight.then(answer);
+}
+
+void Wire::keepAccount(const QNetworkReply *reply, const Answer &answer, const Flight &flight)
+{
+    const Sending &what = flight.what;
+    // Only for the key still held, at the address still used: a refusal on its
+    // way back for a key since replaced, or from the address a device has just
+    // moved away from, says nothing about the link as it now stands.
+    const bool current =
+        flight.key == m_settings->key() && flight.sentTo == tidy(m_settings->address());
+    const bool keyRefused = answer.status == 403
+                            && answer.body.object().value(QStringLiteral("error")).toString()
+                                   == QStringLiteral("unknown key");
+    // A device that must choose is refused by every route but two, and the refusal
+    // is the same wherever it lands: said here, once, so that a screen which only
+    // asked for a shelf does not have to know what to do with it.
+    if (answer.status == 409 && current
+        && answer.body.object().value(QStringLiteral("error")).toString()
+               == QStringLiteral("choose a profile")) {
+        emit mustChoose();
+    }
+    // Only the key's own refusal stops the client — the server's answer to no key
+    // or one it does not know, which it counts towards its throttle. A route that
+    // refuses this key a right (a read-only key asking to import, or to make a
+    // code) answers that request alone: the key still opens everything else.
+    // Whether it is still the library on screen that was asked: an answer from the one
+    // just left says nothing about this one.
+    if (const bool stillAsked = current && flight.library == activeLibrary();
+        answer.status == 423 && stillAsked && !besideTheGate(what.path)) {
+        emit flight.library.isEmpty() ? commonShut() : personalShut();
+    } else if (answer.status == 503 && stillAsked && flight.library.isEmpty()
+               && !besideTheGate(what.path)) {
+        emit commonOpening();
+    }
+    if (keyRefused && current) {
+        m_stopped = answer.trouble;
+        emit keyUnknown();
+    } else if (answer.status == 429 && what.verb != "GET"
+               && what.path.startsWith(u"/libraries/"_s)) {
+        // The brake on guesses at a password or a key, which is per device and runs
+        // fifteen minutes: the screen that guessed says so and waits, and the rest of
+        // the application, which asked nothing wrong, is not made to wait with it.
+    } else if (answer.status == 429) {
+        const int seconds = reply->rawHeader("Retry-After").toInt();
+        m_notBefore = QDateTime::currentDateTime().addSecs(seconds > 0 ? seconds : 60);
+    }
+}
+
+Wire::Answer Wire::read(QNetworkReply *reply, Reading reading) const
 {
     const int status =
         reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();

@@ -145,7 +145,13 @@ private:
     static void putBackInTheKeyring(const QString &key);
     /// Applies `edit` to `leaf.conf`, readable by its owner alone before anything is
     /// written. Says what went wrong through `trouble`.
-    bool write(const std::function<void(QSettings &)> &edit);
+    /// A template and not a `std::function`: the four edits are lambdas in `Settings.cpp`,
+    /// and none of them outlives the call.
+    template <typename Edit>
+    bool write(const Edit &edit);
+
+    /// See `refuseTheKeyringForTests`.
+    static inline bool s_keyringRefused = false;
 
     QString m_address;
     QString m_key;
