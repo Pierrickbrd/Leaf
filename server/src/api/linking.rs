@@ -306,6 +306,11 @@ pub async fn unlink_device(
 ) -> Result<StatusCode, Answer> {
     let device = a_device(who)?;
     let devices = Arc::clone(&state.devices);
+    let id = device.id.clone();
     blocking(move || devices.unlink(&device.id)).await?;
+    // Its sessions on a personal library go with it, as when the principal removes it: the keys
+    // would otherwise stay in memory until the library was left idle.
+    state.vault.close_device(&id);
+    state.runtimes.keep_only_open(&state.vault);
     Ok(StatusCode::NO_CONTENT)
 }

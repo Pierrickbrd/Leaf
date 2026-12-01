@@ -130,8 +130,8 @@ impl Store {
     /// Opens the store at `root`, which is made if it is not there. Fails if the directory is
     /// not sealed under this key, or is missing while objects are not.
     pub fn open(root: &Path, master: &MasterKey) -> Result<Store> {
-        std::fs::create_dir_all(root.join(OBJECTS))?;
-        std::fs::create_dir_all(root.join(TMP))?;
+        super::keysfile::private_folder(&root.join(OBJECTS))?;
+        super::keysfile::private_folder(&root.join(TMP))?;
         let store = Store {
             root: root.to_path_buf(),
             files: master.files(),

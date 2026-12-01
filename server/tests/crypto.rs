@@ -379,3 +379,21 @@ fn the_argon_cost_is_written_and_read_back() {
     assert_eq!(Argon::parse("m=1,t=2"), None);
     assert_eq!(Argon::parse("x=1,m=1,t=1,p=1"), None);
 }
+
+#[test]
+fn an_argon_cost_beyond_what_a_server_could_pay_is_not_an_envelope() {
+    // A `keys.leaf` put back from anywhere carries its own cost: a figure like this one would
+    // ask a gigabyte or more of every guess.
+    for text in [
+        "m=4194304,t=3,p=1",
+        "m=65536,t=11,p=1",
+        "m=65536,t=3,p=9",
+        "m=4294967295,t=4294967295,p=4294967295",
+    ] {
+        assert_eq!(Argon::parse(text), None, "{text}");
+    }
+    assert!(
+        Argon::parse("m=1048576,t=10,p=8").is_some(),
+        "the ceiling itself"
+    );
+}

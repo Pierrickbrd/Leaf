@@ -488,6 +488,15 @@ pub async fn change_color(
     }
 }
 
+/// A profile id as it is written on a disk: letters, digits, `-` and `_`, never empty. Profile
+/// ids are sixteen hexadecimal digits, or `default` for the principal's.
+fn is_plain_id(id: &str) -> bool {
+    !id.is_empty()
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+}
+
 /// A personal library's folder, gone when it is there. Said in a function of its own, called
 /// from inside `blocking`, so that the blocking call is not written in the body of an async
 /// handler: the analyser reads the handler, not the thread it runs on.
@@ -505,6 +514,13 @@ pub async fn delete_personal(
     State(state): State<AppState>,
     Path(profile_id): Path<String>,
 ) -> Result<StatusCode, Answer> {
+    // The id names a folder under the personal root and the folder is deleted before the rows
+    // are looked at, so an id that is not a plain name (`%2E%2E` decodes to `..`) would delete
+    // the root's parent. Said before anything touches the disk, in the words of a library
+    // nobody has.
+    if !is_plain_id(&profile_id) {
+        return Err(say(StatusCode::NOT_FOUND, "no personal library"));
+    }
     let libraries = Arc::clone(&state.libraries);
     let owner = profile_id.clone();
     let folder = state.personal_root.as_ref().map(|r| r.join(&profile_id));

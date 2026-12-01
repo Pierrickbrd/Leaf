@@ -33,8 +33,9 @@ use crate::api::bulk_import::BulkImport;
 use crate::crypto::keys::MasterKey;
 use crate::crypto::objects::Store;
 use crate::crypto::vault::Vault;
+use crate::scan::runner::ScanRunner;
 use crate::scan::scanner::Scanner;
-use crate::store::personal::{personal_id, COMMON};
+use crate::store::personal::{may_have, personal_id, COMMON};
 use crate::store::vfs::{self, Mount};
 use crate::store::Db;
 use std::path::PathBuf;
@@ -103,6 +104,9 @@ pub struct Personal {
     /// The folder import: its staging is a second sealed store beside the library's, so that
     /// what is received is never on a disk in the clear and never inside what the scanner reads.
     pub bulk: Arc<BulkImport>,
+    /// Its own, so that the report of a scan of this library is never the one `GET /scan`
+    /// gives every household, and its pending scan never replaces the common library's.
+    pub runner: Arc<ScanRunner>,
     owner: String,
     /// The second sealed store of the library, beside its files: the staging of an import, and
     /// where its owner's places are written down.
@@ -243,6 +247,7 @@ impl Runtimes {
         let made = Arc::new(Personal {
             db,
             bulk,
+            runner: Arc::new(ScanRunner::default()),
             owner,
             aside,
             _inbox: inbox,
@@ -336,6 +341,11 @@ impl FromRequestParts<AppState> for Scoped {
         if named != personal_id(&profile.id) {
             return Err(not_yours());
         }
+        // A library left open by a right that has since been taken away is not read on: the
+        // vault holds the key until the session goes quiet, so the right is asked at each request.
+        if !may_have(profile) {
+            return Err(not_yours());
+        }
         let (device_id, profile_id) = (device.id.clone(), profile.id.clone());
         if state
             .vault
@@ -367,6 +377,7 @@ impl FromRequestParts<AppState> for Scoped {
         scoped.scanner = Arc::clone(&personal.scanner);
         scoped.pages = Arc::clone(&personal.pages);
         scoped.bulk = Arc::clone(&personal.bulk);
+        scoped.runner = Arc::clone(&personal.runner);
         scoped.personal = Some(Arc::clone(&personal));
         // The folder its files are mounted at, and nothing of the common library's.
         scoped.roots = Arc::new(vec![personal.root().to_path_buf()]);

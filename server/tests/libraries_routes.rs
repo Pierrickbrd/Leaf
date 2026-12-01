@@ -13,7 +13,7 @@ use axum::http::{Request, StatusCode};
 use common::{json_body, request, Server};
 use http_body_util::BodyExt;
 use leaf_server::api::routes::{router, AppState};
-use leaf_server::store::profiles::{NewProfile, Profiles, Rights};
+use leaf_server::store::profiles::{NewProfile, ProfilePatch, Profiles, Rights};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -498,6 +498,84 @@ async fn only_the_principal_deletes_a_personal_library_and_it_goes_for_good() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NOT_FOUND);
     let _ = &h.server;
+}
+
+#[tokio::test]
+async fn an_id_that_climbs_out_of_the_personal_root_deletes_nothing() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    // What sits beside the personal root is what `..` would have taken with it.
+    let neighbour = h.server.dir.path().join("neighbour.txt");
+    std::fs::write(&neighbour, b"not a library").unwrap();
+    for id in ["%2E%2E", "%2e%2e%2Fpersonal", ".", "a%2Fb", "a%5Cb"] {
+        let (status, _) = h
+            .call(
+                "DELETE",
+                &format!("/libraries/personal/{id}"),
+                &h.principal,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{id} names no library");
+        assert!(neighbour.exists(), "{id} reached outside the personal root");
+        assert!(
+            h.server
+                .dir
+                .path()
+                .join("personal")
+                .join(&h.camille)
+                .exists(),
+            "{id} took a library with it"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_library_left_open_stops_answering_when_the_right_to_import_is_taken_away() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    let (status, _) = call_with(&h, "GET", "/series", &library, None).await;
+    assert_eq!(status, StatusCode::OK, "open, and read");
+
+    // The principal takes the right away while the session is still alive in the vault.
+    let profiles = Profiles::new(Arc::clone(&h.server.db));
+    profiles
+        .update(
+            &h.camille,
+            ProfilePatch {
+                name: None,
+                color: None,
+                restricted: None,
+                max_age: None,
+                rights: Some(Rights {
+                    import: false,
+                    edit: false,
+                    delete: false,
+                }),
+            },
+        )
+        .unwrap()
+        .unwrap();
+    let (status, _) = call_with(&h, "GET", "/series", &library, None).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "the key is still in memory, and is not used"
+    );
+}
+
+#[tokio::test]
+async fn the_envelopes_are_readable_by_their_owner_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let folder = h.server.dir.path().join("personal").join(&h.camille);
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&folder.join("keys.leaf")), 0o600, "keys.leaf");
+    for inside in ["objects", "tmp"] {
+        assert_eq!(mode(&folder.join(inside)), 0o700, "{inside}");
+    }
 }
 
 fn camille_library(h: &Household) -> String {
