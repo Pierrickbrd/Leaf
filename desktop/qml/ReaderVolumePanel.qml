@@ -322,7 +322,8 @@ Rectangle {
 
             Text {
                 objectName: "reader-volume-chapters-heading"
-                visible: Reader.chapters.length > 0
+                // Not over a file that is a chapter: its one line would only repeat the file.
+                visible: Reader.chapters.length > 0 && !Reader.chapterEntry
                 textFormat: Text.PlainText
                 text: ReaderCaptions.factChapters
                 color: Theme.inkFaint
@@ -344,7 +345,7 @@ Rectangle {
                     // The number of chapters and not the list: the list is a new one at every
                     // page turned, because only `current` moves, and a model that is a new
                     // list rebuilds every row each time. A count changes with the volume.
-                    model: Reader.chapters.length
+                    model: Reader.chapterEntry ? 0 : Reader.chapters.length
 
                     Item {
                         id: row

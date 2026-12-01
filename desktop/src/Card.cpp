@@ -43,6 +43,10 @@ struct Answered {
     /// which `creates` never names because it is built from sidecars alone.
     QSet<QString> holdsAlready;
     int at = 0;
+    /// The volumes ahead of `at` that are whole already, and the ones on their way: a folder
+    /// sends several files at once, so « being sent » is no longer only the one at `at`.
+    QSet<int> landedAhead;
+    QSet<int> onTheRoad;
     bool moving = false;
     bool done = false;
     /// Set when the row itself is `Stage::Failed`. The row's own `trouble` already says why;
@@ -54,7 +58,38 @@ struct Answered {
     /// `toSend` are all empty for every node — which would otherwise read as "already there"
     /// rather than as "nothing knows yet".
     bool announced = false;
+    /// The archives the sheets have read, and those of them that are chapters (`entry.json`'s
+    /// `type` first, the name after it — `Facts`). The walk's tree opens nothing, so until the
+    /// sheets exist a chapter is only what its name says; an archive no sheet read keeps that
+    /// answer too.
+    QSet<QString> read;
+    QSet<QString> chapters;
 };
+
+bool isChapter(const QString &path, const Answered &answered)
+{
+    return answered.read.contains(path) ? answered.chapters.contains(path)
+                                        : Manifest::levelOf(path) == Manifest::Level::Chapter;
+}
+
+/// What the files under `node` are, as a sentence counts them: all chapters, all volumes, or
+/// neither. Said once here for the tree and for the line, which count the same files.
+void countEntries(const Manifest::Node &node, const Answered &answered, qint64 &volumes,
+                  qint64 &chapters)
+{
+    for (const Manifest::Entry &file : node.files)
+        (isChapter(file.path, answered) ? chapters : volumes)++;
+    for (const Manifest::Node &child : node.children)
+        countEntries(child, answered, volumes, chapters);
+}
+
+Words::Entries entriesUnder(const Manifest::Node &node, const Answered &answered)
+{
+    qint64 volumes = 0;
+    qint64 chapters = 0;
+    countEntries(node, answered, volumes, chapters);
+    return Words::entriesOf(volumes, chapters);
+}
 
 /// Every folder-level `at` a file's path passes through, root (`""`) included — so a
 /// container can be told "already there" only by something genuinely under it, rather than
@@ -105,11 +140,11 @@ Said stateOfVolume(const QString &path, const Answered &answered)
     const auto where = int(answered.toSend.indexOf(path));
     if (where < 0)
         return {Words::alreadyInTheLibrary(), Quiet};
-    if (answered.done || where < answered.at)
+    if (answered.done || where < answered.at || answered.landedAhead.contains(where))
         return {Words::wasFiled(Manifest::levelOf(path)), Ordinary};
     if (answered.failed && where == answered.at)
         return {Words::failedToSend(), Attention};
-    if (answered.moving && where == answered.at)
+    if (answered.moving && (where == answered.at || answered.onTheRoad.contains(where)))
         return {Words::beingSent(), Moving};
     // Last of the pending states, and the only one that warns rather than describes: the
     // three above it are about where this volume is in the queue, this one is about what
@@ -181,7 +216,9 @@ Said stateOfNode(const Manifest::Node &node, const Answered &answered)
     // happen — on the one line somebody reads before deciding, with the warning folded three
     // lines below it.
     if (const Landing landing = landingUnder(node, answered); landing.possible > 0)
-        return {Words::holdsReplacements(landing.possible, landing.chosen), Attention};
+        return {Words::holdsReplacements(landing.possible, landing.chosen,
+                                         entriesUnder(node, answered)),
+                Attention};
     if (answered.holdsAlready.contains(node.at))
         return {Words::alreadyInTheLibrary(), Quiet};
     return {};
@@ -202,7 +239,7 @@ void flatten(const Manifest::Node &node, const QSet<QString> &open, int depth,
         {u"level"_s, std::to_underlying(node.level)},
         {u"name"_s, node.name},
         {u"at"_s, node.at},
-        {u"holds"_s, Words::nodeHolds(node.volumes(), node.size)},
+        {u"holds"_s, Words::nodeHolds(node.volumes(), node.size, entriesUnder(node, answered))},
         {u"depth"_s, depth},
         {u"expandable"_s, expandable},
         {u"expanded"_s, expanded},
@@ -302,10 +339,23 @@ Answered answeredBy(const Card &card)
     answered.declaring = road.declaring;
     answered.holdsAlready = containersOf(road.alreadyThere);
     answered.at = road.at;
+    answered.landedAhead = road.landedAhead;
+    for (const Card::Road::Lane &lane : road.lanes) {
+        if (lane.file >= 0)
+            answered.onTheRoad.insert(lane.file);
+    }
     answered.moving = card.stage == Card::Stage::Sending;
     answered.done = card.stage == Card::Stage::Filed;
     answered.failed = card.stage == Card::Stage::Failed;
     answered.announced = !card.id.isEmpty();
+    for (const Facts::Sheet &sheet : road.sheets) {
+        if (sheet.level != Manifest::Level::Chapter && sheet.level != Manifest::Level::Volume
+            && sheet.level != Manifest::Level::Book)
+            continue;
+        answered.read.insert(sheet.at);
+        if (sheet.level == Manifest::Level::Chapter)
+            answered.chapters.insert(sheet.at);
+    }
     return answered;
 }
 
@@ -375,6 +425,11 @@ QString Card::about() const
                             stateOfNode(road.node, answeredBy(*this)).text, origin);
 }
 
+Words::Entries Card::entries() const
+{
+    return entriesUnder(road.node, answeredBy(*this));
+}
+
 QString Card::checking(quint64 walking) const
 {
     // A card that would move nothing says so, instead of reading « Prêt » over a
@@ -399,8 +454,9 @@ QString Card::checking(quint64 walking) const
     // verification and is no longer over before a second report could matter.
     if (token != walking)
         return Words::waitingToBeChecked();
-    return road.hashing ? Words::checking(road.hashed, road.node.volumes())
-                        : Words::reading(road.hashed, road.node.volumes());
+    const Words::Entries kind = entries();
+    return road.hashing ? Words::checking(road.hashed, road.node.volumes(), kind)
+                        : Words::reading(road.hashed, road.node.volumes(), kind);
 }
 
 QVariantMap Card::progress(quint64 walking) const

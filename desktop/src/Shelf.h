@@ -80,6 +80,8 @@ public:
         OneShotEntry,
         /// The volumes held, as a number: `Volumes` is the sentence a tile prints.
         VolumeCount,
+        /// A webtoon, which is not read in a direction: its menu does not offer to choose one.
+        Webtoon,
     };
     Q_ENUM(Role)
 

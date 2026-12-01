@@ -63,6 +63,16 @@ QVariantMap Commands::words() const
             {u"closeInfo"_s, Words::closeThePanel()}};
 }
 
+QVariantMap Commands::entryWords(int noun) const
+{
+    using enum Words::Command;
+    const auto of = Words::Noun(noun);
+    return {{u"reimportEntry"_s, Words::command(ReimportEntry, of)},
+            {u"eraseEntry"_s, Words::command(EraseEntry, of)},
+            {u"editEntry"_s, Words::command(EditEntry, of)},
+            {u"editTitle"_s, Words::editEntryTitle(of)}};
+}
+
 void Commands::markSeries(const QString &seriesId, bool read)
 {
     if (seriesId.isEmpty() || m_server == nullptr)

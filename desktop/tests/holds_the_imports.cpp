@@ -1201,6 +1201,95 @@ private slots:
         QVERIFY(!m_pretend->heard.contains("Tome%203.cbz"));
     }
 
+    /// The three volumes of a folder going up: two at a time, never a third beside them, and
+    /// the commit only once all three are whole. One at a time left the line idle for as long
+    /// as the server took to write a chunk and answer.
+    void a_folder_sends_two_files_at_once_and_commits_when_all_are_whole()
+    {
+        const QString folder = aFolder();
+        qint64 whole = 0;
+        for (int number = 1; number <= 3; ++number)
+            whole += QFileInfo(folder + u"/Tome %1.cbz"_s.arg(number)).size();
+        m_pretend->answerFor = [whole](const QByteArray &request) {
+            if (request.startsWith("POST /import/") && request.contains("/commit"))
+                return aReply(200, R"({"root":"Koro","installed":3,"orphans":[],"open":false})");
+            if (request.startsWith("POST /import"))
+                return aReply(200, R"({"id":"imp_1","root":"Koro","creates":[],)"
+                                   R"("toSend":["Tome 1.cbz","Tome 2.cbz","Tome 3.cbz"],)"
+                                   R"("alreadyThere":[],"bytesToSend":)"
+                                       + QByteArray::number(whole) + "}");
+            return aReply(200, R"({"path":"x","received":9})");
+        };
+        // Nothing is answered before the test says so, so what is in the air at once is
+        // what the client chose to put there.
+        m_pretend->holdBack = [](const QByteArray &request) { return request.startsWith("PUT /import/"); };
+        m_offers->offer({folder});
+        QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
+
+        m_queue->send();
+        QTRY_VERIFY2(m_pretend->heard.contains("PUT /import/imp_1/file?path=Tome%201.cbz")
+                         && m_pretend->heard.contains("PUT /import/imp_1/file?path=Tome%202.cbz"),
+                     m_pretend->heard.constData());
+        QTest::qWait(300);
+        QVERIFY2(!m_pretend->heard.contains("Tome%203.cbz"), m_pretend->heard.constData());
+
+        m_pretend->holdBack = nullptr;
+        m_pretend->release();
+        QTRY_COMPARE(stageOf(0), int(Imports::Stage::Filed));
+        // Each file went once, and the commit came after the last of them.
+        for (int number = 1; number <= 3; ++number) {
+            const QByteArray put = "PUT /import/imp_1/file?path=Tome%20" + QByteArray::number(number);
+            QCOMPARE(m_pretend->heard.count(put), 1);
+        }
+        QVERIFY(m_pretend->heard.lastIndexOf("PUT /import/imp_1/file")
+                < m_pretend->heard.indexOf("POST /import/imp_1/commit"));
+        QCOMPARE(m_tally->sentFiles(), 3);
+        QCOMPARE(m_tally->sentBytes(), whole);
+    }
+
+    /// A cut on one of the two files in the air stops the card and waits, as it always did,
+    /// but the other file's answer is kept: when the card goes again, the one that failed is
+    /// sent once more and the one that arrived is not sent a second time.
+    void a_cut_on_one_of_two_files_in_the_air_keeps_the_other()
+    {
+        const QString folder = aFolder();
+        qint64 whole = 0;
+        for (int number = 1; number <= 3; ++number)
+            whole += QFileInfo(folder + u"/Tome %1.cbz"_s.arg(number)).size();
+        int secondTries = 0;
+        m_pretend->answerFor = [whole, &secondTries](const QByteArray &request) {
+            if (request.startsWith("POST /import/") && request.contains("/commit"))
+                return aReply(200, R"({"root":"Koro","installed":3,"orphans":[],"open":false})");
+            if (request.startsWith("POST /import"))
+                return aReply(200, R"({"id":"imp_1","root":"Koro","creates":[],)"
+                                   R"("toSend":["Tome 1.cbz","Tome 2.cbz","Tome 3.cbz"],)"
+                                   R"("alreadyThere":[],"bytesToSend":)"
+                                       + QByteArray::number(whole) + "}");
+            if (request.startsWith("PUT /import/imp_1/file?path=Tome%202") && ++secondTries == 1)
+                return aReply(500, R"({"error":"cut"})");
+            return aReply(200, R"({"path":"x","received":9})");
+        };
+        m_pretend->holdBack = [](const QByteArray &request) {
+            return request.startsWith("PUT /import/imp_1/file?path=Tome%201");
+        };
+        m_offers->offer({folder});
+        QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
+
+        m_queue->send();
+        QTRY_COMPARE(stageOf(0), int(Imports::Stage::Paused));
+        // The first file's answer comes while the card waits, and counts.
+        m_pretend->holdBack = nullptr;
+        m_pretend->release();
+        QTRY_COMPARE(m_tally->sentFiles(), 1);
+
+        QTRY_COMPARE_WITH_TIMEOUT(stageOf(0), int(Imports::Stage::Filed), 15000);
+        QCOMPARE(m_pretend->heard.count("PUT /import/imp_1/file?path=Tome%201"), 1);
+        QCOMPARE(m_pretend->heard.count("PUT /import/imp_1/file?path=Tome%202"), 2);
+        QCOMPARE(m_pretend->heard.count("PUT /import/imp_1/file?path=Tome%203"), 1);
+        QCOMPARE(m_tally->sentFiles(), 3);
+        QCOMPARE(m_tally->sentBytes(), whole);
+    }
+
     /// A folder's own session lives under `/import/{id}`, never `/intake/{id}` — that route
     /// is for a single reserved file, and `received_folder` on the server refuses an
     /// `imp_…` id there through `Origin::of`. Sending every abandon down `/intake/`

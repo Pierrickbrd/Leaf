@@ -208,6 +208,18 @@ bool Reader::webtoon() const
     return m_series && m_series->medium == Api::Medium::Webtoon;
 }
 
+int Reader::noun() const
+{
+    if (!m_entry)
+        return int(Words::Noun::Volume);
+    return int(Words::nounOf(m_entry->kind, m_series ? m_series->medium : std::nullopt));
+}
+
+bool Reader::chapterEntry() const
+{
+    return m_entry && m_entry->kind == Api::Entry::Kind::Chapter;
+}
+
 QVariantList Reader::chapters() const
 {
     const int current = currentChapter();
@@ -270,7 +282,9 @@ QVariantMap Reader::volume() const
         from = from ? std::min(*from, *one.number) : *one.number;
         to = to ? std::max(*to, *one.number) : *one.number;
     }
-    if (from && to)
+    // A file that is itself a chapter has no stretch of chapters to name: it would give its
+    // own number back as if it were a span.
+    if (from && to && !chapterEntry())
         about.insert(u"chapters"_s, Words::readerChapterSpan(*from, *to));
     return about;
 }
@@ -284,16 +298,21 @@ QVariantMap Reader::next() const
             {u"label"_s, entryName(*m_next)},
             {u"cover"_s, m_server->address() + entryPath(m_next->id) + u"/cover"_s},
             {u"kind"_s, chapter ? u"Chapter"_s : u"Volume"_s},
+            {u"number"_s, m_next->number ? Words::number(*m_next->number) : QString()},
+            {u"caption"_s, Words::nextEntryCaption(m_next->kind)},
             {u"action"_s,
-             m_next->number ? Words::readOn(m_next->kind, *m_next->number) : QString()}};
+             m_next->number ? Words::readOn(m_next->kind, *m_next->number)
+                            : Words::readOnNamed(entryName(*m_next))}};
 }
 
 QString Reader::ending() const
 {
-    if (!m_entry || !m_entry->number)
+    if (!m_entry)
         return {};
     // Only once the series has answered: before that, no suite is not yet the same fact as
     // nothing after this one.
+    if (!m_entry->number)
+        return Words::endingUnnumbered(m_entry->kind, lastOfSeries());
     return Words::ending(m_entry->kind, *m_entry->number, lastOfSeries());
 }
 

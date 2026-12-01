@@ -151,7 +151,7 @@ private slots:
         QVERIFY(m_asking->asking());
         QVERIFY(!m_asking->whole());
         const QVariantMap said = m_asking->said();
-        QCOMPARE(said.value(u"question"_s).toString(), u"Supprimer le tome 23 ?"_s);
+        QCOMPARE(said.value(u"question"_s).toString(), u"Supprimer l’album 23 ?"_s);
         QCOMPARE(said.value(u"what"_s).toString(),
                  u"La Nuit des Sylvains — 54 pages, 45,8 Mio"_s);
         QCOMPARE(said.value(u"file"_s).toString(), u"Fichier : Elfes - Tome 23.cbz"_s);
@@ -200,7 +200,7 @@ private slots:
         QVERIFY(said.value(u"what"_s).toString().startsWith(u"2 fichiers, 91,6 Mio."_s));
         // What goes besides the files, in the same sentence: a reader who has to look twice
         // finds it afterwards.
-        QVERIFY(said.value(u"what"_s).toString().contains(u"4 tomes lus"_s));
+        QVERIFY(said.value(u"what"_s).toString().contains(u"4 albums lus"_s));
         QVERIFY(said.value(u"what"_s).toString().contains(u"position dans le 5"_s));
         // And the other edition of the same work, named — « Supprimer Albums » is ambiguous
         // exactly on the day it must not be.

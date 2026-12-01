@@ -14,6 +14,7 @@ Item {
     required property string medium
     required property string volumes
     required property int volumeCount
+    required property bool webtoon
     required property bool inProgress
     required property bool finished
     required property real howFarRead
@@ -339,6 +340,7 @@ Item {
                 }
             }
             seriesId: tile.seriesId
+            webtoon: tile.webtoon
             edition: tile.name !== tile.work
             label: tile.name
             onReimportAsked: ImportOffers.wantReimport("SERIES", tile.seriesId, tile.name, tile.volumeCount)

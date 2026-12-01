@@ -414,7 +414,7 @@ private slots:
         QCOMPARE(finished.count(), 1);
         // Counted by the server, worded here: the client says its own French, and the
         // scanner's paragraph never crosses the wire.
-        QCOMPARE(scan.counts(), u"1 univers, 6 séries, 59 tomes, 546 chapitres"_s);
+        QCOMPARE(scan.counts(), u"1 univers, 6 séries, 59 éléments, 546 chapitres"_s);
         QCOMPARE(scan.findings().size(), 1);
         QCOMPARE(scan.findings().constFirst().toMap().value(u"title"_s).toString(),
                  u"Lu, puis écarté"_s);

@@ -17,6 +17,7 @@
 #include "Facts.h"
 #include "Manifest.h"
 #include "Shape.h"
+#include "Words.h"
 
 #include <QHash>
 #include <QJsonObject>
@@ -265,11 +266,29 @@ public:
     /// is read: the queue and its carrier read them in over two hundred places, and none of
     /// those is about which part holds it.
     struct Road : Aim, Names, Answer, Walk, Covers {
-        /// Where in `toSend` the sending is.
+        /// One file on its way up. A folder sends several at once (`Carrier`'s
+        /// `FilesInFlight`), each of them one chunk at a time.
+        struct Lane {
+            /// Its index in `toSend`, -1 while it has none.
+            int file = -1;
+            /// How much of that file has gone up. `sent` counts the whole folder, so one
+            /// progress bar covers forty volumes.
+            qint64 sent = 0;
+            /// Whether a request of this lane is in the air.
+            bool flying = false;
+        };
+        /// Where in `toSend` the sending is: the first file that has not fully gone up. The
+        /// ones behind it are done; the ones ahead of it may be done too (`landedAhead`) or
+        /// on a lane.
         int at = 0;
-        /// How much of the file at `at` has gone up. `sent` counts the whole folder, so
-        /// one progress bar covers forty volumes.
-        qint64 sentInFile = 0;
+        /// The files ahead of `at` that have gone up whole while `at` was still travelling.
+        QSet<int> landedAhead;
+        /// The files on their way, one per lane.
+        QList<Lane> lanes;
+        /// Raised each time the card starts sending again. An answer that was in the air
+        /// when the card stopped belongs to the sending before, and must not move the one
+        /// that has begun since.
+        int epoch = 0;
         /// The nodes unfolded, by their `at`, `""` for the card's own root. Empty by
         /// default: every node starts folded, and a folded node still says what it holds
         /// through `holds`, so it is never a card that shows only its own name. Unfolding a
@@ -334,6 +353,11 @@ public:
     /// a `.qml` file actually bound to.
     QVariantList creates() const;
     QVariantList moves() const;
+
+    /// What the files of this card are — all chapters, all volumes, or either — which is the
+    /// word every count of it is said in (`Words::Entries`). Read off the sheets once they
+    /// exist, and off the archives' names until then: the walk's tree opens nothing.
+    Words::Entries entries() const;
 
     /// What this card says about itself while it is still being read — a count of volumes
     /// hashed, or the word for a wait. `walking` is the queue's own `m_walkingToken`: only

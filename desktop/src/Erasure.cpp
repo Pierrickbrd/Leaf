@@ -60,6 +60,23 @@ QVariantMap Erasure::said() const
     return whole() ? saidOfEdition() : saidOfFile();
 }
 
+namespace {
+
+/// What a list of files is: all volumes, all chapters, or a mixture — see `Words::entriesOf`.
+Words::Entries kindOf(const QList<Api::Entry> &files, const QString &without = {})
+{
+    qint64 volumes = 0;
+    qint64 chapters = 0;
+    for (const Api::Entry &one : files) {
+        if (one.id == without)
+            continue;
+        ++(one.kind == Api::Entry::Kind::Chapter ? chapters : volumes);
+    }
+    return Words::entriesOf(volumes, chapters);
+}
+
+} // namespace
+
 QVariantMap Erasure::saidOfEdition() const
 {
     QVariantMap lines;
@@ -72,7 +89,8 @@ QVariantMap Erasure::saidOfEdition() const
                  Words::whatAWholeEditionTakes(int(m_files.size()), bytes,
                                                m_one->holding.readEntries,
                                                m_one->holding.partRead > 0,
-                                               m_one->holding.readEntries + 1));
+                                               m_one->holding.readEntries + 1,
+                                               Words::nounOf(kindOf(m_files), m_one->medium)));
     lines.insert(u"warning"_s, Words::noTrash(true));
     lines.insert(u"confirm"_s, Words::typeToConfirm(Words::eraseButton()));
 
@@ -97,7 +115,7 @@ QVariantMap Erasure::saidOfFile() const
         return lines;
 
     const double number = one->number.value_or(0);
-    lines.insert(u"question"_s, Words::eraseEntryQuestion(number));
+    lines.insert(u"question"_s, Words::eraseEntryQuestion(number, Words::nounOf(one->kind, m_one->medium)));
     lines.insert(u"what"_s,
                  Words::whatGoes(one->title.value_or(QString()), one->pageCount, one->size));
     lines.insert(u"file"_s, Words::whichFile(one->file));
@@ -121,7 +139,8 @@ QVariantMap Erasure::saidOfFile() const
     }
     lines.insert(u"leaves"_s,
                  Words::whatWouldRemain(int(m_files.size()) - 1, m_one->medium, number,
-                                        below && above, nextHeld));
+                                        below && above, nextHeld,
+                                        kindOf(m_files, m_entryId)));
     return lines;
 }
 

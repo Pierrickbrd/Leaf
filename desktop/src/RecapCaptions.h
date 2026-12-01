@@ -22,10 +22,8 @@ class RecapCaptions final : public QObject
 
     /// The recap's column heads.
     Q_PROPERTY(QString recapSeries READ recapSeries CONSTANT)
-    Q_PROPERTY(QString recapVolumes READ recapVolumes CONSTANT)
     Q_PROPERTY(QString recapSize READ recapSize CONSTANT)
     Q_PROPERTY(QString recapState READ recapState CONSTANT)
-    Q_PROPERTY(QString recapVerifies READ recapVerifies CONSTANT)
     /// The foot's sentence before a line has gone, and once one has: the third step says what
     /// it is for in each of its two moments.
     Q_PROPERTY(QString recapFoot READ recapFoot CONSTANT)
@@ -40,10 +38,8 @@ public:
     explicit RecapCaptions(QObject *parent = nullptr);
 
     QString recapSeries() const;
-    QString recapVolumes() const;
     QString recapSize() const;
     QString recapState() const;
-    QString recapVerifies() const;
     QString recapFoot() const;
     QString sendingFoot() const;
     QString lineStart() const;
@@ -51,11 +47,16 @@ public:
     QString lineRetry() const;
     QString lineCancel() const;
 
-    Q_INVOKABLE QString recapTitle(int files) const;
+    /// What the lines count, said in the word the drop's files are: `entries` is
+    /// `ImportTally.entries` (a `Words::Entries`).
+    Q_INVOKABLE QString recapVolumes(int entries) const;
+    Q_INVOKABLE QString recapVerifies(int entries) const;
+    Q_INVOKABLE QString recapTitle(int files, int entries) const;
     Q_INVOKABLE QString recapAbout(qint64 bytes, int cards) const;
-    Q_INVOKABLE QString sendingTitle(int done, int whole) const;
+    Q_INVOKABLE QString sendingTitle(int done, int whole, int entries) const;
+    Q_INVOKABLE QString finalisingTitle() const;
     Q_INVOKABLE QString sendingAbout(qint64 sent, qint64 whole) const;
-    Q_INVOKABLE QString sentTitle(int done, int whole) const;
+    Q_INVOKABLE QString sentTitle(int done, int whole, int entries) const;
     /// The banner's paragraph, which says something different while lines go and after.
     Q_INVOKABLE QString bannerExplains(bool going, bool finished) const;
     Q_INVOKABLE QString sentAbout(qint64 bytes, int failed) const;

@@ -182,18 +182,26 @@ private:
 
     void sendMoreOfFolder(int row);
 
-    /// One chunk arrived, and what that changes. Out of the callback that used to hold it
-    /// because a lambda long enough to carry its own reasoning is a function that has not
-    /// been given a name.
-    void chunkLanded(int row, qint64 went, qint64 whole);
-
     void commitFolder(int row);
 
     /// What the server answered the commit. Same reason as `chunkLanded`, and it is where
     /// « ce qui est arrivé » is decided — installed, still coming, corrupt, orphaned.
     void committed(int row, const Server::Answer &answer);
 
-    void resumeFrom(int row);
+    /// Starts, or carries on, the file of one lane: false when the card failed doing so.
+    bool startLane(int row, int lane);
+
+    /// One chunk of `lane`'s file arrived, and what that changes; the file is whole when the
+    /// last one has. Out of the callback that used to hold it because a lambda long enough to
+    /// carry its own reasoning is a function that has not been given a name.
+    void chunkLanded(int row, int lane, qint64 went, qint64 whole);
+
+    /// `lane`'s file is whole on the server: the lane is free for the next one.
+    void fileLanded(int row, int lane);
+
+    /// The server holds less of `lane`'s file than was sent: asks how much and goes on from
+    /// there.
+    void resumeFrom(int row, int lane);
 
     void took(const QString &path, const Server::Answer &answer);
 

@@ -9,6 +9,7 @@
 #include "Preferences.h"
 #include "Pretend.h"
 #include "Reader.h"
+#include "Words.h"
 #include "Server.h"
 #include "Settings.h"
 
@@ -942,6 +943,20 @@ private slots:
         m_more = QJsonObject{{u"type"_s, u"CHAPTER"_s}, {u"isbn"_s, u"978-2-505-06533-3"_s}};
         opened();
         QVERIFY(!m_reader->volume().contains(u"isbn"_s));
+    }
+
+    /// « fin du tome », « Le tome » and a chapter list of one line repeating the file were
+    /// said over a file that is a chapter. It is called what it is, lists no chapters of
+    /// itself, and a file with no number ends with « Terminé » rather than with nothing.
+    void a_chapter_file_is_called_a_chapter_and_ends_without_a_number()
+    {
+        m_more = QJsonObject{{u"type"_s, u"CHAPTER"_s}, {u"number"_s, QJsonValue::Null}};
+        opened();
+        QCOMPARE(m_reader->noun(), int(Words::Noun::Chapter));
+        QVERIFY(m_reader->chapterEntry());
+        QVERIFY(!m_reader->volume().contains(u"chapters"_s));
+        m_reader->goToPage(m_pageCount - 1);
+        QTRY_COMPARE_WITH_TIMEOUT(m_reader->ending(), u"Terminé"_s, 3000);
     }
 
     /// The bar says what the shelf's row says about the same record: the page index over the

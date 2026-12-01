@@ -213,10 +213,29 @@ FocusScope {
             atRest.restart()
     }
 
-    /// The next chapter offered for six seconds (`ReaderNextPopup`).
+    /// Whether the offer of the next chapter was put away (its cross, or Escape) since this
+    /// chapter opened. Kept here and nowhere else: it is the reader's answer for the chapter
+    /// in front of them, not a preference, and a chapter opened again — the same one included
+    /// — is asked afresh. The six seconds running out do not set it: the offer was ignored,
+    /// not refused, and it comes back at the foot.
+    property bool nextOfferClosed: false
+
+    /// The next chapter offered for six seconds (`ReaderNextPopup`), unless it was put away.
     function offerTheNext() {
+        if (view.nextOfferClosed)
+            return
         nextOffer.shown = true
+        nextOffer.restartCountdown()
         offerHeld.restart()
+    }
+
+    /// The cross and Escape: the offer goes and stays away until another chapter opens. The
+    /// keys go back to the reader, or they would stay on a cross that has just left.
+    function closeNextOffer() {
+        view.nextOfferClosed = true
+        nextOffer.shown = false
+        nextOffer.letGoOfTheKeys()
+        offerHeld.stop()
     }
 
     /// A page turned by the hand, forward (1) or back (−1): told apart from a jump so that it
@@ -707,7 +726,7 @@ FocusScope {
         if (Reader.webtoon && strip.closeLoupe())
             return true
         if (nextOffer.shown) {
-            nextOffer.shown = false
+            view.closeNextOffer()
             return true
         }
         if (Reader.atTheEnd) {
@@ -839,6 +858,7 @@ FocusScope {
                                           || Reader.pageCount === 0 ? "" : Reader.entryId
     onOpenedEntryChanged: {
         nextOffer.shown = false
+        view.nextOfferClosed = false
         if (view.openedEntry.length === 0)
             return
         barsLater.stop()
@@ -1779,6 +1799,8 @@ FocusScope {
         id: nextOffer
 
         anchors.centerIn: parent
+        holdMs: offerHeld.interval
+        onCloseRequested: view.closeNextOffer()
         onReadNextRequested: {
             nextOffer.shown = false
             Reader.openNextEntry()
@@ -1957,6 +1979,7 @@ FocusScope {
         open: view.shortcutsOpen
         rightToLeft: view.rightToLeft
         webtoon: Reader.webtoon
+        noun: Reader.noun
         onCloseRequested: view.shortcutsOpen = false
     }
 

@@ -1594,20 +1594,21 @@ private slots:
         QCOMPARE(sheetAt(sheets, u""_s)->credits.credited.artists, QStringList{u"Jarry"_s});
     }
 
-    /// The three things a library is searched and read by: a series nobody is said to have
-    /// written, drawn, or to be read in some direction goes nowhere until it is said. Each one
-    /// alone holds it back, and each is counted for the footer.
+    /// What a library is searched and read by: a series nobody is said to have made, or to be
+    /// read in some direction, goes nowhere until it is said. Naming at least one of the writer
+    /// and the drawer is enough (an artbook, a single author who draws too); the direction is
+    /// its own count, and each is counted for the footer.
     void a_series_with_no_writer_no_drawer_or_no_direction_is_held_back_for_each()
     {
         const QString direction = u"\"readingDirection\":\"RIGHT_TO_LEFT\""_s;
         const QString writer = u"\"authors\":[\"Toriyama\"]"_s;
         const QString drawer = u"\"artists\":[\"Toriyama\"]"_s;
         const QList<std::pair<QStringList, int>> cases{
-            {{direction, drawer}, 1},          // no writer
-            {{direction, writer}, 1},          // no drawer
+            {{direction, drawer}, 0},          // no writer, a drawer is enough
+            {{direction, writer}, 0},          // no drawer, a writer is enough
             {{writer, drawer}, 1},             // no direction
-            {{direction}, 2},                  // neither of the two
-            {{}, 3},                           // nothing
+            {{direction}, 1},                  // neither of the two
+            {{}, 2},                           // nothing
             {{direction, writer, drawer}, 0},  // all three
         };
         int which = 0;
@@ -1626,22 +1627,39 @@ private slots:
         }
     }
 
+    /// One of the two is enough: an artbook with an illustrator and nobody to write, and a book
+    /// whose single author draws as well, were held back for the role they have none of.
+    void a_volume_naming_a_writer_or_a_drawer_alone_is_not_held_back()
+    {
+        const QString at = folder(u"One Of Two"_s);
+        write(at + u"/work.json"_s, R"({"title":"X","readingDirection":"LEFT_TO_RIGHT"})");
+        write(at + u"/Tome 1.cbz"_s, Zip::volume(R"({"number":1,"authors":["A"]})"));
+        write(at + u"/Tome 2.cbz"_s, Zip::volume(R"({"number":2,"artists":["B"]})"));
+
+        const QList<Facts::Sheet> sheets = sheetsOf(at);
+        const Facts::Sheet *series = sheetAt(sheets, u""_s);
+        QCOMPARE(Facts::lacking(*series), 0);
+        QCOMPARE(Facts::lackingFor(*series, u"authors"_s), 0);
+        QCOMPARE(Facts::lackingFor(*series, u"artists"_s), 0);
+        QVERIFY(!Facts::blocks(*series));
+    }
+
     /// What the volumes say stands for themselves and no further: a series is not missing a
-    /// writer every volume names, but one volume drawn by nobody — not by itself, not by its
+    /// writer every volume names, but one volume that names nobody — not by itself, not by its
     /// series — holds the series back, and the series is where it is put right.
-    void one_volume_drawn_by_nobody_holds_its_series_back()
+    void one_volume_that_names_nobody_holds_its_series_back()
     {
         const QString at = folder(u"Volumes Say"_s);
         write(at + u"/work.json"_s, R"({"title":"X","readingDirection":"LEFT_TO_RIGHT"})");
         write(at + u"/Tome 1.cbz"_s,
               Zip::volume(R"({"number":1,"authors":["A"],"artists":["B"]})"));
-        write(at + u"/Tome 2.cbz"_s, Zip::volume(R"({"number":2,"authors":["A"]})"));
+        write(at + u"/Tome 2.cbz"_s, Zip::volume(R"({"number":2})"));
 
         QList<Facts::Sheet> sheets = sheetsOf(at);
         const Facts::Sheet *series = sheetAt(sheets, u""_s);
         QCOMPARE(Facts::lacking(*series), 1);
         QCOMPARE(Facts::lackingFor(*series, u"artists"_s), 1);
-        QCOMPARE(Facts::lackingFor(*series, u"authors"_s), 0);
+        QCOMPARE(Facts::lackingFor(*series, u"authors"_s), 1);
         QVERIFY(Facts::blocks(*series));
         const Facts::Sheet *second = sheetAt(sheets, u"Tome 2.cbz"_s);
         QVERIFY(fieldOf(second, u"artists"_s)->doubt.isEmpty());
@@ -1649,8 +1667,9 @@ private slots:
         // Counted on its series, where it is put right — not once more on the volume.
         QCOMPARE(Facts::lacking(*second), 0);
 
-        // The other drawer corrected away: two volumes drawn by nobody are still one value.
+        // The other volume corrected away: two volumes that name nobody are still one value.
         QVERIFY(Facts::edit(sheets, u"Tome 1.cbz"_s, u"artists"_s, QJsonValue()));
+        QVERIFY(Facts::edit(sheets, u"Tome 1.cbz"_s, u"authors"_s, QJsonValue()));
         QCOMPARE(Facts::lacking(*sheetAt(sheets, u""_s)), 1);
         QCOMPARE(Facts::lackingFor(*sheetAt(sheets, u""_s), u"artists"_s), 2);
         QVERIFY(Facts::blocks(*sheetAt(sheets, u""_s)));
@@ -1710,7 +1729,7 @@ private slots:
 
         const QList<Facts::Sheet> sheets = sheetsOf(at);
         const Facts::Sheet *series = sheetAt(sheets, u""_s);
-        QCOMPARE(Facts::lacking(*series), 2);
+        QCOMPARE(Facts::lacking(*series), 1);
         QCOMPARE(Facts::lackingFor(*series, u"authors"_s), 41);
         QCOMPARE(Facts::lackingFor(*series, u"artists"_s), 41);
         for (const Facts::Sheet &sheet : sheets) {
@@ -1969,10 +1988,11 @@ private slots:
         write(at + u"/Tome 1.cbz"_s, Zip::volume(R"({"number":1})"));
 
         QList<Facts::Sheet> sheets = sheetsOf(at);
-        QCOMPARE(Facts::lacking(*sheetAt(sheets, u""_s)), 3);
+        QCOMPARE(Facts::lacking(*sheetAt(sheets, u""_s)), 2);
         QVERIFY(Facts::edit(sheets, u""_s, u"readingDirection"_s, u"RIGHT_TO_LEFT"_s));
-        QVERIFY(Facts::edit(sheets, u""_s, u"authors"_s, QJsonArray{u"Jarry"_s}));
         QVERIFY(Facts::blocks(*sheetAt(sheets, u""_s)));
+        QVERIFY(Facts::edit(sheets, u""_s, u"authors"_s, QJsonArray{u"Jarry"_s}));
+        QVERIFY(!Facts::blocks(*sheetAt(sheets, u""_s)));
         QVERIFY(Facts::edit(sheets, u""_s, u"artists"_s, QJsonArray{u"Nesmo"_s}));
         QCOMPARE(Facts::lacking(*sheetAt(sheets, u""_s)), 0);
         QVERIFY(!Facts::blocks(*sheetAt(sheets, u""_s)));

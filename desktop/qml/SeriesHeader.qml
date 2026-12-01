@@ -199,6 +199,7 @@ Item {
                     glyphSide: 20
                     visible: header.seriesId.length > 0
                     seriesId: header.seriesId
+                    webtoon: Series.webtoon
                     edition: header.edition.length > 0
                     label: header.work
                     universeId: header.universeId

@@ -1932,7 +1932,14 @@ struct ADroppedFolder {
             200, QByteArrayLiteral("application/json"),
             R"({"id":"imp_e","root":"Doublons","creates":[],"toSend":["Tome 1.cbz",)"
             R"("Tome 1 bis.cbz"],"alreadyThere":[],"bytesToSend":9})");
-        pretend.answerFor = seatedAsPrincipal([opening, doubledOpening](const QByteArray &request) {
+        pretend.answerFor = seatedAsPrincipal([this, opening, doubledOpening](const QByteArray &request) {
+            if (answersTheSend && request.startsWith("PUT /import/"))
+                return aReply(200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral(R"({"path":"x","received":9})"));
+            if (answersTheSend && request.startsWith("POST /import/") && request.contains("/commit"))
+                return aReply(200, QByteArrayLiteral("application/json"),
+                              QByteArrayLiteral(
+                                  R"({"root":"x","installed":3,"orphans":[],"open":false})"));
             if (request.startsWith("POST /import ") && request.contains("\"root\":\"Doublons\""))
                 return doubledOpening;
             if (request.startsWith("POST /import "))
@@ -2046,6 +2053,10 @@ struct ADroppedFolder {
     /// Whether the server takes the files it asked for and files each card, rather than
     /// leaving the first file hanging: the transfer of every card is then heard.
     bool transfers = false;
+    /// Whether the plain folder (`Kind::Complete`) has its files answered and its commit
+    /// answered, where it leaves the first file hanging. `transfers` only says it of a shaped
+    /// drop, and the tests that count on a card left in flight use it on this one.
+    bool answersTheSend = false;
     /// A third order in the **Tagged** universe, « Hors-série », whose one step includes an
     /// order nobody wrote: the announcement refuses the card for it.
     bool refusing = false;
@@ -4411,7 +4422,7 @@ private slots:
             const QQuickItem *said = itemNamed(window->contentItem(), u"erase-question"_s);
             return said == nullptr ? QString() : said->property("text").toString();
         };
-        QTRY_COMPARE(questionOf(), u"Supprimer le tome 23 ?"_s);
+        QTRY_COMPARE(questionOf(), u"Supprimer l’album 23 ?"_s);
         QVERIFY(itemNamed(window->contentItem(), u"erase-leaves"_s)
                     ->property("text").toString().contains(u"rejoindra les manquants"_s));
         QVERIFY(itemNamed(window->contentItem(), u"erase-warning"_s)
@@ -7019,7 +7030,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(itemNamed(page, u"settings-tabs"_s), "selected",
                                           Q_ARG(int, library.toInt())));
         QTRY_COMPARE(textNamed(page, u"settings-scan-counts-label"_s),
-                     u"1 univers, 6 séries, 59 tomes, 546 chapitres"_s);
+                     u"1 univers, 6 séries, 59 éléments, 546 chapitres"_s);
 
         // The button goes back to the page underneath — the same one, item for item, which
         // is the whole point of leaving it there.
@@ -8500,6 +8511,38 @@ private slots:
                         .startsWith(u"Envoi"_s));
     }
 
+    /// Every file is up and the server is still re-reading, fingerprinting and filing: several
+    /// silent seconds on which the banner kept saying « Envoi en cours : 1 sur 1 », a count that
+    /// was over. It says « Finalisation… » and its bar stops measuring and sweeps, until the
+    /// server answers.
+    void the_banner_says_finalising_while_the_server_files_what_was_sent()
+    {
+        ADroppedFolder drop;
+        drop.answersTheSend = true;
+        drop.pretend.holdBack = [](const QByteArray &request) {
+            return request.startsWith("POST /import/") && request.contains("/commit");
+        };
+        QVERIFY(drop.drop(ADroppedFolder::Kind::Complete));
+        QVERIFY(drop.framed());
+        QVERIFY(drop.clicked(u"review-import"_s));
+        QTRY_COMPARE(drop.phase(), drop.phaseNamed("watching"));
+        QVERIFY(drop.importNow());
+
+        QTRY_COMPARE(textNamed(drop.window->contentItem(), u"import-recap-title"_s),
+                     Words::finalisingTitle());
+        QVERIFY(drop.tally->filing());
+        QVERIFY(drop.named(u"import-recap-bar-sweep"_s)->isVisible());
+        QVERIFY(!drop.named(u"import-recap-bar-fill"_s)->isVisible());
+
+        drop.pretend.holdBack = nullptr;
+        drop.pretend.release();
+        QTRY_VERIFY(drop.tally->finished());
+        QVERIFY(!drop.tally->filing());
+        QVERIFY(textNamed(drop.window->contentItem(), u"import-recap-title"_s)
+                != Words::finalisingTitle());
+        QVERIFY(!drop.named(u"import-recap-bar-sweep"_s)->isVisible());
+    }
+
     /// The three marks at the end of a line stand in slots of their own: the round button is
     /// at one x whether the cross shows or not, « État » is centred over it, and the numbers
     /// end where their headers do. Sending the line makes the cross appear, and nothing moves.
@@ -9509,7 +9552,7 @@ private slots:
         QTRY_VERIFY(textNamed(drop.window->contentItem(), u"review-credits-people"_s)
                         .endsWith(u"Auteur L"_s));
         QVERIFY(textNamed(drop.window->contentItem(), u"review-footer-text"_s)
-                    .endsWith(Words::creditsFooter(12, 1)));
+                    .endsWith(Words::creditsFooter(12)));
 
         review->view()->select(third);
         QQuickItem *box = nullptr;
@@ -14474,8 +14517,12 @@ private slots:
 
         QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(offer->isVisible() && offer->opacity() == 1.0);
+        // The card says what it is, « Chapitre suivant », and the number of the chapter is
+        // written on its picture.
         QCOMPARE(itemNamed(offer, u"reader-next-offer-title"_s)->property("text").toString(),
-                 reader->next().value(u"label"_s).toString());
+                 reader->next().value(u"caption"_s).toString());
+        QCOMPARE(itemNamed(offer, u"reader-next-offer-number"_s)->property("text").toString(),
+                 reader->next().value(u"number"_s).toString());
         QTRY_VERIFY(pretend.heard.contains("GET /entries/e13/pages/0 HTTP"));
         QVERIFY(!reader->atTheEnd());
         QTRY_VERIFY_WITH_TIMEOUT(!offer->isVisible(), 8000);
@@ -14489,6 +14536,143 @@ private slots:
                           centreOf(itemNamed(offer, u"reader-next-offer-go"_s)));
         QTRY_COMPARE(reader->entryId(), u"e13"_s);
         QTRY_VERIFY(!offer->isVisible());
+    }
+
+    /// The offer has a cross: it puts the card away, and the card does not come back at the
+    /// foot of this chapter however many times the reader reaches it again — they said no once.
+    /// Another chapter opened asks again.
+    void the_cross_of_the_next_chapter_offer_puts_it_away_for_this_chapter()
+    {
+        Pretend pretend;
+        QVERIFY(pretend.listen(QHostAddress::LocalHost));
+        BookExtras extras;
+        extras.followed = true;
+        pretend.answerFor = [&extras](const QByteArray &request) {
+            return aBookAnswers(request, u"VERTICAL"_s, nullptr, u"webtoon"_s, nullptr, nullptr,
+                                &extras);
+        };
+        qputenv("LEAF_ADDRESS", u"http://127.0.0.1:%1"_s.arg(pretend.serverPort()).toUtf8());
+
+        QQmlApplicationEngine engine;
+        Boot::run(engine, *qGuiApp, nowhere());
+        Reader *reader = nullptr;
+        QQuickItem *view = aReaderAtHand(engine, reader);
+        QVERIFY(view);
+        auto *window = qobject_cast<QQuickWindow *>(view->window());
+        QTRY_COMPARE(reader->entryCount(), 2);
+        QQuickItem *offer = itemNamed(view, u"reader-next-offer"_s);
+        QObject *held = view->findChild<QObject *>(u"reader-next-offer-held"_s);
+        QVERIFY(offer && held);
+        QQuickItem *strip = itemNamed(view, u"reader-strip"_s);
+        QVERIFY(strip);
+
+        QTest::keyClick(window, Qt::Key_End);
+        QTRY_VERIFY(offer->isVisible() && offer->opacity() == 1.0);
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier,
+                          centreOf(itemNamed(offer, u"reader-next-offer-close"_s)));
+        QTRY_VERIFY(!offer->isVisible());
+        QVERIFY(!held->property("running").toBool());
+        QVERIFY(!reader->atTheEnd());
+        QCOMPARE(reader->entryId(), u"e12"_s);
+
+        // Going on at the foot is nothing now; so is leaving it and reaching it again.
+        QTest::keyClick(window, Qt::Key_Space);
+        QTest::qWait(400);
+        QVERIFY(!offer->isVisible());
+        QTest::keyClick(window, Qt::Key_Home);
+        QTRY_VERIFY(!strip->property("atYEnd").toBool());
+        QTest::keyClick(window, Qt::Key_End);
+        QTRY_VERIFY(strip->property("atYEnd").toBool());
+        QTest::qWait(400);
+        QVERIFY(!offer->isVisible());
+        QVERIFY(!view->property("nextOfferClosed").isNull());
+        QVERIFY(view->property("nextOfferClosed").toBool());
+
+        // Another chapter opened is another reading: what was put away is forgotten with the
+        // chapter it was put away for.
+        reader->openNextEntry();
+        QTRY_COMPARE(reader->entryId(), u"e13"_s);
+        QTRY_VERIFY(!view->property("nextOfferClosed").toBool());
+    }
+
+    /// Escape puts the offer away as the cross does, and before it leaves anything else: with
+    /// the temporary zoom up it is the zoom that goes first and the offer stays, and the reader
+    /// stays open after the offer goes.
+    void escape_puts_the_next_chapter_offer_away_after_the_temporary_zoom()
+    {
+        Pretend pretend;
+        QVERIFY(pretend.listen(QHostAddress::LocalHost));
+        BookExtras extras;
+        extras.followed = true;
+        pretend.answerFor = [&extras](const QByteArray &request) {
+            return aBookAnswers(request, u"VERTICAL"_s, nullptr, u"webtoon"_s, nullptr, nullptr,
+                                &extras);
+        };
+        qputenv("LEAF_ADDRESS", u"http://127.0.0.1:%1"_s.arg(pretend.serverPort()).toUtf8());
+
+        QQmlApplicationEngine engine;
+        Boot::run(engine, *qGuiApp, nowhere());
+        Reader *reader = nullptr;
+        QQuickItem *view = aReaderAtHand(engine, reader);
+        QVERIFY(view);
+        auto *window = qobject_cast<QQuickWindow *>(view->window());
+        QTRY_COMPARE(reader->entryCount(), 2);
+        QQuickItem *offer = itemNamed(view, u"reader-next-offer"_s);
+        QQuickItem *strip = itemNamed(view, u"reader-strip"_s);
+        QVERIFY(offer && strip);
+
+        QTest::keyClick(window, Qt::Key_End);
+        QTRY_VERIFY(offer->isVisible() && offer->opacity() == 1.0);
+        strip->setProperty("loupe", 2.0);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(strip->property("loupe").toReal(), 1.0);
+        QVERIFY(offer->isVisible());
+        QVERIFY(offer->property("shown").toBool());
+
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!offer->isVisible());
+        QVERIFY(itemNamed(window->contentItem(), u"reader-view"_s));
+        QCOMPARE(reader->entryId(), u"e12"_s);
+        QTest::keyClick(window, Qt::Key_Space);
+        QTest::qWait(400);
+        QVERIFY(!offer->isVisible());
+    }
+
+    /// The cross is a stop of the keys like the button beside it, and says what it does to
+    /// whoever reads the screen aloud; pressed with the keys, it puts the offer away and the
+    /// keys stay with the reader.
+    void the_cross_of_the_next_chapter_offer_is_reached_by_tab_and_named()
+    {
+        Pretend pretend;
+        QVERIFY(pretend.listen(QHostAddress::LocalHost));
+        BookExtras extras;
+        extras.followed = true;
+        pretend.answerFor = [&extras](const QByteArray &request) {
+            return aBookAnswers(request, u"VERTICAL"_s, nullptr, u"webtoon"_s, nullptr, nullptr,
+                                &extras);
+        };
+        qputenv("LEAF_ADDRESS", u"http://127.0.0.1:%1"_s.arg(pretend.serverPort()).toUtf8());
+
+        QQmlApplicationEngine engine;
+        Boot::run(engine, *qGuiApp, nowhere());
+        Reader *reader = nullptr;
+        QQuickItem *view = aReaderAtHand(engine, reader);
+        QVERIFY(view);
+        auto *window = qobject_cast<QQuickWindow *>(view->window());
+        QTRY_COMPARE(reader->entryCount(), 2);
+        QQuickItem *offer = itemNamed(view, u"reader-next-offer"_s);
+        QVERIFY(offer);
+
+        QTest::keyClick(window, Qt::Key_End);
+        QTRY_VERIFY(offer->isVisible() && offer->opacity() == 1.0);
+        QQuickItem *cross = itemNamed(offer, u"reader-next-offer-close"_s);
+        QVERIFY(cross);
+        QCOMPARE(cross->property("label").toString(), Words::closeNextOffer());
+        QVERIFY(pressUntil(window, Qt::Key_Tab, u"reader-next-offer-close"_s, 40));
+        QVERIFY(!offer->isVisible() || offer->property("shown").toBool());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_VERIFY(!offer->isVisible());
+        QVERIFY2(focusedName(window) != u"reader-next-offer-close"_s, qPrintable(focusedName(window)));
     }
 
     /// A pinch over a strip is a glass and keeps nothing: what is under the fingers grows,
@@ -18602,6 +18786,51 @@ private slots:
         QCOMPARE(title->property("text").toString(), u"Ajouter des éditions à Série 0"_s);
     }
 
+    /// « Sens de lecture… » was offered on a webtoon, which scrolls and ignores the choice
+    /// without a word. A manga keeps it.
+    void a_webtoon_menu_does_not_offer_a_reading_direction()
+    {
+        Pretend pretend;
+        QVERIFY(pretend.listen(QHostAddress::LocalHost));
+        QJsonObject strip = aSeries(u"s1"_s, u"Strip"_s, 0, false);
+        strip.insert(u"medium"_s, u"WEBTOON"_s);
+        strip.insert(u"entryCount"_s, 12);
+        const QByteArray pageReply =
+            aReply(200, QByteArrayLiteral("application/json"),
+                   aPage({aSeries(u"s0"_s, u"Série 0"_s, 3, false), strip}));
+        const QByteArray seat = aSeating(
+            {aProfile(u"p"_s, u"Principal"_s, u"emeraude"_s, u"principal"_s, true)}, u"p"_s,
+            false);
+        pretend.answerFor = [pageReply, seat](const QByteArray &request) -> QByteArray {
+            if (request.startsWith("GET /profiles "))
+                return seat;
+            if (request.startsWith("GET /series?"))
+                return pageReply;
+            return "HTTP/1.1 404 .\r\nContent-Length: 0\r\n\r\n";
+        };
+        qputenv("LEAF_ADDRESS", u"http://127.0.0.1:%1"_s.arg(pretend.serverPort()).toUtf8());
+
+        QQmlApplicationEngine engine;
+        QQuickWindow *window = shown(engine);
+        QVERIFY(window);
+        auto *grid = window->findChild<QQuickItem *>(u"shelf-grid"_s);
+        QVERIFY(grid);
+        QTRY_COMPARE(grid->property("count").toInt(), 2);
+
+        QQuickItem *commands = nullptr;
+        QTRY_VERIFY((commands = itemNamed(grid, u"commands-s0"_s)));
+        QVERIFY(QMetaObject::invokeMethod(commands, "show"));
+        QQuickItem *direction = nullptr;
+        QTRY_VERIFY((direction = itemNamed(window->contentItem(), u"command-direction-s0"_s))
+                    && direction->isVisible());
+        QTest::keyClick(window, Qt::Key_Escape);
+
+        QTRY_VERIFY((commands = itemNamed(grid, u"commands-s1"_s)));
+        QVERIFY(QMetaObject::invokeMethod(commands, "show"));
+        QTRY_VERIFY((direction = itemNamed(window->contentItem(), u"command-direction-s1"_s)));
+        QVERIFY(!direction->isVisible());
+    }
+
     /// A profile that may take a series out is offered « Exporter… » in its menu, and the entry
     /// is the one word the export is reached by.
     void the_menu_of_a_series_offers_the_export_to_a_profile_that_may()
@@ -19842,7 +20071,7 @@ private slots:
         QVERIFY(QMetaObject::invokeMethod(chooser, "chooseFile",
                                           Q_ARG(QVariant, QUrl::fromLocalFile(file).toString())));
         QTRY_VERIFY(chooser->property("canRevert").toBool());
-        QCOMPARE(chooser->property("revertLabel").toString(), u"Revenir au tome 1"_s);
+        QCOMPARE(chooser->property("revertLabel").toString(), u"Revenir à l\u2019album 1"_s);
 
         QQuickItem *save = itemNamed(window->contentItem(), u"series-edit-save"_s);
         QTRY_VERIFY(save->property("ready").toBool());
@@ -19858,7 +20087,7 @@ private slots:
     {
         SeriesEdit edit;
         QVERIFY(edit.open());
-        QCOMPARE(edit.said(u"series-edit-cover-status"_s), u"Couverture du tome 1"_s);
+        QCOMPARE(edit.said(u"series-edit-cover-status"_s), u"Couverture de l\u2019album 1"_s);
         QVERIFY(!edit.named(u"series-edit-cover-field"_s));
 
         QQuickItem *way = coverWay(edit.window, u"series-edit-cover"_s, u"pick-volume"_s);
@@ -19911,9 +20140,9 @@ private slots:
 
         QQuickItem *revert = coverWay(edit.window, u"series-edit-cover"_s, u"revert"_s);
         QVERIFY(revert);
-        QCOMPARE(revert->property("text").toString(), u"Revenir au tome 1"_s);
+        QCOMPARE(revert->property("text").toString(), u"Revenir à l\u2019album 1"_s);
         QVERIFY(QMetaObject::invokeMethod(revert, "triggered"));
-        QCOMPARE(edit.said(u"series-edit-cover-status"_s), u"Couverture du tome 1"_s);
+        QCOMPARE(edit.said(u"series-edit-cover-status"_s), u"Couverture de l\u2019album 1"_s);
         QVERIFY(QMetaObject::invokeMethod(edit.named(u"series-edit-save"_s), "triggered"));
         QTRY_VERIFY(edit.pretend.heard.contains("DELETE /series/albums/cover "));
         QVERIFY(!edit.pretend.heard.contains("PATCH /series/albums "));

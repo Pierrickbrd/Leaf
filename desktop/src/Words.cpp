@@ -93,6 +93,28 @@ QString called(const QString &name, bool capital = false)
     return capital ? say("Tome %1").arg(name) : say("tome %1").arg(name);
 }
 
+/// The noun with its definite article, at the head of a sentence: « Le tome », « Le chapitre »,
+/// « L’album », « L’élément ». The article elides before the two nouns that open on a vowel,
+/// which a `%1` in a sentence cannot do, so the pair is said here once.
+QString theOne(Noun noun)
+{
+    switch (noun) {
+    case Noun::Chapter:
+        //: The noun of a chapter with its article, opening a sentence: « Le chapitre ».
+        return say("Le chapitre");
+    case Noun::Album:
+        //: The noun of an album of a BD with its article, opening a sentence: « L’album ».
+        return say("L’album");
+    case Noun::Item:
+        //: The generic noun for a volume or a chapter with its article, opening a sentence: « L’élément ».
+        return say("L’élément");
+    case Noun::Volume:
+        break;
+    }
+    //: The noun of a volume with its article, opening a sentence: « Le tome ».
+    return say("Le tome");
+}
+
 /// Only a volume shortens. A chapter's number is the entry's own identity, and « Ch. 98 » is
 /// an abbreviation nobody has agreed on — so the short line drops the chapter segment rather
 /// than inventing a spelling for it.
@@ -172,6 +194,10 @@ QString volumes(int count, std::optional<Api::Medium> medium)
 
 QString holdings(const Api::Series &one)
 {
+    // Volumes beside chapters of their own are counted together: « 5 tomes » over an edition
+    // of five volumes and forty chapters said it held five files.
+    if (const Noun noun = nounOf(one); noun == Noun::Item && one.counts.entries > 0)
+        return counted(one.counts.entries, noun);
     if (one.holding.ownedVolumes > 0 || one.counts.entries <= 0)
         return volumes(one.holding.ownedVolumes, one.medium);
     //: Words::holdings() — What a series holds, under its tile: « 12 tomes », or « 120 chapitres » when it holds no volume and files that are all chapters — a webtoon is downloaded as chapters and read « 0 tome » for as long as the line counted volumes only. %n is the number of chapters.
@@ -231,12 +257,72 @@ QString medium(Api::Medium value)
         return say("Webtoon");
     case Artbook:
         //: Words::medium() — The pills, right: « Manga », « BD », « Comics ». The acronym stays an acronym.
-        return say("Artbook");
+        return say("Livre d’art");
     case Other:
         //: Words::medium() — The pills, right: « Manga », « BD », « Comics ». The acronym stays an acronym.
         return say("Autre");
     }
     return {};
+}
+
+Entries entriesOf(qint64 volumes, qint64 chapters)
+{
+    if (chapters > 0 && volumes <= 0)
+        return Entries::Chapters;
+    return volumes > 0 && chapters <= 0 ? Entries::Volumes : Entries::Mixed;
+}
+
+Entries entriesOf(const Api::Series &one)
+{
+    // Nothing held says nothing of the kind: « tomes », as every page said before it was told
+    // otherwise, rather than the generic word over a series that has not been counted yet.
+    if (one.counts.entries <= 0)
+        return Entries::Volumes;
+    const qint64 volumes = one.holding.ownedVolumes;
+    return entriesOf(volumes, std::max<qint64>(0, one.counts.entries - volumes));
+}
+
+Noun nounOf(Entries kind, std::optional<Api::Medium> medium)
+{
+    switch (kind) {
+    case Entries::Chapters:
+        return Noun::Chapter;
+    case Entries::Volumes:
+        return medium == Api::Medium::Bd ? Noun::Album : Noun::Volume;
+    case Entries::Mixed:
+        break;
+    }
+    return Noun::Item;
+}
+
+Noun nounOf(Api::Entry::Kind kind, std::optional<Api::Medium> medium)
+{
+    return nounOf(kind == Api::Entry::Kind::Chapter ? Entries::Chapters : Entries::Volumes,
+                  medium);
+}
+
+Noun nounOf(const Api::Series &one)
+{
+    return nounOf(entriesOf(one), one.medium);
+}
+
+QString counted(int count, Noun noun)
+{
+    switch (noun) {
+    case Noun::Chapter:
+        //: Words::counted() — A count of chapters: « 120 chapitres ». %n is the number.
+        return say("%n chapitre(s)", nullptr, count);
+    case Noun::Album:
+        //: Words::counted() — A count of the albums of a BD: « 28 albums ». %n is the number.
+        return say("%n album(s)", nullptr, count);
+    case Noun::Item:
+        //: Words::counted() — A count of what is a mixture of volumes and chapters, or not known yet: « 9 éléments ». %n is the number.
+        return say("%n élément(s)", nullptr, count);
+    case Noun::Volume:
+        break;
+    }
+    //: Words::counted() — A count of volumes: « 12 tomes ». %n is the number.
+    return say("%n tome(s)", nullptr, count);
 }
 
 QString clearEveryFilter()
@@ -547,7 +633,7 @@ QString scanCounts(const Api::ScanCounts &counted_)
     //: Words::scanCounts() — « 6 séries, 59 tomes, 546 chapitres » — what the library holds, as the last scan counted it. The counts describe the library and not the work done on it: an unchanged rescan still reports every chapter, because that is how many there are.
     said << say("%n série(s)", nullptr, counted_.editions);
     //: Words::scanCounts() — « 6 séries, 59 tomes, 546 chapitres » — what the library holds, as the last scan counted it. The counts describe the library and not the work done on it: an unchanged rescan still reports every chapter, because that is how many there are.
-    said << say("%n tome(s)", nullptr, counted_.entries);
+    said << say("%n élément(s)", nullptr, counted_.entries);
     if (counted_.chapters > 0)
         //: Words::scanCounts() — « 6 séries, 59 tomes, 546 chapitres » — what the library holds, as the last scan counted it. The counts describe the library and not the work done on it: an unchanged rescan still reports every chapter, because that is how many there are.
         said << say("%n chapitre(s)", nullptr, counted_.chapters);
@@ -558,8 +644,8 @@ QString reanalysed(int entries)
 {
     if (entries <= 0)
         return {};
-    //: Words::reanalysed() — « 12 tomes relus » — how many volumes the scan read again because their files changed. %n is the number.
-    return say("%n tome(s) relu(s)", nullptr, entries);
+    //: Words::reanalysed() — « 12 éléments relus » — how many files, volumes or chapters, the scan read again because they changed. %n is the number.
+    return say("%n élément(s) relu(s)", nullptr, entries);
 }
 
 QString placesCarried(int carried, int lost)
@@ -755,8 +841,12 @@ QString editionStatus(const QString &word)
     return word;
 }
 
-QString runAnnounced(const QString &status, int declared, std::optional<Api::Medium> medium)
+QString runAnnounced(const QString &status, int declared, std::optional<Api::Medium> medium,
+                     Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: Words::runAnnounced() — The same line for a series made of chapters: « En parution · 120 chapitres annoncés ». %1 is the state, %n the number of chapters.
+        return say("%1 · %n chapitre(s) annoncé(s)", nullptr, declared).arg(status);
     //: Words::runAnnounced() — « En parution · 30 albums annoncés » — the state of the run beside what the publisher announces, one line, because « En parution » alone leaves « out of how many? » unanswered. The space before « · » does not break. %1 is the state, %n the number of albums (a BD comes in albums).
     return medium == Api::Medium::Bd
         ? say("%1 · %n album(s) annoncé(s)", nullptr, declared).arg(status)
@@ -789,8 +879,8 @@ QString sortOrder(Api::Sort value)
         //: Words::sortOrder() — « Nom », « Ajout », « Nombre de tomes », « Dernière lecture » — the four the bar offers, and the only place they are worded. The value is the information, so the bar shows it in full rather than an icon alone.
         return say("Ajout");
     case Volumes:
-        //: Words::sortOrder() — « Nom », « Ajout », « Nombre de tomes », « Dernière lecture » — the four the bar offers, and the only place they are worded. The value is the information, so the bar shows it in full rather than an icon alone.
-        return say("Nombre de tomes");
+        //: Words::sortOrder() — « Nom », « Ajout », « Nombre d’éléments », « Dernière lecture » — the four the bar offers, and the only place they are worded. The server counts every file of an edition, volume or chapter, so the word is the generic one.
+        return say("Nombre d’éléments");
     case Read:
         //: Words::sortOrder() — « Nom », « Ajout », « Nombre de tomes », « Dernière lecture » — the four the bar offers, and the only place they are worded. The value is the information, so the bar shows it in full rather than an icon alone.
         return say("Dernière lecture");
@@ -811,7 +901,7 @@ QString sortValue(Api::Sort value, bool reversed)
         return reversed ? say("Ajout · ancien → récent") : say("Ajout · récent → ancien");
     case Volumes:
         //: Words::sortValue() — The criterion and its effective direction, compact enough for the application bar.
-        return reversed ? say("Tomes · moins → plus") : say("Tomes · plus → moins");
+        return reversed ? say("Éléments · moins → plus") : say("Éléments · plus → moins");
     case Read:
         //: Words::sortValue() — The criterion and its effective direction, compact enough for the application bar.
         return reversed ? say("Lecture · ancienne → récente")
@@ -1056,6 +1146,29 @@ QString readOn(Api::Entry::Kind kind, double number_)
                                              : say("Lire le tome %1").arg(number(number_));
 }
 
+QString nextEntryCaption(Api::Entry::Kind kind)
+{
+    //: Words::nextEntryCaption() — Label under the play button of the card a webtoon offers at the foot of a chapter: « Chapitre suivant ». The number of the chapter is written above it, on the picture.
+    return kind == Api::Entry::Kind::Chapter ? say("Chapitre suivant")
+                                             //: Words::nextEntryCaption() — The same label when what follows is a volume: « Tome suivant ».
+                                             : say("Tome suivant");
+}
+
+QString closeNextOffer()
+{
+    //: Words::closeNextOffer() — What the cross of the card offering the next chapter does, for whoever reads the screen aloud. Never drawn.
+    return say("Fermer la suite proposée");
+}
+
+QString readOnNamed(const QString &name)
+{
+    if (name.trimmed().isEmpty())
+        //: Words::readOnNamed() — The button of the end card when the next file has neither number nor name: « Lire ».
+        return say("Lire");
+    //: Words::readOnNamed() — The button of the end card when the next file has no number: « Lire « Hors-série » ». The quotes hold a non-breaking space each. %1 is its name.
+    return say("Lire « %1 »").arg(name.trimmed());
+}
+
 QString finishedVolume(double number_)
 {
     //: Words::finishedVolume() — « Tome 13 terminé », on the end card of the reader. %1 is the number of the volume; the word agrees with « tome ».
@@ -1083,6 +1196,13 @@ QString ending(Api::Entry::Kind kind, double number_, bool last)
     if (!last)
         return finished;
     return finished + Nbsp + u"· "_s + lastOfSeries(kind);
+}
+
+QString endingUnnumbered(Api::Entry::Kind kind, bool last)
+{
+    //: Words::endingUnnumbered() — The end card's first line for a file that has no number: « Terminé ».
+    const QString finished = say("Terminé");
+    return last ? finished + Nbsp + u"· "_s + lastOfSeries(kind) : finished;
 }
 
 QString readerWhere(const QString &entry, const QString &chapter, const QString &title)
@@ -1120,10 +1240,16 @@ QString readerBesideLabel(const QString &label, const QString &title)
     return say(" : %1").arg(title.trimmed());
 }
 
-QString readerVolumeEnd(const QString &label, const QString &title)
+QString readerVolumeEnd(const QString &label, const QString &title, Noun noun)
 {
     //: Words::readerVolumeEnd() — « Chap.107 · fin du tome » — the other end of that line: the last chapter of the volume by its label, by its title when it has no label, and « fin du tome » alone when it has neither.
-    const QString end = say("fin du tome");
+    QString end = say("fin du tome");
+    if (noun == Noun::Chapter)
+        //: Words::readerVolumeEnd() — The same end for a file that is a chapter on its own: « Chap.107 · fin du chapitre ».
+        end = say("fin du chapitre");
+    else if (noun == Noun::Album)
+        //: Words::readerVolumeEnd() — The same end for an album of a BD: « Chap.107 · fin de l’album ».
+        end = say("fin de l’album");
     // The label alone, the line being half a caption wide; the title only for a chapter the
     // file asked to be called by its title, which has no label to give.
     const QString lastChapter = label.trimmed().isEmpty() ? title.trimmed() : label.trimmed();
@@ -1238,6 +1364,17 @@ QString readerPublished(const QString &iso)
     //: Words::readerPublished() — The order a date is written in: day, month, year (« 4 mars 2015 »). %1 is the day, %2 the name of the month, %3 the year.
     return say("%1 %2 %3").arg(day, spokenLocale().monthName(date.month(), QLocale::LongFormat),
                                QString::number(date.year()));
+}
+
+QString editedCount(bool chapters, bool albums)
+{
+    if (albums && !chapters)
+        //: Words::editedCount() — Label of the field holding how many albums the publisher announces, on the edit window of a BD.
+        return say("Nombre d’albums");
+    //: Words::editedCount() — Label of the field holding how many chapters the publisher announces, on the edit window of a series that holds chapters and no volume.
+    return chapters ? say("Nombre de chapitres")
+                    //: Words::editedCount() — Label of the field holding how many volumes the publisher announces.
+                    : say("Nombre de tomes");
 }
 
 QVariantMap editing()
@@ -1363,14 +1500,12 @@ QVariantMap editing()
         {u"numberInvalid"_s, say("Le numéro doit être un nombre, comme 12 ou 2,5.")},
         //: Words::editing() — option of a choice list: nothing stated.
         {u"unsaid"_s, say("Non précisé")},
-        //: Words::editing() — publication status option: the work is still being published.
-        {u"ongoing"_s, say("En cours", "publication status")},
-        //: Words::editing() — publication status option: the work is complete (feminine in French, agreeing with « série »).
-        {u"completed"_s, say("Terminée")},
-        //: Words::editing() — publication status option: publication is paused.
-        {u"hiatus"_s, say("En pause", "publication status")},
-        //: Words::editing() — publication status option: publication was abandoned (feminine in French, agreeing with « série »).
-        {u"cancelled"_s, say("Abandonnée")},
+        // The same words as the page says them in (`editionStatus`): « En cours » here and
+        // « En parution » there were two names for one value.
+        {u"ongoing"_s, editionStatus(u"ongoing"_s)},
+        {u"completed"_s, editionStatus(u"completed"_s)},
+        {u"hiatus"_s, editionStatus(u"hiatus"_s)},
+        {u"cancelled"_s, editionStatus(u"cancelled"_s)},
         //: Words::editing() — button that saves the form.
         {u"save"_s, say("Enregistrer")},
         //: Words::editing() — button that closes the form without saving.
@@ -1406,10 +1541,10 @@ QString readerChapterPage(int page)
     return say("p. %1").arg(page);
 }
 
-QString readerVolumePanel()
+QString readerVolumePanel(Noun noun)
 {
-    //: Words::readerVolumePanel() — The reader's buttons, said by their tooltips and to whoever reads the screen aloud.
-    return say("Le tome");
+    // « Le tome », « Le chapitre », « L’album »: the same article-and-noun the sentences use.
+    return theOne(noun);
 }
 
 QString readerSettings()
@@ -1723,8 +1858,16 @@ QString shortcutGroup(ShortcutGroup which)
     return {};
 }
 
-QString shortcutDoes(ShortcutDoes which)
+QString shortcutDoes(ShortcutDoes which, Noun noun)
 {
+    if (which == ShortcutDoes::VolumeInfo && noun != Noun::Volume) {
+        if (noun == Noun::Chapter)
+            //: Words::shortcutDoes() — The key that opens the panel of the file being read, when it is a chapter.
+            return say("Les infos du chapitre");
+        if (noun == Noun::Album)
+            //: Words::shortcutDoes() — The key that opens the panel of the file being read, when it is an album of a BD.
+            return say("Les infos de l’album");
+    }
     using enum ShortcutDoes;
     switch (which) {
     case TurnByArrow:
@@ -2371,8 +2514,14 @@ QString toSendTotal(int files, qint64 bytes)
     return say("%n fichier(s) à envoyer · %1", nullptr, files).arg(size(bytes));
 }
 
-QString recapTitle(int volumes)
+QString recapTitle(int volumes, Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: Words::recapTitle() — Title of the recap before sending, when everything that goes is chapters: « Prêt à envoyer : 120 chapitres ». %n is the number of chapters.
+        return say("Prêt à envoyer : %n chapitre(s)", nullptr, volumes);
+    if (kind == Entries::Mixed)
+        //: Words::recapTitle() — The same title when what goes is a mixture of volumes and chapters, or not yet known: « Prêt à envoyer : 12 éléments ». %n is the number of entries.
+        return say("Prêt à envoyer : %n élément(s)", nullptr, volumes);
     //: Words::recapTitle() — The third step, « Envoyer »: what is about to travel, said once at the top and then line by line, and the same frame once a line has gone. Volumes, which is what a reader counts: the archives are what a folder holds that is sent.
     //: Words::recapTitle() — Title of the recap before sending: « Prêt à envoyer : 12 tomes ». %n is the number of volumes.
     return say("Prêt à envoyer : %n tome(s)", nullptr, volumes);
@@ -2397,8 +2546,14 @@ QString recapSeries()
     return say("Série");
 }
 
-QString recapVolumes()
+QString recapVolumes(Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: Words::recapVolumes() — Header of the column that counts what each line sends, when everything sent is chapters.
+        return say("Chapitres");
+    if (kind == Entries::Mixed)
+        //: Words::recapVolumes() — The same header when what is sent is a mixture of volumes and chapters, or not yet known.
+        return say("Éléments");
     //: Words::recapVolumes()
     return say("Tomes");
 }
@@ -2415,8 +2570,14 @@ QString recapState()
     return say("État");
 }
 
-QString recapVerifies()
+QString recapVerifies(Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: Words::recapVerifies() — The same sentence when everything that goes is chapters.
+        return say("Choisi à l’étape 1. Chaque page est comparée à l’arrivée, modifications de l’étape 2 comprises ; un chapitre qui diffère n’est pas installé. Plus long, plus sûr.");
+    if (kind == Entries::Mixed)
+        //: Words::recapVerifies() — The same sentence when what goes is a mixture of volumes and chapters, or not yet known.
+        return say("Choisi à l’étape 1. Chaque page est comparée à l’arrivée, modifications de l’étape 2 comprises ; un élément qui diffère n’est pas installé. Plus long, plus sûr.");
     //: Words::recapVerifies() — Under the checking box of the third step, which only recalls what the first chose.
     return say("Choisi à l’étape 1. Chaque page est comparée à l’arrivée, modifications de l’étape 2 comprises ; un tome qui diffère n’est pas installé. Plus long, plus sûr.");
 }
@@ -2433,8 +2594,20 @@ QString finishIt()
     return say("Terminer");
 }
 
-QString sendingTitle(int done, int whole)
+QString finalisingTitle()
 {
+    //: Words::finalisingTitle() — Banner title once every file has been sent and the server is still putting them away (re-reading, checking, filing): several seconds with nothing else to say. Ends with an ellipsis.
+    return say("Finalisation…");
+}
+
+QString sendingTitle(int done, int whole, Entries kind)
+{
+    if (kind == Entries::Chapters)
+        //: Words::sendingTitle() — Title while the import uploads chapters: « Envoi en cours : 4 chapitres sur 12 ». %n is the chapters done, %1 the chapters in all.
+        return say("Envoi en cours : %n chapitre(s) sur %1", nullptr, done).arg(whole);
+    if (kind == Entries::Mixed)
+        //: Words::sendingTitle() — Title while the import uploads a mixture of volumes and chapters: « Envoi en cours : 4 éléments sur 12 ». %n is the entries done, %1 the entries in all.
+        return say("Envoi en cours : %n élément(s) sur %1", nullptr, done).arg(whole);
     //: Words::sendingTitle() — « Envoi en cours : 69 tomes sur 79 » and « 3,1 Gio sur 7,5 Gio » — the banner once a line has gone.
     //: Words::sendingTitle() — Title while the import uploads: « Envoi en cours : 4 tomes sur 12 ». %n is the volumes done, %1 the volumes in all.
     return say("Envoi en cours : %n tome(s) sur %1", nullptr, done).arg(whole);
@@ -2458,8 +2631,20 @@ QString bannerExplains(bool going, bool finished)
     return finished ? QString() : sendingExplains();
 }
 
-QString sentTitle(int done, int whole)
+QString sentTitle(int done, int whole, Entries kind)
 {
+    if (kind != Entries::Volumes) {
+        const bool chapters = kind == Entries::Chapters;
+        if (done == whole)
+            //: Words::sentTitle() — Title of an upload that arrived whole: « Envoi terminé : 120 chapitres ». %n is the number of chapters.
+            return chapters ? say("Envoi terminé : %n chapitre(s)", nullptr, done)
+                            //: Words::sentTitle() — The same title for a mixture of volumes and chapters: « Envoi terminé : 12 éléments ». %n is the number of entries.
+                            : say("Envoi terminé : %n élément(s)", nullptr, done);
+        //: Words::sentTitle() — Title of an upload of chapters that stopped before the end: « Envoi interrompu : 4 chapitres sur 12 ». %n is the chapters done, %1 the chapters in all.
+        return chapters ? say("Envoi interrompu : %n chapitre(s) sur %1", nullptr, done).arg(whole)
+                        //: Words::sentTitle() — The same title for a mixture of volumes and chapters: « Envoi interrompu : 4 éléments sur 12 ». %n is the entries done, %1 the entries in all.
+                        : say("Envoi interrompu : %n élément(s) sur %1", nullptr, done).arg(whole);
+    }
     // « Envoi terminé : 0 tome sur 76 » read as a success that had sent nothing.
     if (done == whole)
         //: Words::sentTitle() — « Envoi terminé : 79 tomes », or « Envoi interrompu : 69 tomes sur 79 » when a line did not arrive.
@@ -2576,8 +2761,14 @@ QString readHow(int origin)
     return origin == 1 ? say("ComicInfo") : say("Nu");
 }
 
-QString heldNamed(const QString &name, int held, int whole)
+QString heldNamed(const QString &name, int held, int whole, Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: Words::heldNamed() — The same sentence when the drop is chapters: « Cohabitation Forcée existe déjà dans la bibliothèque : 3 chapitres sur 14. … » %1 is the series' name, %n the chapters the library already holds, %2 the chapters the drop holds.
+        return say("%1 existe déjà dans la bibliothèque : %n chapitre(s) sur %2. Cet apport sera traité comme un réimport.", nullptr, held).arg(name).arg(whole);
+    if (kind == Entries::Mixed)
+        //: Words::heldNamed() — The same sentence when the drop is a mixture of volumes and chapters: « … : 3 éléments sur 14. … » %1 is the series' name, %n the entries the library already holds, %2 the entries the drop holds.
+        return say("%1 existe déjà dans la bibliothèque : %n élément(s) sur %2. Cet apport sera traité comme un réimport.", nullptr, held).arg(name).arg(whole);
     //: Words::heldNamed() — « Blue Period existe déjà dans la bibliothèque : 3 tomes sur 14. Cet apport sera traité comme un réimport. » %1 is the series' name, %n the volumes the library already holds, %2 the volumes the drop holds.
     return say("%1 existe déjà dans la bibliothèque : %n tome(s) sur %2. Cet apport sera traité comme un réimport.", nullptr, held).arg(name).arg(whole);
 }
@@ -2607,8 +2798,20 @@ QString lineCheckedFileOnly(bool brief)
     return brief ? say("Pages non vérifiées") : say("Fichier vérifié, pages non vérifiées");
 }
 
-QString checkingAll(bool hashing, qint64 done, qint64 whole)
+QString checkingAll(bool hashing, qint64 done, qint64 whole, Entries kind)
 {
+    if (kind != Entries::Volumes) {
+        const bool chapters = kind == Entries::Chapters;
+        if (hashing)
+            //: Words::checkingAll() — « Vérification : 37 chapitres sur 120 » over a whole drop of chapters. %n is the chapters checked, %1 the chapters in all.
+            return chapters ? say("Vérification : %n chapitre(s) sur %1", nullptr, int(done)).arg(whole)
+                            //: Words::checkingAll() — The same line for a mixture of volumes and chapters, or while it is not known yet: « Vérification : 37 éléments sur 120 ». %n is the entries checked, %1 the entries in all.
+                            : say("Vérification : %n élément(s) sur %1", nullptr, int(done)).arg(whole);
+        //: Words::checkingAll() — « Lecture : 37 chapitres sur 120 » over a whole drop of chapters when nothing is verified by fingerprint. %n is the chapters read, %1 the chapters in all.
+        return chapters ? say("Lecture : %n chapitre(s) sur %1", nullptr, int(done)).arg(whole)
+                        //: Words::checkingAll() — The same line for a mixture of volumes and chapters, or while it is not known yet: « Lecture : 37 éléments sur 120 ». %n is the entries read, %1 the entries in all.
+                        : say("Lecture : %n élément(s) sur %1", nullptr, int(done)).arg(whole);
+    }
     //: Words::checkingAll() — « Vérification : 37 tomes sur 120 » over the whole drop — the one line that says why « Suivant » is not yet there. %n is the volumes checked, %1 the volumes in all.
     return hashing ? say("Vérification : %n tome(s) sur %1", nullptr, int(done)).arg(whole)
                    //: Words::checkingAll() — « Lecture : 37 tomes sur 120 » over the whole drop when nothing is verified by fingerprint — the one line that says why « Suivant » is not yet there. %n is the volumes read, %1 the volumes in all.
@@ -2637,11 +2840,11 @@ QString decidingAll(int series)
 QString dropProgress(const DropCounts &counts)
 {
     const auto &[foldersRead, foldersToRead, reading, checked, toCheck, hashing, deciding,
-                 listed] = counts;
+                 listed, entries] = counts;
     // Still reading: the volumes are the finer count as soon as one folder has said how many it
     // holds, and the series are what there is until then.
     if (foldersToRead > 0) {
-        return toCheck > 0 ? checkingAll(hashing, checked, toCheck)
+        return toCheck > 0 ? checkingAll(hashing, checked, toCheck, entries)
                            : readingAll(foldersRead, foldersRead + foldersToRead);
     }
     // Every folder read, and the server still to answer for some: not ready, and not asking.
@@ -2816,11 +3019,18 @@ QString decisionsWaiting(int many)
     return many == 1 ? say("une décision") : say("%1 décisions").arg(many);
 }
 
-QString whatLanded(int installed, int pending, int corrupt, int orphans)
+QString whatLanded(int installed, int pending, int corrupt, int orphans, Entries kind)
 {
     QStringList said;
-    //: Words::whatLanded() — The first fact about what an upload put on the server: « 12 tomes envoyés ». %n is the number of volumes.
-    said << say("%n tome(s) envoyé(s)", nullptr, installed);
+    if (kind == Entries::Chapters)
+        //: Words::whatLanded() — The first fact about what an upload of chapters put on the server: « 120 chapitres envoyés ». %n is the number of chapters.
+        said << say("%n chapitre(s) envoyé(s)", nullptr, installed);
+    else if (kind == Entries::Mixed)
+        //: Words::whatLanded() — The first fact about what an upload of volumes and chapters put on the server: « 12 éléments envoyés ». %n is the number of entries.
+        said << say("%n élément(s) envoyé(s)", nullptr, installed);
+    else
+        //: Words::whatLanded() — The first fact about what an upload put on the server: « 12 tomes envoyés ». %n is the number of volumes.
+        said << say("%n tome(s) envoyé(s)", nullptr, installed);
     if (pending > 0)
         //: Words::whatLanded() — « 38 tomes envoyés · 2 encore à venir · 1 mal arrivé » — what a commit did, and what it could not. Said even when everything went home, because « rien à signaler » and a row that simply stopped saying anything look the same.
         said << say("%n encore à venir", nullptr, pending);
@@ -2862,8 +3072,14 @@ QString alreadyElsewhere(const QString &name, const QString &folder)
     return say("« %1 » est déjà dans « %2 » — le ranger ici l’y déplacera.").arg(name, folder);
 }
 
-QString verifyEachFile()
+QString verifyEachFile(Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: Words::verifyEachFile() — The same label when everything dropped is chapters.
+        return say("Vérifier que chaque chapitre arrive intact");
+    if (kind == Entries::Mixed)
+        //: Words::verifyEachFile() — The same label when what is dropped is a mixture of volumes and chapters, or not yet known.
+        return say("Vérifier que chaque élément arrive intact");
     //: Words::verifyEachFile() — « Vérifier que chaque tome arrive intact », and what that means in full. The label said « Vérifier chaque fichier », which does not say **against what** — and the person who asked for the option had to ask what it did. A checkbox whose own …
     return say("Vérifier que chaque tome arrive intact");
 }
@@ -3098,8 +3314,31 @@ QString nodeLine(Manifest::Level level, const QString &state, const QString &hol
     return said.join(u" · "_s);
 }
 
-QString holdsReplacements(int count, int chosen)
+QString holdsReplacements(int count, int chosen, Entries kind)
 {
+    if (kind != Entries::Volumes) {
+        const bool chapters = kind == Entries::Chapters;
+        if (chosen <= 0) {
+            if (count == 1)
+                //: Words::holdsReplacements() — What a container of chapters says instead of « déjà là » when something under it would be overwritten, while nobody has ticked it: « 1 chapitre remplaçable ».
+                return chapters ? say("1 chapitre remplaçable")
+                                //: Words::holdsReplacements() — The same for a mixture of volumes and chapters: « 1 élément remplaçable ».
+                                : say("1 élément remplaçable");
+            //: Words::holdsReplacements() — « 6 chapitres remplaçables ». %1 is the number of chapters.
+            return chapters ? say("%1 chapitres remplaçables").arg(count)
+                            //: Words::holdsReplacements() — « 6 éléments remplaçables ». %1 is the number of entries.
+                            : say("%1 éléments remplaçables").arg(count);
+        }
+        if (chosen == 1)
+            //: Words::holdsReplacements() — Once one is ticked: « 1 chapitre sera remplacé ».
+            return chapters ? say("1 chapitre sera remplacé")
+                            //: Words::holdsReplacements() — Once one is ticked, for a mixture of volumes and chapters: « 1 élément sera remplacé ».
+                            : say("1 élément sera remplacé");
+        //: Words::holdsReplacements() — Once several are ticked: « 2 chapitres seront remplacés ». %1 is the number of chapters ticked.
+        return chapters ? say("%1 chapitres seront remplacés").arg(chosen)
+                        //: Words::holdsReplacements() — Once several are ticked, for a mixture of volumes and chapters: « 2 éléments seront remplacés ». %1 is the number of entries ticked.
+                        : say("%1 éléments seront remplacés").arg(chosen);
+    }
     if (chosen <= 0) {
         // « remplaçable » and not « à remplacer »: nothing here has to be replaced, and a
         // line that reads like a task left undone would push somebody to do it.
@@ -3188,8 +3427,20 @@ QString size(qint64 bytes)
                        : say("%1 Pio").arg(shown);
 }
 
-QString seriesHolds(int editions, qint64 volumes, qint64 bytes)
+QString seriesHolds(int editions, qint64 volumes, qint64 bytes, Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: Words::seriesHolds() — A series of chapters in a list: « 2 éditions · 120 chapitres · 1,2 Gio ».
+        return QStringList{say("%n édition(s)", nullptr, editions),
+                           //: Words::seriesHolds() — A series of chapters in a list: « 2 éditions · 120 chapitres · 1,2 Gio ».
+                           say("%n chapitre(s)", nullptr, int(volumes)), size(bytes)}
+            .join(QString(Nbsp) + u"· "_s);
+    if (kind == Entries::Mixed)
+        //: Words::seriesHolds() — A series of volumes and chapters in a list: « 2 éditions · 14 éléments · 1,2 Gio ».
+        return QStringList{say("%n édition(s)", nullptr, editions),
+                           //: Words::seriesHolds() — A series of volumes and chapters in a list: « 2 éditions · 14 éléments · 1,2 Gio ».
+                           say("%n élément(s)", nullptr, int(volumes)), size(bytes)}
+            .join(QString(Nbsp) + u"· "_s);
     //: Words::seriesHolds() — A series in a list: « 2 éditions · 76 tomes · 1,2 Gio ».
     return QStringList{say("%n édition(s)", nullptr, editions),
                        //: Words::seriesHolds() — A series in a list: « 2 éditions · 76 tomes · 1,2 Gio ».
@@ -3218,10 +3469,16 @@ QString titled(const QString &name, const QString &title)
     return name + Nbsp + u"· "_s + title;
 }
 
-QString nodeHolds(qint64 volumes, qint64 bytes)
+QString nodeHolds(qint64 volumes, qint64 bytes, Entries kind)
 {
     if (volumes <= 0)
         return {};
+    if (kind == Entries::Chapters)
+        //: Words::nodeHolds() — « 120 chapitres · 1,2 Gio » — what a node holds when everything under it is chapters. %n is the number of chapters, %1 their size.
+        return say("%n chapitre(s) · %1", nullptr, int(volumes)).arg(size(bytes));
+    if (kind == Entries::Mixed)
+        //: Words::nodeHolds() — « 14 éléments · 1,2 Gio » — what a node holds when volumes and chapters are mixed under it, or when it is not known which. %n is the number of entries, %1 their size.
+        return say("%n élément(s) · %1", nullptr, int(volumes)).arg(size(bytes));
     //: Words::nodeHolds() — « 34 tomes · 4,1 Gio » — what a node holds. Empty when it holds nothing, because a line reading « 0 tome · 0 o » says nothing a reader needs. The space before « · » does not break, as in `fileDetail` beside it in the same column.
     return say("%n tome(s) · %1", nullptr, int(volumes)).arg(size(bytes));
 }
@@ -3231,21 +3488,33 @@ QString fileDetail(const QString &fileName, qint64 bytes)
     return fileName + Nbsp + u"· "_s + size(bytes);
 }
 
-QString checking(qint64 done, qint64 whole)
+QString checking(qint64 done, qint64 whole, Entries kind)
 {
     if (whole <= 0)
         return importStage(Importing::Asking);
+    if (kind == Entries::Chapters)
+        //: Words::checking() — « Vérification · 12/68 chapitres » — the same count over chapters. %n is the number of chapters in all, %1 the number checked.
+        return say("Vérification · %1/%n chapitre(s)", nullptr, int(whole)).arg(done);
+    if (kind == Entries::Mixed)
+        //: Words::checking() — « Vérification · 12/68 éléments » — the same count over a mixture of volumes and chapters, or while it is not known which. %n is the number of entries in all, %1 the number checked.
+        return say("Vérification · %1/%n élément(s)", nullptr, int(whole)).arg(done);
     // Accorded like every other count in this file — « 0/1 tome », not « 0/1 tomes » — the
     // one line here that never asked `whole` to agree with its own noun.
     //: Words::checking() — « Vérification · 12/68 tomes ». The count is what tells a wait from a freeze: the word alone, fixed for thirty seconds, has already made the application look crashed for long enough that the desktop offered to kill it.
     return say("Vérification · %1/%n tome(s)", nullptr, int(whole)).arg(done);
 }
 
-QString reading(qint64 done, qint64 whole)
+QString reading(qint64 done, qint64 whole, Entries kind)
 {
     if (whole <= 0)
         //: Words::reading() — « Lecture · 23/50 tomes » — the same count when no checksum is computed. The walk still opens every archive to read what it says about itself, which takes long enough on a real series to need a count, and is not a verification: « …
         return say("Lecture", "import step");
+    if (kind == Entries::Chapters)
+        //: Words::reading() — « Lecture · 23/50 chapitres » — the same count over chapters. %n is the number of chapters in all, %1 the number read.
+        return say("Lecture · %1/%n chapitre(s)", nullptr, int(whole)).arg(done);
+    if (kind == Entries::Mixed)
+        //: Words::reading() — « Lecture · 23/50 éléments » — the same count over a mixture of volumes and chapters, or while it is not known which. %n is the number of entries in all, %1 the number read.
+        return say("Lecture · %1/%n élément(s)", nullptr, int(whole)).arg(done);
     //: Words::reading() — « Lecture · 23/50 tomes » — the same count when no checksum is computed. The walk still opens every archive to read what it says about itself, which takes long enough on a real series to need a count, and is not a verification: « …
     return say("Lecture · %1/%n tome(s)", nullptr, int(whole)).arg(done);
 }
@@ -3362,11 +3631,24 @@ QString number(double value)
     return spokenLocale().toString(value, 'g', 4);
 }
 
-QString tab(Tab which)
+QString tab(Tab which, Noun noun)
 {
     using enum Tab;
     switch (which) {
     case Volumes:
+        switch (noun) {
+        case Noun::Chapter:
+            //: Words::tab() — The first tab of a series page when everything it holds is chapters.
+            return say("Chapitres");
+        case Noun::Album:
+            //: Words::tab() — The first tab of the page of a BD, whose volumes are albums.
+            return say("Albums");
+        case Noun::Item:
+            //: Words::tab() — The first tab of a series page that holds volumes and chapters together, or nothing yet.
+            return say("Éléments");
+        case Noun::Volume:
+            break;
+        }
         //: Words::tab()
         return say("Tomes");
     case Description:
@@ -3379,8 +3661,16 @@ QString tab(Tab which)
     return {};
 }
 
-QString creditDefault(bool drawing, std::optional<Api::Medium> medium)
+QString creditDefault(bool drawing, std::optional<Api::Medium> medium, Entries kind)
 {
+    if (kind != Entries::Volumes) {
+        const bool chapters = kind == Entries::Chapters;
+        //: Words::creditDefault() — « Pour les chapitres ne précisant pas de scénariste », over a series of chapters. The same sentence says « éléments » over volumes and chapters together.
+        const QString held = chapters ? say("chapitres") : say("éléments");
+        //: Words::creditDefault() — Under a series' credit in its window: « Pour les chapitres ne précisant pas de scénariste ». %1 is what the series holds, %2 the role.
+        return say("Pour les %1 ne précisant pas de %2").arg(
+            held, drawing ? say("dessinateur") : say("scénariste"));
+    }
     // The plural of `volumes`, without its count: a BD is held in albums, the rest in tomes.
     //: Words::creditDefault() — Under a series' credit in its window: « Pour les albums ne précisant pas de scénariste ». What the field holds is the default its volumes draw on, not the union of what they name, and nothing else on the window said so. `drawing` for « …
     const QString held = medium == Api::Medium::Bd ? say("albums") : say("tomes");
@@ -3493,8 +3783,14 @@ QString peopleTitle(const QString &work)
     return say("Les auteurs de %1").arg(work);
 }
 
-QString peopleCount(int count, std::optional<Api::Medium> medium)
+QString peopleCount(int count, std::optional<Api::Medium> medium, Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: Words::peopleCount() — « 3 personnes · rangées par nombre de chapitres » over a series of chapters.
+        return say("%n personne(s) · rangées par nombre de chapitres", nullptr, count);
+    if (kind == Entries::Mixed)
+        //: Words::peopleCount() — « 3 personnes · rangées par nombre d’éléments » over a series of volumes and chapters together.
+        return say("%n personne(s) · rangées par nombre d’éléments", nullptr, count);
     //: Words::peopleCount()
     return medium == Api::Medium::Bd
         ? say("%n personne(s) · rangées par nombre d’albums", nullptr, count)
@@ -3510,13 +3806,17 @@ QString weights(const Api::Series &one)
     if (one.holding.ownedVolumes == 0 && one.counts.entries > 0)
         //: Words::weights() — « 29 albums · 5 arcs · Tout public · Gauche à droite » — what it weighs. The count of volumes follows the medium, so a BD is counted in albums; the rest is left out when it is not recorded.
         said << say("%n chapitre(s)", nullptr, one.counts.entries);
+    else if (nounOf(one) == Noun::Item)
+        said << counted(one.counts.entries, Noun::Item);
     else
         said << volumes(one.holding.ownedVolumes, one.medium);
     if (const QString spread = arcs(one.counts.arcs); !spread.isEmpty())
         said << spread;
     if (one.ageRating && !one.ageRating->isEmpty())
         said << *one.ageRating;
-    if (one.readingDirection)
+    // A webtoon scrolls, and « Verticale » beside it names nothing it chose: it is read the one
+    // way, and nothing in its page offers another.
+    if (one.readingDirection && one.medium != Api::Medium::Webtoon)
         said << readingDirection(*one.readingDirection);
     return said.join(u" · "_s);
 }
@@ -3546,13 +3846,18 @@ QString timesFinished(int times)
     return times < 2 ? QString() : u"×%1"_s.arg(times);
 }
 
-QString missingLabel(int count)
+QString missingLabel(int count, Noun noun)
 {
+    // The chapters that are missing are named in the label and not in the value, which is a
+    // list of numbers: « Chapitres manquants » over « 683, 687 ».
+    if (noun == Noun::Chapter)
+        //: Words::missingLabel() — « Chapitre manquant » · « Chapitres manquants » — the gaps in the chapters of a series of chapters. The label agrees, and the value below enumerates.
+        return count == 1 ? say("Chapitre manquant") : say("Chapitres manquants");
     //: Words::missingLabel() — « Manquant » · « Manquants ». The label agrees, and the value below enumerates.
     return count == 1 ? say("Manquant") : say("Manquants");
 }
 
-QString missingVolumes(const QList<double> &numbers)
+QString missingVolumes(const QList<double> &numbers, Noun noun)
 {
     if (numbers.isEmpty())
         return {};
@@ -3560,9 +3865,32 @@ QString missingVolumes(const QList<double> &numbers)
     said.reserve(numbers.size());
     for (const double one : numbers)
         said << number(one);
+    if (noun == Noun::Chapter)
+        return said.join(u", "_s);
+    if (noun == Noun::Album)
+        //: Words::missingVolumes() — « Album 7 », « Albums 7, 9, 12 » — the gaps in the albums of a BD, as a list of identifiers and not a sentence.
+        return (numbers.size() == 1 ? say("Album %1") : say("Albums %1")).arg(said.join(u", "_s));
     // Commas to the end and no « et »: a list of identifiers is not a sentence.
     //: Words::missingVolumes() — « Tome 7 », « Tomes 7, 9, 12, 18 » — commas to the end and no « et »: this is a list of identifiers, not a sentence, and « 7, 9, 12, 21, 24 et 30 » is a preciosity on a series with holes in it.
     return (numbers.size() == 1 ? say("Tome %1") : say("Tomes %1")).arg(said.join(u", "_s));
+}
+
+QString heldLabel(Noun noun)
+{
+    switch (noun) {
+    case Noun::Chapter:
+        //: Words::heldLabel() — The label of what the library holds of a series made of chapters.
+        return say("Chapitres détenus");
+    case Noun::Album:
+        //: Words::heldLabel() — The label of what the library holds of a BD, whose volumes are albums.
+        return say("Albums détenus");
+    case Noun::Item:
+        //: Words::heldLabel() — The label of what the library holds of a series of volumes and chapters together.
+        return say("Éléments détenus");
+    case Noun::Volume:
+        break;
+    }
+    return fact(Fact::Held);
 }
 
 QString heldOutOf(int owned, int ceiling)
@@ -3707,14 +4035,40 @@ QString viewAsGrid()
     return say("En grille");
 }
 
-QString volumesAxis()
+QString volumesAxis(Noun noun)
 {
+    switch (noun) {
+    case Noun::Chapter:
+        //: Words::volumesAxis() — « les chapitres » — the same axis when the page holds chapters only.
+        return say("les chapitres");
+    case Noun::Album:
+        //: Words::volumesAxis() — « les albums » — the same axis on the page of a BD.
+        return say("les albums");
+    case Noun::Item:
+        //: Words::volumesAxis() — « les éléments » — the same axis when the page holds volumes and chapters together.
+        return say("les éléments");
+    case Noun::Volume:
+        break;
+    }
     //: Words::volumesAxis() — « les tomes » — the axis the field of a series page narrows, handed to `searchWithin` rather than spelled into a sentence of its own. One rule writes « Chercher dans … », and a second copy of it would be a second thing to keep in step.
     return say("les tomes");
 }
 
-QString noVolumeByThatName()
+QString noVolumeByThatName(Noun noun)
 {
+    switch (noun) {
+    case Noun::Chapter:
+        //: Words::noVolumeByThatName() — « Aucun chapitre ne porte ce nom. » — under an emptied list of chapters.
+        return say("Aucun chapitre ne porte ce nom.");
+    case Noun::Album:
+        //: Words::noVolumeByThatName() — « Aucun album ne porte ce nom. » — under an emptied list of the albums of a BD.
+        return say("Aucun album ne porte ce nom.");
+    case Noun::Item:
+        //: Words::noVolumeByThatName() — « Aucun élément ne porte ce nom. » — under an emptied list of volumes and chapters together.
+        return say("Aucun élément ne porte ce nom.");
+    case Noun::Volume:
+        break;
+    }
     //: Words::noVolumeByThatName() — « Aucun tome ne porte ce nom. » — said under an emptied list rather than leaving a blank, the way the shelf says it of a search that found nothing.
     return say("Aucun tome ne porte ce nom.");
 }
@@ -3751,9 +4105,38 @@ QString seriesCount(int count)
     return count <= 0 ? QString() : say("%n série(s)", nullptr, count);
 }
 
-QString command(Command which)
+QString command(Command which, Noun noun)
 {
     using enum Command;
+    // The three entries that name a file, said of what the file is. A volume keeps the
+    // sentences it has always had, so that the catalogues already written still apply.
+    if (noun != Noun::Volume && (which == ReimportEntry || which == EraseEntry || which == EditEntry)) {
+        const bool chapter = noun == Noun::Chapter;
+        const bool album = noun == Noun::Album;
+        switch (which) {
+        case ReimportEntry:
+            //: Words::command() — Menu of a file: « Réimporter ce chapitre… ».
+            return chapter ? say("Réimporter ce chapitre…")
+                           //: Words::command() — Menu of an album of a BD: « Réimporter cet album… ».
+                           : album ? say("Réimporter cet album…")
+                                   //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Réimporter cet élément… ».
+                                   : say("Réimporter cet élément…");
+        case EraseEntry:
+            //: Words::command() — Menu of a file: « Supprimer le chapitre… ».
+            return chapter ? say("Supprimer le chapitre…")
+                           //: Words::command() — Menu of an album of a BD: « Supprimer l’album… ».
+                           : album ? say("Supprimer l’album…")
+                                   //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Supprimer l’élément… ».
+                                   : say("Supprimer l’élément…");
+        default:
+            //: Words::command() — Menu of a file: « Modifier le chapitre… ».
+            return chapter ? say("Modifier le chapitre…")
+                           //: Words::command() — Menu of an album of a BD: « Modifier l’album… ».
+                           : album ? say("Modifier l’album…")
+                                   //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Modifier l’élément… ».
+                                   : say("Modifier l’élément…");
+        }
+    }
     switch (which) {
     case MarkSeriesRead:
         //: Words::command()
@@ -3822,8 +4205,75 @@ QString command(Command which)
     return {};
 }
 
-QString selectionCount(int count, bool volumes)
+QString editEntryTitle(Noun noun)
 {
+    switch (noun) {
+    case Noun::Chapter:
+        //: Words::editEntryTitle() — Window title of the form that edits a file that is a chapter.
+        return say("Modifier le chapitre");
+    case Noun::Album:
+        //: Words::editEntryTitle() — Window title of the form that edits an album of a BD.
+        return say("Modifier l’album");
+    case Noun::Item:
+        //: Words::editEntryTitle() — Window title of the form that edits a file that is neither a volume nor a chapter.
+        return say("Modifier l’élément");
+    case Noun::Volume:
+        break;
+    }
+    return say("Modifier le tome");
+}
+
+QString coverBackTo(Noun noun)
+{
+    switch (noun) {
+    case Noun::Chapter:
+        //: Words::coverBackTo() — Menu entry that takes back the cover chosen for a series of chapters.
+        return say("Revenir au chapitre 1");
+    case Noun::Album:
+        //: Words::coverBackTo() — Menu entry that takes back the cover chosen for a BD.
+        return say("Revenir à l’album 1");
+    case Noun::Item:
+        //: Words::coverBackTo() — Menu entry that takes back the cover chosen for a series of volumes and chapters together.
+        return say("Revenir au premier élément");
+    case Noun::Volume:
+        break;
+    }
+    return say("Revenir au tome 1");
+}
+
+QString coverIsFirst(Noun noun)
+{
+    switch (noun) {
+    case Noun::Chapter:
+        //: Words::coverIsFirst() — Status under the cover of a series of chapters whose cover is its first one.
+        return say("Couverture du chapitre 1");
+    case Noun::Album:
+        //: Words::coverIsFirst() — Status under the cover of a BD whose cover is its first album.
+        return say("Couverture de l’album 1");
+    case Noun::Item:
+        //: Words::coverIsFirst() — Status under the cover of a series of volumes and chapters together.
+        return say("Couverture du premier élément");
+    case Noun::Volume:
+        break;
+    }
+    return say("Couverture du tome 1");
+}
+
+QString selectionCount(int count, bool volumes, Noun noun)
+{
+    if (volumes && noun != Noun::Volume) {
+        switch (noun) {
+        case Noun::Chapter:
+            //: Words::selectionCount() — What the selection bar says of the chapters ticked in a series of chapters: « 3 chapitres sélectionnés ». %n is the number.
+            return say("%n chapitre(s) sélectionné(s)", nullptr, count);
+        case Noun::Album:
+            //: Words::selectionCount() — What the selection bar says of the albums ticked in the series of a BD: « 3 albums sélectionnés ». %n is the number.
+            return say("%n album(s) sélectionné(s)", nullptr, count);
+        default:
+            //: Words::selectionCount() — What the selection bar says of what is ticked in a series that holds volumes and chapters together: « 3 éléments sélectionnés ». %n is the number.
+            return say("%n élément(s) sélectionné(s)", nullptr, count);
+        }
+    }
     //: Words::selectionCount() — What the selection bar says of the volumes ticked in a series: « 3 tomes sélectionnés ». %n is the number.
     return volumes ? say("%n tome(s) sélectionné(s)", nullptr, count)
                    //: Words::selectionCount() — What the selection bar says of the series ticked on the shelf: « 3 séries sélectionnées ». %n is the number.
@@ -3842,8 +4292,21 @@ QString clearSelection()
     return say("Désélectionner");
 }
 
-QString eraseEntryQuestion(double number_)
+QString eraseEntryQuestion(double number_, Noun noun)
 {
+    switch (noun) {
+    case Noun::Chapter:
+        //: Words::eraseEntryQuestion() — « Supprimer le chapitre 23 ? » — the question a deletion asks of a chapter.
+        return say("Supprimer le chapitre %1 ?").arg(number(number_));
+    case Noun::Album:
+        //: Words::eraseEntryQuestion() — « Supprimer l’album 23 ? » — the question a deletion asks of an album of a BD.
+        return say("Supprimer l’album %1 ?").arg(number(number_));
+    case Noun::Item:
+        //: Words::eraseEntryQuestion() — « Supprimer l’élément 23 ? » — the question a deletion asks of a file that is neither.
+        return say("Supprimer l’élément %1 ?").arg(number(number_));
+    case Noun::Volume:
+        break;
+    }
     //: Words::eraseEntryQuestion() — « Supprimer le tome 23 ? » — the question a deletion asks, naming the one thing that goes.
     return say("Supprimer le tome %1 ?").arg(number(number_));
 }
@@ -3872,16 +4335,21 @@ QString whichFile(const QString &name)
 }
 
 QString whatWouldRemain(int remaining, std::optional<Api::Medium> medium, double number_,
-                        bool between, std::optional<double> nextHeld)
+                        bool between, std::optional<double> nextHeld, Entries kind)
 {
+    // What remains is counted in its own word: « Il restera 119 tomes » after erasing a
+    // chapter of a webtoon was a count in a word nothing in the edition says.
+    const Noun noun = nounOf(kind, medium);
+    const QString left = kind == Entries::Volumes ? volumes(remaining, medium)
+                                                  : counted(remaining, noun);
     // A hole only where there is something either side of it. Erasing the last brings the
     // ceiling down and erasing the first raises the floor, and neither is reported as
     // missing — `store/text.rs::gaps` answers that, and the sentence follows it.
     //: Words::whatWouldRemain() — « Il restera 28 albums, et le 23 rejoindra les manquants. La numérotation ne bouge pas : le 24 reste le 24. » The sentence changes with the volume, and that is the whole reason it is composed rather than written once: erasing the last or the first leaves no hole. This is its first sentence when the erased volume leaves a hole: %1 is what remains (« 28 albums »), %2 the number of the erased volume.
     QString said = between ? say("Il restera %1, et le %2 rejoindra les manquants.")
-                                 .arg(volumes(remaining, medium), number(number_))
+                                 .arg(left, number(number_))
                            //: Words::whatWouldRemain() — The first sentence when the erased volume leaves no hole: « Il restera 28 albums. » %1 is what remains.
-                           : say("Il restera %1.").arg(volumes(remaining, medium));
+                           : say("Il restera %1.").arg(left);
     if (nextHeld.has_value()) {
         //: Words::whatWouldRemain() — The second sentence, when the volume after the erased one keeps its number: « La numérotation ne bouge pas : le 24 reste le 24. » %1 is that number.
         said += u" "_s + say("La numérotation ne bouge pas : le %1 reste le %1.").arg(number(*nextHeld));
@@ -3889,7 +4357,8 @@ QString whatWouldRemain(int remaining, std::optional<Api::Medium> medium, double
     return said;
 }
 
-QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOpen, int which)
+QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOpen, int which,
+                               Noun noun)
 {
     //: Words::whatAWholeEditionTakes() — « 29 fichiers, 1,4 Gio. Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec eux. » — what a whole edition takes with it. A deletion that speaks only of files hides half of what it carries away. This is the first sentence: %n is the number of files, %1 their size.
     QString said = say("%n fichier(s), %1.", nullptr, files).arg(size(bytes));
@@ -3901,6 +4370,23 @@ QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOp
     // sentence for each thing that can be lost, because the verb and the participle follow
     // what is lost, not whether one thing was.
     const QString place = ordinal(which);
+    if (noun != Noun::Volume && finished > 0) {
+        // What was read, in the edition's own word: « Le chapitre lu », « Les 4 albums lus ».
+        // Masculine in all four words, so the participle never changes.
+        const QString read = finished == 1
+            //: Words::whatAWholeEditionTakes() — What was read, one of them, as the subject of the sentence: « Le chapitre lu ». %1 is the word with its article.
+            ? say("%1 lu").arg(theOne(noun))
+            //: Words::whatAWholeEditionTakes() — What was read, several, as the subject of the sentence: « Les 4 chapitres lus ». %1 is their number with their word.
+            : say("Les %1 lus").arg(counted(finished, noun));
+        if (oneOpen)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses what was read and the reader's place in an open one: « Les 4 chapitres lus et la position dans le 5ᵉ seront oubliés avec eux. » %1 is what was read, %2 the ordinal of the open one.
+            return said + u" "_s + say("%1 et la position dans le %2 seront oubliés avec eux.").arg(read, place);
+        return said + u" "_s
+               //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one that was read: « Le chapitre lu sera oublié avec eux. » %1 is what was read.
+               + (finished == 1 ? say("%1 sera oublié avec eux.").arg(read)
+                                //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several that were read: « Les 4 chapitres lus seront oubliés avec eux. » %1 is what was read.
+                                : say("%1 seront oubliés avec eux.").arg(read));
+    }
     if (finished <= 0)
         //: Words::whatAWholeEditionTakes() — The second sentence when a deletion also loses the reader's place in an open volume: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open volume (« 5ᵉ »). « eux » is the files of the first sentence.
         return said + u" "_s + say("La position dans le %1 sera oubliée avec eux.").arg(place);
@@ -5140,7 +5626,7 @@ QString missing()
     return say("Manquant");
 }
 
-QString fieldLabel(const QString &key, Manifest::Level level)
+QString fieldLabel(const QString &key, Manifest::Level level, Entries entries)
 {
     // The same two words on every level and every screen: a series' « Auteurs » beside its
     // volumes' « Scénario » read as two different things for one field.
@@ -5168,6 +5654,9 @@ QString fieldLabel(const QString &key, Manifest::Level level)
         {u"status"_s, say("Statut")},
         //: Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
         {u"volumeCount"_s, say("Tomes prévus")},
+        // The kind of work — manga, BD, webtoon… — which is what decides whether a series is
+        // asked which way it is read.
+        {u"medium"_s, say("Type")},
         //: Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
         {u"number"_s, say("Numéro")},
         //: Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
@@ -5181,6 +5670,11 @@ QString fieldLabel(const QString &key, Manifest::Level level)
         //: Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
         {u"chapterLabel"_s, say("Nom des chapitres")},
     };
+    // The same `volumeCount` in the file whatever the series holds: a webtoon says how many
+    // chapters it will run to in the field the format has for it, and only the word changes.
+    if (key == u"volumeCount"_s && entries == Entries::Chapters)
+        //: Words::fieldLabel() — The label of the announced count on a series that holds chapters and no volume: « Chapitres prévus ». The same field as « Tomes prévus ».
+        return say("Chapitres prévus");
     return Labels.value(key, key);
 }
 
@@ -5360,8 +5854,14 @@ QString seriesOfTheUniverse()
     return say("Séries de l’univers");
 }
 
-QString volumesOf(const QString &name)
+QString volumesOf(const QString &name, Entries kind)
 {
+    if (kind == Entries::Chapters)
+        //: The heading over the list of one series' chapters, « Chapitres de Blue Period » (« d’ » before a vowel). %1 is the series' name.
+        return elides(name) ? say("Chapitres d’%1").arg(name) : say("Chapitres de %1").arg(name);
+    if (kind == Entries::Mixed)
+        //: The heading over the list of one series' volumes and chapters, « Éléments de Blue Period » (« d’ » before a vowel). %1 is the series' name.
+        return elides(name) ? say("Éléments d’%1").arg(name) : say("Éléments de %1").arg(name);
     //: The heading over the list of one series' volumes, « Tomes de Blue Period ». %1 is the
     //: series' name. French writes « d’ » before a vowel and « de » before the rest, so the
     //: source has both; a language that does not elide gives them the same translation.
@@ -5416,12 +5916,13 @@ QString readingDirectionUnsaid()
     return say("Le sens de lecture n’est dit nulle part. Il faut le choisir : une série lue à l’envers ne se remarque pas.");
 }
 
-QString creditLacking(const QString &key, int volumes_)
+QString creditLacking(int volumes_, Entries kind)
 {
-    //: Words::creditLacking() — « Scénario manquant pour 41 tomes » — on a series some of whose volumes nobody is said to have written (`authors`) or drawn (`artists`), neither they nor the series: the one place a name typed releases them all. The role and not the …
-    const QString role = key == u"artists"_s ? say("Dessin") : say("Scénario");
-    //: Words::creditLacking() — « Scénario manquant pour 41 tomes » — on a series some of whose volumes nobody is said to have written (`authors`) or drawn (`artists`), neither they nor the series: the one place a name typed releases them all. The role and not the …
-    return say("%1 manquant pour %2").arg(role, volumes(volumes_, std::nullopt));
+    const QString held = kind == Entries::Chapters ? counted(volumes_, Noun::Chapter)
+                         : kind == Entries::Mixed  ? counted(volumes_, Noun::Item)
+                                                   : volumes(volumes_, std::nullopt);
+    //: Words::creditLacking() — « Aucun auteur ni dessinateur pour 41 tomes » — on a series some of whose volumes name nobody, neither a writer nor a drawer, neither they nor the series: one of the two is enough, and a name typed here releases them all. %1 is how many, with their word.
+    return say("Aucun auteur ni dessinateur pour %1").arg(held);
 }
 
 QString notANumber(const QString &typed, bool whole)
@@ -6952,8 +7453,22 @@ QString stepKeys()
 
 // ——— Réimporter : le cadre d'un tome ou d'une série visés ——————————————————————————————
 
-QString reimportVolume(const QString &number)
+QString reimportVolume(const QString &number, Noun noun)
 {
+    if (noun != Noun::Volume) {
+        // A name that already says the word is shown as it is, as `called` does for a volume.
+        const bool chapter = noun == Noun::Chapter;
+        const bool album = noun == Noun::Album;
+        const QString word = chapter ? say("chapitre") : album ? say("album") : say("élément");
+        if (number.contains(word, Qt::CaseInsensitive))
+            return say("Réimporter %1").arg(number);
+        //: Words::reimportVolume() — « Réimporter le chapitre 98 » — over the frame of a reimport aimed at a chapter file. %1 is the number or the name the files gave it.
+        return chapter ? say("Réimporter le chapitre %1").arg(number)
+                       //: Words::reimportVolume() — « Réimporter l’album 2 » — aimed at an album of a BD. %1 is the number or the name the files gave it.
+                       : album ? say("Réimporter l’album %1").arg(number)
+                               //: Words::reimportVolume() — « Réimporter l’élément 2 » — aimed at a file that is neither. %1 is the number or the name the files gave it.
+                               : say("Réimporter l’élément %1").arg(number);
+    }
     //: Words::reimportVolume() — « Réimporter le tome 2 » — over the frame of a reimport aimed at a volume.
     return say("Réimporter le %1").arg(called(number));
 }

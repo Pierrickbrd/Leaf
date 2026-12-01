@@ -56,6 +56,11 @@ public:
     QString trouble() const { return m_trouble; }
     QVariantMap words() const;
 
+    /// The three entries of a file's menu that name what the file is — `reimportEntry`,
+    /// `eraseEntry`, `editEntry` — said of `noun` (`Words::Noun` as an int, from
+    /// `Series.entryNoun`): « Supprimer le chapitre… » where `words` says « le tome ».
+    Q_INVOKABLE QVariantMap entryWords(int noun) const;
+
     /// A whole edition, read or unread — one statement on the server and not one call per
     /// volume, which is what makes it a route rather than a loop here.
     Q_INVOKABLE void markSeries(const QString &seriesId, bool read);

@@ -51,6 +51,19 @@ bool Series::webtoon() const
     return m_one && m_one->medium == Api::Medium::Webtoon;
 }
 
+int Series::noun() const
+{
+    // Until the series has answered nothing is known of it, and « tomes » is what the page
+    // said before it learned to say anything else.
+    return int(m_one ? Words::nounOf(*m_one) : Words::Noun::Volume);
+}
+
+int Series::entryNoun(bool chapter) const
+{
+    return int(Words::nounOf(chapter ? Api::Entry::Kind::Chapter : Api::Entry::Kind::Volume,
+                             m_one ? m_one->medium : std::nullopt));
+}
+
 QString Series::cover() const
 {
     if (!m_one || !m_server)

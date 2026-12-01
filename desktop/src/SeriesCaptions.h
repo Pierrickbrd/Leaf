@@ -12,10 +12,13 @@
 #include <QQmlEngine>
 #include <QString>
 
+#include "Words.h"
+
 class QJSEngine;
 class QQmlEngine;
 class Entries;
 class Elsewhere;
+class Series;
 
 class SeriesCaptions final : public QObject
 {
@@ -24,7 +27,7 @@ class SeriesCaptions final : public QObject
     QML_SINGLETON
 
     /// The three tabs, in the order they are drawn.
-    Q_PROPERTY(QString volumesTab READ volumesTab CONSTANT)
+    Q_PROPERTY(QString volumesTab READ volumesTab NOTIFY changed)
     Q_PROPERTY(QString descriptionTab READ descriptionTab CONSTANT)
     Q_PROPERTY(QString elsewhereTab READ elsewhereTab CONSTANT)
 
@@ -33,7 +36,7 @@ class SeriesCaptions final : public QObject
     /// « Dans cette bibliothèque » — over the only block that speaks about you.
     Q_PROPERTY(QString inThisLibrary READ inThisLibrary CONSTANT)
     /// The axis the field narrows, which `LeafSearchLine` turns into « Chercher dans … ».
-    Q_PROPERTY(QString volumesAxis READ volumesAxis CONSTANT)
+    Q_PROPERTY(QString volumesAxis READ volumesAxis NOTIFY changed)
     /// What each of the two view buttons does, which is not what they act on.
     Q_PROPERTY(QString asList READ asList CONSTANT)
     Q_PROPERTY(QString asGrid READ asGrid CONSTANT)
@@ -53,7 +56,9 @@ class SeriesCaptions final : public QObject
     Q_PROPERTY(QString outsideLine READ outsideLine NOTIFY changed)
 
 public:
-    explicit SeriesCaptions(Entries *entries, Elsewhere *elsewhere,
+    /// `series` says what the page holds, which is what the first tab, the axis of its field
+    /// and the sentence under an emptied list are called: without it they say « tomes ».
+    explicit SeriesCaptions(Entries *entries, Elsewhere *elsewhere, Series *series = nullptr,
                             QObject *parent = nullptr);
 
     static SeriesCaptions *create(QQmlEngine *engine, QJSEngine *);
@@ -82,6 +87,9 @@ signals:
     void changed();
 
 private:
+    Words::Noun noun() const;
+
     Entries *m_entries;
     Elsewhere *m_elsewhere;
+    Series *m_series;
 };

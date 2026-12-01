@@ -498,6 +498,13 @@ private:
             guessed(title, folderName(node), folderName(node));
         fields << title;
 
+        // The type of the work — manga, BD, webtoon… — said in `work.json` and nowhere else: no
+        // ComicInfo tag says it, and a type guessed from a folder name would be written over
+        // nobody's word. Not required: a series without one imports as it always did.
+        Field medium = fieldNamed(u"medium"_s);
+        fromJson(medium, said, from);
+        fields << medium;
+
         // Said and never taken: ComicInfo copies the writer of a volume into every volume, and
         // taking the first volume's for the series froze it on one name — the sheet shows the
         // union of the volumes (`Sheet::Credits::credited`) and writes none of it. The singular `author`
@@ -715,6 +722,10 @@ private:
              }},
         };
         for (const auto &[key, pick] : rest) {
+            // A chapter is the smallest thing a file holds: it contains no chapters, and a box
+            // to list them on one was a question with no answer.
+            if (chapter && key == u"chapters"_s)
+                continue;
             // Who wrote and who drew are required of every volume: there is no volume nobody
             // made, and a library searched by name finds none it was not told. Its series
             // says them for it when it says nothing (`lacks`).
@@ -805,6 +816,44 @@ bool isCredited(const Sheet &sheet)
            sheet.role != Shape::Role::Unread;
 }
 
+/// What each series is and holds, from its own sheet and the files under it: its type, and
+/// from it whether the reading direction is asked (`Sheet::webtoon`), and how many volumes
+/// and chapters it holds. Its editions say what it says. Read again with every other weighing,
+/// since a type chosen on the sheet changes what the sheet asks.
+void weighKinds(QList<Sheet> &sheets)
+{
+    std::map<QString, Sheet *> series;
+    for (Sheet &sheet : sheets) {
+        if (sheet.level != Level::Work)
+            continue;
+        series.try_emplace(sheet.at, &sheet);
+        const Field *medium = fieldIn(sheet, u"medium"_s);
+        sheet.medium = medium && medium->origin != Origin::Missing ? medium->value.toString()
+                                                                   : QString();
+        // Read as the server reads a type: trimmed and without regard to case (`sidecars::medium`).
+        sheet.webtoon = sheet.medium.trimmed().compare(u"webtoon"_s, Qt::CaseInsensitive) == 0;
+        sheet.entries = {};
+    }
+    for (Sheet &sheet : sheets) {
+        if (sheet.level == Level::Edition) {
+            if (const Sheet *owner = nearestSeries(series, sheet.at)) {
+                sheet.webtoon = owner->webtoon;
+                sheet.medium = owner->medium;
+            }
+        } else if (isCredited(sheet)) {
+            if (Sheet *owner = nearestSeries(series, sheet.at))
+                (sheet.level == Level::Chapter ? owner->entries.chapters
+                                               : owner->entries.volumes)++;
+        }
+    }
+    for (Sheet &sheet : sheets) {
+        if (sheet.level != Level::Edition)
+            continue;
+        if (const Sheet *owner = nearestSeries(series, sheet.at))
+            sheet.entries = owner->entries;
+    }
+}
+
 /// Lets ComicInfo fill `field`, the volume's `which` credit, when nothing else does.
 ///
 /// ComicInfo only fills a hole: the volume's own word or its series' default (`names`) comes
@@ -832,11 +881,14 @@ void creditVolume(Sheet &sheet, Sheet &owner, const QStringList &keys)
         const Field *own = fieldIn(owner, keys.at(which));
         const QStringList names = own ? namesIn(*own) : QStringList();
         (which == 0 ? sheet.credits.fallback.authors : sheet.credits.fallback.artists) = names;
-        Field *field = fieldIn(sheet, keys.at(which));
-        if (!field)
-            continue;
-        fillFromComic(sheet, *field, which, names);
-        if (lacks(sheet, *field))
+        if (Field *field = fieldIn(sheet, keys.at(which)))
+            fillFromComic(sheet, *field, which, names);
+    }
+    // Counted once both are known: a volume lacks a credit only when it names nobody for either
+    // role (`lacks`), which cannot be told while the second role's fallback is still unset.
+    for (int which = 0; which < 2; ++which) {
+        const Field *field = fieldIn(sheet, keys.at(which));
+        if (field && lacks(sheet, *field))
             ++(which == 0 ? owner.credits.authorsLacking : owner.credits.artistsLacking);
     }
 }
@@ -1094,6 +1146,7 @@ QList<Sheet> read(const Manifest::Node &card, const Manifest::Folder &tree,
     weighNumbers(sheets);
     weighCredits(sheets);
     weighOrders(sheets);
+    weighKinds(sheets);
     return sheets;
 }
 
@@ -1144,6 +1197,7 @@ bool edit(QList<Sheet> &sheets, const QString &at, const QString &key, const QJs
         weighNumbers(sheets);
         weighCredits(sheets);
         weighOrders(sheets);
+        weighKinds(sheets);
         return true;
     }
     return false;
@@ -1178,9 +1232,35 @@ QStringList creditedWith(const Sheet &volume, const QString &key)
     return key == u"authors"_s ? volume.credits.fallback.authors : volume.credits.fallback.artists;
 }
 
+namespace {
+
+/// Whether a volume or an edition names nobody for `key`, neither itself nor what it draws on.
+bool saysNobody(const Sheet &sheet, const QString &key)
+{
+    const Field *field = fieldIn(sheet, key);
+    if (!field)
+        return true;
+    if (field->origin != Origin::Missing)
+        return false;
+    // A volume is credited by its series when it names nobody.
+    if (isCredited(sheet)) {
+        const QStringList &said =
+            key == u"authors"_s ? sheet.credits.fallback.authors : sheet.credits.fallback.artists;
+        return said.isEmpty();
+    }
+    // An edition is given what it leaves empty by its series' `work.json`.
+    return field->fromWork.isNull();
+}
+
+} // namespace
+
 bool lacks(const Sheet &sheet, const Field &field)
 {
     if (field.weight != Weight::Required || field.origin != Origin::Missing)
+        return false;
+    // Nothing is asked of a webtoon about the way it is read, so nothing it lacks holds it
+    // back: a field nobody can see must not be what stops « Suivant ».
+    if (sheet.webtoon && field.key == u"readingDirection"_s)
         return false;
     const bool credit = field.key == u"authors"_s || field.key == u"artists"_s;
     // A series lacks a credit when one of its volumes does (`weighCredits`), and not merely
@@ -1188,24 +1268,32 @@ bool lacks(const Sheet &sheet, const Field &field)
     if (credit && sheet.level == Level::Work)
         return lackingFor(sheet, field.key) > 0;
     // A volume is credited by its series when it names nobody.
-    if (credit && isCredited(sheet)) {
-        const QStringList &said =
-            field.key == u"authors"_s ? sheet.credits.fallback.authors
-                                      : sheet.credits.fallback.artists;
-        return said.isEmpty();
-    }
+    // Somebody has to be named, and one of the two is enough: a book with one author who also
+    // draws, an artbook with an illustrator and nobody to write, were held back for the other
+    // role they have none of.
+    if (credit)
+        return saysNobody(sheet, u"authors"_s) && saysNobody(sheet, u"artists"_s);
     // An edition is given what it leaves empty by its series' `work.json`.
     return field.fromWork.isNull();
 }
 
 int lacking(const Sheet &sheet)
 {
-    return int(std::ranges::count_if(sheet.fields, [&sheet](const Field &field) {
+    int count = int(std::ranges::count_if(sheet.fields, [&sheet](const Field &field) {
         // Counted on the series, once: forty-one volumes drawn by nobody are one value to type.
         if (isCredited(sheet) && (field.key == u"authors"_s || field.key == u"artists"_s))
             return false;
         return lacks(sheet, field);
     }));
+    // The writer and the drawer are one value to give: one of the two is enough, so a sheet
+    // that lacks both lacks one thing and not two.
+    if (!isCredited(sheet)) {
+        const Field *writer = fieldIn(sheet, u"authors"_s);
+        const Field *drawer = fieldIn(sheet, u"artists"_s);
+        if (writer && drawer && lacks(sheet, *writer) && lacks(sheet, *drawer))
+            --count;
+    }
+    return count;
 }
 
 int lackingFor(const Sheet &series, const QString &key)

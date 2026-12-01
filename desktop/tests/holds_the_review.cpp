@@ -493,7 +493,9 @@ private:
 
     /// A series of nine volumes each credited in its own `entry.json`, twelve people in all,
     /// volume 3 credited with nobody for the drawing — and `work` besides in its `work.json`.
-    QString aCreditedSeries(const QJsonObject &work = {})
+    /// With `nobodyOnThree`, volume 3 names nobody at all, which is what lacks a credit: one of
+    /// the writer and the drawer is enough.
+    QString aCreditedSeries(const QJsonObject &work = {}, bool nobodyOnThree = false)
     {
         const QString at = m_folder.filePath(u"Elfes"_s);
         aSaidSeries(at, u"Elfes"_s, 0, work, false);
@@ -506,6 +508,8 @@ private:
             QJsonObject entry{{u"leaf"_s, 1},
                               {u"number"_s, number},
                               {u"authors"_s, QJsonArray{u"Auteur "_s + writer}}};
+            if (nobodyOnThree && number == 3)
+                entry.remove(u"authors"_s);
             if (!drawer.isEmpty())
                 entry.insert(u"artists"_s, QJsonArray{u"Auteur "_s + drawer});
             QFile file(at + u"/Tome %1.cbz"_s.arg(number));
@@ -1804,6 +1808,175 @@ private slots:
             return one.value(u"id"_s).toString() == idOf(0, {});
         }));
         QCOMPARE(lines().constFirst().value(u"name"_s).toString(), u"Chapitre 1"_s);
+    }
+
+    /// A series whose `work.json` is `work` and whose archives are `files` — each a name and
+    /// the `entry.json` it holds — announced to a server that holds none of it.
+    void aSeriesOfFilesAnnounced(const QString &name, const QByteArray &work,
+                                 const QList<std::pair<QString, QByteArray>> &files)
+    {
+        const QString at = m_folder.filePath(name);
+        QVERIFY(QDir().mkpath(at));
+        QFile declaration(at + u"/work.json"_s);
+        QVERIFY(declaration.open(QIODevice::WriteOnly));
+        declaration.write(work);
+        declaration.close();
+        QStringList names;
+        for (const auto &[file, entry] : files) {
+            names << file;
+            QFile archive(at + u'/' + file);
+            QVERIFY(archive.open(QIODevice::WriteOnly));
+            archive.write(Zip::volume(entry));
+        }
+        m_pretend->answerFor = [name, names](const QByteArray &request) {
+            if (request.startsWith("POST /import "))
+                return anOpening(name.toUtf8(), names, {});
+            return QByteArray();
+        };
+        m_offers->offer({at});
+        QTRY_VERIFY(stageOf(0) == int(Imports::Stage::Reviewing)
+                    || stageOf(0) == int(Imports::Stage::Ready));
+    }
+
+    /// A webtoon whose files say they are chapters by `entry.json` and by nothing in their
+    /// name — « 001.cbz » is no chapter to a reader of names, and the walk's tree only has
+    /// names — said « 120 tomes » on every line the import draws.
+    static QList<std::pair<QString, QByteArray>> someChapters(int count)
+    {
+        QList<std::pair<QString, QByteArray>> out;
+        for (int number = 1; number <= count; ++number)
+            out.append({u"%1.cbz"_s.arg(number, 3, 10, QChar(u'0')),
+                        R"({"leaf":1,"type":"CHAPTER","number":)" + QByteArray::number(number)
+                            + '}'});
+        return out;
+    }
+
+    /// A `work.json` that says everything, left open for what a test adds.
+    static QByteArray declared()
+    {
+        return R"({"leaf":1,"title":"Cohabitation","authors":["A"],"artists":["B"],)"
+               R"("readingDirection":"LEFT_TO_RIGHT")";
+    }
+
+    void a_series_of_chapters_counts_its_files_in_chapters_on_every_line_of_its_review()
+    {
+        aSeriesOfFilesAnnounced(u"Cohabitation"_s, declared() + '}', someChapters(3));
+        m_review->view()->open();
+
+        QCOMPARE(m_imports->cards().at(0).entries(), Words::Entries::Chapters);
+        QCOMPARE(m_review->listTitle(),
+                 Words::volumesOf(u"Cohabitation"_s, Words::Entries::Chapters));
+        QCOMPARE(m_imports->cards().at(0).nodes().constFirst().toMap().value(u"holds"_s).toString(),
+                 Words::nodeHolds(3, m_imports->cards().at(0).road.node.size,
+                                  Words::Entries::Chapters));
+        QVERIFY(m_imports->cards().at(0).nodes().constFirst().toMap().value(u"holds"_s)
+                    .toString().contains(u"3 chapitres"_s));
+        QCOMPARE(m_tally->entries(), int(Words::Entries::Chapters));
+        // The same field, `volumeCount`, under the word of what the series holds.
+        QCOMPARE(fieldOnSheet(u"volumeCount"_s).value(u"label"_s).toString(),
+                 u"Chapitres prévus"_s);
+    }
+
+    void a_series_of_volumes_keeps_its_tomes_and_a_mixture_says_elements()
+    {
+        aSeriesOfFilesAnnounced(u"Koro"_s, declared() + '}',
+                                {{u"Tome 1.cbz"_s, R"({"leaf":1,"number":1})"},
+                                 {u"Tome 2.cbz"_s, R"({"leaf":1,"number":2})"}});
+        m_review->view()->open();
+        QCOMPARE(m_imports->cards().at(0).entries(), Words::Entries::Volumes);
+        QCOMPARE(m_review->listTitle(), Words::volumesOf(u"Cohabitation"_s));
+        QCOMPARE(fieldOnSheet(u"volumeCount"_s).value(u"label"_s).toString(),
+                 u"Tomes prévus"_s);
+    }
+
+    void a_series_mixing_volumes_and_chapters_counts_in_the_generic_word()
+    {
+        aSeriesOfFilesAnnounced(u"Mixte"_s, declared() + '}',
+                                {{u"Tome 1.cbz"_s, R"({"leaf":1,"number":1})"},
+                                 {u"010.cbz"_s, R"({"leaf":1,"type":"CHAPTER","number":10})"}});
+        m_review->view()->open();
+        QCOMPARE(m_imports->cards().at(0).entries(), Words::Entries::Mixed);
+        QCOMPARE(m_review->listTitle(), Words::volumesOf(u"Cohabitation"_s, Words::Entries::Mixed));
+        QCOMPARE(m_tally->entries(), int(Words::Entries::Mixed));
+    }
+
+    void a_chapter_has_no_chapters_field_and_a_volume_still_has_one()
+    {
+        aSeriesOfFilesAnnounced(u"Cohabitation"_s, declared() + '}',
+                                {{u"Tome 1.cbz"_s, R"({"leaf":1,"number":1})"},
+                                 {u"010.cbz"_s, R"({"leaf":1,"type":"CHAPTER","number":10})"}});
+        m_review->view()->open();
+        m_review->view()->select(idOf(0, u"010.cbz"_s));
+        QVERIFY(fieldOnSheet(u"number"_s).contains(u"key"_s));
+        QVERIFY(fieldOnSheet(u"chapters"_s).isEmpty());
+        m_review->view()->select(idOf(0, u"Tome 1.cbz"_s));
+        QVERIFY(!fieldOnSheet(u"chapters"_s).isEmpty());
+    }
+
+    void a_series_can_be_given_a_type_and_the_type_is_written_into_its_work_json()
+    {
+        aSeriesOfFilesAnnounced(u"Koro"_s, declared() + '}',
+                                {{u"Tome 1.cbz"_s, R"({"leaf":1,"number":1})"}});
+        m_review->view()->open();
+        const QVariantMap type = fieldOnSheet(u"medium"_s);
+        QCOMPARE(type.value(u"label"_s).toString(), u"Type"_s);
+        QCOMPARE(type.value(u"choices"_s).toList().size(), 8);
+        QStringList labels;
+        for (const QVariant &one : type.value(u"choices"_s).toList())
+            labels << one.toMap().value(u"label"_s).toString();
+        QCOMPARE(labels, (QStringList{u"Manga"_s, u"BD"_s, u"Comics"_s, u"Manhwa"_s, u"Manhua"_s,
+                                      u"Webtoon"_s, u"Livre d’art"_s, u"Autre"_s}));
+        QVERIFY(!announced(0, u"work.json"_s).contains(u"medium"_s));
+
+        QVERIFY(m_review->edits()->edit(idOf(0, {}), u"medium"_s, u"bd"_s));
+        QCOMPARE(announced(0, u"work.json"_s).value(u"medium"_s).toString(), u"bd"_s);
+        QCOMPARE(fieldOnSheet(u"medium"_s).value(u"text"_s).toString(), u"BD"_s);
+        // A word the contract does not have is refused, as the reading direction's is.
+        QVERIFY(!m_review->edits()->edit(idOf(0, {}), u"medium"_s, u"roman"_s));
+    }
+
+    void a_webtoon_is_not_asked_which_way_it_is_read_and_a_manga_is_again()
+    {
+        // Nobody says the direction: for a manga it stops the step, for a webtoon it does not.
+        aSeriesOfFilesAnnounced(u"Koro"_s,
+                                R"({"leaf":1,"title":"Koro","authors":["A"],"artists":["B"],)"
+                                R"("medium":"webtoon"})",
+                                {{u"Tome 1.cbz"_s, R"({"leaf":1,"number":1})"}});
+        m_review->view()->open();
+        QVERIFY(fieldOnSheet(u"readingDirection"_s).isEmpty());
+        QVERIFY(fieldOnSheet(u"medium"_s).contains(u"key"_s));
+        const Facts::Sheet &work = m_imports->cards().at(0).road.sheets.constFirst();
+        QVERIFY(work.webtoon);
+        QVERIFY(!Facts::blocks(work));
+        QCOMPARE(Facts::lacking(work), 0);
+        QVERIFY(std::ranges::none_of(m_review->sheet().value(u"notes"_s).toList(),
+                                     [](const QVariant &one) {
+            return one.toMap().value(u"text"_s).toString() == Words::readingDirectionUnsaid();
+        }));
+
+        // Changed live: the field comes back, asked for, and goes again.
+        QVERIFY(m_review->edits()->edit(idOf(0, {}), u"medium"_s, u"manga"_s));
+        QVERIFY(!fieldOnSheet(u"readingDirection"_s).isEmpty());
+        QVERIFY(fieldOnSheet(u"readingDirection"_s).value(u"lacking"_s).toBool());
+        QVERIFY(Facts::blocks(m_imports->cards().at(0).road.sheets.constFirst()));
+        QVERIFY(m_review->edits()->edit(idOf(0, {}), u"medium"_s, u"webtoon"_s));
+        QVERIFY(fieldOnSheet(u"readingDirection"_s).isEmpty());
+        QVERIFY(!Facts::blocks(m_imports->cards().at(0).road.sheets.constFirst()));
+    }
+
+    void hiding_the_direction_of_a_webtoon_neither_fills_nor_erases_what_the_file_says()
+    {
+        aSeriesOfFilesAnnounced(u"Koro"_s,
+                                R"({"leaf":1,"title":"Koro","authors":["A"],"artists":["B"],)"
+                                R"("medium":"webtoon","readingDirection":"VERTICAL"})",
+                                {{u"Tome 1.cbz"_s, R"({"leaf":1,"number":1})"}});
+        m_review->view()->open();
+        QVERIFY(fieldOnSheet(u"readingDirection"_s).isEmpty());
+        QCOMPARE(fieldOnCard(0, {}, u"readingDirection"_s).value.toString(), u"VERTICAL"_s);
+        // Edited elsewhere, the sheet writes the series back with the direction it had.
+        QVERIFY(m_review->edits()->editWords(idOf(0, {}), u"genres"_s, {u"Romance"_s}));
+        QCOMPARE(announced(0, u"work.json"_s).value(u"readingDirection"_s).toString(),
+                 u"VERTICAL"_s);
     }
 
     /// The list of a series of a thousand chapters reads each file of the walk a bounded
@@ -3699,38 +3872,38 @@ private slots:
     }
 
     /// A library is searched by who wrote and drew, and read in a direction: a series nobody
-    /// is said to have written, nor drawn, or with no direction, waits for it — each of the
-    /// three alone — and the others go. « Suivant » walks to the first of them, on its sheet.
-    void a_series_with_no_writer_no_drawer_or_no_direction_waits_and_next_walks_to_it()
+    /// is said to have written or drawn, or with no direction, waits for it, and the others
+    /// go — one of the two credits is enough. « Suivant » walks to the first of them.
+    void a_series_with_nobody_or_no_direction_waits_and_next_walks_to_it()
     {
         const QByteArray writer = R"j(,"authors":["Jarry"])j";
         const QByteArray drawer = R"j(,"artists":["Nesmo"])j";
         const QByteArray direction = R"j(,"readingDirection":"LEFT_TO_RIGHT")j";
         m_pretend->answerFor = sending();
-        m_offers->offer({aSeriesSaying(u"Sans scénariste"_s, direction + drawer),
+        m_offers->offer({aSeriesSaying(u"Sans personne"_s, direction),
                           aSeriesSaying(u"Sans dessinateur"_s, direction + writer),
+                          aSeriesSaying(u"Sans scénariste"_s, direction + drawer),
                           aSeriesSaying(u"Sans sens"_s, writer + drawer),
                           aSeriesSaying(u"Complète"_s, direction + writer + drawer)});
-        QTRY_COMPARE_WITH_TIMEOUT(m_tally->blocked(), 3, 30000);
-        QTRY_COMPARE(readyCards(), 1);
+        QTRY_COMPARE_WITH_TIMEOUT(m_tally->blocked(), 2, 30000);
+        QTRY_COMPARE(readyCards(), 3);
         m_review->view()->select(u"all"_s);
 
         QVERIFY(m_review->view()->showBlocked());
-        QCOMPARE(cardShown(), idNamed(u"Sans scénariste"_s));
+        QCOMPARE(cardShown(), idNamed(u"Sans personne"_s));
         QCOMPARE(m_review->sheet().value(u"notes"_s).toList().size(), 1);
         QCOMPARE(m_review->sheet().value(u"notes"_s).toList().constFirst().toMap()
                      .value(u"text"_s).toString(),
-                 Words::creditLacking(u"authors"_s, 1));
+                 Words::creditLacking(1));
         QCOMPARE(m_tally->launched(), 0);
-        // One value lacks on each of the three, and the footer counts them as « Suivant » sees.
-        QVERIFY2(m_review->footer().contains(Words::lackingValues(3)),
+        // One value lacks on each of the two, and the footer counts them as « Suivant » sees.
+        QVERIFY2(m_review->footer().contains(Words::lackingValues(2)),
                  qPrintable(m_review->footer()));
     }
 
-    /// The footer of a series that lacks its writer and its drawer says two values are
-    /// missing, not « Rien ne manque », and typing them — as words on the series — is what
-    /// lets it go: nothing else is asked.
-    void the_footer_counts_a_writer_and_a_drawer_missing_and_typing_them_releases_the_series()
+    /// The footer of a series that names nobody says one value is missing — a writer or a
+    /// drawer, one of the two — and typing either is what lets it go: nothing else is asked.
+    void the_footer_counts_a_missing_credit_once_and_typing_one_releases_the_series()
     {
         m_pretend->answerFor = sending();
         m_offers->offer({aSeriesSaying(u"Orpheline"_s, R"j(,"readingDirection":"LEFT_TO_RIGHT")j")});
@@ -3738,13 +3911,10 @@ private slots:
         m_review->view()->open();
 
         QCOMPARE(m_review->footer(),
-                 Words::waitingSeries(1, 0, 0) + u' ' + Words::reviewFooter(2, 0));
-        QVERIFY(m_review->footer().contains(u"2 valeurs manquent encore"_s));
+                 Words::waitingSeries(1, 0, 0) + u' ' + Words::reviewFooter(1, 0));
+        QVERIFY(m_review->footer().contains(u"1 valeur manque encore"_s));
         const QString series = idOf(0, {});
         QVERIFY(m_review->edits()->editWords(series, u"authors"_s, {u"Jarry"_s}));
-        QCOMPARE(m_review->footer(),
-                 Words::waitingSeries(1, 0, 0) + u' ' + Words::reviewFooter(1, 0));
-        QVERIFY(m_review->edits()->editWords(series, u"artists"_s, {u"Nesmo"_s}));
         QTRY_COMPARE(m_tally->blocked(), 0);
         QCOMPARE(m_review->footer(), Words::reviewFooter(0, 0));
         QVERIFY(!m_review->view()->showBlocked());
@@ -3767,23 +3937,24 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(m_tally->blocked(), 1, 30000);
         m_review->view()->open();
 
-        // Its volumes are credited apart, so the footer is that list's: it still counts the two.
-        QVERIFY2(m_review->footer().contains(Words::lackingValues(2)), qPrintable(m_review->footer()));
+        // Its volumes are credited apart, so the footer is that list's: the writer and the drawer
+        // are one value to give, so it counts one.
+        QVERIFY2(m_review->footer().contains(Words::lackingValues(1)), qPrintable(m_review->footer()));
         QVERIFY(!m_review->footer().contains(Words::reviewFooter(0, 0)));
     }
 
     /// « Suivant » walks to the series, where one name typed releases every volume — not to
     /// the first of forty volumes, each asking the same question.
-    void next_leads_to_the_series_when_its_volumes_lack_a_writer()
+    void next_leads_to_the_series_when_its_volumes_name_nobody()
     {
         m_pretend->answerFor = sending();
-        m_offers->offer({aSeriesSaying(u"Sans scénariste"_s,
-                                        R"j(,"readingDirection":"LEFT_TO_RIGHT","artists":["Nesmo"])j")});
+        m_offers->offer({aSeriesSaying(u"Sans personne"_s,
+                                        R"j(,"readingDirection":"LEFT_TO_RIGHT")j")});
         QTRY_COMPARE_WITH_TIMEOUT(m_tally->blocked(), 1, 30000);
         m_review->view()->select(u"all"_s);
 
         QVERIFY(m_review->view()->showBlocked());
-        QCOMPARE(m_review->sheet().value(u"id"_s).toString(), idNamed(u"Sans scénariste"_s));
+        QCOMPARE(m_review->sheet().value(u"id"_s).toString(), idNamed(u"Sans personne"_s));
     }
 
     /// Where a value was read — « Écrit », « Repris », « Deviné » — is not shown: the field
@@ -5015,23 +5186,24 @@ private slots:
     /// A volume credited with nobody for the drawing, among eight that are, is to review and
     /// its chip names the field — read « Dit » like the others, it was the one line not to
     /// skip and looked like the eight — and it blocks nothing.
-    /// A volume drawn by nobody, under a series that names no drawer, holds its series back:
-    /// it is to review, its chip names what it lacks, and the footer counts it once — on the
+    /// A volume credited to nobody, under a series that names nobody, holds its series back:
+    /// it is to review, its chip says it lacks the credit, and the footer counts it once — on the
     /// series, where a drawer typed releases it. It was a doubt that held nothing back.
     void a_volume_missing_a_credit_is_to_review_and_holds_its_series_back()
     {
-        offeredAndRead({aCreditedSeries()});
+        offeredAndRead({aCreditedSeries({}, true)});
         m_review->view()->select(idOf(0, {}));
 
         QCOMPARE(countOf(Review::Filter::ToReview).value(u"count"_s).toInt(), 1);
         QCOMPARE(countOf(Review::Filter::Ready).value(u"count"_s).toInt(), 8);
         QCOMPARE(m_review->importLabel(), u"Importer"_s);
         const QVariantMap third = lineNamed(u"Tome 3"_s);
-        QCOMPARE(third.value(u"chip"_s).toString(), u"Dessin"_s);
+        // Nobody for either role: the chip says the credit is missing, not which of the two.
+        QCOMPARE(third.value(u"chip"_s).toString(), u"Manquant"_s);
         QCOMPARE(third.value(u"origin"_s).toInt(), int(Review::Origin::Missing));
         // A volume that lacks nothing is worth no word: it wore « Écrit » like every other.
         QCOMPARE(lineNamed(u"Tome 1"_s).value(u"chip"_s).toString(), QString());
-        QVERIFY2(m_review->footer().endsWith(Words::creditsFooter(12, 1)),
+        QVERIFY2(m_review->footer().endsWith(Words::creditsFooter(11, 1)),
                  qPrintable(m_review->footer()));
     }
 

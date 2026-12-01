@@ -231,7 +231,8 @@ Item {
             Layout.alignment: Qt.AlignVCenter
             text: scrub.captioned
                   ? ReaderCaptions.volumeEnd(Reader.chapters[Reader.chapters.length - 1].label,
-                                             Reader.chapters[Reader.chapters.length - 1].title)
+                                             Reader.chapters[Reader.chapters.length - 1].title,
+                                             Reader.noun)
                   : ""
             textFormat: Text.PlainText
             color: Theme.inkSoft

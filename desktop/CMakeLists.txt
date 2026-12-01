@@ -946,6 +946,8 @@ qt_add_executable(holds-the-volumes
     # `SeriesCaptions` speaks for the universe block as well, so it carries that block with it
     # wherever it is built: a caption bound to two models links against both.
     src/SeriesCaptions.h src/SeriesCaptions.cpp
+    # And it says what the page holds, which is what `Series` knows.
+    src/Series.h src/Series.cpp src/Description.h src/Description.cpp
     src/Elsewhere.h src/Elsewhere.cpp)
 target_include_directories(holds-the-volumes PRIVATE src)
 target_link_libraries(holds-the-volumes PRIVATE
@@ -961,6 +963,7 @@ qt_add_executable(holds-elsewhere
     src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Entries.h src/Entries.cpp src/Rearrange.h src/Rearrange.cpp src/SeriesCaptions.h src/SeriesCaptions.cpp
+    src/Series.h src/Series.cpp src/Description.h src/Description.cpp
     src/Elsewhere.h src/Elsewhere.cpp)
 target_include_directories(holds-elsewhere PRIVATE src)
 target_link_libraries(holds-elsewhere PRIVATE

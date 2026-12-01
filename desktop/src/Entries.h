@@ -125,6 +125,9 @@ public:
         KindWord,
         /// « 42 % », how far through: what a webtoon's tile says in place of its pages.
         ReadPercent,
+        /// A chapter that arrived on its own, and not a volume: what decides the word a menu
+        /// uses for it (« Supprimer le chapitre… ») and what it may be offered.
+        IsChapter,
     };
     Q_ENUM(Role)
 

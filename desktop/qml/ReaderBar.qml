@@ -155,7 +155,7 @@ Rectangle {
         Stop {
             objectName: "reader-volume-button"
             glyph: "menu_book"
-            label: ReaderCaptions.volumePanel
+            label: ReaderCaptions.volumePanelOf(Reader.noun)
             held: bar.volumeOpen
             onTriggered: bar.volumeToggled()
         }

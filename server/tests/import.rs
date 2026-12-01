@@ -2866,10 +2866,10 @@ fn a_declaration_already_in_the_library_is_rewritten_only_when_named() {
 
 // ----------------------------------------------------- a volume converted on arrival
 
-const KOMGA_ENTRY: &str = r#"{"number":2,"title":"Le ciel"}"#;
+const COMICINFO_ENTRY: &str = r#"{"number":2,"title":"Le ciel"}"#;
 
 /// A volume as another reader leaves it: two pages and a `ComicInfo.xml`, no `entry.json`.
-fn a_komga_volume() -> Vec<u8> {
+fn a_comicinfo_volume() -> Vec<u8> {
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
     for i in 0..2 {
@@ -2888,7 +2888,7 @@ fn converted(world: &World, checksum: Option<String>, bytes: &[u8]) -> (ImportRe
     let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
     let mut request = manifest(&[("Nains 02.cbz", bytes.len() as u64)], Scope::Addition);
     request.files[0].checksum = checksum;
-    request.files[0].rewrite = Some(a_rewrite(KOMGA_ENTRY, &["ComicInfo.xml"]));
+    request.files[0].rewrite = Some(a_rewrite(COMICINFO_ENTRY, &["ComicInfo.xml"]));
     let opened = bulk
         .open(&request, DEFAULT_PROFILE, &Ceiling::NONE)
         .expect("opening");
@@ -2903,9 +2903,9 @@ fn converted(world: &World, checksum: Option<String>, bytes: &[u8]) -> (ImportRe
 type ImportResultOf = leaf_server::api::bulk_import::ImportResult;
 
 #[test]
-fn a_komga_volume_is_converted_when_it_is_installed() {
+fn a_comicinfo_volume_is_converted_when_it_is_installed() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
 
     let (result, _) = converted(&world, None, &bytes);
 
@@ -2926,7 +2926,7 @@ fn a_komga_volume_is_converted_when_it_is_installed() {
 fn the_checksum_is_checked_against_the_bytes_that_arrived() {
     use sha2::{Digest, Sha256};
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let digest: String = Sha256::digest(&bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
@@ -2969,7 +2969,7 @@ fn a_rewrite_on_something_that_is_not_a_zip_is_corrupt_and_its_copy_is_dropped()
 fn received_for_conversion(world: &World, bytes: &[u8]) -> (BulkImport, String) {
     let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
     let mut request = manifest(&[("Nains 02.cbz", bytes.len() as u64)], Scope::Addition);
-    request.files[0].rewrite = Some(a_rewrite(KOMGA_ENTRY, &["ComicInfo.xml"]));
+    request.files[0].rewrite = Some(a_rewrite(COMICINFO_ENTRY, &["ComicInfo.xml"]));
     let opened = bulk
         .open(&request, DEFAULT_PROFILE, &Ceiling::NONE)
         .expect("opening");
@@ -2984,7 +2984,7 @@ fn received_for_conversion(world: &World, bytes: &[u8]) -> (BulkImport, String) 
 #[test]
 fn a_failure_between_the_rewrite_and_the_move_leaves_the_inbox_copy_as_it_was_announced() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let (bulk, id) = received_for_conversion(&world, &bytes);
     // A folder where the volume should land: the rewrite succeeds, the move cannot.
     let folder = world.library().join("Terres d'Arran");
@@ -3014,7 +3014,7 @@ fn a_failure_between_the_rewrite_and_the_move_leaves_the_inbox_copy_as_it_was_an
 #[test]
 fn a_disk_that_refuses_the_rewrite_is_an_error_and_not_a_corrupt_archive() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let (bulk, id) = received_for_conversion(&world, &bytes);
     let folder = world.library().join("Terres d'Arran");
     std::fs::create_dir_all(&folder).unwrap();
@@ -3035,7 +3035,7 @@ fn a_disk_that_refuses_the_rewrite_is_an_error_and_not_a_corrupt_archive() {
 #[test]
 fn the_scan_after_a_conversion_reads_the_declared_number_and_title() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
 
     world.scan();
@@ -3053,7 +3053,7 @@ fn the_scan_after_a_conversion_reads_the_declared_number_and_title() {
 #[test]
 fn a_conversion_remembers_the_file_it_came_from() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
 
     let kept = std::fs::metadata(world.library().join("Terres d'Arran/Nains 02.cbz"))
@@ -3073,7 +3073,7 @@ fn a_conversion_remembers_the_file_it_came_from() {
 fn announced_again(bytes: &[u8], checksum: Option<String>) -> ImportRequest {
     let mut request = manifest(&[("Nains 02.cbz", bytes.len() as u64)], Scope::Addition);
     request.files[0].checksum = checksum;
-    request.files[0].rewrite = Some(a_rewrite(KOMGA_ENTRY, &["ComicInfo.xml"]));
+    request.files[0].rewrite = Some(a_rewrite(COMICINFO_ENTRY, &["ComicInfo.xml"]));
     request
 }
 
@@ -3082,7 +3082,7 @@ fn announced_again(bytes: &[u8], checksum: Option<String>) -> ImportRequest {
 #[test]
 fn a_converted_volume_is_already_there_the_second_time() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
     let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
 
@@ -3102,7 +3102,7 @@ fn a_converted_volume_is_already_there_the_second_time() {
 #[test]
 fn a_converted_volume_is_not_pending_when_committed_again() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
     let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
     let opened = bulk
@@ -3124,7 +3124,7 @@ fn a_converted_volume_is_not_pending_when_committed_again() {
 #[test]
 fn a_volume_edited_by_hand_afterwards_is_no_longer_taken_for_its_origin() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
     let home = world.library().join("Terres d'Arran/Nains 02.cbz");
     let mut edited = std::fs::read(&home).unwrap();
@@ -3147,7 +3147,7 @@ fn a_volume_edited_by_hand_afterwards_is_no_longer_taken_for_its_origin() {
 #[test]
 fn a_different_file_with_the_same_announced_size_is_not_the_origin() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     use sha2::{Digest, Sha256};
     let digest: String = Sha256::digest(&bytes)
         .iter()
@@ -3213,7 +3213,7 @@ fn opening_an_import_reads_the_origins_in_one_query() {
 #[test]
 fn a_changed_entry_json_is_sent_again_and_rewritten() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
     // Read by the index, so the replacement has an entry to be recorded against.
     world.scan();
@@ -3257,7 +3257,7 @@ fn a_changed_entry_json_is_sent_again_and_rewritten() {
 #[test]
 fn the_same_file_announced_without_its_rewrite_is_not_the_converted_one() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
     let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
 
@@ -3277,10 +3277,10 @@ fn the_same_file_announced_without_its_rewrite_is_not_the_converted_one() {
 #[test]
 fn the_names_to_remove_are_compared_whatever_their_order() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
     let mut request = manifest(&[("Nains 02.cbz", bytes.len() as u64)], Scope::Addition);
-    request.files[0].rewrite = Some(a_rewrite(KOMGA_ENTRY, &["ComicInfo.xml", "notes.txt"]));
+    request.files[0].rewrite = Some(a_rewrite(COMICINFO_ENTRY, &["ComicInfo.xml", "notes.txt"]));
     let opened = bulk
         .open(&request, DEFAULT_PROFILE, &Ceiling::NONE)
         .expect("opening");
@@ -3289,7 +3289,7 @@ fn the_names_to_remove_are_compared_whatever_their_order() {
     bulk.commit(&opened.id, &[], &[], &[], DEFAULT_PROFILE)
         .expect("committing");
 
-    request.files[0].rewrite = Some(a_rewrite(KOMGA_ENTRY, &["notes.txt", "ComicInfo.xml"]));
+    request.files[0].rewrite = Some(a_rewrite(COMICINFO_ENTRY, &["notes.txt", "ComicInfo.xml"]));
     let again = bulk
         .open(&request, DEFAULT_PROFILE, &Ceiling::NONE)
         .expect("opening again");
@@ -3303,7 +3303,7 @@ fn the_names_to_remove_are_compared_whatever_their_order() {
 #[test]
 fn a_converted_volume_edited_through_leaf_is_still_home() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
     world.scan();
     let entry: String = world.one("SELECT id FROM entry").unwrap();
@@ -3337,7 +3337,7 @@ fn a_converted_volume_edited_through_leaf_is_still_home() {
 #[test]
 fn a_converted_volume_stamped_on_its_way_out_is_still_home() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     converted(&world, None, &bytes);
     world.scan();
     let entry: String = world.one("SELECT id FROM entry").unwrap();
@@ -3372,13 +3372,13 @@ fn a_converted_volume_stamped_on_its_way_out_is_still_home() {
 #[test]
 fn an_origin_is_keyed_by_where_the_file_lands_not_by_how_its_path_was_spelled() {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
     let mut request = manifest(
         &[("Extras/./Nains 02.cbz", bytes.len() as u64)],
         Scope::Addition,
     );
-    request.files[0].rewrite = Some(a_rewrite(KOMGA_ENTRY, &["ComicInfo.xml"]));
+    request.files[0].rewrite = Some(a_rewrite(COMICINFO_ENTRY, &["ComicInfo.xml"]));
     let opened = bulk
         .open(&request, DEFAULT_PROFILE, &Ceiling::NONE)
         .expect("opening");
@@ -3439,7 +3439,7 @@ fn a_book_at_a_universe_root(bytes: &[u8], one_shot: &str) -> ImportRequest {
 /// Announced, sent whole and committed: the world, the bulk and the library path it landed on.
 fn a_book_arrived() -> (World, BulkImport, Vec<u8>) {
     let world = World::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
     let opened = bulk
         .open(
@@ -3582,8 +3582,8 @@ fn asking_for_another_book_json_sends_the_file_again() {
 fn an_origin_recorded_before_books_existed_still_finds_its_file() {
     use sha2::{Digest, Sha256};
     let world = World::new();
-    let bytes = a_komga_volume();
-    let asked = serde_json::json!([KOMGA_ENTRY, ["ComicInfo.xml"]]).to_string();
+    let bytes = a_comicinfo_volume();
+    let asked = serde_json::json!([COMICINFO_ENTRY, ["ComicInfo.xml"]]).to_string();
     let digest: String = Sha256::digest(asked.as_bytes())
         .iter()
         .map(|b| format!("{b:02x}"))

@@ -58,6 +58,8 @@ Item {
     signal reimportAsked()
     signal chapterAsked()
     property int chapters: 0
+    /// What the file is called, for its menu: `Series.entryNoun`.
+    property int noun: 0
 
     // Opening a file is reading it: the line and the cover both lead to the reader, at the
     // page where reading stopped. Here rather than where the tile is placed, so the list and
@@ -70,7 +72,7 @@ Item {
     /// Opens, unless something is already picked: then it picks one more. See `SeriesTile`.
     function activate() {
         if (Selection.active)
-            Selection.toggle(tile.entryId, tile.seriesId)
+            Selection.toggle(tile.entryId, tile.seriesId, tile.noun)
         else
             tile.opened()
     }
@@ -91,7 +93,7 @@ Item {
         if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
                 || event.key === Qt.Key_Enter) {
             if (event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))
-                Selection.toggle(tile.entryId, tile.seriesId)
+                Selection.toggle(tile.entryId, tile.seriesId, tile.noun)
             else
                 tile.activate()
             event.accepted = true
@@ -129,7 +131,7 @@ Item {
 
     PickHandler {
         enabled: !tile.missing
-        onToggled: Selection.toggle(tile.entryId, tile.seriesId)
+        onToggled: Selection.toggle(tile.entryId, tile.seriesId, tile.noun)
     }
 
     // The secondary button opens the same menu as the three dots, under the pointer.
@@ -240,6 +242,7 @@ Item {
             fileName: tile.fileName
             label: tile.title
             chapters: tile.chapters
+            noun: tile.noun
             onReimportAsked: tile.reimportAsked()
             onChapterAsked: tile.chapterAsked()
         }

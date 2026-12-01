@@ -79,10 +79,14 @@ Item {
                     anchors.rightMargin: Widths.space.card
                     anchors.baseline: about.baseline
                     elide: Text.ElideRight
-                    text: !recap.going ? RecapCaptions.recapTitle(ImportTally.toSendFiles)
+                    text: !recap.going ? RecapCaptions.recapTitle(ImportTally.toSendFiles, ImportTally.entries)
                           : ImportTally.finished
-                            ? RecapCaptions.sentTitle(ImportTally.sentFiles, ImportTally.sendingFiles)
-                            : RecapCaptions.sendingTitle(ImportTally.sentFiles, ImportTally.sendingFiles)
+                            ? RecapCaptions.sentTitle(ImportTally.sentFiles, ImportTally.sendingFiles,
+                                                  ImportTally.entries)
+                            : ImportTally.filing
+                              ? RecapCaptions.finalisingTitle()
+                              : RecapCaptions.sendingTitle(ImportTally.sentFiles, ImportTally.sendingFiles,
+                                                       ImportTally.entries)
                     textFormat: Text.PlainText
                     color: Theme.ink
                     font.family: Theme.displayFamily
@@ -135,11 +139,43 @@ Item {
 
                 Rectangle {
                     objectName: "import-recap-bar-fill"
+                    visible: !ImportTally.filing
                     width: parent.width * (ImportTally.sendingBytes > 0
                                            ? Math.min(1, ImportTally.sentBytes / ImportTally.sendingBytes) : 0)
                     height: parent.height
                     radius: parent.radius
                     color: Theme.accent
+                }
+
+                // Nothing left to count while the server puts the files away, so the bar stops
+                // measuring and moves instead: a full bar that does not move reads as a
+                // freeze. It goes and comes back inside the track, so nothing is clipped.
+                Rectangle {
+                    id: sweep
+
+                    objectName: "import-recap-bar-sweep"
+                    visible: ImportTally.filing
+                    width: parent.width * 0.35
+                    height: parent.height
+                    radius: parent.radius
+                    color: Theme.accent
+
+                    SequentialAnimation on x {
+                        running: sweep.visible && Preferences.motion !== Preferences.Instant
+                        loops: Animation.Infinite
+                        NumberAnimation {
+                            from: 0
+                            to: sweep.parent.width - sweep.width
+                            duration: 1100
+                            easing.type: Easing.InOutQuad
+                        }
+                        NumberAnimation {
+                            from: sweep.parent.width - sweep.width
+                            to: 0
+                            duration: 1100
+                            easing.type: Easing.InOutQuad
+                        }
+                    }
                 }
             }
         }
@@ -212,7 +248,7 @@ Item {
                 anchors.rightMargin: box.volumesInset
                 anchors.verticalCenter: parent.verticalCenter
                 textFormat: Text.PlainText
-                text: RecapCaptions.recapVolumes
+                text: RecapCaptions.recapVolumes(ImportTally.entries)
                 color: Theme.inkSoft
                 font.family: Theme.textFamily
                 font.pixelSize: Widths.scale.caption(12)
@@ -437,8 +473,9 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             anchors.margins: Widths.space.card
             checked: true
-            label: DropCaptions.verifyLabel
-            aside: recap.height >= recap.roomForVerifyAside ? RecapCaptions.recapVerifies : ""
+            label: DropCaptions.verifyLabel(ImportTally.entries)
+            aside: recap.height >= recap.roomForVerifyAside
+                   ? RecapCaptions.recapVerifies(ImportTally.entries) : ""
         }
     }
 }

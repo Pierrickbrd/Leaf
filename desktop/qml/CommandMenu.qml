@@ -25,6 +25,8 @@ Item {
     /// Drawn over an illustration, so it carries its own dark veil. An illustration can be
     /// pale, and grey dots laid straight on one are invisible one time in three.
     property bool veiled: false
+    /// A webtoon scrolls: there is no way round to read it, so the choice of one is not offered.
+    property bool webtoon: false
     /// The series commanded is one edition among the work's, named on the shelf « Work · Edition ».
     property bool edition: false
     /// Drawn on a row that washes itself at the hover. The button's own hover is the same
@@ -53,6 +55,11 @@ Item {
 
     /// How many chapters the volume holds: one can only be replaced where there are some.
     property int chapters: 0
+    /// What the file is called — `Words::Noun`, from `Series.entryNoun` — so that the menu of a
+    /// chapter says « chapitre » and the one of a BD says « album »; 1 is a chapter.
+    property int noun: 0
+    /// What the menu of the series is told about its own kind — see `Series.noun`.
+    readonly property var entryWords: Commands.entryWords(noun)
 
     /// Opens it without the pointer — the Menu key, or Shift+F10, on whatever has the focus.
     /// The desktop's own convention, and it costs nothing to whoever ignores it.
@@ -225,7 +232,7 @@ Item {
             glyph: "edit"
             visible: !dots.forSelection && Profiles.canEdit
             height: visible ? implicitHeight : 0
-            text: !dots.whole ? Commands.words.editEntry
+            text: !dots.whole ? dots.entryWords.editEntry
                  : dots.edition ? Commands.words.editEdition : Commands.words.editSeries
             onTriggered: {
                 editor.active = true
@@ -268,7 +275,7 @@ Item {
         MenuAction {
             objectName: "command-direction-" + dots.about
             glyph: "menu_book"
-            visible: !dots.forSelection && dots.whole
+            visible: !dots.forSelection && dots.whole && !dots.webtoon
             height: visible ? implicitHeight : 0
             text: Commands.words.chooseDirection
             // Not triggered into the same popup: closing this one and opening the choices
@@ -285,7 +292,7 @@ Item {
             // Importing again is importing: a profile without the right is not offered it.
             visible: !dots.forSelection && Profiles.canImport
             height: visible ? implicitHeight : 0
-            text: dots.whole ? Commands.words.reimportSeries : Commands.words.reimportEntry
+            text: dots.whole ? Commands.words.reimportSeries : dots.entryWords.reimportEntry
             onTriggered: dots.reimportAsked()
         }
 
@@ -311,7 +318,9 @@ Item {
         MenuAction {
             objectName: "command-chapter-" + dots.about
             glyph: "swap_horiz"
-            visible: !dots.forSelection && !dots.whole && dots.chapters > 0 && Profiles.canImport
+            // A chapter is not a volume holding chapters: there is nothing inside it to replace.
+            visible: !dots.forSelection && !dots.whole && dots.noun !== 1 && dots.chapters > 0
+                     && Profiles.canImport
             height: visible ? implicitHeight : 0
             text: Commands.words.replaceChapter
             onTriggered: dots.chapterAsked()
@@ -375,7 +384,7 @@ Item {
             // offers what is refused is a menu that lies.
             visible: !dots.forSelection && Profiles.canErase
             height: visible ? implicitHeight : 0
-            text: !dots.whole ? Commands.words.eraseEntry
+            text: !dots.whole ? dots.entryWords.eraseEntry
                  : dots.edition ? Commands.words.eraseEdition : Commands.words.eraseSeries
             onTriggered: dots.whole ? Erasure.aboutSeries(dots.seriesId)
                                     : Erasure.aboutEntry(dots.entryId, dots.seriesId)

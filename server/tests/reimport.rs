@@ -1254,7 +1254,7 @@ fn an_identical_file_whose_number_was_read_wrong_is_still_not_sent() {
     assert!(opened.to_send.is_empty(), "{:?}", opened.to_send);
 }
 
-fn a_komga_volume() -> Vec<u8> {
+fn a_comicinfo_volume() -> Vec<u8> {
     use std::io::Write;
     let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
     let options = zip::write::SimpleFileOptions::default();
@@ -1280,7 +1280,7 @@ fn the_conversion() -> ArchiveRewrite {
 #[test]
 fn a_converted_volume_met_again_through_a_target_is_the_same() {
     let library = Library::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let bulk = library.bulk();
     let mut first = file("Nains 02.cbz", &bytes, 2, 2);
     first.rewrite = Some(the_conversion());
@@ -1303,7 +1303,7 @@ fn a_converted_volume_met_again_through_a_target_is_the_same() {
     let series = library.id("SELECT id FROM edition");
 
     // The file the library holds is the rewritten one, another length than this.
-    let mut again = file("Komga - Nains 02.cbz", &bytes, 2, 2);
+    let mut again = file("ComicInfo - Nains 02.cbz", &bytes, 2, 2);
     again.rewrite = Some(the_conversion());
     let opened = library
         .open(&aimed(TargetKind::Series, &series, "Nains", vec![again]))
@@ -4199,7 +4199,7 @@ fn converting(
 #[test]
 fn a_rewritten_volume_whose_pages_were_announced_is_installed() {
     let library = Library::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let pages = announced_pages(&library, &bytes);
 
     let (_, done) = converting(&library, &bytes, Some(pages));
@@ -4211,7 +4211,7 @@ fn a_rewritten_volume_whose_pages_were_announced_is_installed() {
 #[test]
 fn a_rewritten_volume_with_a_page_other_than_announced_is_refused_and_installs_nothing() {
     let library = Library::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
     let pages = with_page_altered(announced_pages(&library, &bytes), 1);
 
     let (id, done) = converting(&library, &bytes, Some(pages));
@@ -4228,7 +4228,7 @@ fn a_rewritten_volume_with_a_page_other_than_announced_is_refused_and_installs_n
 #[test]
 fn a_rewritten_volume_announced_without_pages_is_installed_as_before() {
     let library = Library::new();
-    let bytes = a_komga_volume();
+    let bytes = a_comicinfo_volume();
 
     let (_, done) = converting(&library, &bytes, None);
 

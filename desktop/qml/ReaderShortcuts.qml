@@ -44,6 +44,8 @@ Item {
     property bool rightToLeft: false
     /// A strip, whose keys are not a book's: it scrolls, goes to its ends and reads by itself.
     property bool webtoon: false
+    /// What the file being read is called, for « Les infos du chapitre »: `Reader.noun`.
+    property int noun: 0
     readonly property bool narrow: Widths.band !== Widths.Band.Wide
     /// The card, so the view can tell a click on it from a click beside it.
     readonly property Item card: face
@@ -301,7 +303,7 @@ Item {
                 // In twos: the left column then the right, or one after the other.
                 Repeater {
                     model: {
-                        const all = ReaderCaptions.shortcutGroups(shortcuts.rightToLeft, shortcuts.webtoon)
+                        const all = ReaderCaptions.shortcutGroups(shortcuts.rightToLeft, shortcuts.webtoon, shortcuts.noun)
                         return [all.slice(0, 2), all.slice(2)]
                     }
 

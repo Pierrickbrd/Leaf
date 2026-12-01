@@ -173,8 +173,8 @@ LeafDialog {
             kept: (dialog.loaded.coverImage ?? false) || dialog.loaded.coverVolume !== undefined
             keptVolume: dialog.loaded.coverVolume
             volumes: dialog.volumes
-            revertLabel: dialog.words.backToFirst
-            defaultStatus: dialog.words.coverFirst
+            revertLabel: dialog.loaded.backToFirst ?? dialog.words.backToFirst
+            defaultStatus: dialog.loaded.coverFirst ?? dialog.words.coverFirst
         }
         EditField {
             id: titleLine
@@ -337,7 +337,7 @@ LeafDialog {
 
             objectName: "series-edit-count"
             width: (parent.width - parent.spacing) / 2
-            name: dialog.words.volumeCount
+            name: dialog.loaded.volumeCountLabel ?? dialog.words.volumeCount
             inputMethodHints: Qt.ImhDigitsOnly
         }
     }

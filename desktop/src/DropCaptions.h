@@ -31,7 +31,6 @@ class DropCaptions final : public QObject
     Q_PROPERTY(QString chooseFilesTitle READ chooseFilesTitle CONSTANT)
     Q_PROPERTY(QString chooseFolderLabel READ chooseFolderLabel CONSTANT)
     Q_PROPERTY(QString chooseFolderTitle READ chooseFolderTitle CONSTANT)
-    Q_PROPERTY(QString verifyLabel READ verifyLabel CONSTANT)
     Q_PROPERTY(QString verifyAside READ verifyAside CONSTANT)
     Q_PROPERTY(QString everythingIsCheckedLabel READ everythingIsCheckedLabel CONSTANT)
     Q_PROPERTY(QString startWaitsLabel READ startWaitsLabel CONSTANT)
@@ -53,7 +52,6 @@ public:
     QString chooseFilesTitle() const;
     QString chooseFolderLabel() const;
     QString chooseFolderTitle() const;
-    QString verifyLabel() const;
     QString verifyAside() const;
     QString everythingIsCheckedLabel() const;
     QString startWaitsLabel() const;
@@ -63,6 +61,9 @@ public:
 
     /// What its drop zone expects: « Un fichier », « Un dossier de série ».
     Q_INVOKABLE QString aimedDropLabel(const QString &kind) const;
+    /// « Vérifier que chaque tome arrive intact », in the word the drop's files are: `entries`
+    /// is `ImportTally.entries` (a `Words::Entries`).
+    Q_INVOKABLE QString verifyLabel(int entries) const;
     Q_INVOKABLE QString toSendTotal(int files, qint64 bytes) const;
     Q_INVOKABLE QString readSoFar(int cards) const;
     Q_INVOKABLE QString heldNotResent(int files) const;

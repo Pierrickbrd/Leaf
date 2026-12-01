@@ -207,7 +207,68 @@ private slots:
         serve(body(webtoon), shelfOf({}));
         m_page->point(u"cohabitation"_s);
         settle();
-        QCOMPARE(m_page->description()->weights(), u"120 chapitres · 18+ · Verticale"_s);
+        QCOMPARE(m_page->description()->weights(), u"120 chapitres · 18+"_s);
+    }
+
+    /// The first tab, the axis of its field and the sentence under an emptied list called
+    /// everything « tomes », over chapters and over the albums of a BD alike.
+    void a_page_calls_what_it_holds_by_what_it_is()
+    {
+        using Words::Noun;
+        m_page->point(u"albums"_s);
+        settle();
+        QCOMPARE(Words::Noun(m_page->noun()), Noun::Album);
+        QCOMPARE(Words::Noun(m_page->entryNoun(false)), Noun::Album);
+        // A chapter of a BD is still a chapter.
+        QCOMPARE(Words::Noun(m_page->entryNoun(true)), Noun::Chapter);
+
+        QJsonObject webtoon = elfes();
+        webtoon.insert(u"id"_s, u"cohabitation"_s);
+        webtoon.insert(u"medium"_s, u"webtoon"_s);
+        webtoon.insert(u"ownedVolumes"_s, 0);
+        webtoon.insert(u"entryCount"_s, 120);
+        serve(body(webtoon), shelfOf({}));
+        m_page->point(u"cohabitation"_s);
+        settle();
+        QCOMPARE(Words::Noun(m_page->noun()), Noun::Chapter);
+
+        // Volumes and chapters held together are neither: the generic word.
+        QJsonObject mixed = webtoon;
+        mixed.insert(u"id"_s, u"mixte"_s);
+        mixed.insert(u"ownedVolumes"_s, 5);
+        mixed.insert(u"entryCount"_s, 45);
+        serve(body(mixed), shelfOf({}));
+        m_page->point(u"mixte"_s);
+        settle();
+        QCOMPARE(Words::Noun(m_page->noun()), Noun::Item);
+    }
+
+    /// « Tomes détenus : 0 » was shown over a webtoon of 120 chapters, and the gaps in its
+    /// chapters — read by `Api` and drawn nowhere — were invisible. A series of chapters says
+    /// what it holds and what it misses in chapters, and a webtoon says nothing of a direction
+    /// it never chose.
+    void a_series_of_chapters_says_its_chapters_held_and_missing()
+    {
+        QJsonObject webtoon = elfes();
+        webtoon.insert(u"id"_s, u"cohabitation"_s);
+        webtoon.insert(u"medium"_s, u"webtoon"_s);
+        webtoon.insert(u"readingDirection"_s, u"VERTICAL"_s);
+        webtoon.insert(u"ownedVolumes"_s, 0);
+        webtoon.insert(u"entryCount"_s, 120);
+        webtoon.insert(u"declaredVolumes"_s, 125);
+        webtoon.insert(u"missingVolumes"_s, QJsonArray{});
+        webtoon.insert(u"missingChapters"_s, QJsonArray{44, 45});
+        serve(body(webtoon), shelfOf({}));
+        m_page->point(u"cohabitation"_s);
+        settle();
+
+        const QVariantList holding = rowsOf(m_page, u"holding"_s);
+        QCOMPARE(valueOf(holding, u"Chapitres détenus"_s), u"120 sur 125"_s);
+        QCOMPARE(valueOf(holding, u"Chapitres manquants"_s), u"44, 45"_s);
+        QVERIFY(valueOf(holding, u"Tomes détenus"_s).isEmpty());
+        QVERIFY(valueOf(rowsOf(m_page, u"nature"_s), u"Lecture"_s).isEmpty());
+        QCOMPARE(valueOf(rowsOf(m_page, u"nature"_s), u"Statut"_s),
+                 u"En parution\u00A0· 125 chapitres annoncés"_s);
     }
 
     void the_three_levels_are_kept_apart_and_worded()
@@ -337,8 +398,8 @@ private slots:
         m_page->point(u"albums"_s);
         settle();
 
-        QCOMPARE(valueOf(rowsOf(m_page, u"holding"_s), u"Tomes détenus"_s), u"29 sur 30"_s);
-        QCOMPARE(valueOf(rowsOf(m_page, u"holding"_s), u"Manquant"_s), u"Tome 7"_s);
+        QCOMPARE(valueOf(rowsOf(m_page, u"holding"_s), u"Albums détenus"_s), u"29 sur 30"_s);
+        QCOMPARE(valueOf(rowsOf(m_page, u"holding"_s), u"Manquant"_s), u"Album 7"_s);
         QCOMPARE(valueOf(rowsOf(m_page, u"holding"_s), u"Lus"_s), u"4 · le 5ᵉ en cours"_s);
         // And it is the one line painted in the alert colour.
         bool marked = false;
@@ -360,7 +421,7 @@ private slots:
 
         // The label agrees and the value enumerates; no « et », because this is a list of
         // identifiers and not a sentence.
-        QCOMPARE(valueOf(rowsOf(m_page, u"holding"_s), u"Manquants"_s), u"Tomes 7, 9, 12, 18"_s);
+        QCOMPARE(valueOf(rowsOf(m_page, u"holding"_s), u"Manquants"_s), u"Albums 7, 9, 12, 18"_s);
     }
 
     void a_complete_collection_says_nothing_about_missing_volumes()

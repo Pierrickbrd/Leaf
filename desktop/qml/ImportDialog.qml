@@ -557,7 +557,7 @@ Popup {
                 activeFocusOnTab: enabled
                 enabled: Imports.count === 0
                 opacity: enabled ? 1.0 : 0.6
-                label: DropCaptions.verifyLabel
+                label: DropCaptions.verifyLabel(ImportTally.entries)
                 aside: dialog.cramped ? "" : DropCaptions.verifyAside
                 checked: Imports.verifying
                 onToggled: wanted => Imports.verifying = wanted
@@ -577,7 +577,8 @@ Popup {
                     toCheck: ImportTally.volumesToCheck,
                     hashing: Imports.verifying,
                     deciding: Imports.deciding,
-                    listed: ImportTally.listed
+                    listed: ImportTally.listed,
+                    entries: ImportTally.entries
                 })
                 // The volumes once a folder has said how many it holds, the folders before.
                 fraction: ImportTally.volumesToCheck > 0
