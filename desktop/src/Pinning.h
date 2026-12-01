@@ -42,7 +42,7 @@ QString fingerprint(const QSslCertificate &certificate);
 ///
 /// `expected` is asked on whichever thread `manager` lives on, which for the QML engine's is
 /// not this one: it must not reach into anything that thread does not own.
-void guard(QNetworkAccessManager &manager, std::function<QString()> expected);
+void guard(const QNetworkAccessManager &manager, std::function<QString()> expected);
 
 /// Drops the connections `manager` keeps open when `pin` is not the one it last sent under.
 ///

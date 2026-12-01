@@ -899,15 +899,15 @@ private slots:
     {
         QJsonObject chosen = aSeries();
         chosen[u"readingDirectionChosen"_s] = u"VERTICAL"_s;
-        QCOMPARE(Api::series(chosen).value->readingDirectionChosen,
+        QCOMPARE(Api::series(chosen).value->reading.chosen,
                  std::optional<Api::ReadingDirection>(Api::ReadingDirection::Vertical));
 
         // Null is « par défaut », and is not the direction the files say: the two are read
         // side by side so that a screen can show which one is in force.
         chosen[u"readingDirectionChosen"_s] = QJsonValue::Null;
-        QVERIFY(!Api::series(chosen).value->readingDirectionChosen);
+        QVERIFY(!Api::series(chosen).value->reading.chosen);
         chosen.remove(u"readingDirectionChosen"_s);
-        QVERIFY(!Api::series(chosen).value->readingDirectionChosen);
+        QVERIFY(!Api::series(chosen).value->reading.chosen);
     }
 
     void a_chapter_with_no_start_page_does_not_start_at_nought()
@@ -978,9 +978,9 @@ private slots:
     void a_chosen_cover_image_is_read_on_a_series_and_on_a_volume()
     {
         QJsonObject one = aSeries();
-        QVERIFY(!Api::series(one).value->coverImage);
+        QVERIFY(!Api::series(one).value->cover.image);
         one[u"coverImage"_s] = true;
-        QVERIFY(Api::series(one).value->coverImage);
+        QVERIFY(Api::series(one).value->cover.image);
 
         QJsonObject file{{u"id"_s, u"v5"_s},      {u"type"_s, u"VOLUME"_s},
                          {u"pageCount"_s, 54},    {u"chapterCount"_s, 0},
@@ -1043,16 +1043,16 @@ private slots:
         QCOMPARE(one.credits.authors, QList<QString>({u"Yūsei Matsui"_s}));
         QCOMPARE(one.credits.artists, QList<QString>({u"Yūsei Matsui"_s}));
         QCOMPARE(one.medium, std::optional<Api::Medium>(Api::Medium::Manga));
-        QCOMPARE(one.readingDirection,
+        QCOMPARE(one.reading.files,
                  std::optional<Api::ReadingDirection>(Api::ReadingDirection::RightToLeft));
         QCOMPARE(one.run, std::optional<Api::Run>(Api::Run::Completed));
         QCOMPARE(one.holding.readStatus, std::optional<Api::ReadStatus>(Api::ReadStatus::InProgress));
-        QCOMPARE(one.genres, QList<QString>({u"Action"_s, u"Comédie"_s}));
-        QCOMPARE(one.tags, QList<QString>({u"École"_s}));
-        QCOMPARE(one.ageRating, std::optional<QString>(u"12+"_s));
+        QCOMPARE(one.classification.genres, QList<QString>({u"Action"_s, u"Comédie"_s}));
+        QCOMPARE(one.classification.tags, QList<QString>({u"École"_s}));
+        QCOMPARE(one.classification.ageRating, std::optional<QString>(u"12+"_s));
         QVERIFY(!one.publication.collection.has_value());
-        QCOMPARE(one.colour, std::optional<bool>(true));
-        QCOMPARE(one.coverVolume, std::optional<double>(2.5));
+        QCOMPARE(one.classification.colour, std::optional<bool>(true));
+        QCOMPARE(one.cover.volume, std::optional<double>(2.5));
         QCOMPARE(one.holding.missingChapters, QList<double>({3.5}));
         QVERIFY(one.holding.missingVolumes.isEmpty());
         QCOMPARE(one.holding.lastAddedAt, std::optional<qint64>(1755000000));

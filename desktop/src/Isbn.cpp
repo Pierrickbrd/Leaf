@@ -23,18 +23,14 @@ constexpr Patterns Right = {u"1110010", u"1100110", u"1101100", u"1000010", u"10
 constexpr Patterns Parity = {u"LLLLLL", u"LLGLGG", u"LLGGLG", u"LLGGGL", u"LGLLGG",
                              u"LGGLLG", u"LGGGLL", u"LGLGLG", u"LGLGGL", u"LGGLGL"};
 
-bool isGuard(int module)
+bool isGuard(int position)
 {
-    return module < 3 || (module >= 45 && module < 50) || module >= 92;
+    return position < 3 || (position >= 45 && position < 50) || position >= 92;
 }
 
 bool allDigits(QStringView text)
 {
-    for (const QChar c : text) {
-        if (c < u'0' || c > u'9')
-            return false;
-    }
-    return true;
+    return std::ranges::all_of(text, [](QChar c) { return c >= u'0' && c <= u'9'; });
 }
 
 int digitAt(QStringView text, qsizetype i)
@@ -150,7 +146,7 @@ QString Isbn::modulesOf(const QString &digits)
 QList<Isbn::Bar> Isbn::barsOf(const QString &modules)
 {
     QList<Bar> bars;
-    const int count = int(modules.size());
+    const auto count = int(modules.size());
     int i = 0;
     while (i < count) {
         if (modules.at(i) != u'1') {

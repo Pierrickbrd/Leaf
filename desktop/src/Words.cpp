@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 
 using Qt::Literals::StringLiterals::operator""_s;
 
@@ -83,10 +84,11 @@ namespace {
 /// the name is looked at for the word of the language being read as well as for the French one.
 QString called(const QString &name, bool capital = false)
 {
+    if (name.contains(u"tome"_s, Qt::CaseInsensitive))
+        return name;
     //: The word « tome » on its own, lowercase. A volume's name that already contains this word
     //: is shown as it is, instead of being introduced by it a second time.
-    const QString word = say("tome");
-    if (name.contains(u"tome"_s, Qt::CaseInsensitive) || name.contains(word, Qt::CaseInsensitive))
+    if (const QString word = say("tome"); name.contains(word, Qt::CaseInsensitive))
         return name;
     //: A volume named by its number, lowercase, inside a sentence: « tome 2 ». %1 is the number
     //: or the name the files gave it.
@@ -98,17 +100,18 @@ QString called(const QString &name, bool capital = false)
 /// which a `%1` in a sentence cannot do, so the pair is said here once.
 QString theOne(Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: The noun of a chapter with its article, opening a sentence: « Le chapitre ».
         return say("Le chapitre");
-    case Noun::Album:
+    case Album:
         //: The noun of an album of a BD with its article, opening a sentence: « L’album ».
         return say("L’album");
-    case Noun::Item:
+    case Item:
         //: The generic noun for a volume or a chapter with its article, opening a sentence: « L’élément ».
         return say("L’élément");
-    case Noun::Volume:
+    case Volume:
         break;
     }
     //: The noun of a volume with its article, opening a sentence: « Le tome ».
@@ -267,9 +270,10 @@ QString medium(Api::Medium value)
 
 Entries entriesOf(qint64 volumes, qint64 chapters)
 {
+    using enum Entries;
     if (chapters > 0 && volumes <= 0)
-        return Entries::Chapters;
-    return volumes > 0 && chapters <= 0 ? Entries::Volumes : Entries::Mixed;
+        return Chapters;
+    return volumes > 0 && chapters <= 0 ? Volumes : Mixed;
 }
 
 Entries entriesOf(const Api::Series &one)
@@ -284,15 +288,16 @@ Entries entriesOf(const Api::Series &one)
 
 Noun nounOf(Entries kind, std::optional<Api::Medium> medium)
 {
+    using enum Noun;
     switch (kind) {
     case Entries::Chapters:
-        return Noun::Chapter;
+        return Chapter;
     case Entries::Volumes:
-        return medium == Api::Medium::Bd ? Noun::Album : Noun::Volume;
+        return medium == Api::Medium::Bd ? Album : Volume;
     case Entries::Mixed:
         break;
     }
-    return Noun::Item;
+    return Item;
 }
 
 Noun nounOf(Api::Entry::Kind kind, std::optional<Api::Medium> medium)
@@ -308,17 +313,18 @@ Noun nounOf(const Api::Series &one)
 
 QString counted(int count, Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: Words::counted() — A count of chapters: « 120 chapitres ». %n is the number.
         return say("%n chapitre(s)", nullptr, count);
-    case Noun::Album:
+    case Album:
         //: Words::counted() — A count of the albums of a BD: « 28 albums ». %n is the number.
         return say("%n album(s)", nullptr, count);
-    case Noun::Item:
+    case Item:
         //: Words::counted() — A count of what is a mixture of volumes and chapters, or not known yet: « 9 éléments ». %n is the number.
         return say("%n élément(s)", nullptr, count);
-    case Noun::Volume:
+    case Volume:
         break;
     }
     //: Words::counted() — A count of volumes: « 12 tomes ». %n is the number.
@@ -446,25 +452,26 @@ QString connected(bool reachable)
 
 QString backTo(std::optional<Navigation::Destination> destination)
 {
+    using enum Navigation::Destination;
     // The article is the destination's own — « à l’étagère », « aux réglages » — so it is
     // written with each, never inserted: « Retour à étagère » was what the rule produced.
     if (!destination)
         //: Words::backTo() — What the back button says it does. Named after where it goes rather than « Retour »: a tooltip that repeats the arrow it sits on says nothing the arrow did not.
         return say("Retour");
     switch (*destination) {
-    case Navigation::Destination::Shelf:
+    case Shelf:
         //: Words::backTo() — What the back button says it does. Named after where it goes rather than « Retour »: a tooltip that repeats the arrow it sits on says nothing the arrow did not.
         return say("Retour à l’étagère");
-    case Navigation::Destination::Series:
+    case Series:
         //: Words::backTo() — What the back button says it does. Named after where it goes rather than « Retour »: a tooltip that repeats the arrow it sits on says nothing the arrow did not.
         return say("Retour à la série");
-    case Navigation::Destination::Reader:
+    case Reader:
         //: Words::backTo() — What the back button says it does. Named after where it goes rather than « Retour »: a tooltip that repeats the arrow it sits on says nothing the arrow did not.
         return say("Retour au lecteur");
-    case Navigation::Destination::Health:
+    case Health:
         //: Words::backTo() — What the back button says it does. Named after where it goes rather than « Retour »: a tooltip that repeats the arrow it sits on says nothing the arrow did not.
         return say("Retour à la santé");
-    case Navigation::Destination::Settings:
+    case Settings:
         //: Words::backTo() — What the back button says it does. Named after where it goes rather than « Retour »: a tooltip that repeats the arrow it sits on says nothing the arrow did not.
         return say("Retour aux réglages");
     }
@@ -1323,23 +1330,24 @@ QString fileFact(FileFact which)
 
 QString readerFact(ReaderFact which)
 {
+    using enum ReaderFact;
     switch (which) {
-    case ReaderFact::Series:
+    case Series:
         //: Words::readerFact()
         return say("Série");
-    case ReaderFact::Pages:
+    case Pages:
         //: Words::readerFact()
         return say("Pages");
-    case ReaderFact::Chapters:
+    case Chapters:
         //: Words::readerFact()
         return say("Chapitres");
-    case ReaderFact::Published:
+    case Published:
         //: Words::readerFact()
         return say("Paru le");
-    case ReaderFact::Isbn:
+    case Isbn:
         //: Words::readerFact()
         return say("ISBN");
-    case ReaderFact::Read:
+    case Read:
         //: Words::readerFact()
         return say("Lu");
     }
@@ -1609,17 +1617,18 @@ QString readerThisDesk()
 
 QString readerDirection(std::optional<Api::ReadingDirection> which)
 {
+    using enum Api::ReadingDirection;
     if (!which)
         //: Words::readerDirection() — The four directions, in words and nothing else: « Par défaut » when `std::nullopt`. A picture of an arrow beside « De droite à gauche » says it twice, and the order of one troubles the other.
         return say("Par défaut");
     switch (*which) {
-    case Api::ReadingDirection::LeftToRight:
+    case LeftToRight:
         //: Words::readerDirection() — The four directions, in words and nothing else: « Par défaut » when `std::nullopt`. A picture of an arrow beside « De droite à gauche » says it twice, and the order of one troubles the other.
         return say("De gauche à droite");
-    case Api::ReadingDirection::RightToLeft:
+    case RightToLeft:
         //: Words::readerDirection() — The four directions, in words and nothing else: « Par défaut » when `std::nullopt`. A picture of an arrow beside « De droite à gauche » says it twice, and the order of one troubles the other.
         return say("De droite à gauche");
-    case Api::ReadingDirection::Vertical:
+    case Vertical:
         break;
     }
     //: Words::readerDirection() — The four directions, in words and nothing else: « Par défaut » when `std::nullopt`. A picture of an arrow beside « De droite à gauche » says it twice, and the order of one troubles the other.
@@ -1628,14 +1637,15 @@ QString readerDirection(std::optional<Api::ReadingDirection> which)
 
 QString readerLayout(Preferences::PageLayout which)
 {
+    using enum Preferences::PageLayout;
     switch (which) {
-    case Preferences::PageLayout::Single:
+    case Single:
         //: Words::readerLayout()
         return say("Simple");
-    case Preferences::PageLayout::Double:
+    case Double:
         //: Words::readerLayout()
         return say("Deux pages");
-    case Preferences::PageLayout::Auto:
+    case Auto:
         break;
     }
     //: Words::readerLayout()
@@ -1644,14 +1654,15 @@ QString readerLayout(Preferences::PageLayout which)
 
 QString readerFit(Preferences::Fit which)
 {
+    using enum Preferences::Fit;
     switch (which) {
-    case Preferences::Fit::Height:
+    case Height:
         //: Words::readerFit()
         return say("Hauteur");
-    case Preferences::Fit::Width:
+    case Width:
         //: Words::readerFit()
         return say("Largeur");
-    case Preferences::Fit::Original:
+    case Original:
         break;
     }
     //: Words::readerFit()
@@ -1660,14 +1671,15 @@ QString readerFit(Preferences::Fit which)
 
 QString readerBackdrop(Preferences::Backdrop which)
 {
+    using enum Preferences::Backdrop;
     switch (which) {
-    case Preferences::Backdrop::Grey:
+    case Grey:
         //: Words::readerBackdrop() — « Noir », « Gris », « Blanc » — what is behind the pages.
         return say("Gris");
-    case Preferences::Backdrop::White:
+    case White:
         //: Words::readerBackdrop() — « Noir », « Gris », « Blanc » — what is behind the pages.
         return say("Blanc");
-    case Preferences::Backdrop::Black:
+    case Black:
         break;
     }
     //: Words::readerBackdrop() — « Noir », « Gris », « Blanc » — what is behind the pages.
@@ -1676,14 +1688,15 @@ QString readerBackdrop(Preferences::Backdrop which)
 
 QString readerMotion(Preferences::Motion which)
 {
+    using enum Preferences::Motion;
     switch (which) {
-    case Preferences::Motion::Fade:
+    case Fade:
         //: Words::readerMotion() — « Glisser », « Fondu », « Sans effet » — how a page that comes takes the place of the last. Not « Aucune »: alone on its row, under « Changement de page », it read as the change of page being switched off rather than drawn without a motion.
         return say("Fondu");
-    case Preferences::Motion::Instant:
+    case Instant:
         //: Words::readerMotion() — « Glisser », « Fondu », « Sans effet » — how a page that comes takes the place of the last. Not « Aucune »: alone on its row, under « Changement de page », it read as the change of page being switched off rather than drawn without a motion.
         return say("Sans effet");
-    case Preferences::Motion::Slide:
+    case Slide:
         break;
     }
     //: Words::readerMotion() — « Glisser », « Fondu », « Sans effet » — how a page that comes takes the place of the last. Not « Aucune »: alone on its row, under « Changement de page », it read as the change of page being switched off rather than drawn without a motion.
@@ -1712,26 +1725,27 @@ QString readerDeskGroup(ReaderDeskGroup which)
 
 QString readerSetting(ReaderSetting which)
 {
+    using enum ReaderSetting;
     switch (which) {
-    case ReaderSetting::Layout:
+    case Layout:
         //: Words::readerSetting()
         return say("Mise en page");
-    case ReaderSetting::Fit:
+    case Fit:
         //: Words::readerSetting()
         return say("Ajustement");
-    case ReaderSetting::Backdrop:
+    case Backdrop:
         //: Words::readerSetting()
         return say("Fond");
-    case ReaderSetting::Sensitivity:
+    case Sensitivity:
         //: Words::readerSetting()
         return say("Sensibilité");
-    case ReaderSetting::AutoSpeed:
+    case AutoSpeed:
         //: Words::readerSetting()
         return say("Lecture automatique");
-    case ReaderSetting::Controls:
+    case Controls:
         //: Words::readerSetting()
         return say("Commandes");
-    case ReaderSetting::Motion:
+    case Motion:
         break;
     }
     //: Words::readerSetting()
@@ -1750,10 +1764,15 @@ QString readerDeclares(std::optional<Api::ReadingDirection> declared)
                    .arg(along(say("gauche → droite")));
     } else {
         using enum Api::ReadingDirection;
-        //: Words::readerDeclares() — The direction a series' files declare, as a path between two edges: « droite → gauche ». Shown in bold inside the sentence, so no markup here.
-        const QString way = *declared == RightToLeft ? along(say("droite → gauche"))
-                            : *declared == Vertical  ? along(say("haut → bas"))
-                                                     : along(say("gauche → droite"));
+        QString way;
+        if (*declared == RightToLeft) {
+            //: Words::readerDeclares() — The direction a series' files declare, as a path between two edges: « droite → gauche ». Shown in bold inside the sentence, so no markup here.
+            way = along(say("droite → gauche"));
+        } else if (*declared == Vertical) {
+            way = along(say("haut → bas"));
+        } else {
+            way = along(say("gauche → droite"));
+        }
         //: Words::readerDeclares() — « La série déclare : droite → gauche. Ce que vous choisissez ici ne vaut que pour cette série, mais sur tous vos appareils. » %1 is the direction, in bold (`<b>…</b>`, for a `Text` in styled-text format).
         said = say("La série déclare : %1. Ce que vous choisissez ici ne vaut que pour cette série, mais sur tous vos appareils.")
                    .arg(way);
@@ -1841,17 +1860,18 @@ QString readerShortcuts()
 
 QString shortcutGroup(ShortcutGroup which)
 {
+    using enum ShortcutGroup;
     switch (which) {
-    case ShortcutGroup::Navigate:
+    case Navigate:
         //: Words::shortcutGroup()
         return say("Naviguer");
-    case ShortcutGroup::Display:
+    case Display:
         //: Words::shortcutGroup()
         return say("Affichage");
-    case ShortcutGroup::Zoom:
+    case Zoom:
         //: Words::shortcutGroup()
         return say("Zoom");
-    case ShortcutGroup::Leave:
+    case Leave:
         //: Words::shortcutGroup()
         return say("Quitter");
     }
@@ -3417,14 +3437,17 @@ QString size(qint64 bytes)
     // before it, are the language's to write. Said at the call, so that nothing keeps a
     // translated word between two languages.
     const QString shown = spokenLocale().toString(value, 'f', 1);
-    //: Words::size() — A size in mebibytes, one decimal: « 4,1 Mio ». %1 is the number, already written with the language's decimal mark.
-    return unit == 0 ? say("%1 Mio").arg(shown)
-           //: Words::size() — A size in gibibytes, one decimal: « 4,1 Gio ». %1 is the number, already written with the language's decimal mark.
-           : unit == 1 ? say("%1 Gio").arg(shown)
-           //: Words::size() — A size in tebibytes, one decimal: « 4,1 Tio ». %1 is the number, already written with the language's decimal mark.
-           : unit == 2 ? say("%1 Tio").arg(shown)
-           //: Words::size() — A size in pebibytes, one decimal: « 4,1 Pio ». %1 is the number, already written with the language's decimal mark.
-                       : say("%1 Pio").arg(shown);
+    if (unit == 0)
+        //: Words::size() — A size in mebibytes, one decimal: « 4,1 Mio ». %1 is the number, already written with the language's decimal mark.
+        return say("%1 Mio").arg(shown);
+    if (unit == 1)
+        //: Words::size() — A size in gibibytes, one decimal: « 4,1 Gio ». %1 is the number, already written with the language's decimal mark.
+        return say("%1 Gio").arg(shown);
+    if (unit == 2)
+        //: Words::size() — A size in tebibytes, one decimal: « 4,1 Tio ». %1 is the number, already written with the language's decimal mark.
+        return say("%1 Tio").arg(shown);
+    //: Words::size() — A size in pebibytes, one decimal: « 4,1 Pio ». %1 is the number, already written with the language's decimal mark.
+    return say("%1 Pio").arg(shown);
 }
 
 QString seriesHolds(int editions, qint64 volumes, qint64 bytes, Entries kind)
@@ -3633,20 +3656,21 @@ QString number(double value)
 
 QString tab(Tab which, Noun noun)
 {
+    using enum Noun;
     using enum Tab;
     switch (which) {
     case Volumes:
         switch (noun) {
-        case Noun::Chapter:
+        case Chapter:
             //: Words::tab() — The first tab of a series page when everything it holds is chapters.
             return say("Chapitres");
-        case Noun::Album:
+        case Album:
             //: Words::tab() — The first tab of the page of a BD, whose volumes are albums.
             return say("Albums");
-        case Noun::Item:
+        case Item:
             //: Words::tab() — The first tab of a series page that holds volumes and chapters together, or nothing yet.
             return say("Éléments");
-        case Noun::Volume:
+        case Volume:
             break;
         }
         //: Words::tab()
@@ -3812,12 +3836,12 @@ QString weights(const Api::Series &one)
         said << volumes(one.holding.ownedVolumes, one.medium);
     if (const QString spread = arcs(one.counts.arcs); !spread.isEmpty())
         said << spread;
-    if (one.ageRating && !one.ageRating->isEmpty())
-        said << *one.ageRating;
+    if (one.classification.ageRating && !one.classification.ageRating->isEmpty())
+        said << *one.classification.ageRating;
     // A webtoon scrolls, and « Verticale » beside it names nothing it chose: it is read the one
     // way, and nothing in its page offers another.
-    if (one.readingDirection && one.medium != Api::Medium::Webtoon)
-        said << readingDirection(*one.readingDirection);
+    if (one.reading.files && one.medium != Api::Medium::Webtoon)
+        said << readingDirection(*one.reading.files);
     return said.join(u" · "_s);
 }
 
@@ -3877,17 +3901,18 @@ QString missingVolumes(const QList<double> &numbers, Noun noun)
 
 QString heldLabel(Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: Words::heldLabel() — The label of what the library holds of a series made of chapters.
         return say("Chapitres détenus");
-    case Noun::Album:
+    case Album:
         //: Words::heldLabel() — The label of what the library holds of a BD, whose volumes are albums.
         return say("Albums détenus");
-    case Noun::Item:
+    case Item:
         //: Words::heldLabel() — The label of what the library holds of a series of volumes and chapters together.
         return say("Éléments détenus");
-    case Noun::Volume:
+    case Volume:
         break;
     }
     return fact(Fact::Held);
@@ -4037,17 +4062,18 @@ QString viewAsGrid()
 
 QString volumesAxis(Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: Words::volumesAxis() — « les chapitres » — the same axis when the page holds chapters only.
         return say("les chapitres");
-    case Noun::Album:
+    case Album:
         //: Words::volumesAxis() — « les albums » — the same axis on the page of a BD.
         return say("les albums");
-    case Noun::Item:
+    case Item:
         //: Words::volumesAxis() — « les éléments » — the same axis when the page holds volumes and chapters together.
         return say("les éléments");
-    case Noun::Volume:
+    case Volume:
         break;
     }
     //: Words::volumesAxis() — « les tomes » — the axis the field of a series page narrows, handed to `searchWithin` rather than spelled into a sentence of its own. One rule writes « Chercher dans … », and a second copy of it would be a second thing to keep in step.
@@ -4056,17 +4082,18 @@ QString volumesAxis(Noun noun)
 
 QString noVolumeByThatName(Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: Words::noVolumeByThatName() — « Aucun chapitre ne porte ce nom. » — under an emptied list of chapters.
         return say("Aucun chapitre ne porte ce nom.");
-    case Noun::Album:
+    case Album:
         //: Words::noVolumeByThatName() — « Aucun album ne porte ce nom. » — under an emptied list of the albums of a BD.
         return say("Aucun album ne porte ce nom.");
-    case Noun::Item:
+    case Item:
         //: Words::noVolumeByThatName() — « Aucun élément ne porte ce nom. » — under an emptied list of volumes and chapters together.
         return say("Aucun élément ne porte ce nom.");
-    case Noun::Volume:
+    case Volume:
         break;
     }
     //: Words::noVolumeByThatName() — « Aucun tome ne porte ce nom. » — said under an emptied list rather than leaving a blank, the way the shelf says it of a search that found nothing.
@@ -4105,38 +4132,52 @@ QString seriesCount(int count)
     return count <= 0 ? QString() : say("%n série(s)", nullptr, count);
 }
 
+namespace {
+/// The three entries that name a file, said of what the file is. Apart from `command` so that
+/// the choice of noun is three plain questions and not a switch of nested ternaries.
+QString fileCommand(Command which, Noun noun)
+{
+    using enum Command;
+    using enum Noun;
+    if (which == ReimportEntry) {
+        if (noun == Chapter)
+            //: Words::command() — Menu of a file: « Réimporter ce chapitre… ».
+            return say("Réimporter ce chapitre…");
+        if (noun == Album)
+            //: Words::command() — Menu of an album of a BD: « Réimporter cet album… ».
+            return say("Réimporter cet album…");
+        //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Réimporter cet élément… ».
+        return say("Réimporter cet élément…");
+    }
+    if (which == EraseEntry) {
+        if (noun == Chapter)
+            //: Words::command() — Menu of a file: « Supprimer le chapitre… ».
+            return say("Supprimer le chapitre…");
+        if (noun == Album)
+            //: Words::command() — Menu of an album of a BD: « Supprimer l’album… ».
+            return say("Supprimer l’album…");
+        //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Supprimer l’élément… ».
+        return say("Supprimer l’élément…");
+    }
+    if (noun == Chapter)
+        //: Words::command() — Menu of a file: « Modifier le chapitre… ».
+        return say("Modifier le chapitre…");
+    if (noun == Album)
+        //: Words::command() — Menu of an album of a BD: « Modifier l’album… ».
+        return say("Modifier l’album…");
+    //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Modifier l’élément… ».
+    return say("Modifier l’élément…");
+}
+} // namespace
+
 QString command(Command which, Noun noun)
 {
     using enum Command;
     // The three entries that name a file, said of what the file is. A volume keeps the
     // sentences it has always had, so that the catalogues already written still apply.
-    if (noun != Noun::Volume && (which == ReimportEntry || which == EraseEntry || which == EditEntry)) {
-        const bool chapter = noun == Noun::Chapter;
-        const bool album = noun == Noun::Album;
-        switch (which) {
-        case ReimportEntry:
-            //: Words::command() — Menu of a file: « Réimporter ce chapitre… ».
-            return chapter ? say("Réimporter ce chapitre…")
-                           //: Words::command() — Menu of an album of a BD: « Réimporter cet album… ».
-                           : album ? say("Réimporter cet album…")
-                                   //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Réimporter cet élément… ».
-                                   : say("Réimporter cet élément…");
-        case EraseEntry:
-            //: Words::command() — Menu of a file: « Supprimer le chapitre… ».
-            return chapter ? say("Supprimer le chapitre…")
-                           //: Words::command() — Menu of an album of a BD: « Supprimer l’album… ».
-                           : album ? say("Supprimer l’album…")
-                                   //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Supprimer l’élément… ».
-                                   : say("Supprimer l’élément…");
-        default:
-            //: Words::command() — Menu of a file: « Modifier le chapitre… ».
-            return chapter ? say("Modifier le chapitre…")
-                           //: Words::command() — Menu of an album of a BD: « Modifier l’album… ».
-                           : album ? say("Modifier l’album…")
-                                   //: Words::command() — Menu of a file that is neither a volume nor a chapter: « Modifier l’élément… ».
-                                   : say("Modifier l’élément…");
-        }
-    }
+    if (noun != Noun::Volume
+        && (which == ReimportEntry || which == EraseEntry || which == EditEntry))
+        return fileCommand(which, noun);
     switch (which) {
     case MarkSeriesRead:
         //: Words::command()
@@ -4207,17 +4248,18 @@ QString command(Command which, Noun noun)
 
 QString editEntryTitle(Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: Words::editEntryTitle() — Window title of the form that edits a file that is a chapter.
         return say("Modifier le chapitre");
-    case Noun::Album:
+    case Album:
         //: Words::editEntryTitle() — Window title of the form that edits an album of a BD.
         return say("Modifier l’album");
-    case Noun::Item:
+    case Item:
         //: Words::editEntryTitle() — Window title of the form that edits a file that is neither a volume nor a chapter.
         return say("Modifier l’élément");
-    case Noun::Volume:
+    case Volume:
         break;
     }
     return say("Modifier le tome");
@@ -4225,17 +4267,18 @@ QString editEntryTitle(Noun noun)
 
 QString coverBackTo(Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: Words::coverBackTo() — Menu entry that takes back the cover chosen for a series of chapters.
         return say("Revenir au chapitre 1");
-    case Noun::Album:
+    case Album:
         //: Words::coverBackTo() — Menu entry that takes back the cover chosen for a BD.
         return say("Revenir à l’album 1");
-    case Noun::Item:
+    case Item:
         //: Words::coverBackTo() — Menu entry that takes back the cover chosen for a series of volumes and chapters together.
         return say("Revenir au premier élément");
-    case Noun::Volume:
+    case Volume:
         break;
     }
     return say("Revenir au tome 1");
@@ -4243,17 +4286,18 @@ QString coverBackTo(Noun noun)
 
 QString coverIsFirst(Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: Words::coverIsFirst() — Status under the cover of a series of chapters whose cover is its first one.
         return say("Couverture du chapitre 1");
-    case Noun::Album:
+    case Album:
         //: Words::coverIsFirst() — Status under the cover of a BD whose cover is its first album.
         return say("Couverture de l’album 1");
-    case Noun::Item:
+    case Item:
         //: Words::coverIsFirst() — Status under the cover of a series of volumes and chapters together.
         return say("Couverture du premier élément");
-    case Noun::Volume:
+    case Volume:
         break;
     }
     return say("Couverture du tome 1");
@@ -4294,17 +4338,18 @@ QString clearSelection()
 
 QString eraseEntryQuestion(double number_, Noun noun)
 {
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
+    case Chapter:
         //: Words::eraseEntryQuestion() — « Supprimer le chapitre 23 ? » — the question a deletion asks of a chapter.
         return say("Supprimer le chapitre %1 ?").arg(number(number_));
-    case Noun::Album:
+    case Album:
         //: Words::eraseEntryQuestion() — « Supprimer l’album 23 ? » — the question a deletion asks of an album of a BD.
         return say("Supprimer l’album %1 ?").arg(number(number_));
-    case Noun::Item:
+    case Item:
         //: Words::eraseEntryQuestion() — « Supprimer l’élément 23 ? » — the question a deletion asks of a file that is neither.
         return say("Supprimer l’élément %1 ?").arg(number(number_));
-    case Noun::Volume:
+    case Volume:
         break;
     }
     //: Words::eraseEntryQuestion() — « Supprimer le tome 23 ? » — the question a deletion asks, naming the one thing that goes.
@@ -4387,6 +4432,104 @@ QString whatWouldRemain(int remaining, std::optional<Api::Medium> medium, double
     return said;
 }
 
+namespace {
+/// What a whole edition's deletion loses besides its files, as the four things the sentence
+/// depends on. Grouped because the four nouns each say it in their own words and each reads
+/// all of them.
+struct LostWithEdition {
+    QString place;
+    int finished;
+    bool several;
+    bool read;
+    bool oneOpen;
+};
+
+/// The second sentence of a deletion, for a series of chapters.
+QString lostChapters(const LostWithEdition &lost)
+{
+    const auto &[place, finished, several, read, oneOpen] = lost;
+    if (!read)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open chapter: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
+        return say("La position dans le %1 sera oubliée avec eux.", "chapter").arg(place);
+    if (!several && !oneOpen)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one chapter that was read: « Le chapitre lu sera oublié avec eux. » « eux » is the files of the first sentence.
+        return say("Le chapitre lu sera oublié avec eux.");
+    if (!several)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one chapter that was read and the reader's place in an open one: « Le chapitre lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
+        return say("Le chapitre lu et la position dans le %1 seront oubliés avec eux.").arg(place);
+    if (!oneOpen)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several chapters that were read: « Les 4 chapitres lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
+        return say("Les %n chapitres lus seront oubliés avec eux.", nullptr, finished);
+    //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several chapters that were read and the reader's place in an open one: « Les 4 chapitres lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of chapters read, %1 the ordinal of the open one.
+    return say("Les %n chapitres lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
+}
+
+/// The same, for the albums of a BD.
+QString lostAlbums(const LostWithEdition &lost)
+{
+    const auto &[place, finished, several, read, oneOpen] = lost;
+    if (!read)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open album of a BD: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
+        return say("La position dans le %1 sera oubliée avec eux.", "album").arg(place);
+    if (!several && !oneOpen)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one album that was read: « L’album lu sera oublié avec eux. » « eux » is the files of the first sentence.
+        return say("L’album lu sera oublié avec eux.");
+    if (!several)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one album that was read and the reader's place in an open one: « L’album lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
+        return say("L’album lu et la position dans le %1 seront oubliés avec eux.").arg(place);
+    if (!oneOpen)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several albums that were read: « Les 4 albums lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
+        return say("Les %n albums lus seront oubliés avec eux.", nullptr, finished);
+    //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several albums that were read and the reader's place in an open one: « Les 4 albums lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of albums read, %1 the ordinal of the open one.
+    return say("Les %n albums lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
+}
+
+/// The same, for a series that holds volumes and chapters together.
+QString lostItems(const LostWithEdition &lost)
+{
+    const auto &[place, finished, several, read, oneOpen] = lost;
+    if (!read)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open file of a series that holds volumes and chapters together: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
+        return say("La position dans le %1 sera oubliée avec eux.", "item").arg(place);
+    if (!several && !oneOpen)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one file that was read, in a series that holds volumes and chapters together: « L’élément lu sera oublié avec eux. » « eux » is the files of the first sentence.
+        return say("L’élément lu sera oublié avec eux.");
+    if (!several)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one file that was read and the reader's place in an open one, in a series that holds volumes and chapters together: « L’élément lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
+        return say("L’élément lu et la position dans le %1 seront oubliés avec eux.").arg(place);
+    if (!oneOpen)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several files that were read, in a series that holds volumes and chapters together: « Les 4 éléments lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
+        return say("Les %n éléments lus seront oubliés avec eux.", nullptr, finished);
+    //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several files that were read and the reader's place in an open one, in a series that holds volumes and chapters together: « Les 4 éléments lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of files read, %1 the ordinal of the open one.
+    return say("Les %n éléments lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
+}
+
+/// The same, for volumes.
+QString lostVolumes(const LostWithEdition &lost)
+{
+    const auto &[place, finished, several, read, oneOpen] = lost;
+    if (!read) {
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion also loses the reader's place in an open volume: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open volume (« 5ᵉ »). « eux » is the files of the first sentence.
+        return say("La position dans le %1 sera oubliée avec eux.").arg(place);
+    }
+    if (!several && !oneOpen) {
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one volume that was read: « Le tome lu sera oublié avec eux. » « eux » is the files of the first sentence.
+        return say("Le tome lu sera oublié avec eux.");
+    }
+    if (!several) {
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one volume that was read and the reader's place in an open one: « Le tome lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open volume.
+        return say("Le tome lu et la position dans le %1 seront oubliés avec eux.").arg(place);
+    }
+    if (!oneOpen) {
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read: « Les 4 tomes lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
+        return say("Les %n tomes lus seront oubliés avec eux.", nullptr, finished);
+    }
+    //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read and the reader's place in an open one: « Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of volumes read, %1 the ordinal of the open volume.
+    return say("Les %n tomes lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
+}
+
+} // namespace
+
 QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOpen, int which,
                                Noun noun)
 {
@@ -4403,73 +4546,20 @@ QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOp
     // inside its sentence, since the article, the participle and the preposition that join
     // it to the rest follow its gender and its case, and no language but French has the same
     // ones for all four. A caller hands in the noun and never the word.
-    const QString place = ordinal(which);
-    const bool several = finished > 1;
-    const bool read = finished > 0;
+    const LostWithEdition lost{ordinal(which), finished, finished > 1, finished > 0, oneOpen};
     const QString tail = u" "_s;
+    using enum Noun;
     switch (noun) {
-    case Noun::Chapter:
-        if (!read)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open chapter: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
-            return said + tail + say("La position dans le %1 sera oubliée avec eux.", "chapter").arg(place);
-        if (!several && !oneOpen)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one chapter that was read: « Le chapitre lu sera oublié avec eux. » « eux » is the files of the first sentence.
-            return said + tail + say("Le chapitre lu sera oublié avec eux.");
-        if (!several)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one chapter that was read and the reader's place in an open one: « Le chapitre lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
-            return said + tail + say("Le chapitre lu et la position dans le %1 seront oubliés avec eux.").arg(place);
-        if (!oneOpen)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several chapters that were read: « Les 4 chapitres lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
-            return said + tail + say("Les %n chapitres lus seront oubliés avec eux.", nullptr, finished);
-        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several chapters that were read and the reader's place in an open one: « Les 4 chapitres lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of chapters read, %1 the ordinal of the open one.
-        return said + tail + say("Les %n chapitres lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
-    case Noun::Album:
-        if (!read)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open album of a BD: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
-            return said + tail + say("La position dans le %1 sera oubliée avec eux.", "album").arg(place);
-        if (!several && !oneOpen)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one album that was read: « L’album lu sera oublié avec eux. » « eux » is the files of the first sentence.
-            return said + tail + say("L’album lu sera oublié avec eux.");
-        if (!several)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one album that was read and the reader's place in an open one: « L’album lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
-            return said + tail + say("L’album lu et la position dans le %1 seront oubliés avec eux.").arg(place);
-        if (!oneOpen)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several albums that were read: « Les 4 albums lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
-            return said + tail + say("Les %n albums lus seront oubliés avec eux.", nullptr, finished);
-        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several albums that were read and the reader's place in an open one: « Les 4 albums lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of albums read, %1 the ordinal of the open one.
-        return said + tail + say("Les %n albums lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
-    case Noun::Item:
-        if (!read)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open file of a series that holds volumes and chapters together: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
-            return said + tail + say("La position dans le %1 sera oubliée avec eux.", "item").arg(place);
-        if (!several && !oneOpen)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one file that was read, in a series that holds volumes and chapters together: « L’élément lu sera oublié avec eux. » « eux » is the files of the first sentence.
-            return said + tail + say("L’élément lu sera oublié avec eux.");
-        if (!several)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one file that was read and the reader's place in an open one, in a series that holds volumes and chapters together: « L’élément lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
-            return said + tail + say("L’élément lu et la position dans le %1 seront oubliés avec eux.").arg(place);
-        if (!oneOpen)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several files that were read, in a series that holds volumes and chapters together: « Les 4 éléments lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
-            return said + tail + say("Les %n éléments lus seront oubliés avec eux.", nullptr, finished);
-        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several files that were read and the reader's place in an open one, in a series that holds volumes and chapters together: « Les 4 éléments lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of files read, %1 the ordinal of the open one.
-        return said + tail + say("Les %n éléments lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
-    case Noun::Volume:
+    case Chapter:
+        return said + tail + lostChapters(lost);
+    case Album:
+        return said + tail + lostAlbums(lost);
+    case Item:
+        return said + tail + lostItems(lost);
+    case Volume:
         break;
     }
-    if (!read)
-        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion also loses the reader's place in an open volume: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open volume (« 5ᵉ »). « eux » is the files of the first sentence.
-        return said + tail + say("La position dans le %1 sera oubliée avec eux.").arg(place);
-    if (!several && !oneOpen)
-        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one volume that was read: « Le tome lu sera oublié avec eux. » « eux » is the files of the first sentence.
-        return said + tail + say("Le tome lu sera oublié avec eux.");
-    if (!several)
-        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one volume that was read and the reader's place in an open one: « Le tome lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open volume.
-        return said + tail + say("Le tome lu et la position dans le %1 seront oubliés avec eux.").arg(place);
-    if (!oneOpen)
-        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read: « Les 4 tomes lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
-        return said + tail + say("Les %n tomes lus seront oubliés avec eux.", nullptr, finished);
-    //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read and the reader's place in an open one: « Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of volumes read, %1 the ordinal of the open volume.
-    return said + tail + say("Les %n tomes lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
+    return said + tail + lostVolumes(lost);
 }
 
 QString noTrash(bool several)
@@ -4826,18 +4916,19 @@ QString wrongCode()
 
 QString profileNote(Api::Kind kind, std::optional<int> maxAge)
 {
+    using enum Api::Kind;
     switch (kind) {
-    case Api::Kind::Principal:
+    case Principal:
         //: Words::profileNote() — What stands under a profile's name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.
         return say("Principal");
-    case Api::Kind::Reader:
+    case Reader:
         return {};
-    case Api::Kind::Restricted:
-        if (maxAge)
+    case Restricted:
+        if (maxAge.has_value())
             //: Words::profileNote() — What stands under a profile's name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.
             return say("Jusqu’à %1").arg(yearsOld(*maxAge));
         break;
-    case Api::Kind::Other:
+    case Other:
         break;
     }
     //: Words::profileNote() — What stands under a profile's name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.
@@ -5407,18 +5498,19 @@ QString serverHeading()
 
 QString profileLine(Api::Kind kind, std::optional<int> maxAge, const QStringList &marks)
 {
+    using enum Api::Kind;
     QStringList parts;
     switch (kind) {
-    case Api::Kind::Principal:
+    case Principal:
         parts << principalKind();
         break;
-    case Api::Kind::Reader:
+    case Reader:
         parts << readerKind();
         break;
-    case Api::Kind::Restricted:
-    case Api::Kind::Other:
+    case Restricted:
+    case Other:
         parts << restrictedKind();
-        if (kind == Api::Kind::Restricted && maxAge)
+        if (kind == Restricted && maxAge.has_value())
             parts << seriesUpToYears(*maxAge);
         break;
     }
@@ -5485,23 +5577,24 @@ QString removeDeviceConsequence()
 
 QString appShortcut(AppShortcut which)
 {
+    using enum AppShortcut;
     switch (which) {
-    case AppShortcut::Search:
+    case Search:
         //: Words::appShortcut()
         return say("Chercher");
-    case AppShortcut::Back:
+    case Back:
         //: Words::appShortcut()
         return say("Revenir en arrière");
-    case AppShortcut::Move:
+    case Move:
         //: Words::appShortcut()
         return say("Aller d’un élément à l’autre");
-    case AppShortcut::Activate:
+    case Activate:
         //: Words::appShortcut()
         return say("Ouvrir, activer");
-    case AppShortcut::SeriesMenu:
+    case SeriesMenu:
         //: Words::appShortcut()
         return say("Le menu d’une série");
-    case AppShortcut::ReaderKeys:
+    case ReaderKeys:
         //: Words::appShortcut()
         return say("Les raccourcis du lecteur, quand un tome est ouvert");
     }
@@ -5516,32 +5609,33 @@ QString appShortcutsScope()
 
 QString aboutFact(AboutFact which)
 {
+    using enum AboutFact;
     switch (which) {
-    case AboutFact::Version:
+    case Version:
         //: Words::aboutFact()
         return say("Version de Leaf");
-    case AboutFact::Device:
+    case Device:
         //: Words::aboutFact()
         return say("Cet appareil");
-    case AboutFact::Qt:
+    case Qt:
         //: Words::aboutFact()
         return say("Qt, la bibliothèque graphique");
-    case AboutFact::System:
+    case System:
         //: Words::aboutFact()
         return say("Système");
-    case AboutFact::State:
+    case State:
         //: Words::aboutFact()
         return say("État");
-    case AboutFact::Access:
+    case Access:
         //: Words::aboutFact()
         return say("Accès");
-    case AboutFact::Api:
+    case Api:
         //: Words::aboutFact()
         return say("Version de l’API");
-    case AboutFact::Format:
+    case Format:
         //: Words::aboutFact()
         return say("Version du format");
-    case AboutFact::ServerVersion:
+    case ServerVersion:
         //: Words::aboutFact()
         return say("Version du serveur");
     }
@@ -5984,9 +6078,11 @@ QString readingDirectionUnsaid()
 
 QString creditLacking(int volumes_, Entries kind)
 {
-    const QString held = kind == Entries::Chapters ? counted(volumes_, Noun::Chapter)
-                         : kind == Entries::Mixed  ? counted(volumes_, Noun::Item)
-                                                   : volumes(volumes_, std::nullopt);
+    QString held = volumes(volumes_, std::nullopt);
+    if (kind == Entries::Chapters)
+        held = counted(volumes_, Noun::Chapter);
+    else if (kind == Entries::Mixed)
+        held = counted(volumes_, Noun::Item);
     //: Words::creditLacking() — « Aucun auteur ni dessinateur pour 41 tomes » — on a series some of whose volumes name nobody, neither a writer nor a drawer, neither they nor the series: one of the two is enough, and a name typed here releases them all. %1 is how many, with their word.
     return say("Aucun auteur ni dessinateur pour %1").arg(held);
 }
@@ -7519,21 +7615,34 @@ QString stepKeys()
 
 // ——— Réimporter : le cadre d'un tome ou d'une série visés ——————————————————————————————
 
+namespace {
+/// The word of a file that is not a volume, lowercase and alone, for looking for it in a name.
+QString fileWord(Noun noun)
+{
+    using enum Noun;
+    if (noun == Chapter)
+        return say("chapitre");
+    if (noun == Album)
+        return say("album");
+    return say("élément");
+}
+} // namespace
+
 QString reimportVolume(const QString &number, Noun noun)
 {
-    if (noun != Noun::Volume) {
+    using enum Noun;
+    if (noun != Volume) {
         // A name that already says the word is shown as it is, as `called` does for a volume.
-        const bool chapter = noun == Noun::Chapter;
-        const bool album = noun == Noun::Album;
-        const QString word = chapter ? say("chapitre") : album ? say("album") : say("élément");
-        if (number.contains(word, Qt::CaseInsensitive))
+        if (number.contains(fileWord(noun), Qt::CaseInsensitive))
             return say("Réimporter %1").arg(number);
-        //: Words::reimportVolume() — « Réimporter le chapitre 98 » — over the frame of a reimport aimed at a chapter file. %1 is the number or the name the files gave it.
-        return chapter ? say("Réimporter le chapitre %1").arg(number)
-                       //: Words::reimportVolume() — « Réimporter l’album 2 » — aimed at an album of a BD. %1 is the number or the name the files gave it.
-                       : album ? say("Réimporter l’album %1").arg(number)
-                               //: Words::reimportVolume() — « Réimporter l’élément 2 » — aimed at a file that is neither. %1 is the number or the name the files gave it.
-                               : say("Réimporter l’élément %1").arg(number);
+        if (noun == Chapter)
+            //: Words::reimportVolume() — « Réimporter le chapitre 98 » — over the frame of a reimport aimed at a chapter file. %1 is the number or the name the files gave it.
+            return say("Réimporter le chapitre %1").arg(number);
+        if (noun == Album)
+            //: Words::reimportVolume() — « Réimporter l’album 2 » — aimed at an album of a BD. %1 is the number or the name the files gave it.
+            return say("Réimporter l’album %1").arg(number);
+        //: Words::reimportVolume() — « Réimporter l’élément 2 » — aimed at a file that is neither. %1 is the number or the name the files gave it.
+        return say("Réimporter l’élément %1").arg(number);
     }
     //: Words::reimportVolume() — « Réimporter le tome 2 » — over the frame of a reimport aimed at a volume.
     return say("Réimporter le %1").arg(called(number));
@@ -8355,8 +8464,18 @@ QString namesMeet(const QString &first, const QString &second)
 namespace Words {
 
 namespace {
-QPointer<QTranslator> chosen;
-QString spoken = u"fr"_s;
+/// The catalogue in force and the language it speaks. Behind a function rather than two
+/// globals: both change when a language is chosen, and neither can be `const`.
+struct Speaking {
+    QPointer<QTranslator> chosen;
+    QString spoken = u"fr"_s;
+};
+
+Speaking &speaking()
+{
+    static Speaking now;
+    return now;
+}
 
 /// « pt-br », « PT_br » and « pt_BR » are one request, and the catalogue is named the way
 /// Qt writes a locale: the language in lower case, the region in upper. Lower-casing the
@@ -8365,8 +8484,7 @@ QString spoken = u"fr"_s;
 QString normalised(const QString &code)
 {
     QString wanted = code.trimmed().replace(u'-', u'_');
-    const qsizetype cut = wanted.indexOf(u'_');
-    if (cut >= 0)
+    if (const qsizetype cut = wanted.indexOf(u'_'); cut >= 0)
         return wanted.left(cut).toLower() + u'_' + wanted.mid(cut + 1).toUpper();
     return wanted.toLower();
 }
@@ -8443,27 +8561,28 @@ bool chooseLanguage(const QString &code, const QString &folder)
         return false;
 
     const QString wanted = normalised(code);
-    if (chosen) {
-        QCoreApplication::removeTranslator(chosen);
-        chosen->deleteLater();
-        chosen.clear();
+    Speaking &now = speaking();
+    if (now.chosen) {
+        QCoreApplication::removeTranslator(now.chosen);
+        now.chosen->deleteLater();
+        now.chosen.clear();
     }
-    spoken = u"fr"_s;
+    now.spoken = u"fr"_s;
     // French is the source: it has no catalogue, and asking for it is how to go back to it.
     if (wanted.isEmpty() || wanted == u"fr"_s || wanted.startsWith(u"fr_"_s))
         return true;
 
     for (const QString &name : candidatesFor(wanted)) {
-        auto *catalogue = new QTranslator(application);
-        if (!catalogue->load(u"leaf_"_s + name, folder, QString(), u".qm"_s)) {
-            delete catalogue;
+        // Owned until it is installed: a catalogue that does not load is dropped with the scope,
+        // and one that does is left to its parent, the application.
+        auto catalogue = std::make_unique<QTranslator>(application);
+        if (!catalogue->load(u"leaf_"_s + name, folder, QString(), u".qm"_s))
             continue;
-        }
-        QCoreApplication::installTranslator(catalogue);
-        chosen = catalogue;
+        QCoreApplication::installTranslator(catalogue.get());
+        now.chosen = catalogue.release();
         // The file's name and not the request's: Qt itself drops a « _JP » it cannot find and
         // loads `leaf_ja`, and saying « ja_JP » for it would name a catalogue that does not exist.
-        spoken = QFileInfo(catalogue->filePath()).completeBaseName().mid(5);
+        now.spoken = QFileInfo(now.chosen->filePath()).completeBaseName().mid(5);
         return true;
     }
     return false;
@@ -8471,7 +8590,7 @@ bool chooseLanguage(const QString &code, const QString &folder)
 
 QString spokenLanguage()
 {
-    return spoken;
+    return speaking().spoken;
 }
 
 QString languageTitle()

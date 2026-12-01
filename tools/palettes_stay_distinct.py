@@ -79,44 +79,55 @@ def hue_apart(a: str, b: str) -> float:
     return min(d, 360 - d)
 
 
+def mode_problems(name: str, mode: str, t: object) -> list[str]:
+    """What is wrong with one palette in one mode, `t` being what the file says of it."""
+    if not isinstance(t, dict) or set(t) != set(TOKENS):
+        return [f"{name}/{mode}: must say exactly {', '.join(TOKENS)}"]
+    try:
+        accent = t["accent"]
+        lightness_of = lightness(accent)
+        for token in TOKENS:
+            rgb(t[token])
+    except ValueError as e:
+        return [f"{name}/{mode}: {e}"]
+    found = []
+    if lightness_of < LIGHTNESS_MARGIN or lightness_of > 100 - LIGHTNESS_MARGIN:
+        found.append(f"{name}/{mode}: accent {accent} is too close to black or white "
+                     f"(L* {lightness_of:.0f})")
+    apart = hue_apart(accent, COMMUNE_ACCENT[mode])
+    if apart < HUE_APART:
+        found.append(f"{name}/{mode}: accent {accent} is {apart:.0f} degrees from the "
+                     f"commune's green, {HUE_APART:.0f} at least")
+    ratio = contrast(t["on"], accent)
+    if ratio < CONTRAST:
+        found.append(f"{name}/{mode}: the word on the accent reads {ratio:.2f}:1, "
+                     f"{CONTRAST}:1 at least")
+    return found
+
+
+def palette_problems(p: object, seen: set[str]) -> list[str]:
+    """What is wrong with one palette; `seen` holds the ids met before it."""
+    name = p.get("id", "?") if isinstance(p, dict) else "?"
+    if not isinstance(p, dict) or not re.fullmatch(r"[a-z0-9-]{1,32}", str(p.get("id", ""))):
+        return [f"{name}: an id is lowercase letters, digits and dashes, 32 at most"]
+    found = []
+    if name in seen:
+        found.append(f"{name}: two palettes carry this id")
+    seen.add(name)
+    if not p.get("name"):
+        found.append(f"{name}: no name to show")
+    for mode in ("light", "dark"):
+        found += mode_problems(name, mode, p.get(mode))
+    return found
+
+
 def problems(palettes: object) -> list[str]:
     if not isinstance(palettes, list) or not palettes:
         return ["palettes.json holds no palette: this guard would pass on nothing"]
-    found, seen = [], set()
+    found: list[str] = []
+    seen: set[str] = set()
     for p in palettes:
-        name = p.get("id", "?") if isinstance(p, dict) else "?"
-        if not isinstance(p, dict) or not re.fullmatch(r"[a-z0-9-]{1,32}", str(p.get("id", ""))):
-            found.append(f"{name}: an id is lowercase letters, digits and dashes, 32 at most")
-            continue
-        if name in seen:
-            found.append(f"{name}: two palettes carry this id")
-        seen.add(name)
-        if not p.get("name"):
-            found.append(f"{name}: no name to show")
-        for mode in ("light", "dark"):
-            t = p.get(mode)
-            if not isinstance(t, dict) or set(t) != set(TOKENS):
-                found.append(f"{name}/{mode}: must say exactly {', '.join(TOKENS)}")
-                continue
-            try:
-                accent = t["accent"]
-                lightness_of = lightness(accent)
-                for token in TOKENS:
-                    rgb(t[token])
-            except ValueError as e:
-                found.append(f"{name}/{mode}: {e}")
-                continue
-            if lightness_of < LIGHTNESS_MARGIN or lightness_of > 100 - LIGHTNESS_MARGIN:
-                found.append(f"{name}/{mode}: accent {accent} is too close to black or white "
-                             f"(L* {lightness_of:.0f})")
-            apart = hue_apart(accent, COMMUNE_ACCENT[mode])
-            if apart < HUE_APART:
-                found.append(f"{name}/{mode}: accent {accent} is {apart:.0f} degrees from the "
-                             f"commune's green, {HUE_APART:.0f} at least")
-            ratio = contrast(t["on"], accent)
-            if ratio < CONTRAST:
-                found.append(f"{name}/{mode}: the word on the accent reads {ratio:.2f}:1, "
-                             f"{CONTRAST}:1 at least")
+        found += palette_problems(p, seen)
     return found
 
 

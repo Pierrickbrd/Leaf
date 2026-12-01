@@ -31,6 +31,8 @@
 // trying an address this device is not linked to yet must not change the pin every request
 // on screen is held to.
 
+#include "Server.h"
+
 #include <QDeadlineTimer>
 #include <QNetworkAccessManager>
 #include <QObject>
@@ -44,27 +46,20 @@ struct IssuedCode;
 }
 class Linking;
 class QNetworkReply;
-class Server;
 class Settings;
 
-class Bond : public QObject
+/// The tab's fixed words, held by the object the tab is named after: `Bond.title`.
+///
+/// A layer of `Bond` and not a class of its own for QML — the three that make it up are one
+/// object to the screen, and the screen reads every word as `Bond.…`. Eighteen lines of French
+/// that depend on nothing the class holds were counted among the methods of one that holds a
+/// pending request, a pin and a countdown — Sonar's `cpp:S1448`, sixty-three against the
+/// thirty-five it allows.
+class BondWords : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
+    QML_ANONYMOUS
 
-    /// What went wrong, or what is happening — a refusal, a sentence from `Settings`. Empty
-    /// when there is nothing to say.
-    Q_PROPERTY(QString sentence READ sentence NOTIFY changed)
-    /// A rename, a move or an unlink is on its way; the others wait for it.
-    Q_PROPERTY(bool busy READ busy NOTIFY changed)
-    /// Where the library is, as this device reaches it.
-    Q_PROPERTY(QString address READ address NOTIFY changed)
-    Q_PROPERTY(QString deviceName READ deviceName NOTIFY changed)
-    /// « 22 octobre 2026 », or empty when this device was configured by hand.
-    Q_PROPERTY(QString linkedOn READ linkedOn NOTIFY changed)
-
-    // The tab's own words, held by the object the tab is named after.
     Q_PROPERTY(QString title READ title CONSTANT)
     Q_PROPERTY(QString deviceLabel READ deviceLabel CONSTANT)
     Q_PROPERTY(QString linkedLabel READ linkedLabel CONSTANT)
@@ -74,11 +69,47 @@ class Bond : public QObject
     Q_PROPERTY(QString moveAction READ moveAction CONSTANT)
     Q_PROPERTY(QString unlinkLabel READ unlinkLabel CONSTANT)
     Q_PROPERTY(QString unlinkQuestion READ unlinkQuestion CONSTANT)
-    Q_PROPERTY(QString unlinkWhat READ unlinkWhat NOTIFY changed)
     Q_PROPERTY(QString unlinkComeBack READ unlinkComeBack CONSTANT)
-    Q_PROPERTY(QString unlinkIfSilent READ unlinkIfSilent NOTIFY changed)
     Q_PROPERTY(QString unlinkGo READ unlinkGo CONSTANT)
     Q_PROPERTY(QString cancelLabel READ cancelLabel CONSTANT)
+    Q_PROPERTY(QString relayLabel READ relayLabel CONSTANT)
+    Q_PROPERTY(QString relayIntro READ relayIntro CONSTANT)
+    Q_PROPERTY(QString copyLabel READ copyLabel CONSTANT)
+    Q_PROPERTY(QString copiedLabel READ copiedLabel CONSTANT)
+    Q_PROPERTY(QString anotherLinkLabel READ anotherLinkLabel CONSTANT)
+    Q_PROPERTY(QString closeLabel READ closeLabel CONSTANT)
+
+public:
+    using QObject::QObject;
+
+    QString title() const;
+    QString deviceLabel() const;
+    QString linkedLabel() const;
+    QString renameLabel() const;
+    QString moveLabel() const;
+    QString movePlaceholder() const;
+    QString moveAction() const;
+    QString unlinkLabel() const;
+    QString unlinkQuestion() const;
+    QString unlinkComeBack() const;
+    QString unlinkGo() const;
+    QString cancelLabel() const;
+    QString relayLabel() const;
+    QString relayIntro() const;
+    QString copyLabel() const;
+    QString copiedLabel() const;
+    QString anotherLinkLabel() const;
+    QString closeLabel() const;
+};
+
+/// The relay: a code asked of the server, the link to it shown, and followed until used.
+///
+/// Everything it needs of the rest is the server, and nothing of it is needed by the rest but
+/// to let go of it when the library is — which is what made it a layer of its own.
+class BondRelay : public BondWords
+{
+    Q_OBJECT
+    QML_ANONYMOUS
 
     /// The link another device opens to link itself, while its code is good; empty before
     /// it is made, once it is used, once it has run out, and once the panel is closed.
@@ -95,41 +126,9 @@ class Bond : public QObject
     /// « Valable encore 9:42 · une seule fois », and « PC du salon relié ».
     Q_PROPERTY(QString relayTimeLeft READ relayTimeLeft NOTIFY relayChanged)
     Q_PROPERTY(QString relayedSaid READ relayedSaid NOTIFY relayChanged)
-    Q_PROPERTY(QString relayLabel READ relayLabel CONSTANT)
-    Q_PROPERTY(QString relayIntro READ relayIntro CONSTANT)
-    Q_PROPERTY(QString copyLabel READ copyLabel CONSTANT)
-    Q_PROPERTY(QString copiedLabel READ copiedLabel CONSTANT)
-    Q_PROPERTY(QString anotherLinkLabel READ anotherLinkLabel CONSTANT)
-    Q_PROPERTY(QString closeLabel READ closeLabel CONSTANT)
 
 public:
-    /// `linking` is told when the link is undone, so the screen it drives opens empty rather
-    /// than on the link this device was made with. Null in a test that does not look at it.
-    Bond(Settings *settings, Server *server, Linking *linking, QObject *parent = nullptr);
-
-    /// Built by the engine from the `Settings`, `Server` and `Linking` singletons.
-    static Bond *create(QQmlEngine *engine, QJSEngine *);
-
-    QString sentence() const { return m_sentence; }
-    bool busy() const { return m_busy; }
-    QString address() const;
-    QString deviceName() const;
-    QString linkedOn() const;
-
-    QString title() const;
-    QString deviceLabel() const;
-    QString linkedLabel() const;
-    QString renameLabel() const;
-    QString moveLabel() const;
-    QString movePlaceholder() const;
-    QString moveAction() const;
-    QString unlinkLabel() const;
-    QString unlinkQuestion() const;
-    QString unlinkWhat() const;
-    QString unlinkComeBack() const;
-    QString unlinkIfSilent() const;
-    QString unlinkGo() const;
-    QString cancelLabel() const;
+    explicit BondRelay(Server *server, QObject *parent = nullptr);
 
     QString relayLink() const { return m_relayLink; }
     int relaySeconds() const { return m_relaySeconds; }
@@ -138,21 +137,7 @@ public:
     QString relaySameNetwork() const;
     QString relayTimeLeft() const;
     QString relayedSaid() const;
-    QString relayLabel() const;
-    QString relayIntro() const;
-    QString copyLabel() const;
-    QString copiedLabel() const;
-    QString anotherLinkLabel() const;
-    QString closeLabel() const;
 
-    /// Asks the server for the name, and keeps the one it answers with.
-    Q_INVOKABLE void rename(const QString &name);
-    /// Tries the key at `address` and writes it only if it is accepted there.
-    Q_INVOKABLE void move(const QString &address);
-    /// Takes the key off the server, then forgets the library here — whatever the server said.
-    Q_INVOKABLE void unlink();
-    /// Lets go of the sentence, when the tab is left: it was about what was done there.
-    Q_INVOKABLE void clearSentence();
     /// Asks the server for a code, and shows the link to it.
     Q_INVOKABLE void relay();
     /// The panel is closed: a code still waiting is withdrawn, and everything about it goes.
@@ -161,32 +146,27 @@ public:
     Q_INVOKABLE void copyRelay() const;
 
 signals:
-    void changed();
-    /// The library is forgotten: the link screen is what shows now.
-    void unlinked();
-    /// The library answers at another address now: whatever was asked of the old one is
-    /// worth asking again.
-    void moved();
     void relayChanged();
     /// The server refused a code because nobody else reaches it: what the tab offers was
     /// decided on an older answer, and is worth asking again.
     void nobodyElseReaches();
 
+protected:
+    /// Lets go of the code and of whom it served, nothing sent: the library is gone, and the
+    /// key that would ask the server goes with it.
+    void dropRelay();
+    Server *server() const { return m_server; }
+
 private:
-    /// A `403 unknown key`, from any request `Server` made.
-    void revoked();
-    void tried(QNetworkReply *reply, const QString &address);
-    /// Lets go of the address being tried, without a word.
-    void drop();
-    /// Forgets the library, and opens the link screen saying `why`. False when `Settings`
-    /// refused, and then `trouble` has said why.
-    bool forget(const QString &why);
-    void say(const QString &sentence);
-    void setBusy(bool busy);
+    QPointer<Server> m_server;
     /// The server's answer to `POST /link/codes`.
+    void relayAnswered(const Server::Answer &answer);
+    /// The code `POST /link/codes` made, once its answer was read.
     void issued(const Api::IssuedCode &code);
     /// Asks whether the code has been used, unless the last question is still out.
     void follow();
+    /// The server's answer to the question whether the code with this `id` has been used.
+    void followed(const Server::Answer &answer, const QString &id);
     /// Counts the second down, and lets the link go when there are none left.
     void tick();
     /// Takes the code back on the server. Its answer changes nothing here: the link is
@@ -195,22 +175,6 @@ private:
     void withdraw(const QString &id);
     /// Lets go of the code and its link here, saying `why`; nothing is sent.
     void endRelay(const QString &why);
-
-    Settings *m_settings;
-    QPointer<Server> m_server;
-    QPointer<Linking> m_linking;
-    QNetworkAccessManager m_network;
-    QPointer<QNetworkReply> m_trying;
-    /// The pin the address being tried is held to: the one this device was linked to.
-    QString m_pin;
-    /// The pin to keep once the address is accepted — the same one, or empty when an
-    /// authority vouched for the certificate presented there instead.
-    QString m_newPin;
-    QString m_sentence;
-    bool m_busy = false;
-    /// Said once, not at every refused request: an environment-set key refused by the server
-    /// stays refused for the run.
-    bool m_toldTheEnvironment = false;
 
     /// The code being relayed, as the server names it to follow or withdraw it — not the
     /// code itself, which lives only inside `m_relayLink`.
@@ -231,4 +195,89 @@ private:
     bool m_relayWithdrawn = false;
     /// A `GET /link/codes/{id}` is out: the next tick does not ask a second time.
     bool m_relayFollowing = false;
+};
+
+class Bond : public BondRelay
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    /// What went wrong, or what is happening — a refusal, a sentence from `Settings`. Empty
+    /// when there is nothing to say.
+    Q_PROPERTY(QString sentence READ sentence NOTIFY changed)
+    /// A rename, a move or an unlink is on its way; the others wait for it.
+    Q_PROPERTY(bool busy READ busy NOTIFY changed)
+    /// Where the library is, as this device reaches it.
+    Q_PROPERTY(QString address READ address NOTIFY changed)
+    Q_PROPERTY(QString deviceName READ deviceName NOTIFY changed)
+    /// « 22 octobre 2026 », or empty when this device was configured by hand.
+    Q_PROPERTY(QString linkedOn READ linkedOn NOTIFY changed)
+
+    // The two of the tab's words that name this device, and so move with it.
+    Q_PROPERTY(QString unlinkWhat READ unlinkWhat NOTIFY changed)
+    Q_PROPERTY(QString unlinkIfSilent READ unlinkIfSilent NOTIFY changed)
+
+public:
+    /// `linking` is told when the link is undone, so the screen it drives opens empty rather
+    /// than on the link this device was made with. Null in a test that does not look at it.
+    Bond(Settings *settings, Server *server, Linking *linking, QObject *parent = nullptr);
+
+    /// Built by the engine from the `Settings`, `Server` and `Linking` singletons.
+    static Bond *create(QQmlEngine *engine, QJSEngine *);
+
+    QString sentence() const { return m_sentence; }
+    bool busy() const { return m_busy; }
+    QString address() const;
+    QString deviceName() const;
+    QString linkedOn() const;
+
+    QString unlinkWhat() const;
+    QString unlinkIfSilent() const;
+
+    /// Asks the server for the name, and keeps the one it answers with.
+    Q_INVOKABLE void rename(const QString &name);
+    /// Tries the key at `address` and writes it only if it is accepted there.
+    Q_INVOKABLE void move(const QString &address);
+    /// Takes the key off the server, then forgets the library here — whatever the server said.
+    Q_INVOKABLE void unlink();
+    /// Lets go of the sentence, when the tab is left: it was about what was done there.
+    Q_INVOKABLE void clearSentence();
+
+signals:
+    void changed();
+    /// The library is forgotten: the link screen is what shows now.
+    void unlinked();
+    /// The library answers at another address now: whatever was asked of the old one is
+    /// worth asking again.
+    void moved();
+
+private:
+    /// A `403 unknown key`, from any request `Server` made.
+    void revoked();
+    void tried(QNetworkReply *reply, const QString &address);
+    /// Lets go of the address being tried, without a word.
+    void drop();
+    /// Forgets the library, and opens the link screen saying `why`. False when `Settings`
+    /// refused, and then `trouble` has said why.
+    bool forget(const QString &why);
+    void say(const QString &sentence);
+    void setBusy(bool busy);
+    /// The server's answer to `PATCH /device`, which asked for the name `wanted`.
+    void renamed(const Server::Answer &answer, const QString &wanted);
+
+    Settings *m_settings;
+    QPointer<Linking> m_linking;
+    QNetworkAccessManager m_network;
+    QPointer<QNetworkReply> m_trying;
+    /// The pin the address being tried is held to: the one this device was linked to.
+    QString m_pin;
+    /// The pin to keep once the address is accepted — the same one, or empty when an
+    /// authority vouched for the certificate presented there instead.
+    QString m_newPin;
+    QString m_sentence;
+    bool m_busy = false;
+    /// Said once, not at every refused request: an environment-set key refused by the server
+    /// stays refused for the run.
+    bool m_toldTheEnvironment = false;
 };

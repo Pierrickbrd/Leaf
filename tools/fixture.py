@@ -11,6 +11,7 @@ edition, chapter markers, an arc, a file waiting in the drop.
 import json
 import os
 import sys
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -98,13 +99,18 @@ def main(root: Path) -> None:
 
 
 def target(argument: str) -> Path:
-    """The folder to fill, resolved and checked before anything is made under it: a path
-    that names a file, or one that climbs out of where it says it is, is refused here and
-    not discovered halfway through writing a library."""
-    root = Path(os.path.realpath(argument))
-    if root.exists() and not root.is_dir():
+    """The folder to fill, resolved and checked before anything is made under it: it has to sit
+    in the system's temporary folder, in the CI runner's, or under the folder the script was run
+    from, and not be a file. A fixture is a throwaway library; a path that climbs out of
+    those is a typing mistake that would have filled somebody's real folder."""
+    root = os.path.realpath(argument)
+    bases = [tempfile.gettempdir(), os.getcwd(), os.environ.get("RUNNER_TEMP", "")]
+    allowed = [os.path.realpath(base) for base in bases if base]
+    if not any(root == base or root.startswith(base + os.sep) for base in allowed):
+        raise SystemExit(f"{argument}: not inside a temporary or working folder")
+    if os.path.exists(root) and not os.path.isdir(root):
         raise SystemExit(f"{argument}: not a folder")
-    return root
+    return Path(root)
 
 
 if __name__ == "__main__":

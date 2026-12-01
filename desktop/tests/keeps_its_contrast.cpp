@@ -13,6 +13,7 @@
 #include <QPalette>
 #include <QSet>
 #include <QSignalSpy>
+#include <QWindow>
 #include <QTest>
 
 #include <cmath>
@@ -61,8 +62,11 @@ private:
     static QMap<QString, QColor> colours(const Theme &theme)
     {
         QMap<QString, QColor> found;
+        // From the first property and not from `propertyOffset()`: the tokens live in
+        // `ThemeColours`, one layer under `Theme`, and an offset would walk only what `Theme`
+        // itself adds. The properties of `QObject` are not colours and are passed over.
         const QMetaObject *meta = theme.metaObject();
-        for (int i = meta->propertyOffset(); i < meta->propertyCount(); ++i) {
+        for (int i = 0; i < meta->propertyCount(); ++i) {
             const QMetaProperty property = meta->property(i);
             if (property.metaType().id() == QMetaType::QColor)
                 found.insert(QString::fromUtf8(property.name()),
@@ -350,6 +354,17 @@ private slots:
         Theme theme;
         QCOMPARE(theme.displayFamily(), Fonts::display());
         QCOMPARE(theme.textFamily(), Fonts::text());
+    }
+    /// `hairOf` turns a window's pixel ratio into the width of one device pixel. A window
+    /// at 1,5 draws its hairlines 0,667 wide; anything that is not a window — QML hands over
+    /// an empty value before the first one exists — must still answer a usable width, not 0.
+    void a_hairline_is_one_device_pixel_wide()
+    {
+        Theme theme;
+        QWindow window;
+        QCOMPARE(theme.hairOf(QVariant::fromValue<QObject *>(&window)),
+                 1.0 / window.devicePixelRatio());
+        QCOMPARE(theme.hairOf(QVariant()), 1.0);
     }
 };
 

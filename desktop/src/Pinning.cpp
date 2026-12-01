@@ -70,7 +70,7 @@ QString Pinning::fingerprint(const QSslCertificate &certificate)
         QCryptographicHash::hash(certificate.toDer(), QCryptographicHash::Sha256).toHex());
 }
 
-void Pinning::guard(QNetworkAccessManager &manager, std::function<QString()> expected)
+void Pinning::guard(const QNetworkAccessManager &manager, std::function<QString()> expected)
 {
     // Shared by the two connections below, so `expected` is written once.
     const auto pin = std::make_shared<const std::function<QString()>>(std::move(expected));
@@ -100,8 +100,7 @@ void Pinning::guard(QNetworkAccessManager &manager, std::function<QString()> exp
     QObject::connect(
         &manager, &QNetworkAccessManager::encrypted, &manager,
         [pin](QNetworkReply *reply) {
-            const QString wanted = (*pin)();
-            if (wanted.isEmpty() || presents(reply, wanted)) {
+            if (const QString wanted = (*pin)(); wanted.isEmpty() || presents(reply, wanted)) {
                 return;
             }
             refuse(reply);

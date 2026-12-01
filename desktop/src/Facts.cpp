@@ -676,15 +676,10 @@ private:
         return sheet;
     }
 
-    static Sheet volumeSheet(const Reading &file)
+    /// The number of a volume or a chapter: what its `entry.json` says, else its ComicInfo's
+    /// (a volume only), else what its name makes of it — and flagged as a guess in that case.
+    static Field numberOfEntry(const Reading &file, const Sheet &sheet, bool chapter)
     {
-        // A chapter when its `entry.json` says so, or when its name does — the server's
-        // `entry_kind`, which reads both.
-        const bool chapter =
-            file.own.value(u"type"_s).toString().compare(u"CHAPTER"_s, Qt::CaseInsensitive) == 0 ||
-            Manifest::levelOf(file.fileName) == Level::Chapter;
-        Sheet sheet = described(file, chapter ? Level::Chapter : Level::Volume);
-
         Field number = fieldNamed(u"number"_s, Weight::Required);
         // A double only: a number written as a string is not the server's `number` either,
         // and taking it would announce a volume the server then files without one.
@@ -701,7 +696,19 @@ private:
                     guessed(number, *fromName, file.fileName);
             }
         }
-        sheet.fields << number;
+        return number;
+    }
+
+    static Sheet volumeSheet(const Reading &file)
+    {
+        // A chapter when its `entry.json` says so, or when its name does — the server's
+        // `entry_kind`, which reads both.
+        const bool chapter =
+            file.own.value(u"type"_s).toString().compare(u"CHAPTER"_s, Qt::CaseInsensitive) == 0 ||
+            Manifest::levelOf(file.fileName) == Level::Chapter;
+        Sheet sheet = described(file, chapter ? Level::Chapter : Level::Volume);
+
+        sheet.fields << numberOfEntry(file, sheet, chapter);
         // Unreadable: a number from the name and nothing else, since nothing else was read.
         if (!sheet.trouble.isEmpty())
             return sheet;
@@ -1279,7 +1286,7 @@ bool lacks(const Sheet &sheet, const Field &field)
 
 int lacking(const Sheet &sheet)
 {
-    int count = int(std::ranges::count_if(sheet.fields, [&sheet](const Field &field) {
+    auto count = int(std::ranges::count_if(sheet.fields, [&sheet](const Field &field) {
         // Counted on the series, once: forty-one volumes drawn by nobody are one value to type.
         if (isCredited(sheet) && (field.key == u"authors"_s || field.key == u"artists"_s))
             return false;

@@ -10,11 +10,14 @@
 #include <QQmlEngine>
 #include <QString>
 
-class LibraryCaptions final : public QObject
+/// The first layer of the captions: the sealed common library, the opening, and the first
+/// sentences of the personal one — its label, its password and its making. Three classes and
+/// not one because QML reads fifty-seven sentences from here and a class of that many getters
+/// is past what `cpp:S1448` lets one hold; the split is by what a window says, not by size.
+class SealedCaptions : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
+    QML_ANONYMOUS
 
     Q_PROPERTY(QString sealedTitle READ sealedTitle CONSTANT)
     Q_PROPERTY(QString sealedForThePrincipal READ sealedForThePrincipal CONSTANT)
@@ -36,6 +39,39 @@ class LibraryCaptions final : public QObject
     Q_PROPERTY(QString createBody READ createBody CONSTANT)
     Q_PROPERTY(QString colourHeading READ colourHeading CONSTANT)
     Q_PROPERTY(QString createAction READ createAction CONSTANT)
+
+public:
+    using QObject::QObject;
+
+    QString sealedTitle() const;
+    QString sealedForThePrincipal() const;
+    QString sealedForAReader() const;
+    QString recoveryKeyField() const;
+    QString recoveryKeyHint() const;
+    QString openTheLibrary() const;
+    QString openingTitle() const;
+    QString openingBody() const;
+    QString personalLabel() const;
+    QString personalTip() const;
+    QString personalPasswordTitle() const;
+    QString personalPasswordBody() const;
+    QString passwordField() const;
+    QString passwordAgainField() const;
+    QString passwordsDiffer() const;
+    QString forgotPassword() const;
+    QString createTitle() const;
+    QString createBody() const;
+    QString colourHeading() const;
+    QString createAction() const;
+};
+
+/// The second layer: the recovery key, a forgotten or changed password, the deletion, and the
+/// three states a personal library is shown in.
+class KeyCaptions : public SealedCaptions
+{
+    Q_OBJECT
+    QML_ANONYMOUS
+
     Q_PROPERTY(QString keyTitle READ keyTitle CONSTANT)
     Q_PROPERTY(QString keyBody READ keyBody CONSTANT)
     Q_PROPERTY(QString keyNoted READ keyNoted CONSTANT)
@@ -56,50 +92,10 @@ class LibraryCaptions final : public QObject
     Q_PROPERTY(QString stateOpen READ stateOpen CONSTANT)
     Q_PROPERTY(QString stateLocked READ stateLocked CONSTANT)
     Q_PROPERTY(QString stateAbsent READ stateAbsent CONSTANT)
-    Q_PROPERTY(QString lockAfterIdle READ lockAfterIdle CONSTANT)
-    Q_PROPERTY(QString lockNow READ lockNow CONSTANT)
-    Q_PROPERTY(QString leaveTitle READ leaveTitle CONSTANT)
-    Q_PROPERTY(QString leaveBody READ leaveBody CONSTANT)
-    Q_PROPERTY(QString leaveStay READ leaveStay CONSTANT)
-    Q_PROPERTY(QString leaveGo READ leaveGo CONSTANT)
-    Q_PROPERTY(QString importIntoCommon READ importIntoCommon CONSTANT)
-    Q_PROPERTY(QString importIntoPersonal READ importIntoPersonal CONSTANT)
-    Q_PROPERTY(QString emptyPersonalTitle READ emptyPersonalTitle CONSTANT)
-    Q_PROPERTY(QString emptyPersonalBody READ emptyPersonalBody CONSTANT)
-    Q_PROPERTY(QString emptyPersonalAction READ emptyPersonalAction CONSTANT)
-    Q_PROPERTY(QString personalCreated READ personalCreated CONSTANT)
-    Q_PROPERTY(QString personalCreatedDetail READ personalCreatedDetail CONSTANT)
-    Q_PROPERTY(QString personalLockedIdle READ personalLockedIdle CONSTANT)
-    Q_PROPERTY(QString personalLockedIdleDetail READ personalLockedIdleDetail CONSTANT)
-    Q_PROPERTY(QString reopen READ reopen CONSTANT)
-    Q_PROPERTY(QString personalShortcut READ personalShortcut CONSTANT)
 
 public:
-    explicit LibraryCaptions(QObject *parent = nullptr) : QObject(parent) {}
+    using SealedCaptions::SealedCaptions;
 
-    static LibraryCaptions *create(QQmlEngine *, QJSEngine *) { return new LibraryCaptions; }
-
-    QString sealedTitle() const;
-    QString sealedForThePrincipal() const;
-    QString sealedForAReader() const;
-    QString recoveryKeyField() const;
-    QString recoveryKeyHint() const;
-    QString openTheLibrary() const;
-    QString openingTitle() const;
-    QString openingBody() const;
-
-    QString personalLabel() const;
-    QString personalTip() const;
-    QString personalPasswordTitle() const;
-    QString personalPasswordBody() const;
-    QString passwordField() const;
-    QString passwordAgainField() const;
-    QString passwordsDiffer() const;
-    QString forgotPassword() const;
-    QString createTitle() const;
-    QString createBody() const;
-    QString colourHeading() const;
-    QString createAction() const;
     QString keyTitle() const;
     QString keyBody() const;
     QString keyNoted() const;
@@ -120,6 +116,37 @@ public:
     QString stateOpen() const;
     QString stateLocked() const;
     QString stateAbsent() const;
+};
+
+class LibraryCaptions final : public KeyCaptions
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    Q_PROPERTY(QString lockAfterIdle READ lockAfterIdle CONSTANT)
+    Q_PROPERTY(QString lockNow READ lockNow CONSTANT)
+    Q_PROPERTY(QString leaveTitle READ leaveTitle CONSTANT)
+    Q_PROPERTY(QString leaveBody READ leaveBody CONSTANT)
+    Q_PROPERTY(QString leaveStay READ leaveStay CONSTANT)
+    Q_PROPERTY(QString leaveGo READ leaveGo CONSTANT)
+    Q_PROPERTY(QString importIntoCommon READ importIntoCommon CONSTANT)
+    Q_PROPERTY(QString importIntoPersonal READ importIntoPersonal CONSTANT)
+    Q_PROPERTY(QString emptyPersonalTitle READ emptyPersonalTitle CONSTANT)
+    Q_PROPERTY(QString emptyPersonalBody READ emptyPersonalBody CONSTANT)
+    Q_PROPERTY(QString emptyPersonalAction READ emptyPersonalAction CONSTANT)
+    Q_PROPERTY(QString personalCreated READ personalCreated CONSTANT)
+    Q_PROPERTY(QString personalCreatedDetail READ personalCreatedDetail CONSTANT)
+    Q_PROPERTY(QString personalLockedIdle READ personalLockedIdle CONSTANT)
+    Q_PROPERTY(QString personalLockedIdleDetail READ personalLockedIdleDetail CONSTANT)
+    Q_PROPERTY(QString reopen READ reopen CONSTANT)
+    Q_PROPERTY(QString personalShortcut READ personalShortcut CONSTANT)
+
+public:
+    using KeyCaptions::KeyCaptions;
+
+    static LibraryCaptions *create(QQmlEngine *, QJSEngine *);
+
     QString lockAfterIdle() const;
     QString lockNow() const;
     QString leaveTitle() const;

@@ -72,7 +72,7 @@ void QrCode::paint(QPainter *painter)
     // Whole pixels a module, so that every module is the same width: a code drawn at
     // fractional sizes has columns a pixel apart in width, and some phones miss them.
     const int across = m_modules.size + 2 * QrImage::QuietZone;
-    const int side = static_cast<int>(qMin(width(), height()));
+    const auto side = static_cast<int>(qMin(width(), height()));
     const int pixels = qMax(1, side / across);
     const int origin = (side - across * pixels) / 2 + QrImage::QuietZone * pixels;
     for (int y = 0; y < m_modules.size; ++y) {

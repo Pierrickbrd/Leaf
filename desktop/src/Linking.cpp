@@ -32,13 +32,61 @@ bool sameLink(const std::optional<Link> &one, const Link &other)
 
 } // namespace
 
-Linking::Linking(Settings *settings, QObject *parent)
-    : QObject(parent), m_settings(settings), m_name(QSysInfo::machineHostName())
+Courier::Courier()
 {
     // Asked at each handshake rather than copied: the pin is the link's, and it changes with
     // the link offered.
     Pinning::guard(m_network, [this] { return m_pin; });
+}
 
+Courier::~Courier() = default;
+
+bool Courier::holds(const QNetworkReply *reply) const
+{
+    return reply == m_reply;
+}
+
+QNetworkReply *Courier::send(const Link &to, const QByteArray &verb, const QString &path,
+                             const QByteArray &body, const QObject *listener)
+{
+    drop(listener);
+    QUrl url = to.address;
+    url.setPath(path);
+    QNetworkRequest request = Pinning::request(url);
+    // A redirect is not followed: the code goes to the address the link names and to no
+    // other, whatever that address answers.
+    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                         QNetworkRequest::ManualRedirectPolicy);
+    request.setTransferTimeout(Patience);
+    if (verb == "POST") {
+        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json"_ba);
+    }
+    m_pin = to.fingerprint;
+    // After `drop`, so the only reply it could cancel is already let go; and before the new
+    // request, which must not ride a connection judged against another link's pin.
+    Pinning::renew(m_network, m_pin);
+    m_reply = verb == "GET" ? m_network.get(request)
+                            : m_network.sendCustomRequest(request, verb, body);
+    return m_reply;
+}
+
+void Courier::drop(const QObject *listener)
+{
+    if (!m_reply) {
+        return;
+    }
+    // Disconnected before it is aborted: an aborted reply finishes on the spot, and its
+    // « Operation canceled » would read as the address not answering.
+    QNetworkReply *going = m_reply;
+    m_reply = nullptr;
+    going->disconnect(listener);
+    going->abort();
+    going->deleteLater();
+}
+
+Linking::Linking(Settings *settings, QObject *parent)
+    : LinkingWords(parent), m_settings(settings)
+{
     // The key is stored once `Settings` says so, and not when it was handed over: the keyring
     // answers later, and may refuse, and so may the file.
     connect(settings, &Settings::changed, this, [this] {
@@ -95,32 +143,32 @@ bool Linking::canLink() const
            && !m_name.trimmed().isEmpty();
 }
 
-QString Linking::title() const
+QString LinkingWords::title() const
 {
     return Words::noLibraryLinked();
 }
 
-QString Linking::intro() const
+QString LinkingWords::intro() const
 {
     return Words::linkIntro();
 }
 
-QString Linking::linkField() const
+QString LinkingWords::linkField() const
 {
     return Words::linkField();
 }
 
-QString Linking::linkPlaceholder() const
+QString LinkingWords::linkPlaceholder() const
 {
     return Words::linkPlaceholder();
 }
 
-QString Linking::nameField() const
+QString LinkingWords::nameField() const
 {
     return Words::deviceNameField();
 }
 
-QString Linking::nameHelp() const
+QString LinkingWords::nameHelp() const
 {
     return Words::deviceNameHelp();
 }
@@ -139,7 +187,7 @@ void Linking::offer(const QString &typed)
     m_typed = typed;
 
     if (typed.trimmed().isEmpty()) {
-        drop();
+        m_courier.drop(this);
         m_link.reset();
         m_key.reset();
         m_found.clear();
@@ -150,7 +198,7 @@ void Linking::offer(const QString &typed)
 
     const std::optional<Link> read = Link::read(typed);
     if (!read) {
-        drop();
+        m_courier.drop(this);
         m_link.reset();
         m_key.reset();
         m_found.clear();
@@ -212,7 +260,7 @@ void Linking::arrive(const QString &link)
 
 void Linking::startOver(const QString &why)
 {
-    drop();
+    m_courier.drop(this);
     m_link.reset();
     m_key.reset();
     m_storing = false;
@@ -253,14 +301,14 @@ void Linking::check()
     m_found.clear();
     m_detail.clear();
     become(Stage::Checking, Words::lookingForTheLibrary());
-    QNetworkReply *reply = send("GET", u"/health"_s, {});
+    QNetworkReply *reply = m_courier.send(*m_link, "GET", u"/health"_s, {}, this);
     connect(reply, &QNetworkReply::finished, this, [this, reply] { heard(reply); });
 }
 
 void Linking::heard(QNetworkReply *reply)
 {
     reply->deleteLater();
-    if (reply != m_reply) {
+    if (!m_courier.holds(reply)) {
         return;
     }
     // Refused for its certificate — the pinned one, or with no pin the system's — is not an
@@ -299,20 +347,21 @@ void Linking::link()
                                           })
                                 .toJson(QJsonDocument::Compact);
     become(Stage::Sending);
-    QNetworkReply *reply = send("POST", u"/link"_s, body);
+    QNetworkReply *reply = m_courier.send(*m_link, "POST", u"/link"_s, body, this);
     connect(reply, &QNetworkReply::finished, this, [this, reply] { answered(reply); });
 }
 
 void Linking::answered(QNetworkReply *reply)
 {
+    using enum Stage;
     reply->deleteLater();
-    if (reply != m_reply) {
+    if (!m_courier.holds(reply)) {
         return;
     }
     if (Pinning::mismatched(reply) || reply->error() == QNetworkReply::SslHandshakeFailedError) {
         m_found.clear();
         m_detail.clear();
-        become(Stage::Mismatch, Words::certificateMismatch());
+        become(Mismatch, Words::certificateMismatch());
         return;
     }
     const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
@@ -321,7 +370,7 @@ void Linking::answered(QNetworkReply *reply)
     case 201: {
         const Api::Read<Api::Linked> said = Api::linked(body);
         if (!said.ok()) {
-            become(Stage::Found, Words::unreadableAnswer());
+            become(Found, Words::unreadableAnswer());
             return;
         }
         m_key = said.value->key;
@@ -330,17 +379,17 @@ void Linking::answered(QNetworkReply *reply)
         return;
     }
     case 409:
-        become(Stage::NameTaken,
+        become(NameTaken,
                Words::nameTaken(body.value(u"name"_s).toString(m_name.trimmed())));
         return;
     case 410:
-        become(Stage::CodeNotValid, Words::linkNoLongerValid());
+        become(CodeNotValid, Words::linkNoLongerValid());
         return;
     case 400:
-        become(Stage::Found, Words::nameNotAccepted());
+        become(Found, Words::nameNotAccepted());
         return;
     case 429:
-        become(Stage::Found,
+        become(Found,
                Words::tooManyTries(QString::fromUtf8(reply->rawHeader("Retry-After"))));
         return;
     case 0:
@@ -348,10 +397,10 @@ void Linking::answered(QNetworkReply *reply)
         // link may be offered again once the address answers.
         m_found.clear();
         m_detail.clear();
-        become(Stage::Unreachable, Words::noLibraryAnswers());
+        become(Unreachable, Words::noLibraryAnswers());
         return;
     default:
-        become(Stage::Found,
+        become(Found,
                Words::serverAnswered(status, body.value(u"error"_s).toString()));
         return;
     }
@@ -365,44 +414,6 @@ void Linking::store()
     // `Settings` keeps is the one this device has just seen the server present.
     m_settings->remember(m_link->address, m_link->fingerprint, *m_key, m_linkedName,
                          QDateTime::currentDateTimeUtc());
-}
-
-QNetworkReply *Linking::send(const QByteArray &verb, const QString &path,
-                             const QByteArray &body)
-{
-    drop();
-    QUrl url = m_link->address;
-    url.setPath(path);
-    QNetworkRequest request = Pinning::request(url);
-    // A redirect is not followed: the code goes to the address the link names and to no
-    // other, whatever that address answers.
-    request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
-                         QNetworkRequest::ManualRedirectPolicy);
-    request.setTransferTimeout(Patience);
-    if (verb == "POST") {
-        request.setHeader(QNetworkRequest::ContentTypeHeader, "application/json"_ba);
-    }
-    m_pin = m_link->fingerprint;
-    // After `drop`, so the only reply it could cancel is already let go; and before the new
-    // request, which must not ride a connection judged against another link's pin.
-    Pinning::renew(m_network, m_pin);
-    m_reply = verb == "GET" ? m_network.get(request)
-                            : m_network.sendCustomRequest(request, verb, body);
-    return m_reply;
-}
-
-void Linking::drop()
-{
-    if (!m_reply) {
-        return;
-    }
-    // Disconnected before it is aborted: an aborted reply finishes on the spot, and its
-    // « Operation canceled » would read as the address not answering.
-    QNetworkReply *going = m_reply;
-    m_reply = nullptr;
-    going->disconnect(this);
-    going->abort();
-    going->deleteLater();
 }
 
 void Linking::become(Stage stage, const QString &sentence)

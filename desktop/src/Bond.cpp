@@ -66,7 +66,7 @@ QString codePath(const QString &id)
 } // namespace
 
 Bond::Bond(Settings *settings, Server *server, Linking *linking, QObject *parent)
-    : QObject(parent), m_settings(settings), m_server(server), m_linking(linking)
+    : BondRelay(server, parent), m_settings(settings), m_linking(linking)
 {
     // The address, the name and the date are the settings' own; this only words them.
     connect(settings, &Settings::changed, this, &Bond::changed);
@@ -94,15 +94,18 @@ Bond::Bond(Settings *settings, Server *server, Linking *linking, QObject *parent
     // is what the key is sent under.
     connect(
         &m_network, &QNetworkAccessManager::encrypted, this,
-        [this](QNetworkReply *reply) {
+        [this](const QNetworkReply *reply) {
             m_newPin = !m_pin.isEmpty() && presented(reply) == m_pin ? m_pin : QString();
         },
         Qt::DirectConnection);
+}
 
+BondRelay::BondRelay(Server *server, QObject *parent) : BondWords(parent), m_server(server)
+{
     m_relayClock.setInterval(TickEvery);
-    connect(&m_relayClock, &QTimer::timeout, this, &Bond::tick);
+    connect(&m_relayClock, &QTimer::timeout, this, &BondRelay::tick);
     m_relayFollow.setInterval(FollowEvery);
-    connect(&m_relayFollow, &QTimer::timeout, this, &Bond::follow);
+    connect(&m_relayFollow, &QTimer::timeout, this, &BondRelay::follow);
 }
 
 Bond *Bond::create(QQmlEngine *engine, QJSEngine *)
@@ -136,47 +139,47 @@ QString Bond::linkedOn() const
     return Words::linkedOn(m_settings->linkedAt());
 }
 
-QString Bond::title() const
+QString BondWords::title() const
 {
     return Words::linkedLibrary();
 }
 
-QString Bond::deviceLabel() const
+QString BondWords::deviceLabel() const
 {
     return Words::thisDevice();
 }
 
-QString Bond::linkedLabel() const
+QString BondWords::linkedLabel() const
 {
     return Words::linkedOnLabel();
 }
 
-QString Bond::renameLabel() const
+QString BondWords::renameLabel() const
 {
     return Words::renameDevice();
 }
 
-QString Bond::moveLabel() const
+QString BondWords::moveLabel() const
 {
     return Words::changeAddress();
 }
 
-QString Bond::movePlaceholder() const
+QString BondWords::movePlaceholder() const
 {
     return Words::addressPlaceholder();
 }
 
-QString Bond::moveAction() const
+QString BondWords::moveAction() const
 {
     return Words::tryThisAddress();
 }
 
-QString Bond::unlinkLabel() const
+QString BondWords::unlinkLabel() const
 {
     return Words::unlinkDevice();
 }
 
-QString Bond::unlinkQuestion() const
+QString BondWords::unlinkQuestion() const
 {
     return Words::unlinkQuestion();
 }
@@ -186,7 +189,7 @@ QString Bond::unlinkWhat() const
     return Words::unlinkWhat(m_settings->deviceName());
 }
 
-QString Bond::unlinkComeBack() const
+QString BondWords::unlinkComeBack() const
 {
     return Words::unlinkComeBack();
 }
@@ -196,59 +199,59 @@ QString Bond::unlinkIfSilent() const
     return Words::unlinkIfSilent(m_settings->deviceName());
 }
 
-QString Bond::unlinkGo() const
+QString BondWords::unlinkGo() const
 {
     return Words::unlinkGo();
 }
 
-QString Bond::cancelLabel() const
+QString BondWords::cancelLabel() const
 {
     return Words::cancel();
 }
 
-QString Bond::relayTimeLeft() const
+QString BondRelay::relayTimeLeft() const
 {
     return m_relaySeconds > 0 ? Words::relayTimeLeft(m_relaySeconds) : QString();
 }
 
-QString Bond::relayedSaid() const
+QString BondRelay::relayedSaid() const
 {
     return m_relayed.isEmpty() ? QString() : Words::deviceRelayed(m_relayed);
 }
 
-QString Bond::relayLabel() const
+QString BondWords::relayLabel() const
 {
     return Words::relayAnother();
 }
 
-QString Bond::relayIntro() const
+QString BondWords::relayIntro() const
 {
     return Words::relayIntro();
 }
 
-QString Bond::copyLabel() const
+QString BondWords::copyLabel() const
 {
     return Words::copyTheLink();
 }
 
-QString Bond::copiedLabel() const
+QString BondWords::copiedLabel() const
 {
     return Words::linkCopied();
 }
 
-QString Bond::anotherLinkLabel() const
+QString BondWords::anotherLinkLabel() const
 {
     return Words::anotherLink();
 }
 
-QString Bond::closeLabel() const
+QString BondWords::closeLabel() const
 {
     return Words::closeThePanel();
 }
 
 void Bond::rename(const QString &name)
 {
-    if (m_busy || !m_server) {
+    if (m_busy || !server()) {
         return;
     }
     const QString wanted = name.trimmed();
@@ -263,34 +266,39 @@ void Bond::rename(const QString &name)
     setBusy(true);
     const QByteArray body =
         QJsonDocument(QJsonObject{{u"name"_s, wanted}}).toJson(QJsonDocument::Compact);
-    m_server->patch(u"/device"_s, body, this, [this, wanted](const Server::Answer &answer) {
-        m_busy = false;
-        if (answer.went()) {
-            const Api::Read<Api::Device> said = Api::device(answer.body.object());
-            if (!said.ok()) {
-                say(Words::unreadableAnswer());
-                return;
-            }
-            // Cleared first, so that a name the file would not take says so after it.
-            m_sentence.clear();
-            // The server's spelling, not the one typed: it is the one every device sees.
-            m_settings->rename(said.value->name);
-            emit changed();
-            return;
-        }
-        const QJsonObject body = answer.body.object();
-        if (answer.status == 409 && body.value(u"error"_s).toString() == u"name"_s) {
-            say(Words::nameTaken(body.value(u"name"_s).toString(wanted)));
-            return;
-        }
-        if (answer.status == 400) {
-            say(Words::nameNotAccepted());
-            return;
-        }
-        // Everything else, in the words `Server` found for it — a pin that changed under the
-        // request included, which it says without blaming the server.
-        say(answer.trouble);
+    server()->patch(u"/device"_s, body, this, [this, wanted](const Server::Answer &answer) {
+        renamed(answer, wanted);
     });
+}
+
+void Bond::renamed(const Server::Answer &answer, const QString &wanted)
+{
+    m_busy = false;
+    if (answer.went()) {
+        const Api::Read<Api::Device> said = Api::device(answer.body.object());
+        if (!said.ok()) {
+            say(Words::unreadableAnswer());
+            return;
+        }
+        // Cleared first, so that a name the file would not take says so after it.
+        m_sentence.clear();
+        // The server's spelling, not the one typed: it is the one every device sees.
+        m_settings->rename(said.value->name);
+        emit changed();
+        return;
+    }
+    if (const QJsonObject body = answer.body.object();
+        answer.status == 409 && body.value(u"error"_s).toString() == u"name"_s) {
+        say(Words::nameTaken(body.value(u"name"_s).toString(wanted)));
+        return;
+    }
+    if (answer.status == 400) {
+        say(Words::nameNotAccepted());
+        return;
+    }
+    // Everything else, in the words `Server` found for it — a pin that changed under the
+    // request included, which it says without blaming the server.
+    say(answer.trouble);
 }
 
 void Bond::move(const QString &typed)
@@ -404,14 +412,14 @@ void Bond::unlink()
         say(Words::settingsFromEnvironment());
         return;
     }
-    if (!m_server) {
+    if (!server()) {
         forget({});
         return;
     }
     setBusy(true);
     // Read now: forgetting takes the name with it, and the sentence afterwards needs it.
     const QString name = m_settings->deviceName();
-    m_server->remove(u"/device"_s, this, [this, name](const Server::Answer &answer) {
+    server()->remove(u"/device"_s, this, [this, name](const Server::Answer &answer) {
         m_busy = false;
         // Forgotten already, by `revoked`: the server answered this very request « unknown
         // key », and said so on the link screen. A second forgetting would wipe that.
@@ -482,8 +490,7 @@ bool Bond::forget(const QString &why)
     }
     // Nothing withdrawn: the key that would ask is gone, and the code dies with its ten
     // minutes. Only the panel lets go of it.
-    m_relayed.clear();
-    endRelay({});
+    dropRelay();
     m_sentence.clear();
     if (m_linking) {
         m_linking->startOver(why);
@@ -509,7 +516,7 @@ void Bond::setBusy(bool busy)
 }
 
 
-void Bond::relay()
+void BondRelay::relay()
 {
     if (!m_server || !m_relayId.isEmpty()) {
         return;
@@ -524,45 +531,49 @@ void Bond::relay()
     m_relayAsking = true;
     m_relayWithdrawn = false;
     endRelay({});
-    m_server->post(u"/link/codes"_s, "{}", this, [this](const Server::Answer &answer) {
-        m_relayAsking = false;
-        // The server knows nobody else reaches it, and the tab did not yet: said in the
-        // tab's own words rather than « 409 : unreachable », and the tab asks again.
-        if (answer.status == 409
-            && answer.body.object().value(u"error"_s).toString() == u"unreachable"_s) {
-            if (!m_relayWithdrawn) {
-                endRelay(Words::onlyThisComputer());
-            }
-            emit nobodyElseReaches();
-            return;
-        }
-        if (!answer.went()) {
-            // Closed meanwhile: there is nobody left to tell.
-            if (!m_relayWithdrawn) {
-                endRelay(answer.trouble);
-            }
-            return;
-        }
-        const Api::Read<Api::IssuedCode> read = Api::issuedCode(answer.body.object());
-        if (!read.ok()) {
-            if (!m_relayWithdrawn) {
-                endRelay(Words::unreadableAnswer());
-            }
-            return;
-        }
-        // A link the other device could not read back would be a QR code that opens nothing.
-        if (!Link::read(read.value->link)) {
-            if (!m_relayWithdrawn) {
-                endRelay(Words::unreadableAnswer());
-            }
-            withdraw(read.value->id);
-            return;
-        }
-        issued(*read.value);
-    });
+    m_server->post(u"/link/codes"_s, "{}", this,
+                   [this](const Server::Answer &answer) { relayAnswered(answer); });
 }
 
-void Bond::issued(const Api::IssuedCode &code)
+void BondRelay::relayAnswered(const Server::Answer &answer)
+{
+    m_relayAsking = false;
+    // The server knows nobody else reaches it, and the tab did not yet: said in the
+    // tab's own words rather than « 409 : unreachable », and the tab asks again.
+    if (answer.status == 409
+        && answer.body.object().value(u"error"_s).toString() == u"unreachable"_s) {
+        if (!m_relayWithdrawn) {
+            endRelay(Words::onlyThisComputer());
+        }
+        emit nobodyElseReaches();
+        return;
+    }
+    if (!answer.went()) {
+        // Closed meanwhile: there is nobody left to tell.
+        if (!m_relayWithdrawn) {
+            endRelay(answer.trouble);
+        }
+        return;
+    }
+    const Api::Read<Api::IssuedCode> read = Api::issuedCode(answer.body.object());
+    if (!read.ok()) {
+        if (!m_relayWithdrawn) {
+            endRelay(Words::unreadableAnswer());
+        }
+        return;
+    }
+    // A link the other device could not read back would be a QR code that opens nothing.
+    if (!Link::read(read.value->link)) {
+        if (!m_relayWithdrawn) {
+            endRelay(Words::unreadableAnswer());
+        }
+        withdraw(read.value->id);
+        return;
+    }
+    issued(*read.value);
+}
+
+void BondRelay::issued(const Api::IssuedCode &code)
 {
     // The panel closed while the code was being made: it is withdrawn before anybody saw it.
     if (std::exchange(m_relayWithdrawn, false)) {
@@ -588,56 +599,60 @@ void Bond::issued(const Api::IssuedCode &code)
     tick();
 }
 
-QString Bond::relaySameNetwork() const
+QString BondRelay::relaySameNetwork() const
 {
     // Goes with the link: shown while it is, gone when it is.
     return !m_relayLink.isEmpty() && m_relayLocal ? Words::relaySameNetwork() : QString();
 }
 
-void Bond::follow()
+void BondRelay::follow()
 {
     if (!m_server || m_relayId.isEmpty() || m_relayFollowing) {
         return;
     }
     m_relayFollowing = true;
     const QString id = m_relayId;
-    m_server->get(codePath(id), this, [this, id](const Server::Answer &answer) {
-        m_relayFollowing = false;
-        // Closed, used or run out while the question was out.
-        if (id != m_relayId) {
-            return;
-        }
-        if (answer.status == 200) {
-            const Api::Read<Api::CodeState> read = Api::codeState(answer.body.object());
-            // An answer this client cannot read would be the same answer every two seconds
-            // for ten minutes: the asking stops, and says why. The link stays — it is good.
-            if (!read.ok()) {
-                m_relayFollow.stop();
-                m_relaySentence = Words::unreadableAnswer();
-                emit relayChanged();
-                return;
-            }
-            if (read.value->state == Api::CodeState::State::Served) {
-                m_relayed = read.value->name;
-                endRelay({});
-            }
-            return;
-        }
-        // Gone on the server before this clock said so: run out, or revoked from its terminal.
-        if (answer.status == 404) {
-            endRelay(Words::relayRanOut());
-            return;
-        }
-        // A key from `LEAF_KEYS` has no device to follow a code with. The link stays until it
-        // runs out; it only cannot say who used it.
-        if (answer.status == 409) {
-            m_relayFollow.stop();
-        }
-        // Anything else — the server out of reach for a moment — is asked again next turn.
-    });
+    m_server->get(codePath(id), this,
+                  [this, id](const Server::Answer &answer) { followed(answer, id); });
 }
 
-void Bond::tick()
+void BondRelay::followed(const Server::Answer &answer, const QString &id)
+{
+    m_relayFollowing = false;
+    // Closed, used or run out while the question was out.
+    if (id != m_relayId) {
+        return;
+    }
+    if (answer.status == 200) {
+        const Api::Read<Api::CodeState> read = Api::codeState(answer.body.object());
+        // An answer this client cannot read would be the same answer every two seconds
+        // for ten minutes: the asking stops, and says why. The link stays — it is good.
+        if (!read.ok()) {
+            m_relayFollow.stop();
+            m_relaySentence = Words::unreadableAnswer();
+            emit relayChanged();
+            return;
+        }
+        if (read.value->state == Api::CodeState::State::Served) {
+            m_relayed = read.value->name;
+            endRelay({});
+        }
+        return;
+    }
+    // Gone on the server before this clock said so: run out, or revoked from its terminal.
+    if (answer.status == 404) {
+        endRelay(Words::relayRanOut());
+        return;
+    }
+    // A key from `LEAF_KEYS` has no device to follow a code with. The link stays until it
+    // runs out; it only cannot say who used it.
+    if (answer.status == 409) {
+        m_relayFollow.stop();
+    }
+    // Anything else — the server out of reach for a moment — is asked again next turn.
+}
+
+void BondRelay::tick()
 {
     if (m_relayId.isEmpty()) {
         return;
@@ -647,14 +662,14 @@ void Bond::tick()
         endRelay(Words::relayRanOut());
         return;
     }
-    const int seconds = static_cast<int>((left + 999) / 1000);
+    const auto seconds = static_cast<int>((left + 999) / 1000);
     if (seconds != m_relaySeconds) {
         m_relaySeconds = seconds;
         emit relayChanged();
     }
 }
 
-void Bond::stopRelay()
+void BondRelay::stopRelay()
 {
     if (m_relayAsking) {
         m_relayWithdrawn = true;
@@ -664,11 +679,16 @@ void Bond::stopRelay()
     if (!m_relayId.isEmpty()) {
         withdraw(m_relayId);
     }
+    dropRelay();
+}
+
+void BondRelay::dropRelay()
+{
     m_relayed.clear();
     endRelay({});
 }
 
-void Bond::copyRelay() const
+void BondRelay::copyRelay() const
 {
     if (m_relayLink.isEmpty()) {
         return;
@@ -676,15 +696,18 @@ void Bond::copyRelay() const
     QGuiApplication::clipboard()->setText(m_relayLink);
 }
 
-void Bond::withdraw(const QString &id)
+void BondRelay::withdraw(const QString &id)
 {
     if (!m_server) {
         return;
     }
-    m_server->remove(codePath(id), this, [](const Server::Answer &) {});
+    m_server->remove(codePath(id), this, [](const Server::Answer &) {
+        // Nothing to do: the code is already gone from the screen, and one that could not be
+        // withdrawn still dies in ten minutes.
+    });
 }
 
-void Bond::endRelay(const QString &why)
+void BondRelay::endRelay(const QString &why)
 {
     m_relayClock.stop();
     m_relayFollow.stop();

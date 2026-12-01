@@ -24,11 +24,54 @@
 #include <QStringList>
 #include <QVariantMap>
 
-class Profiles : public QObject
+/// What the profile screens say, as words and as sentences about a name or a number.
+///
+/// The lowest of three layers one `Profiles` answers for: this says, `ProfilesSeating` knows who
+/// is seated and what that profile may do, and `Profiles` asks the server to change it. Seventy-four methods in
+/// one class was Sonar's `cpp:S1448`, and nineteen of them were French that depends on nothing
+/// the class holds. The screens read every one as `Profiles.…` all the same.
+class ProfilesWords : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
+    QML_ANONYMOUS
+
+    /// The words the model itself says. French lives in `Words`, and a screen never spells it.
+    Q_PROPERTY(QVariantMap words READ words CONSTANT)
+
+public:
+    using QObject::QObject;
+
+    QVariantMap words() const;
+    /// The texts that carry a name or a number are asked one by one: a map of finished strings
+    /// cannot hold a hole.
+    Q_INVOKABLE QString saySwitchToProfile(const QString &name) const;
+    Q_INVOKABLE QString sayEditProfile(const QString &name) const;
+    Q_INVOKABLE QString sayYearsOld(int age) const;
+    Q_INVOKABLE QString sayCodeHintHeld(const QString &name) const;
+    Q_INVOKABLE QString sayRetainedOn(const QString &device) const;
+    Q_INVOKABLE QString saySeriesUpToYears(int age) const;
+    Q_INVOKABLE QString sayEraseProfile(const QString &name) const;
+    Q_INVOKABLE QString sayEraseProfileButton(const QString &name) const;
+    Q_INVOKABLE QString sayAddProfileButton(const QString &name) const;
+    Q_INVOKABLE QString sayPrincipalManages(const QString &principal) const;
+    Q_INVOKABLE QString sayColourName(const QString &id, const QString &owner) const;
+    Q_INVOKABLE QString sayOpensOn(const QString &name) const;
+    Q_INVOKABLE QString sayDeviceSeen(const QVariant &milliseconds) const;
+    Q_INVOKABLE QString saySeriesForYou(int count) const;
+    Q_INVOKABLE QString sayManagedByPrincipal(const QString &principal) const;
+    Q_INVOKABLE QString sayOnlyReads(const QString &name) const;
+    Q_INVOKABLE QString sayRemoveDevice(const QString &name) const;
+    /// The line under a profile's name, from the map `profiles` holds for it: its kind, its age,
+    /// and the marks the screen knows (`you`, a device it is kept on).
+    Q_INVOKABLE QString sayProfileLine(const QVariantMap &profile, const QStringList &marks) const;
+};
+
+/// Who is seated on this device, and what that profile may do — and the one place a request to
+/// the server is counted out and back.
+class ProfilesSeating : public ProfilesWords
+{
+    Q_OBJECT
+    QML_ANONYMOUS
 
     /// Every profile as `{id, name, initial, color, kind, note, current, maxAge, rights}`,
     /// the principal first. `kind` is `principal`, `reader`, `restricted` or `other` — the
@@ -69,17 +112,9 @@ class Profiles : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     /// What went wrong last, in words; empty after a request that went.
     Q_PROPERTY(QString trouble READ trouble NOTIFY changed)
-    /// Every device and the profile it sits on — the principal's Devices tab.
-    Q_PROPERTY(QVariantList deviceList READ deviceList NOTIFY changed)
-    /// The reading preferences of the profile this device reads as, as they were last written.
-    Q_PROPERTY(QVariantMap readingPreferences READ readingPreferences NOTIFY changed)
-    /// The words the model itself says. French lives in `Words`, and a screen never spells it.
-    Q_PROPERTY(QVariantMap words READ words CONSTANT)
 
 public:
-    explicit Profiles(Server *server, QObject *parent = nullptr);
-
-    static Profiles *create(QQmlEngine *engine, QJSEngine *);
+    explicit ProfilesSeating(Server *server, QObject *parent = nullptr);
 
     QVariantList list() const;
     QVariantMap active() const;
@@ -98,34 +133,67 @@ public:
     bool unproven() const { return m_unproven; }
     bool busy() const { return m_out > 0; }
     QString trouble() const { return m_trouble; }
-    QVariantList deviceList() const { return m_devices; }
-    QVariantMap readingPreferences() const { return m_reading; }
-    QVariantMap words() const;
-    /// The texts that carry a name or a number are asked one by one: a map of finished strings
-    /// cannot hold a hole.
-    Q_INVOKABLE QString saySwitchToProfile(const QString &name) const;
-    Q_INVOKABLE QString sayEditProfile(const QString &name) const;
-    Q_INVOKABLE QString sayYearsOld(int age) const;
-    Q_INVOKABLE QString sayCodeHintHeld(const QString &name) const;
-    Q_INVOKABLE QString sayRetainedOn(const QString &device) const;
-    Q_INVOKABLE QString saySeriesUpToYears(int age) const;
-    Q_INVOKABLE QString sayEraseProfile(const QString &name) const;
-    Q_INVOKABLE QString sayEraseProfileButton(const QString &name) const;
-    Q_INVOKABLE QString sayAddProfileButton(const QString &name) const;
-    Q_INVOKABLE QString sayPrincipalManages(const QString &principal) const;
-    Q_INVOKABLE QString sayColourName(const QString &id, const QString &owner) const;
-    Q_INVOKABLE QString sayOpensOn(const QString &name) const;
-    Q_INVOKABLE QString sayDeviceSeen(const QVariant &milliseconds) const;
-    Q_INVOKABLE QString saySeriesForYou(int count) const;
-    Q_INVOKABLE QString sayManagedByPrincipal(const QString &principal) const;
-    Q_INVOKABLE QString sayOnlyReads(const QString &name) const;
-    Q_INVOKABLE QString sayRemoveDevice(const QString &name) const;
-    /// The line under a profile's name, from the map `profiles` holds for it: its kind, its age,
-    /// and the marks the screen knows (`you`, a device it is kept on).
-    Q_INVOKABLE QString sayProfileLine(const QVariantMap &profile, const QStringList &marks) const;
-
     /// Who reads, now. Asked at launch and after anything that may have changed it.
     Q_INVOKABLE void ask();
+
+signals:
+    void changed();
+    /// A profile was chosen. Everything shown under the old one is stale: the screens that
+    /// hold a shelf, a resume band or a reading state ask again.
+    void switched();
+
+protected:
+    using Then = std::function<void(const Server::Answer &)>;
+    /// Which verb, and the one place that counts a request out and back, says what went wrong
+    /// and keeps the model from showing « busy » after a failure. `ok` is called only for an
+    /// answer that went.
+    enum class Verb { Get, Post, Patch, Put, Delete };
+    void ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok);
+    /// Whether `answer` is a refusal, saying so in `m_trouble`. Virtual so that the layer that
+    /// knows the recovery codes can word theirs.
+    virtual bool failed(const Server::Answer &answer);
+    /// `GET /profiles`; `announce` says `switched` when the profile read as has changed.
+    void reseat(bool announce);
+    /// Keeps what the server said about who is seated.
+    void take(const Api::Seating &seating);
+    void setTrouble(const QString &trouble) { m_trouble = trouble; }
+    void setUnproven(bool unproven) { m_unproven = unproven; }
+
+private:
+    Server *m_server;
+    QString m_trouble;
+    /// Set by the first seating heard, and let go of by a switch — see `unproven`.
+    bool m_unproven = false;
+    const Api::Profile *current() const;
+    Api::Seating m_seating;
+    /// A refusal of some route said the device must choose; cleared by the next answer to
+    /// `GET /profiles`, which says it for itself.
+    bool m_mustChoose = false;
+    /// Decided by the first seating heard, and only by it: a principal who unticks « Retenir »
+    /// mid-session has shown who they are, and is not locked out by their own change.
+    bool m_seated = false;
+    int m_out = 0;
+    int m_generation = 0;
+};
+
+class Profiles final : public ProfilesSeating
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    /// Every device and the profile it sits on — the principal's Devices tab.
+    Q_PROPERTY(QVariantList deviceList READ deviceList NOTIFY changed)
+    /// The reading preferences of the profile this device reads as, as they were last written.
+    Q_PROPERTY(QVariantMap readingPreferences READ readingPreferences NOTIFY changed)
+
+public:
+    using ProfilesSeating::ProfilesSeating;
+
+    static Profiles *create(QQmlEngine *engine, QJSEngine *);
+
+    QVariantList deviceList() const { return m_devices; }
+    QVariantMap readingPreferences() const { return m_reading; }
     /// Read as `id`. `code` only when the change asks for it — an empty one is a wrong one —
     /// and `keep` makes this device open on it next time.
     Q_INVOKABLE void switchTo(const QString &id, const QString &code, bool keep);
@@ -161,7 +229,6 @@ public:
     Q_INVOKABLE void keepReading(const QVariantMap &preferences);
 
 signals:
-    void changed();
     /// `GET /profile/reading` was answered for the profile still reading. Apart from `changed`,
     /// which says a hundred other things: a client that applied the preferences at every
     /// `changed` would overwrite a choice made a moment ago, before its own write landed.
@@ -179,17 +246,11 @@ signals:
     /// A code was asked for and was wrong. Said apart from `trouble` so that the field can
     /// be cleared and shaken, which a sentence alone cannot do.
     void codeRefused();
-    /// A profile was chosen. Everything shown under the old one is stale: the screens that
-    /// hold a shelf, a resume band or a reading state ask again.
-    void switched();
+
+protected:
+    bool failed(const Server::Answer &answer) override;
 
 private:
-    using Then = std::function<void(const Server::Answer &)>;
-
-    /// Which verb, and the one place that counts a request out and back, says what went wrong
-    /// and keeps the model from showing « busy » after a failure. `ok` is called only for an
-    /// answer that went.
-    enum class Verb { Get, Post, Patch, Put, Delete };
     /// Set for the one request that sends a recovery code, so that its refusal is worded as
     /// one and not as a wrong code.
     bool m_recovering = false;
@@ -198,25 +259,6 @@ private:
     bool m_drawing = false;
     /// Whether the draw in flight follows the first code, which decides where a refusal is said.
     bool m_afterNewCode = false;
-    void ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok);
-    bool failed(const Server::Answer &answer);
-    /// `GET /profiles`; `announce` says `switched` when the profile read as has changed.
-    void reseat(bool announce);
-    const Api::Profile *current() const;
-    void take(const Api::Seating &seating);
-
-    Server *m_server;
-    Api::Seating m_seating;
-    /// A refusal of some route said the device must choose; cleared by the next answer to
-    /// `GET /profiles`, which says it for itself.
-    bool m_mustChoose = false;
-    /// Decided by the first seating heard, and only by it: a principal who unticks « Retenir »
-    /// mid-session has shown who they are, and is not locked out by their own change.
-    bool m_seated = false;
-    bool m_unproven = false;
-    int m_out = 0;
-    int m_generation = 0;
-    QString m_trouble;
     QVariantList m_devices;
     QVariantMap m_reading;
 };

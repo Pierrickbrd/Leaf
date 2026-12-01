@@ -292,7 +292,7 @@ void Commands::chooseDirection(const QString &seriesId, int direction)
 
 void Commands::tookDirection(const Api::Series &series)
 {
-    m_direction = series.readingDirectionChosen ? std::to_underlying(*series.readingDirectionChosen) : -1;
+    m_direction = series.reading.chosen ? std::to_underlying(*series.reading.chosen) : -1;
     emit directionChanged();
 }
 

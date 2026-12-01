@@ -6,6 +6,8 @@
 #include <QUrlQuery>
 #include <QVariantMap>
 
+#include <utility>
+
 using namespace Qt::StringLiterals;
 
 Series *Series::create(QQmlEngine *engine, QJSEngine *)
@@ -55,13 +57,14 @@ int Series::noun() const
 {
     // Until the series has answered nothing is known of it, and « tomes » is what the page
     // said before it learned to say anything else.
-    return int(m_one ? Words::nounOf(*m_one) : Words::Noun::Volume);
+    return std::to_underlying(m_one ? Words::nounOf(*m_one) : Words::Noun::Volume);
 }
 
 int Series::entryNoun(bool chapter) const
 {
-    return int(Words::nounOf(chapter ? Api::Entry::Kind::Chapter : Api::Entry::Kind::Volume,
-                             m_one ? m_one->medium : std::nullopt));
+    return std::to_underlying(
+        Words::nounOf(chapter ? Api::Entry::Kind::Chapter : Api::Entry::Kind::Volume,
+                      m_one ? m_one->medium : std::nullopt));
 }
 
 QString Series::cover() const

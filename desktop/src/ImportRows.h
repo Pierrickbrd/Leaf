@@ -199,6 +199,7 @@ private:
     /// `dataChanged`, because it is what changes a card; the four classes of the import reach
     /// in for the same reason. One list, one object drawing it.
     friend class Carrier;
+    friend class Roster;
     friend class Imports;
     friend class ImportOffers;
     friend class ImportQueue;

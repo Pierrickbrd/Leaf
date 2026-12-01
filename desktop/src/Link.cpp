@@ -53,8 +53,7 @@ std::optional<Link> Link::read(const QString &typed)
         return std::nullopt;
 
     QString fingerprint;
-    const QUrlQuery query(url);
-    if (query.hasQueryItem(u"empreinte"_s)) {
+    if (const QUrlQuery query(url); query.hasQueryItem(u"empreinte"_s)) {
         fingerprint = query.queryItemValue(u"empreinte"_s).toLower();
         if (!fingerprintShape().match(fingerprint).hasMatch())
             return std::nullopt;

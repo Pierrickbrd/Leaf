@@ -51,8 +51,8 @@ bool Doorbell::peerIs(qintptr descriptor, unsigned user)
         return false;
     }
     ucred who{};
-    socklen_t size = sizeof(who);
-    if (::getsockopt(int(descriptor), SOL_SOCKET, SO_PEERCRED, &who, &size) != 0) {
+    if (socklen_t size = sizeof(who);
+        ::getsockopt(int(descriptor), SOL_SOCKET, SO_PEERCRED, &who, &size) != 0) {
         return false;
     }
     return who.uid == user;

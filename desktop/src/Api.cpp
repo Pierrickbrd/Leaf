@@ -413,8 +413,8 @@ Read<Series> series(const QJsonObject &from)
     one.universe = field.maybeText(u"universe"_s);
     one.universeId = field.maybeText(u"universeId"_s);
     one.oneShotEntry = field.maybeText(u"oneShotEntry"_s);
-    one.summary = field.maybeText(u"summary"_s);
-    one.ownSummary = field.maybeText(u"ownSummary"_s);
+    one.prose.summary = field.maybeText(u"summary"_s);
+    one.prose.own = field.maybeText(u"ownSummary"_s);
     one.edition = field.maybeText(u"edition"_s);
     one.credits.author = field.maybeText(u"author"_s);
     one.credits.authors = field.words(u"authors"_s);
@@ -425,11 +425,11 @@ Read<Series> series(const QJsonObject &from)
     one.publication.collection = field.maybeText(u"collection"_s);
     one.publication.language = field.maybeText(u"language"_s);
     one.publication.declaredVolumes = field.maybeWhole(u"declaredVolumes"_s);
-    one.genres = field.words(u"genres"_s);
-    one.tags = field.words(u"tags"_s);
-    one.ageRating = field.maybeText(u"ageRating"_s);
-    one.colour = field.maybeBool(u"colour"_s);
-    one.coverVolume = field.maybeReal(u"coverVolume"_s);
+    one.classification.genres = field.words(u"genres"_s);
+    one.classification.tags = field.words(u"tags"_s);
+    one.classification.ageRating = field.maybeText(u"ageRating"_s);
+    one.classification.colour = field.maybeBool(u"colour"_s);
+    one.cover.volume = field.maybeReal(u"coverVolume"_s);
 
     one.holding.addedAt = field.maybeBig(u"addedAt"_s);
     one.holding.lastAddedAt = field.maybeBig(u"lastAddedAt"_s);
@@ -442,11 +442,11 @@ Read<Series> series(const QJsonObject &from)
     // Vocabulary the client may not know yet never refuses a row — see the note in Api.h.
     if (const auto word = field.maybeText(u"medium"_s))
         one.medium = medium(*word);
-    one.readingDirection = directionNamed(field.maybeText(u"readingDirection"_s));
+    one.reading.files = directionNamed(field.maybeText(u"readingDirection"_s));
     // Null is « par défaut »; an unfamiliar word is left absent too, because guessing a
     // direction would draw the book the wrong way round.
-    one.readingDirectionChosen = directionNamed(field.maybeText(u"readingDirectionChosen"_s));
-    one.coverImage = field.maybeBool(u"coverImage"_s).value_or(false);
+    one.reading.chosen = directionNamed(field.maybeText(u"readingDirectionChosen"_s));
+    one.cover.image = field.maybeBool(u"coverImage"_s).value_or(false);
     if (const auto word = field.maybeText(u"status"_s)) {
         // Two words today; a third — hiatus, cancelled — is a thing the server may learn
         // first. Everything that was not "completed" used to come out as Ongoing, so a
@@ -717,23 +717,25 @@ Kind kind(const QString &word)
 
 CodeScope codeScope(const QString &word)
 {
+    using enum CodeScope;
     if (word == u"restricted"_s)
-        return CodeScope::Restricted;
+        return Restricted;
     if (word == u"everything"_s)
-        return CodeScope::Everything;
+        return Everything;
     // `none` and any word not taught: no code is the one reading that asks nothing of a
     // reader, and a server that grew a fourth scope is still guarding with it.
-    return CodeScope::None;
+    return None;
 }
 
 QString spell(CodeScope value)
 {
+    using enum CodeScope;
     switch (value) {
-    case CodeScope::Restricted:
+    case Restricted:
         return QStringLiteral("restricted");
-    case CodeScope::Everything:
+    case Everything:
         return QStringLiteral("everything");
-    case CodeScope::None:
+    case None:
         break;
     }
     return QStringLiteral("none");
@@ -744,7 +746,7 @@ Read<ProfileRights> rights(const QJsonObject &from)
     Fields field(from);
     ProfileRights said;
 
-    said.import = field.flag(u"import"_s);
+    said.imports = field.flag(u"import"_s);
     said.edit = field.flag(u"edit"_s);
     said.erase = field.flag(u"delete"_s);
     if (field.broken())
@@ -920,7 +922,7 @@ QString groupedKey(const QString &key)
 std::optional<QString> typedKey(const QString &typed)
 {
     // Crockford's alphabet, as the server's: no letter that reads as a digit.
-    static const QString symbols = QStringLiteral("0123456789ABCDEFGHJKMNPQRSTVWXYZ");
+    static const auto symbols = QStringLiteral("0123456789ABCDEFGHJKMNPQRSTVWXYZ");
     QString bare;
     for (const QChar c : typed) {
         if (c == u'-' || c.isSpace())
@@ -1064,9 +1066,9 @@ Read<UpNext> upNext(const QJsonObject &from)
         if (chapter.isObject()) {
             // Named, not a temporary: Fields keeps a reference to what it reads.
             const QJsonObject inChapter = chapter.toObject();
-            Fields inside(inChapter);
-            card.chapterLabel = inside.maybeText(u"label"_s);
-            card.chapterTitle = inside.maybeText(u"title"_s);
+            Fields within(inChapter);
+            card.chapterLabel = within.maybeText(u"label"_s);
+            card.chapterTitle = within.maybeText(u"title"_s);
         }
     }
 

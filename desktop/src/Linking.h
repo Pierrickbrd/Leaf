@@ -27,13 +27,73 @@
 #include <QPointer>
 #include <QQmlEngine>
 #include <QString>
+#include <QSysInfo>
 
 #include <optional>
 
 class QNetworkReply;
 class Settings;
 
-class Linking : public QObject
+/// The screen's own fixed words — its title, its introduction, the labels of its two fields.
+///
+/// A layer of `Linking` and not a class of its own for QML: the screen reads them as
+/// `Linking.title`, held by the object the screen is named after. They are split off because
+/// six lines of French that depend on nothing the class holds were counted among the methods of
+/// one that holds a request in flight, a key waiting to be stored and a stage — Sonar's
+/// `cpp:S1448`.
+class LinkingWords : public QObject
+{
+    Q_OBJECT
+    QML_ANONYMOUS
+
+    Q_PROPERTY(QString title READ title CONSTANT)
+    Q_PROPERTY(QString intro READ intro CONSTANT)
+    Q_PROPERTY(QString linkField READ linkField CONSTANT)
+    Q_PROPERTY(QString linkPlaceholder READ linkPlaceholder CONSTANT)
+    Q_PROPERTY(QString nameField READ nameField CONSTANT)
+    Q_PROPERTY(QString nameHelp READ nameHelp CONSTANT)
+
+public:
+    using QObject::QObject;
+
+    QString title() const;
+    QString intro() const;
+    QString linkField() const;
+    QString linkPlaceholder() const;
+    QString nameField() const;
+    QString nameHelp() const;
+};
+
+/// The one request in flight to a link's address, held to the link's pin.
+///
+/// Not `Linking`'s business to hold: what it needs from the link is its address, its pin and
+/// the body, and what `Linking` needs back is whether a reply is still the one asked for.
+class Courier
+{
+public:
+    Courier();
+    ~Courier();
+    Courier(const Courier &) = delete;
+    Courier &operator=(const Courier &) = delete;
+
+    /// Starts a request to the link's address, held to its pin, after letting go of the one
+    /// before. No key: this device has none for that library.
+    QNetworkReply *send(const Link &to, const QByteArray &verb, const QString &path,
+                        const QByteArray &body, const QObject *listener);
+    /// Lets go of the request in flight, without a word: a cancelled check is not an answer.
+    /// Its connections to `listener` go first — an aborted reply finishes on the spot.
+    void drop(const QObject *listener);
+    /// Whether `reply` is the request in flight and not one that was let go of.
+    bool holds(const QNetworkReply *reply) const;
+
+private:
+    QNetworkAccessManager m_network;
+    /// The fingerprint every request of `m_network` is held to: the link's.
+    QString m_pin;
+    QPointer<QNetworkReply> m_reply;
+};
+
+class Linking : public LinkingWords
 {
     Q_OBJECT
     QML_ELEMENT
@@ -58,13 +118,7 @@ class Linking : public QObject
     Q_PROPERTY(bool canLink READ canLink NOTIFY changed)
     Q_PROPERTY(bool canLook READ canLook NOTIFY changed)
 
-    // The screen's own words, held by the object the screen is named after.
-    Q_PROPERTY(QString title READ title CONSTANT)
-    Q_PROPERTY(QString intro READ intro CONSTANT)
-    Q_PROPERTY(QString linkField READ linkField CONSTANT)
-    Q_PROPERTY(QString linkPlaceholder READ linkPlaceholder CONSTANT)
-    Q_PROPERTY(QString nameField READ nameField CONSTANT)
-    Q_PROPERTY(QString nameHelp READ nameHelp CONSTANT)
+    /// « Chercher la bibliothèque » until the host has been contacted, « Relier » after.
     Q_PROPERTY(QString action READ action NOTIFY changed)
 
 public:
@@ -102,12 +156,6 @@ public:
     /// A link is in the field and its host was not contacted: « Chercher la bibliothèque ».
     bool canLook() const { return m_stage == Stage::Unchecked; }
 
-    QString title() const;
-    QString intro() const;
-    QString linkField() const;
-    QString linkPlaceholder() const;
-    QString nameField() const;
-    QString nameHelp() const;
     QString action() const;
 
     /// The field changed, the clipboard held a link, a link was handed over: read it, and
@@ -147,19 +195,11 @@ private:
     void heard(QNetworkReply *reply);
     void answered(QNetworkReply *reply);
     void store();
-    /// Starts a request to the link's address, held to its pin, after letting go of the one
-    /// before. No key: this device has none for that library.
-    QNetworkReply *send(const QByteArray &verb, const QString &path, const QByteArray &body);
-    /// Lets go of the request in flight, without a word: a cancelled check is not an answer.
-    void drop();
     void become(Stage stage, const QString &sentence = {});
 
     Settings *m_settings;
-    QNetworkAccessManager m_network;
-    /// The fingerprint every request of `m_network` is held to: the link's.
-    QString m_pin;
+    Courier m_courier;
     std::optional<Link> m_link;
-    QPointer<QNetworkReply> m_reply;
     /// The key and name the server gave, kept until `Settings` says it has written them: if
     /// it refuses, « Relier » tries the writing again — the code is spent, and a second
     /// `POST /link` would only be told so.
@@ -173,5 +213,5 @@ private:
     QString m_detail;
     QString m_typed;
     QString m_notice;
-    QString m_name;
+    QString m_name = QSysInfo::machineHostName();
 };

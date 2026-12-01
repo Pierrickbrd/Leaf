@@ -58,8 +58,8 @@ QVariantList nature(const Api::Series &one)
         pair(said, Kind, Words::medium(*one.medium));
     // A webtoon is scrolled and chose no direction: the word it declares says nothing to a
     // reader, and « Lecture : Verticale » read as a setting that could be changed.
-    if (one.readingDirection.has_value() && one.medium != Api::Medium::Webtoon)
-        pair(said, Direction, Words::readingDirection(*one.readingDirection));
+    if (one.reading.files.has_value() && one.medium != Api::Medium::Webtoon)
+        pair(said, Direction, Words::readingDirection(*one.reading.files));
     if (one.run.has_value()) {
         QString said_ =
             Words::editionStatus(Api::spell(*one.run));
@@ -69,9 +69,9 @@ QVariantList nature(const Api::Series &one)
             said_ = Words::runAnnounced(said_, *declared, one.medium, Words::entriesOf(one));
         pair(said, Status, said_);
     }
-    pair(said, Age, one.ageRating.value_or(QString()));
-    if (one.colour.has_value())
-        pair(said, Colour, Words::colour(*one.colour));
+    pair(said, Age, one.classification.ageRating.value_or(QString()));
+    if (one.classification.colour.has_value())
+        pair(said, Colour, Words::colour(*one.classification.colour));
     return said;
 }
 
@@ -86,8 +86,8 @@ QVariantList holding(const Api::Series &one)
     const Words::Noun noun = Words::nounOf(one);
     const bool chapters = noun == Words::Noun::Chapter;
     const int held = chapters || noun == Words::Noun::Item ? one.counts.entries : has.ownedVolumes;
-    const QString value = Words::heldOutOf(held, noun == Words::Noun::Item ? 0 : ceiling);
-    if (!value.trimmed().isEmpty())
+    if (const QString value = Words::heldOutOf(held, noun == Words::Noun::Item ? 0 : ceiling);
+        !value.trimmed().isEmpty())
         said.append(QVariantMap{{u"label"_s, Words::heldLabel(noun)}, {u"value"_s, value}});
     // The only place that says something is missing, and the only line painted in alert. The
     // gaps of the story are the gaps of a series of chapters; in volumes they are the gaps of
@@ -269,14 +269,14 @@ QStringList Description::genres() const
         return {};
     // Genres and tags, in that order and never folded together: measured, a work carries one
     // genre and seven tags with nothing in common between the two lists.
-    QStringList said = series()->genres;
-    said += series()->tags;
+    QStringList said = series()->classification.genres;
+    said += series()->classification.tags;
     return said;
 }
 
 QString Description::summary() const
 {
-    return series() && series()->summary ? *series()->summary : QString();
+    return series() && series()->prose.summary ? *series()->prose.summary : QString();
 }
 
 QVariantMap Description::facts() const

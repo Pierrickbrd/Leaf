@@ -29,17 +29,20 @@
 
 #include <QDateTime>
 #include <QElapsedTimer>
+#include <QJsonObject>
+#include <QList>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
 #include <QTimer>
 #include <QVariantMap>
 
-class Libraries : public QObject
+#include <functional>
+
+class LibraryStanding : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
+    QML_ANONYMOUS
 
     /// `open`, `closed` or `opening`: the common library as this device last met it.
     Q_PROPERTY(QString commonState READ commonState NOTIFY changed)
@@ -73,24 +76,105 @@ class Libraries : public QObject
     Q_PROPERTY(QString recoveryKey READ recoveryKey NOTIFY changed)
 
 public:
-    explicit Libraries(Server *server, QObject *parent = nullptr);
-    ~Libraries() override;
-
-    static Libraries *create(QQmlEngine *engine, QJSEngine *);
+    using QObject::QObject;
 
     QString commonState() const;
     QString personalState() const;
     bool available() const;
-    bool inPersonal() const { return m_inPersonal; }
-    QString personalColor() const { return m_color; }
-    QString accent() const { return m_inPersonal ? m_color : QString(); }
-    bool held() const { return m_held; }
+    bool inPersonal() const { return m_state.inPersonal; }
+    QString personalColor() const { return m_state.color; }
+    QString accent() const { return m_state.inPersonal ? m_state.color : QString(); }
+    bool held() const { return m_state.held; }
     void setHeld(bool held);
-    bool busy() const { return m_out > 0; }
-    QString trouble() const { return m_trouble; }
-    bool refused() const { return m_refused; }
-    int waitSeconds() const { return m_wait; }
-    QString recoveryKey() const { return m_key; }
+    bool busy() const { return m_state.out > 0; }
+    QString trouble() const { return m_state.trouble; }
+    bool refused() const { return m_state.refused; }
+    int waitSeconds() const { return m_state.wait; }
+    QString recoveryKey() const { return m_state.key; }
+
+signals:
+    void changed();
+    /// The library on screen is another one: the shelf, the series and everything drawn of
+    /// the one before is stale.
+    void switched();
+    /// The common library has finished opening, or a key opened it: what the gate held back
+    /// can be asked.
+    void commonOpened();
+    /// `panic()` was pressed in the personal library: windows and the reader close.
+    void panicked();
+    /// The server closed the personal library by itself — thirty minutes without a sign.
+    void lockedByServer();
+    /// A personal library was made, or its password recovered: it is open, and the key is to
+    /// be shown.
+    void keyToShow();
+
+protected:
+    /// What this device knows of the libraries, in one value. Read by the properties above and
+    /// written by the layers that ask the server: a struct handed out by name, not a dozen
+    /// fields their derived classes could reach into one by one.
+    struct Standing {
+        Server::Gate common = Server::Gate::Open;
+        Api::LibraryState personal = Api::LibraryState::Other;
+        bool listedPersonal = false;
+        QString personalId;
+        QString color;
+        bool inPersonal = false;
+        bool held = false;
+        bool refused = false;
+        /// A made or recovered library has to be entered once the server has said its id.
+        bool enterWhenListed = false;
+        int out = 0;
+        int wait = 0;
+        QString trouble;
+        QString key;
+        QDateTime until;
+    };
+
+    Standing &state() { return m_state; }
+
+private:
+    Standing m_state;
+};
+
+/// What asks the server for the libraries and says how it went: the request, the answer that
+/// is a refusal, and the brake the server puts on guesses. Apart from `Libraries`, which is the
+/// list of things a screen does, because the two were one class of fifty-two methods.
+class LibraryLink : public LibraryStanding
+{
+    Q_OBJECT
+    QML_ANONYMOUS
+
+public:
+    explicit LibraryLink(Server *server, QObject *parent);
+
+protected:
+    using Then = std::function<void(const Server::Answer &)>;
+    enum class Verb { Get, Post, Put, Delete };
+
+    Server *server() const { return m_server; }
+
+    void ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok);
+    /// What every route that takes a password or a key answers wrongly the same way.
+    bool refusedAttempt(const Server::Answer &answer, const QString &wrong);
+
+private:
+    void brake(const QString &seconds);
+
+    Server *m_server;
+    QTimer m_count;
+};
+
+class Libraries : public LibraryLink
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+public:
+    explicit Libraries(Server *server, QObject *parent = nullptr);
+    ~Libraries() override;
+
+    static Libraries *create(QQmlEngine *engine, QJSEngine *);
 
     /// Asks which libraries this device may open, and where the common one stands.
     Q_INVOKABLE void refresh();
@@ -129,54 +213,16 @@ public:
 
     bool eventFilter(QObject *watched, QEvent *event) override;
 
-signals:
-    void changed();
-    /// The library on screen is another one: the shelf, the series and everything drawn of
-    /// the one before is stale.
-    void switched();
-    /// The common library has finished opening, or a key opened it: what the gate held back
-    /// can be asked.
-    void commonOpened();
-    /// `panic()` was pressed in the personal library: windows and the reader close.
-    void panicked();
-    /// The server closed the personal library by itself — thirty minutes without a sign.
-    void lockedByServer();
-    /// A personal library was made, or its password recovered: it is open, and the key is to
-    /// be shown.
-    void keyToShow();
-
 private:
-    using Then = std::function<void(const Server::Answer &)>;
-    enum class Verb { Get, Post, Put, Delete };
-
-    void ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok);
-    /// What every route that takes a password or a key answers wrongly the same way.
-    bool refusedAttempt(const Server::Answer &answer, const QString &wrong);
     void take(const QList<Api::Library> &all);
     void setCommon(Server::Gate gate);
     void activate(const QString &id);
     void reduce();
     void startPolling();
-    void brake(const QString &seconds);
+    /// What the server answered the making of a personal library in `color`.
+    void created(const QString &color, const Server::Answer &answer);
 
-    Server *m_server;
-    Server::Gate m_common = Server::Gate::Open;
-    Api::LibraryState m_personal = Api::LibraryState::Other;
-    bool m_listedPersonal = false;
-    QString m_personalId;
-    QString m_color;
-    bool m_inPersonal = false;
-    bool m_held = false;
-    bool m_refused = false;
-    /// A made or recovered library has to be entered once the server has said its id.
-    bool m_enterWhenListed = false;
-    int m_out = 0;
-    int m_wait = 0;
-    QString m_trouble;
-    QString m_key;
-    QDateTime m_until;
     QTimer m_poll;
-    QTimer m_count;
     QElapsedTimer m_lastSign;
     /// The server closes a library after thirty minutes without a request that names it; a
     /// minute is a thirtieth of that and costs one tiny request, where one per key press would
