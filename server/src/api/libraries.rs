@@ -5,15 +5,17 @@
 //! a device.** An old key or an open library has no profile, so it has no personal library: it
 //! is told so, the same way a profile without the right is, and never that one exists.
 //!
-//! Every password asked is a guess at the lock and counts on `AppState::code_throttle`,
-//! under the device's name and apart from the household code's own count: a wrong password is
-//! refused before Argon2 runs while the brake holds, so a blocked device costs the server
-//! nothing, and the one that is right forgives the count.
+//! Every password asked is a guess at the lock and counts on `AppState::code_throttle`, under the
+//! device's name **and** under the library's, apart from the household code's own count: the
+//! password is the library's, so the devices of one profile share the tries rather than each
+//! bringing its own. A wrong password is refused before Argon2 runs while either brake holds, so
+//! a blocked device costs the server nothing, and the one that is right forgives the count.
 
 use std::sync::Arc;
 
 use axum::extract::{Path, State};
 use axum::http::StatusCode;
+use axum::response::IntoResponse;
 use axum::Json;
 
 use super::commune::Openness;
@@ -22,7 +24,9 @@ use super::dto::{
     RecoverPersonalDto, RecoveryKeyDto,
 };
 use super::linking::{say, Answer};
-use super::routes::{blocking, now_in_millis, AppState, Caller, Principal, Who};
+use super::routes::{blocking, now_in_millis, AppState, Caller, Failure, Principal, Who};
+use super::scope::unavailable;
+use super::throttle::Attempt;
 use crate::crypto::keys::{
     check_password, Envelope, Kind, MasterKey, RecoveryKey, Secret, DEFAULT_ARGON,
 };
@@ -152,9 +156,25 @@ pub async fn create_personal(
     }
     check_color(&request.color)?;
     check_password(&request.password).map_err(|_| weak_password())?;
+    // Before anything is made: a server with nowhere to keep it makes none, rather than a
+    // library in the index that nothing can open.
+    let Some(root) = state.personal_root.clone() else {
+        return Err(not_set_up());
+    };
+
+    // Asked before the two seals, which take seconds: a profile that has one is refused without
+    // paying for them.
+    let libraries = Arc::clone(&state.libraries);
+    let asked = profile.clone();
+    if blocking(move || libraries.personal_of(&asked.id))
+        .await?
+        .is_some()
+    {
+        return Err(already_has_one());
+    }
+    let _seal = sealing(&state).await?;
 
     let libraries = Arc::clone(&state.libraries);
-    let root = state.personal_root.clone();
     let profile = profile.clone();
     let NewPersonalDto { password, color } = request;
     let made = blocking(move || {
@@ -182,7 +202,7 @@ pub async fn create_personal(
         let now = now_in_millis();
         let outcome = libraries.create_personal(&profile, &color, &envelopes, now)?;
         if outcome.is_ok() {
-            keep_keys(root.as_deref(), &libraries, &id, &profile.id);
+            keep_keys(Some(&root), &libraries, &id, &profile.id);
         }
         Ok(outcome.map(|_| (id, master, recovery.show())))
     })
@@ -193,7 +213,14 @@ pub async fn create_personal(
             state
                 .vault
                 .open_personal(&id, master, &device.id, who.profile(), now_in_millis());
-            bring_up_or_close(&state, &id, &device.id, who.profile()).await?;
+            // The recovery key is shown once and nothing else holds it: a library that was made
+            // and could not be opened is answered like one that was, and stays locked until the
+            // password opens it.
+            if let Err(failed) = bring_up_or_close(&state, &id, &device.id, who.profile()).await {
+                // Said to the journal as any failure is, and not to the caller.
+                drop(failed.into_response());
+                tracing::warn!("a personal library was made and could not be opened: it is locked");
+            }
             Ok((
                 StatusCode::CREATED,
                 Json(RecoveryKeyDto {
@@ -201,16 +228,27 @@ pub async fn create_personal(
                 }),
             ))
         }
-        Err(Refusal::AlreadyHasOne) => Err(say(
-            StatusCode::CONFLICT,
-            "this profile already has a personal library",
-        )),
+        Err(Refusal::AlreadyHasOne) => Err(already_has_one()),
         Err(Refusal::NotEntitled) => Err(say(
             StatusCode::FORBIDDEN,
             "this profile has no right to a personal library",
         )),
         Err(Refusal::NoSuchLibrary) => Err(say(StatusCode::NOT_FOUND, "no personal library")),
     }
+}
+
+fn already_has_one() -> Answer {
+    say(
+        StatusCode::CONFLICT,
+        "this profile already has a personal library",
+    )
+}
+
+fn not_set_up() -> Answer {
+    say(
+        StatusCode::NOT_IMPLEMENTED,
+        "personal libraries are not set up on this server",
+    )
 }
 
 /// Writes the envelopes a password or a recovery key opens next to the library's objects
@@ -260,23 +298,22 @@ async fn bring_up_or_close(
 
 async fn bring_up(state: &AppState, profile_id: &str) -> Result<(), Answer> {
     let Some(root) = state.personal_root.as_ref() else {
-        return Err(say(
-            StatusCode::NOT_IMPLEMENTED,
-            "personal libraries are not set up on this server",
-        ));
+        return Err(not_set_up());
     };
     let folder = root.join(profile_id);
     let runtimes = Arc::clone(&state.runtimes);
     let vault = Arc::clone(&state.vault);
     let id = personal_id(profile_id);
+    let anchor = state.libraries.anchor(&id);
     blocking(move || {
         runtimes.keep_only_open(&vault);
         let Some(key) = vault.any_key(&id) else {
             return Ok(());
         };
-        runtimes.open(&id, &key, &folder).map(|_| ())
+        runtimes.open(&id, &key, &folder, anchor).map(|_| ())
     })
-    .await?;
+    .await
+    .map_err(unavailable)?;
     Ok(())
 }
 
@@ -298,10 +335,7 @@ pub async fn unlock(
     let (device, profile) = owner(&who)?;
     held(&state, profile).await?;
     let id = personal_id(&profile.id);
-    let attempt = state
-        .code_throttle
-        .attempt(&brake(&device.id))
-        .map_err(too_many)?;
+    let attempt = guess(&state, &device.id, &id)?;
     let libraries = Arc::clone(&state.libraries);
     let library = id.clone();
     let PasswordDto { password } = request;
@@ -320,6 +354,13 @@ pub async fn unlock(
             state
                 .vault
                 .open_personal(&id, master, &device.id, &profile.id, now_in_millis());
+            // Asked again now that the session exists: a profile deleted while the password was
+            // being checked closed the library before there was a session to close, and opening
+            // it would make its folder again. Deleted after this, the session is closed with it.
+            if let Err(gone) = held(&state, profile).await {
+                state.vault.close_personal(&id, &device.id, &profile.id);
+                return Err(gone);
+            }
             bring_up_or_close(&state, &id, &device.id, &profile.id).await?;
             Ok(StatusCode::NO_CONTENT)
         }
@@ -330,9 +371,52 @@ pub async fn unlock(
     }
 }
 
-fn brake(device: &str) -> String {
-    format!("personal {device}")
+/// A guess at a library's password, counted against the device that made it and against the
+/// library, so that a second device of the same profile does not bring ten tries of its own.
+struct Guess {
+    device: Attempt,
+    library: Attempt,
 }
+
+impl Guess {
+    fn failed(self) {
+        self.device.failed();
+        self.library.failed();
+    }
+
+    fn succeeded(self) {
+        self.device.succeeded();
+        self.library.succeeded();
+    }
+}
+
+fn guess(state: &AppState, device: &str, library: &str) -> Result<Guess, Answer> {
+    let device = state
+        .code_throttle
+        .attempt(&format!("personal {device}"))
+        .map_err(too_many)?;
+    match state.code_throttle.attempt(&format!("library {library}")) {
+        Ok(library) => Ok(Guess { device, library }),
+        Err(wait) => {
+            // Nothing was judged: the device is not charged for a library that was already shut.
+            device.void();
+            Err(too_many(wait))
+        }
+    }
+}
+
+/// One of the few Argon2 seals a server runs at once: a profile making, changing or recovering
+/// its password in a loop holds the CPU for the seconds each costs, and the household's reading
+/// shares it.
+async fn sealing(state: &AppState) -> Result<tokio::sync::OwnedSemaphorePermit, Answer> {
+    Arc::clone(&state.sealing)
+        .acquire_owned()
+        .await
+        .map_err(|e| Failure::Unhandled(anyhow::anyhow!("sealing is closed: {e}")).into())
+}
+
+/// How many seals run at once.
+pub const SEALS_AT_ONCE: usize = 2;
 
 /// Closes it for this device, as this profile. Closing what is not open is closing it.
 pub async fn lock(
@@ -363,11 +447,9 @@ pub async fn recover(
         // Nothing was guessed: a key of the wrong shape is refused before anything is compared.
         return Err(say(StatusCode::BAD_REQUEST, "that is not a recovery key"));
     };
-    let attempt = state
-        .code_throttle
-        .attempt(&brake(&device.id))
-        .map_err(too_many)?;
     let id = personal_id(&profile.id);
+    let attempt = guess(&state, &device.id, &id)?;
+    let _seal = sealing(&state).await?;
     let libraries = Arc::clone(&state.libraries);
     let library = id.clone();
     let root = state.personal_root.clone();
@@ -408,6 +490,9 @@ pub async fn recover(
     match done {
         Some((master, shown)) => {
             attempt.succeeded();
+            // Whoever held the library open held it by the old password: every session is
+            // closed, and only this device, which has just proved the new one, is opened again.
+            state.vault.close_library(&id);
             state
                 .vault
                 .open_personal(&id, master, &device.id, &profile.id, now_in_millis());
@@ -433,20 +518,20 @@ pub async fn change_password(
     let (device, profile) = owner(&who)?;
     held(&state, profile).await?;
     check_password(&request.next).map_err(|_| weak_password())?;
-    let attempt = state
-        .code_throttle
-        .attempt(&brake(&device.id))
-        .map_err(too_many)?;
-    let libraries = Arc::clone(&state.libraries);
     let library = personal_id(&profile.id);
+    let attempt = guess(&state, &device.id, &library)?;
+    let _seal = sealing(&state).await?;
+    let libraries = Arc::clone(&state.libraries);
     let root = state.personal_root.clone();
     let profile_id = profile.id.clone();
     let NewPasswordDto { current, next } = request;
+    let sealed_library = library.clone();
     let done = blocking(move || {
+        let library = sealed_library;
         let envelopes = libraries.envelopes(&library)?;
         let Some(master) = open_with(&envelopes, Kind::Password, &Secret::Password(&current))
         else {
-            return Ok(false);
+            return Ok(None);
         };
         let sealed = Envelope::seal(
             &library,
@@ -460,11 +545,16 @@ pub async fn change_password(
             .put_envelope(&sealed)?
             .map_err(|_| anyhow::anyhow!("the library went while its password changed"))?;
         keep_keys(root.as_deref(), &libraries, &library, &profile_id);
-        Ok(true)
+        Ok(Some(master))
     })
     .await?;
-    if done {
+    if let Some(master) = done {
         attempt.succeeded();
+        // As in `recover`: the other devices opened it with the password that has just gone.
+        state.vault.close_library(&library);
+        state
+            .vault
+            .open_personal(&library, master, &device.id, &profile.id, now_in_millis());
         Ok(StatusCode::NO_CONTENT)
     } else {
         attempt.failed();

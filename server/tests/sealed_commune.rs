@@ -429,3 +429,22 @@ async fn a_work_moved_into_a_universe_moves_its_sealed_folder() {
         sealed.store.list()
     );
 }
+
+#[test]
+fn a_sealed_common_library_is_not_reserved_where_its_pages_could_only_go_to_a_disk() {
+    use leaf_server::api::commune::Commune;
+    use leaf_server::api::scope::CacheParent;
+    let dir = tempfile::tempdir().unwrap();
+    let nowhere = dir.path().join("no-shm");
+    let refused = Commune::sealed(dir.path(), &CacheParent::at(nowhere.clone(), false))
+        .err()
+        .expect("refused");
+    assert!(
+        format!("{refused:#}").contains("no memory-backed folder"),
+        "{refused:#}"
+    );
+    assert!(Commune::sealed(dir.path(), &CacheParent::at(nowhere, true)).is_ok());
+    let shm = dir.path().join("shm");
+    std::fs::create_dir(&shm).unwrap();
+    assert!(Commune::sealed(dir.path(), &CacheParent::at(shm, false)).is_ok());
+}

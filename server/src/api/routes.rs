@@ -85,6 +85,8 @@ pub struct AppState {
     pub vault: Arc<Vault>,
     /// What the open personal libraries hold in memory: their indexes (`api::scope`).
     pub runtimes: Arc<super::scope::Runtimes>,
+    /// The Argon2 seals a personal library's password may run at once (`api::libraries`).
+    pub sealing: Arc<tokio::sync::Semaphore>,
     /// Where the sealed objects of each personal library are kept. Without it a personal library
     /// has no files and is an empty shelf, which is what a test that does not care gets.
     pub personal_root: Option<Arc<std::path::PathBuf>>,
@@ -170,6 +172,7 @@ impl AppState {
             libraries: Arc::new(Libraries::new(Arc::clone(&db))),
             vault: Arc::new(Vault::new()),
             runtimes: Arc::new(super::scope::Runtimes::new()),
+            sealing: Arc::new(tokio::sync::Semaphore::new(super::libraries::SEALS_AT_ONCE)),
             personal_root: None,
             personal: None,
             commune: Arc::new(super::commune::Commune::clear()),
@@ -249,6 +252,14 @@ impl AppState {
     /// Where personal libraries keep their sealed objects.
     pub fn with_personal(mut self, root: std::path::PathBuf) -> Self {
         self.personal_root = Some(Arc::new(root));
+        self
+    }
+
+    /// Whether a sealed library's rendered pages may go to the disk where there is no memory.
+    pub fn with_cache_on_disk(mut self, on_disk: bool) -> Self {
+        self.runtimes = Arc::new(super::scope::Runtimes::with_cache(
+            super::scope::CacheParent::new(on_disk),
+        ));
         self
     }
 

@@ -97,8 +97,14 @@ fn partials() -> &'static RwLock<HashMap<PathBuf, Vec<u8>>> {
     PARTIALS.get_or_init(|| RwLock::new(HashMap::new()))
 }
 
-/// The most that may wait in memory, across every file arriving into a sealed library.
+/// The most that may wait in memory for one mounted library, across every file arriving into it.
+/// Each library has a budget of its own: one household member's import filling it must not be
+/// what refuses another's.
 pub const PARTIALS_LIMIT: u64 = 2 * 1024 * 1024 * 1024;
+
+/// The most that may wait in memory for every mounted library together: the server's memory is
+/// one, whoever the budgets are shared out to.
+pub const PARTIALS_TOTAL: u64 = 2 * PARTIALS_LIMIT;
 
 /// A sealed library, reachable as paths under `root` until this is dropped.
 pub struct Mount {
@@ -151,6 +157,16 @@ pub fn mount_at(root: PathBuf, store: Arc<Store>) -> Mount {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(root.clone(), store);
     Mount { root }
+}
+
+/// The path a mounted library is at, for a path inside it.
+fn mount_root(path: &Path) -> Option<PathBuf> {
+    mounts()
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .keys()
+        .find(|root| path.starts_with(root))
+        .cloned()
 }
 
 /// The store a path is in, and the logical path inside it (`""` for the mount itself).
@@ -604,21 +620,37 @@ pub fn link(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
 /// is not under a mount. The file is not in the library until [`finish_partial`]. `from` past
 /// what has arrived is refused, and `0` starts the file again.
 pub fn write_at(path: impl AsRef<Path>, from: u64, body: &[u8]) -> Option<io::Result<u64>> {
+    write_at_within(path, from, body, PARTIALS_LIMIT, PARTIALS_TOTAL)
+}
+
+/// [`write_at`] with the two ceilings given: what may wait for the library `path` is in, and what
+/// may wait for all of them.
+pub fn write_at_within(
+    path: impl AsRef<Path>,
+    from: u64,
+    body: &[u8],
+    per_mount: u64,
+    total: u64,
+) -> Option<io::Result<u64>> {
     let path = path.as_ref();
     resolve(path)?;
+    let mount = mount_root(path)?;
     let mut held = partials()
         .write()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    // What waits in memory is bounded as a whole, whoever sends it: files arriving into
-    // sealed libraries are held until they are whole, and a client that starts many and
-    // finishes none must not be able to fill the server's memory.
-    let others: u64 = held
-        .iter()
-        .filter(|(held_path, _)| held_path.as_path() != path)
-        .map(|(_, bytes)| bytes.len() as u64)
-        .sum();
+    // What waits in memory is bounded, whoever sends it: files arriving into sealed libraries
+    // are held until they are whole, and a client that starts many and finishes none must not
+    // be able to fill the server's memory — nor the budget of a library that is not its own.
+    let (mut here, mut elsewhere) = (0u64, 0u64);
+    for (held_path, bytes) in held.iter().filter(|(p, _)| p.as_path() != path) {
+        if held_path.starts_with(&mount) {
+            here += bytes.len() as u64;
+        } else {
+            elsewhere += bytes.len() as u64;
+        }
+    }
     let after = from.min(held.get(path).map_or(0, |b| b.len() as u64)) + body.len() as u64;
-    if others + after > PARTIALS_LIMIT {
+    if here + after > per_mount || here + elsewhere + after > total {
         return Some(Err(io::Error::other(
             "too much is waiting to be sealed: finish or abandon an import first",
         )));

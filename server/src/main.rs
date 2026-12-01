@@ -240,6 +240,7 @@ async fn serve(asked: Invocation) -> Result<()> {
         .trusting_proxy(config.trust_proxy)
         .bound_to(&config.host)
         .with_personal(config.personal.clone())
+        .with_cache_on_disk(config.sealed_cache_on_disk)
         .with_import(
             &config.inbox,
             &config.library,

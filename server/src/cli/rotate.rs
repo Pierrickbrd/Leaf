@@ -106,7 +106,7 @@ fn folders(root: &Path) -> [PathBuf; 2] {
 pub fn needed(old: &MasterKey, sealed: &Path) -> Result<u64> {
     let mut total = 0u64;
     for folder in folders(sealed) {
-        let store = Store::open(&folder, old)?;
+        let store = super::open_store(&folder, old)?;
         total += store.list().iter().map(|(_, item)| item.size).sum::<u64>();
     }
     Ok(total)
@@ -228,8 +228,8 @@ fn copy_store(old: &Store, new: &Store, done: &mut Copied) -> Result<()> {
 pub fn copy(old: &MasterKey, new: &MasterKey, sealed: &Path) -> Result<Copied> {
     let mut done = Copied::default();
     for (from, to) in folders(sealed).iter().zip(folders(&next_of(sealed))) {
-        let from = Store::open(from, old)?;
-        let to = Store::open(&to, new)?;
+        let from = super::open_store(from, old)?;
+        let to = super::open_store(&to, new)?;
         copy_store(&from, &to, &mut done)?;
     }
     Ok(done)
@@ -241,7 +241,11 @@ pub fn commit(db: &Arc<Db>, sealed: &Path) -> Result<PathBuf> {
     let next = next_of(sealed);
     let retired = retired_of(sealed);
     let envelopes = envelopes_of_next(sealed)?;
-    Libraries::new(Arc::clone(db)).replace_envelopes(COMMON, &envelopes)?;
+    let libraries = Libraries::new(Arc::clone(db));
+    libraries.replace_envelopes(COMMON, &envelopes)?;
+    // The new tree is the old one sealed again, and starts counting from nothing: what was seen of
+    // the old one would refuse it.
+    libraries.forget_generation(COMMON)?;
     if sealed.exists() {
         if retired.exists() {
             bail!(

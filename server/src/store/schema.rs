@@ -441,7 +441,10 @@ pub const SCHEMA: &[&str] = &[
       created_at INTEGER NOT NULL,
       -- Where the common library is on its way to being sealed: clear, sealing, sealed. Only its
       -- row says anything else (`store::personal::Phase`).
-      phase      TEXT NOT NULL DEFAULT 'clear' CHECK (phase IN ('clear','sealing','sealed'))
+      phase      TEXT NOT NULL DEFAULT 'clear' CHECK (phase IN ('clear','sealing','sealed')),
+      -- The highest generation of the sealed directory ever written for this library: what a copy
+      -- of the folder put back is compared with (`crypto::objects::Anchor`). 0 until one is seen.
+      generation INTEGER NOT NULL DEFAULT 0
     )
     "#,
     "CREATE UNIQUE INDEX IF NOT EXISTS ux_library_profile ON library(profile_id) WHERE profile_id IS NOT NULL",
@@ -1195,6 +1198,10 @@ pub const MIGRATIONS: &[&[&str]] = &[
         "ALTER TABLE library ADD COLUMN phase TEXT NOT NULL DEFAULT 'clear'
          CHECK (phase IN ('clear','sealing','sealed'))",
     ],
+    // 46 — the highest generation of a sealed library's directory ever written, so that a copy of
+    // the folder put back (an older directory, sealed and valid) is told from the library. Also in
+    // SCHEMA.
+    &["ALTER TABLE library ADD COLUMN generation INTEGER NOT NULL DEFAULT 0"],
 ];
 
 /// The statement that adds `work.age`. `db::after` follows the migration holding it with the

@@ -332,3 +332,60 @@ fn deleting_a_profile_takes_its_personal_library_and_its_envelopes_with_it() {
     assert!(f.libraries.envelopes(&made.id).unwrap().is_empty());
     assert!(f.libraries.get(COMMON).unwrap().is_some());
 }
+
+#[test]
+fn the_directory_of_a_library_put_back_is_refused_by_what_the_index_remembers_of_it() {
+    use leaf_server::crypto::objects::Store;
+    let f = fixture();
+    let owner = f.profile("Camille", false, true);
+    let id = personal_id(&owner.id);
+    let envelope = Envelope::seal(
+        &id,
+        Kind::Password,
+        "",
+        &MasterKey::from_bytes([1; 32]),
+        &Secret::Password("un mot de passe"),
+        CHEAP,
+    )
+    .unwrap();
+    f.libraries
+        .create_personal(&owner, "corail", &[envelope], NOW)
+        .unwrap()
+        .unwrap();
+    assert_eq!(f.libraries.generation(&id).unwrap(), 0);
+
+    let folder = tempfile::tempdir().unwrap();
+    let old = tempfile::tempdir().unwrap();
+    let master = MasterKey::from_bytes([1; 32]);
+    let store =
+        Store::open_anchored(folder.path(), &master, Some(f.libraries.anchor(&id))).unwrap();
+    let copy = |from: &std::path::Path, to: &std::path::Path| {
+        std::fs::copy(from.join("manifest.leaf"), to.join("manifest.leaf")).unwrap();
+    };
+    store
+        .put("a.cbz", &mut std::io::Cursor::new(vec![1u8; 10]), NOW)
+        .unwrap();
+    copy(folder.path(), old.path());
+    store
+        .put("b.cbz", &mut std::io::Cursor::new(vec![2u8; 10]), NOW)
+        .unwrap();
+    drop(store);
+
+    // The index is told on a thread of its own: it is a moment behind.
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while f.libraries.generation(&id).unwrap() < 3 {
+        assert!(
+            std::time::Instant::now() < until,
+            "the generation was never kept"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    copy(old.path(), folder.path());
+    let refused = Store::open_anchored(folder.path(), &master, Some(f.libraries.anchor(&id)))
+        .err()
+        .expect("refused");
+    assert!(
+        format!("{refused:#}").contains("put back from an older copy"),
+        "{refused:#}"
+    );
+}

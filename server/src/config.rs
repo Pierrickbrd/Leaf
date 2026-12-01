@@ -26,6 +26,9 @@ pub struct Config {
     /// objects, their directory, the envelopes beside them (`keys.leaf`) and, in `inbox/`, the
     /// import staging and the journals. A library that was never sealed has nothing here.
     pub sealed: PathBuf,
+    /// Let a sealed library's rendered pages (its images, in the clear) be kept on the disk where
+    /// the system has no memory-backed folder (`/dev/shm`). Off: such a library is not opened.
+    pub sealed_cache_on_disk: bool,
     /// A folder the application and the server share, for the short path.
     pub drop: Option<PathBuf>,
     /// Read `X-Forwarded-For`. Only correct behind a proxy that sets it.
@@ -71,6 +74,13 @@ impl Config {
             personal: path("LEAF_PERSONAL").unwrap_or_else(|| beside("personal")),
             sealed: path("LEAF_SEALED").unwrap_or_else(|| beside("sealed")),
             drop: path("LEAF_DROP"),
+            sealed_cache_on_disk: matches!(
+                get("LEAF_SEALED_CACHE_ON_DISK")
+                    .unwrap_or_default()
+                    .to_lowercase()
+                    .as_str(),
+                "1" | "true" | "yes"
+            ),
             trust_proxy: matches!(
                 get("LEAF_TRUST_PROXY")
                     .unwrap_or_default()

@@ -4,6 +4,7 @@
 //! <root>/manifest.leaf          the directory: logical path → object, size, digest, date
 //! <root>/objects/ab/<name>.leaf one sealed file each (`LEAFENC1`), flat under two levels
 //! <root>/tmp/                   what is being written, emptied when the store opens
+//! <root>/.lock                  held for as long as the store is open, by whoever opened it
 //! ```
 //!
 //! **No tree on the disk.** A folder named after a series, a file named after a volume, a
@@ -22,20 +23,29 @@
 //! against too: a directory that is **missing** while objects exist is a lost file, not an empty
 //! library, and nothing is swept — the store refuses to open instead of deleting a library.
 //!
+//! **One store open at a time, per folder.** Opening empties `tmp/` and sweeps the objects the
+//! directory does not list, which is right for the only process that writes here and wrong for a
+//! second one that is in the middle of a write: it would take that write's object for a leftover.
+//! So a store holds an exclusive lock on `.lock` while it lives, and a second opening of the same
+//! folder — another session, the server and a command run beside it — is refused, never swept.
+//!
 //! **An object is bound to its line.** Each object is authenticated against itself only, so the
 //! directory records the salt of its header and its size, and `open_read` checks both: an object
-//! moved under another name, or an older copy of the same one put back, is refused. What this
-//! cannot catch is the directory itself being put back as an older version of itself, sealed
-//! and valid: that needs something outside the disk to compare with, and there is nothing.
+//! moved under another name, or an older copy of the same one put back, is refused. The
+//! directory put back as an older version of itself is sealed and valid, so only something
+//! outside the folder can tell: the directory carries a **generation**, which grows at every
+//! write, and an [`Anchor`] kept elsewhere remembers the highest one seen. A directory below it
+//! is refused. A store opened with no anchor, or an anchor that has seen nothing, is accepted.
 //!
 //! What a disk still says is how many objects there are and how large each is. That is the cost
 //! of reading a page without opening the volume, and it is stated here and not hidden.
 
 use std::collections::{BTreeMap, HashSet};
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 use hkdf::Hkdf;
@@ -50,6 +60,26 @@ use crate::store::files::write_whole;
 const MANIFEST: &str = "manifest.leaf";
 const OBJECTS: &str = "objects";
 const TMP: &str = "tmp";
+const LOCK: &str = ".lock";
+
+/// How long a server waits for a folder another session of its own is letting go of: a request
+/// that still holds the library it was closed under releases it when it ends.
+const PATIENCE: Duration = Duration::from_secs(3);
+
+/// The folder is held by another store, in this process or another.
+#[derive(Debug, thiserror::Error)]
+#[error("this library is already open elsewhere: another session or the server holds it")]
+pub struct Busy;
+
+/// What outlives the folder: the highest generation of the directory ever written here. A copy
+/// of the folder put back brings an older directory, and this is what it is compared with.
+pub trait Anchor: Send + Sync {
+    /// The highest generation seen; `0` when none has been.
+    fn seen(&self) -> Result<u64>;
+    /// A directory of this generation was written. Must not block on anything a writer of this
+    /// store may hold, and keeps the highest.
+    fn keep(&self, generation: u64);
+}
 
 /// One file of the library, as the directory knows it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -73,6 +103,9 @@ pub struct Item {
 struct Directory {
     /// The format of this directory.
     v: u32,
+    /// Grows by one at every write. Absent from a directory written before it existed: `0`.
+    #[serde(default)]
+    generation: u64,
     items: BTreeMap<String, Item>,
 }
 
@@ -92,6 +125,9 @@ pub struct Store {
     /// Held across a whole write: one writer, as many readers as ask. A personal library has one
     /// owner, and a second import queues rather than races for an object's name.
     writing: Mutex<()>,
+    anchor: Option<Arc<dyn Anchor>>,
+    /// The lock on `<root>/.lock`, released when the file is closed with the store.
+    _held: File,
 }
 
 /// A logical path is what the library calls a file: `/`-separated, relative, with nothing in it
@@ -118,6 +154,29 @@ fn header_salt(file: &mut File) -> Result<String> {
     Ok(hex(&header[16..32]))
 }
 
+/// The exclusive lock on `<root>/.lock`, waiting up to `patience` for whoever holds it.
+fn lock_folder(root: &Path, patience: Duration) -> Result<File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(0o600)
+        .open(root.join(LOCK))
+        .context("opening the lock of the library")?;
+    let until = Instant::now() + patience;
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(file),
+            Err(TryLockError::WouldBlock) if Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            Err(TryLockError::WouldBlock) => return Err(Busy.into()),
+            Err(TryLockError::Error(e)) => return Err(e).context("locking the library"),
+        }
+    }
+}
+
 fn hex(bytes: &[u8]) -> String {
     use std::fmt::Write as _;
     bytes.iter().fold(String::new(), |mut out, b| {
@@ -130,8 +189,28 @@ impl Store {
     /// Opens the store at `root`, which is made if it is not there. Fails if the directory is
     /// not sealed under this key, or is missing while objects are not.
     pub fn open(root: &Path, master: &MasterKey) -> Result<Store> {
+        Store::open_as(root, master, None, Duration::ZERO)
+    }
+
+    /// [`Store::open`] for the server: the folder's lock is waited for a moment, and `anchor`
+    /// refuses a directory older than the last one it saw.
+    pub fn open_anchored(
+        root: &Path,
+        master: &MasterKey,
+        anchor: Option<Arc<dyn Anchor>>,
+    ) -> Result<Store> {
+        Store::open_as(root, master, anchor, PATIENCE)
+    }
+
+    fn open_as(
+        root: &Path,
+        master: &MasterKey,
+        anchor: Option<Arc<dyn Anchor>>,
+        patience: Duration,
+    ) -> Result<Store> {
         super::keysfile::private_folder(&root.join(OBJECTS))?;
         super::keysfile::private_folder(&root.join(TMP))?;
+        let held = lock_folder(root, patience)?;
         let store = Store {
             root: root.to_path_buf(),
             files: master.files(),
@@ -139,6 +218,8 @@ impl Store {
             index: master.index(),
             directory: Mutex::new(Directory::default()),
             writing: Mutex::new(()),
+            anchor,
+            _held: held,
         };
         // What was being written when the last process died is nobody's.
         for entry in std::fs::read_dir(root.join(TMP))?.flatten() {
@@ -147,12 +228,21 @@ impl Store {
         let found = store.read_directory()?;
         match found {
             Some(directory) => {
+                if let Some(anchor) = &store.anchor {
+                    if directory.generation < anchor.seen()? {
+                        bail!(
+                            "this library was put back from an older copy: its directory is \
+                             older than the last one this server saw, and nothing was removed"
+                        );
+                    }
+                    anchor.keep(directory.generation);
+                }
                 *store.lock() = directory;
                 store.sweep()?;
             }
             None => {
                 if store.objects_on_disk()?.is_empty() {
-                    store.persist(&store.lock())?;
+                    store.persist(&mut store.lock())?;
                 } else {
                     bail!(
                         "the directory of this library is missing and its objects are not: \
@@ -192,15 +282,23 @@ impl Store {
     }
 
     /// The directory, sealed and put in place by a rename.
-    fn persist(&self, directory: &Directory) -> Result<()> {
+    /// Its generation grows only once it is on the disk.
+    fn persist(&self, directory: &mut Directory) -> Result<()> {
+        let generation = directory.generation + 1;
         let plain = serde_json::to_vec(&Directory {
             v: 1,
+            generation,
             items: directory.items.clone(),
         })?;
         let mut sealer = Sealer::new(Vec::new(), &self.index)?;
         sealer.write_all(&plain)?;
         let sealed = sealer.finish()?;
-        write_whole(&self.root.join(MANIFEST), &sealed).context("writing the directory")
+        write_whole(&self.root.join(MANIFEST), &sealed).context("writing the directory")?;
+        directory.generation = generation;
+        if let Some(anchor) = &self.anchor {
+            anchor.keep(generation);
+        }
+        Ok(())
     }
 
     fn object_path(&self, object: &str) -> PathBuf {
@@ -316,19 +414,23 @@ impl Store {
     }
 
     /// Writes `source` as the file `path`, sealed, replacing what was there. Returns what the
-    /// directory now says of it.
+    /// directory now says of it. A replaced file's object is removed after the directory is
+    /// written, never overwritten before: a cut between the two leaves the old file readable.
     pub fn put(&self, path: &str, source: &mut impl Read, modified: i64) -> Result<Item> {
         check_path(path)?;
         let _writer = self
             .writing
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // Always a name nobody holds, a replaced file's own included: the old object stays what
+        // the directory on disk says until that directory is replaced, and the new one is only
+        // ever beside it.
         let (object, replaced) = {
             let directory = self.lock();
-            match directory.items.get(path) {
-                Some(there) => (there.object.clone(), Some(there.clone())),
-                None => (self.fresh_name(path, &directory.items), None),
-            }
+            (
+                self.fresh_name(path, &directory.items),
+                directory.items.get(path).cloned(),
+            )
         };
 
         let beside = self.root.join(TMP).join(format!("{object}.part"));
@@ -374,17 +476,20 @@ impl Store {
         };
         let mut directory = self.lock();
         directory.items.insert(path.to_string(), item.clone());
-        if let Err(e) = self.persist(&directory) {
+        if let Err(e) = self.persist(&mut directory) {
             // The directory on disk is the old one: say the same in memory, and take back an
-            // object nothing lists.
+            // object nothing lists. The old object was never touched.
+            let _ = std::fs::remove_file(&target);
             match replaced {
                 Some(old) => directory.items.insert(path.to_string(), old),
-                None => {
-                    let _ = std::fs::remove_file(&target);
-                    directory.items.remove(path)
-                }
+                None => directory.items.remove(path),
             };
             return Err(e);
+        }
+        drop(directory);
+        // Only now that the directory names the new object is the old one nobody's, as in `remove`.
+        if let Some(old) = replaced {
+            let _ = std::fs::remove_file(self.object_path(&old.object));
         }
         Ok(item)
     }
@@ -417,7 +522,7 @@ impl Store {
         let Some(old) = directory.items.remove(path) else {
             return Ok(false);
         };
-        if let Err(e) = self.persist(&directory) {
+        if let Err(e) = self.persist(&mut directory) {
             directory.items.insert(path.to_string(), old);
             return Err(e);
         }
@@ -440,7 +545,7 @@ impl Store {
             return Ok(Err(RenameRefusal::NoSuchFile));
         };
         let displaced = directory.items.insert(to.to_string(), item.clone());
-        if let Err(e) = self.persist(&directory) {
+        if let Err(e) = self.persist(&mut directory) {
             directory.items.remove(to);
             if let Some(old) = displaced {
                 directory.items.insert(to.to_string(), old);
@@ -490,7 +595,7 @@ impl Store {
                     .insert(format!("{target}{}", &name[source.len()..]), item);
             }
         }
-        if let Err(e) = self.persist(&directory) {
+        if let Err(e) = self.persist(&mut directory) {
             directory.items = before;
             return Err(e);
         }
@@ -512,7 +617,7 @@ impl Store {
             return Ok(Err(RenameRefusal::NoSuchFile));
         };
         directory.items.insert(to.to_string(), item.clone());
-        if let Err(e) = self.persist(&directory) {
+        if let Err(e) = self.persist(&mut directory) {
             directory.items.remove(to);
             directory.items.insert(from.to_string(), item);
             return Err(e);

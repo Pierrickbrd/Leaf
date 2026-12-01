@@ -207,3 +207,30 @@ fn walk(folder: &Path) -> Vec<std::path::PathBuf> {
     }
     found
 }
+
+#[test]
+fn the_budget_of_one_library_filling_does_not_refuse_the_sending_to_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let first = vfs::mount(sealed(&dir.path().join("a"))).unwrap();
+    let other =
+        Arc::new(Store::open(&dir.path().join("b"), &MasterKey::from_bytes([4; 32])).unwrap());
+    let second = vfs::mount(other).unwrap();
+    let (per_mount, total) = (10, 100);
+    let write = |mount: &vfs::Mount, name: &str, bytes: &[u8]| {
+        vfs::write_at_within(mount.root().join(name), 0, bytes, per_mount, total).unwrap()
+    };
+
+    assert!(write(&first, "inbox/a.cbz", &[0; 8]).is_ok());
+    assert!(
+        write(&first, "inbox/b.cbz", &[0; 8]).is_err(),
+        "the library's own budget is spent"
+    );
+    assert!(
+        write(&second, "inbox/a.cbz", &[0; 8]).is_ok(),
+        "another library's is not"
+    );
+
+    // And all of them together are held to the one ceiling.
+    let refused = vfs::write_at_within(second.root().join("inbox/c.cbz"), 0, &[0; 2], 10, 17);
+    assert!(refused.unwrap().is_err());
+}

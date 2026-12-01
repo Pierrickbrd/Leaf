@@ -16,6 +16,25 @@ use std::path::Path;
 
 use anyhow::{bail, Context, Result};
 
+/// A sealed library's store, opened by a command: refused in the words of the person typing when
+/// the server, or another command, has it open — two openings of one folder undo each other's work.
+pub fn open_store(
+    folder: &Path,
+    key: &crate::crypto::keys::MasterKey,
+) -> Result<crate::crypto::objects::Store> {
+    crate::crypto::objects::Store::open(folder, key).map_err(|e| {
+        if e.is::<crate::crypto::objects::Busy>() {
+            anyhow::anyhow!(
+                "la bibliothèque {} est ouverte par un serveur ou une autre commande : arrêtez le \
+                 serveur, puis relancez la commande.",
+                folder.display()
+            )
+        } else {
+            e
+        }
+    })
+}
+
 /// Where install.sh writes the service's settings.
 pub const ENV_FILE: &str = "/etc/leaf/server.env";
 

@@ -108,16 +108,6 @@ pub struct Commune {
     sealed: Option<Sealed>,
 }
 
-/// Where rendered pages go when they must not touch a disk.
-fn cache_parent() -> PathBuf {
-    let shm = PathBuf::from("/dev/shm");
-    if shm.is_dir() {
-        shm
-    } else {
-        std::env::temp_dir()
-    }
-}
-
 /// What a killed server left in memory: the pages of a library, in a folder named for the process
 /// that held them. A process that is no longer there holds nothing, and its pages go.
 fn sweep_stale_caches(parent: &Path) {
@@ -155,9 +145,10 @@ impl Commune {
     }
 
     /// A sealed common library whose objects are in `folder`. Nothing is opened: the paths its two
-    /// stores will be mounted at are reserved, and that is all.
-    pub fn sealed(folder: &Path) -> std::io::Result<Self> {
-        let parent = cache_parent();
+    /// stores will be mounted at are reserved, and that is all. Refused where the pages could only
+    /// be rendered to a disk the operator did not say they could be rendered to.
+    pub fn sealed(folder: &Path, cache: &scope::CacheParent) -> anyhow::Result<Self> {
+        let parent = cache.folder()?;
         sweep_stale_caches(&parent);
         let mut random = [0u8; 6];
         getrandom::fill(&mut random).map_err(|e| std::io::Error::other(e.to_string()))?;
@@ -239,8 +230,13 @@ impl Commune {
             return Ok(false);
         }
         let mounted = (|| -> anyhow::Result<Held> {
-            let store = Arc::new(Store::open(&sealed.folder, &key)?);
-            let aside = Arc::new(Store::open(&sealed.folder.join("inbox"), &key)?);
+            let anchor = Some(state.libraries.anchor(COMMON));
+            let store = Arc::new(Store::open_anchored(&sealed.folder, &key, anchor)?);
+            let aside = Arc::new(Store::open_anchored(
+                &sealed.folder.join("inbox"),
+                &key,
+                None,
+            )?);
             Ok(Held {
                 key: Arc::new(key),
                 _library: vfs::mount_at(sealed.library.clone(), store),
@@ -343,9 +339,14 @@ fn keep_journals(aside: &Arc<Store>, db: &Arc<Db>) {
             save_journals(&aside, db, &mut poisoned(&last));
         }));
     }
-    let (aside, db) = (Arc::clone(aside), Arc::clone(db));
+    // Held weakly: the store is locked while anything holds it, so a tick that kept the library
+    // alive would keep its folder from being opened again after the server's state is gone.
+    let (aside, db) = (Arc::downgrade(aside), Arc::downgrade(db));
     std::thread::spawn(move || loop {
         std::thread::sleep(JOURNAL_TICK);
+        let (Some(aside), Some(db)) = (aside.upgrade(), db.upgrade()) else {
+            return;
+        };
         save_journals(&aside, &db, &mut poisoned(&last));
     });
 }

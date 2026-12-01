@@ -466,7 +466,14 @@ pub async fn delete_profile(
             // Its sealed files go with it: their envelopes are gone, so nothing could open them,
             // and a deleted profile's reading is not a thing to keep on a disk.
             if let Some(folder) = folder {
-                let _ = blocking(move || Ok(super::libraries::remove_folder(&folder)?)).await;
+                // Said, and not swallowed: a folder left behind is sealed files nobody can open
+                // and nobody will be told are still there.
+                if let Err(failure) =
+                    blocking(move || Ok(super::libraries::remove_folder(&folder)?)).await
+                {
+                    drop(failure.into_response());
+                    tracing::warn!("the sealed files of a deleted profile could not be removed");
+                }
             }
             Ok(StatusCode::NO_CONTENT)
         }

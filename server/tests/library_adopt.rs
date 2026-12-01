@@ -57,6 +57,8 @@ fn a_folder_whose_index_row_is_lost_is_opened_again_by_its_password() {
     store
         .put("Serie/Tome 1.cbz", &mut &b"pages"[..], NOW)
         .unwrap();
+    // Closed, as the server that made it is when a command runs beside it.
+    drop(store);
     keysfile::write(&root.join(&profile), &[sealed]).unwrap();
     assert!(Libraries::new(db.clone())
         .get(&personal_id(&profile))
