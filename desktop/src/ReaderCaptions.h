@@ -18,38 +18,18 @@
 #include <QStringList>
 #include <QVariantList>
 
-class ReaderCaptions final : public QObject
+/// The words of the settings panel: its groups, its rows and the choices on them.
+///
+/// The first of three layers one `ReaderCaptions` answers for, split by what is being worded
+/// and not by who reads it: `ReaderCaptions` says what the bars and the shortcuts card say,
+/// `ReaderCardCaptions` what the volume's panel and the end card say, and this the panel
+/// opened by the gear. Sixty-three methods in one class was Sonar's `cpp:S1448`; nothing
+/// changes for the screen, which reads every word as `ReaderCaptions.…`.
+class ReaderPanelCaptions : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
+    QML_ANONYMOUS
 
-    Q_PROPERTY(QString volumePanel READ volumePanel CONSTANT)
-    Q_PROPERTY(QString settings READ settings CONSTANT)
-    Q_PROPERTY(QString fullScreen READ fullScreen CONSTANT)
-    Q_PROPERTY(QString leaveFullScreen READ leaveFullScreen CONSTANT)
-    Q_PROPERTY(QString nextPage READ nextPage CONSTANT)
-    Q_PROPERTY(QString previousPage READ previousPage CONSTANT)
-    Q_PROPERTY(QString nextChapter READ nextChapter CONSTANT)
-    Q_PROPERTY(QString previousChapter READ previousChapter CONSTANT)
-    Q_PROPERTY(QString cardTitle READ cardTitle CONSTANT)
-    Q_PROPERTY(QString closeCard READ closeCard CONSTANT)
-    Q_PROPERTY(QString backToSeries READ backToSeries CONSTANT)
-    Q_PROPERTY(QString stayHere READ stayHere CONSTANT)
-    Q_PROPERTY(QString thisSeries READ thisSeries CONSTANT)
-    Q_PROPERTY(QString thisDesk READ thisDesk CONSTANT)
-    Q_PROPERTY(QString deskNote READ deskNote CONSTANT)
-    /// `[{ value, label }]` for `SettingsChoice`: « Par défaut » is −1, the others are
-    /// `Reader.LeftToRight` and its two siblings. No `icon`: these are words alone.
-    /// The names of the lines in the volume's panel.
-    Q_PROPERTY(QString factSeries READ factSeries CONSTANT)
-    Q_PROPERTY(QString factPages READ factPages CONSTANT)
-    Q_PROPERTY(QString factChapters READ factChapters CONSTANT)
-    Q_PROPERTY(QString factPublished READ factPublished CONSTANT)
-    Q_PROPERTY(QString factIsbn READ factIsbn CONSTANT)
-    Q_PROPERTY(QString factRead READ factRead CONSTANT)
-    /// « Cliquer pour copier », under the ISBN's barcode.
-    Q_PROPERTY(QString copyIsbn READ copyIsbn CONSTANT)
     Q_PROPERTY(QVariantList directions READ directions CONSTANT)
     /// The two halves of « Sur cet appareil », and the name of each row under them.
     Q_PROPERTY(QString pagesGroup READ pagesGroup CONSTANT)
@@ -87,40 +67,16 @@ class ReaderCaptions final : public QObject
     /// `Preferences.Slide` and its two.
     Q_PROPERTY(QVariantList backdrops READ backdrops CONSTANT)
     Q_PROPERTY(QVariantList motions READ motions CONSTANT)
-    /// « Raccourcis », the card's title and its button's bubble.
-    Q_PROPERTY(QString shortcuts READ shortcuts CONSTANT)
 
 public:
-    explicit ReaderCaptions(QObject *parent = nullptr);
+    using QObject::QObject;
 
-    QString volumePanel() const;
-    QString settings() const;
-    QString fullScreen() const;
-    QString leaveFullScreen() const;
-    QString nextPage() const;
-    QString previousPage() const;
-    QString nextChapter() const;
-    QString previousChapter() const;
-    QString cardTitle() const;
-    QString closeCard() const;
-    QString backToSeries() const;
-    QString stayHere() const;
-    QString thisSeries() const;
-    QString thisDesk() const;
-    QString deskNote() const;
     QString pagesGroup() const;
     QString comfortGroup() const;
     QString layoutName() const;
     QString fitName() const;
     QString backdropName() const;
     QString motionName() const;
-    QString factSeries() const;
-    QString factPages() const;
-    QString factChapters() const;
-    QString factPublished() const;
-    QString factIsbn() const;
-    QString factRead() const;
-    QString copyIsbn() const;
     QVariantList directions() const;
     QVariantList layouts() const;
     QVariantList fits() const;
@@ -137,37 +93,65 @@ public:
     QString stripDeskNote() const;
     /// The line under the pills for the one chosen.
     Q_INVOKABLE QString controlsHint(int which) const;
-    /// What the cross of the next chapter's offer does, for the screen reader.
-    Q_INVOKABLE QString closeNextOffer() const;
     QString zoomIn() const;
     QString zoomOut() const;
     QVariantList backdrops() const;
     QVariantList motions() const;
-    QString shortcuts() const;
-    /// The card of the reader's keys, as data: `[{ name, title, rows }]` in reading order,
-    /// each row `{ does, keys }`, each of `keys` one thing drawn left to right —
-    /// `{ kind: "key", text, wide }`, `{ kind: "key", glyph, wide }`, `{ kind: "sign", text }`
-    /// for « + », « / » and « ou », `{ kind: "gesture", glyph }`, `{ kind: "hint", text }`.
-    /// Built here so that every word of it is `Words`' and the QML only lays it out.
-    ///
-    /// For the book open, and not once for every book: in a book read right to left ← and
-    /// Ctrl ← go on, and the lines for the arrows say so.
-    Q_INVOKABLE QVariantList shortcutGroups(bool rightToLeft, bool webtoon = false,
-                                            int noun = 0) const;
-
     /// The line under the directions, for what `Reader.declaredDirection` holds (−1 for
     /// nothing). Styled text: the declared way is in `<b>`.
     Q_INVOKABLE QString declares(int declaredDirection) const;
+    /// « 200 % » for 2.
+    Q_INVOKABLE QString zoom(qreal level) const;
+    /// What the A does, by whether it runs.
+    Q_INVOKABLE QString autoRead(bool running) const;
+};
 
-    /// « Tome 12 · Chap.099 : Coup de sifflet ».
-    Q_INVOKABLE QString where(const QString &entry, const QString &chapter,
-                              const QString &title) const;
-    /// « Chap.099 : Coup de sifflet · page 47 », `page` counted from 0 like every page index
-    /// in the reader, and said from 1.
-    Q_INVOKABLE QString scrubbing(const QString &chapter, const QString &title, int page) const;
-    /// « : Coup de sifflet », after a chapter's label drawn apart; nothing when the title
-    /// is that label again, and the title alone when there is no label.
-    Q_INVOKABLE QString besideLabel(const QString &label, const QString &title) const;
+/// The words of the volume's panel, and of the card that ends a volume.
+class ReaderCardCaptions : public ReaderPanelCaptions
+{
+    Q_OBJECT
+    QML_ANONYMOUS
+
+    Q_PROPERTY(QString volumePanel READ volumePanel CONSTANT)
+    Q_PROPERTY(QString cardTitle READ cardTitle CONSTANT)
+    Q_PROPERTY(QString closeCard READ closeCard CONSTANT)
+    Q_PROPERTY(QString backToSeries READ backToSeries CONSTANT)
+    Q_PROPERTY(QString stayHere READ stayHere CONSTANT)
+    Q_PROPERTY(QString thisSeries READ thisSeries CONSTANT)
+    Q_PROPERTY(QString thisDesk READ thisDesk CONSTANT)
+    Q_PROPERTY(QString deskNote READ deskNote CONSTANT)
+    /// `[{ value, label }]` for `SettingsChoice`: « Par défaut » is −1, the others are
+    /// `Reader.LeftToRight` and its two siblings. No `icon`: these are words alone.
+    /// The names of the lines in the volume's panel.
+    Q_PROPERTY(QString factSeries READ factSeries CONSTANT)
+    Q_PROPERTY(QString factPages READ factPages CONSTANT)
+    Q_PROPERTY(QString factChapters READ factChapters CONSTANT)
+    Q_PROPERTY(QString factPublished READ factPublished CONSTANT)
+    Q_PROPERTY(QString factIsbn READ factIsbn CONSTANT)
+    Q_PROPERTY(QString factRead READ factRead CONSTANT)
+    /// « Cliquer pour copier », under the ISBN's barcode.
+    Q_PROPERTY(QString copyIsbn READ copyIsbn CONSTANT)
+
+public:
+    using ReaderPanelCaptions::ReaderPanelCaptions;
+
+    QString volumePanel() const;
+    QString cardTitle() const;
+    QString closeCard() const;
+    QString backToSeries() const;
+    QString stayHere() const;
+    QString thisSeries() const;
+    QString thisDesk() const;
+    QString deskNote() const;
+    QString factSeries() const;
+    QString factPages() const;
+    QString factChapters() const;
+    QString factPublished() const;
+    QString factIsbn() const;
+    QString factRead() const;
+    QString copyIsbn() const;
+    /// What the cross of the next chapter's offer does, for the screen reader.
+    Q_INVOKABLE QString closeNextOffer() const;
     /// « Chap.107 · fin du tome ».
     Q_INVOKABLE QString volumeEnd(const QString &label, const QString &title,
                                   int noun = 0) const;
@@ -183,10 +167,54 @@ public:
     Q_INVOKABLE QString chapterPage(int startPage) const;
     /// « / 190 ».
     Q_INVOKABLE QString outOf(int count) const;
-    /// « 200 % » for 2.
-    Q_INVOKABLE QString zoom(qreal level) const;
     /// « sur 120 ».
     Q_INVOKABLE QString among(int count) const;
-    /// What the A does, by whether it runs.
-    Q_INVOKABLE QString autoRead(bool running) const;
+};
+
+class ReaderCaptions final : public ReaderCardCaptions
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    Q_PROPERTY(QString settings READ settings CONSTANT)
+    Q_PROPERTY(QString fullScreen READ fullScreen CONSTANT)
+    Q_PROPERTY(QString leaveFullScreen READ leaveFullScreen CONSTANT)
+    Q_PROPERTY(QString nextPage READ nextPage CONSTANT)
+    Q_PROPERTY(QString previousPage READ previousPage CONSTANT)
+    Q_PROPERTY(QString nextChapter READ nextChapter CONSTANT)
+    Q_PROPERTY(QString previousChapter READ previousChapter CONSTANT)
+    /// « Raccourcis », the card's title and its button's bubble.
+    Q_PROPERTY(QString shortcuts READ shortcuts CONSTANT)
+
+public:
+    explicit ReaderCaptions(QObject *parent = nullptr);
+
+    QString settings() const;
+    QString fullScreen() const;
+    QString leaveFullScreen() const;
+    QString nextPage() const;
+    QString previousPage() const;
+    QString nextChapter() const;
+    QString previousChapter() const;
+    QString shortcuts() const;
+    /// The card of the reader's keys, as data: `[{ name, title, rows }]` in reading order,
+    /// each row `{ does, keys }`, each of `keys` one thing drawn left to right —
+    /// `{ kind: "key", text, wide }`, `{ kind: "key", glyph, wide }`, `{ kind: "sign", text }`
+    /// for « + », « / » and « ou », `{ kind: "gesture", glyph }`, `{ kind: "hint", text }`.
+    /// Built here so that every word of it is `Words`' and the QML only lays it out.
+    ///
+    /// For the book open, and not once for every book: in a book read right to left ← and
+    /// Ctrl ← go on, and the lines for the arrows say so.
+    Q_INVOKABLE QVariantList shortcutGroups(bool rightToLeft, bool webtoon = false,
+                                            int noun = 0) const;
+    /// « Tome 12 · Chap.099 : Coup de sifflet ».
+    Q_INVOKABLE QString where(const QString &entry, const QString &chapter,
+                              const QString &title) const;
+    /// « Chap.099 : Coup de sifflet · page 47 », `page` counted from 0 like every page index
+    /// in the reader, and said from 1.
+    Q_INVOKABLE QString scrubbing(const QString &chapter, const QString &title, int page) const;
+    /// « : Coup de sifflet », after a chapter's label drawn apart; nothing when the title
+    /// is that label again, and the title alone when there is no label.
+    Q_INVOKABLE QString besideLabel(const QString &label, const QString &title) const;
 };

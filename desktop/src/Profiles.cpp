@@ -101,8 +101,8 @@ Profiles *Profiles::create(QQmlEngine *engine, QJSEngine *)
     return new Profiles(server);
 }
 
-Profiles::Profiles(Server *server, QObject *parent)
-    : QObject(parent)
+ProfilesSeating::ProfilesSeating(Server *server, QObject *parent)
+    : ProfilesWords(parent)
     , m_server(server)
 {
     if (!m_server)
@@ -113,7 +113,7 @@ Profiles::Profiles(Server *server, QObject *parent)
     });
 }
 
-const Api::Profile *Profiles::current() const
+const Api::Profile *ProfilesSeating::current() const
 {
     // A device that must choose or is held sits on the principal only to hold its key. Read
     // as the principal, it went to a protected principal without the code, and the server's
@@ -126,7 +126,7 @@ const Api::Profile *Profiles::current() const
     return nullptr;
 }
 
-QVariantList Profiles::list() const
+QVariantList ProfilesSeating::list() const
 {
     const Api::Profile *it = current();
     QVariantList all;
@@ -135,19 +135,19 @@ QVariantList Profiles::list() const
     return all;
 }
 
-QVariantMap Profiles::active() const
+QVariantMap ProfilesSeating::active() const
 {
     const Api::Profile *it = current();
     return it ? shown(*it, true) : QVariantMap();
 }
 
-bool Profiles::isPrincipal() const
+bool ProfilesSeating::isPrincipal() const
 {
     const Api::Profile *it = current();
     return it && it->kind == Api::Kind::Principal;
 }
 
-bool Profiles::isRestricted() const
+bool ProfilesSeating::isRestricted() const
 {
     const Api::Profile *it = current();
     return it && narrow(*it);
@@ -155,36 +155,36 @@ bool Profiles::isRestricted() const
 
 // Nothing is claimed before the server has said who is seated: no rights, and not « restricted »
 // either, because nothing is known to restrict.
-bool Profiles::canImport() const
+bool ProfilesSeating::canImport() const
 {
     const Api::Profile *it = current();
     return it && !narrow(*it) && it->rights.imports;
 }
 
-bool Profiles::canEdit() const
+bool ProfilesSeating::canEdit() const
 {
     const Api::Profile *it = current();
     return it && !narrow(*it) && it->rights.edit;
 }
 
-bool Profiles::canErase() const
+bool ProfilesSeating::canErase() const
 {
     const Api::Profile *it = current();
     return it && !narrow(*it) && it->rights.erase;
 }
 
-bool Profiles::canExport() const
+bool ProfilesSeating::canExport() const
 {
     const Api::Profile *it = current();
     return it && !narrow(*it);
 }
 
-bool Profiles::asksWhoReads() const
+bool ProfilesSeating::asksWhoReads() const
 {
     return choosing() || held() || (several() && !m_seating.kept && !isRestricted());
 }
 
-QVariantMap Profiles::words() const
+QVariantMap ProfilesWords::words() const
 {
     using KeyShapes::key;
     using KeyShapes::sign;
@@ -310,100 +310,100 @@ QVariantMap Profiles::words() const
             {u"labels"_s, labels}};
 }
 
-QString Profiles::saySwitchToProfile(const QString &name) const
+QString ProfilesWords::saySwitchToProfile(const QString &name) const
 {
     return Words::switchToProfile(name);
 }
 
-QString Profiles::sayManagedByPrincipal(const QString &principal) const
+QString ProfilesWords::sayManagedByPrincipal(const QString &principal) const
 {
     return Words::managedByPrincipal(principal);
 }
 
-QString Profiles::sayOnlyReads(const QString &name) const
+QString ProfilesWords::sayOnlyReads(const QString &name) const
 {
     return Words::onlyReads(name);
 }
 
-QString Profiles::sayRemoveDevice(const QString &name) const
+QString ProfilesWords::sayRemoveDevice(const QString &name) const
 {
     return Words::removeDeviceQuestion(name);
 }
 
-QString Profiles::sayEditProfile(const QString &name) const
+QString ProfilesWords::sayEditProfile(const QString &name) const
 {
     return Words::editProfile(name);
 }
 
-QString Profiles::sayYearsOld(int age) const
+QString ProfilesWords::sayYearsOld(int age) const
 {
     return Words::yearsOld(age);
 }
 
-QString Profiles::sayCodeHintHeld(const QString &name) const
+QString ProfilesWords::sayCodeHintHeld(const QString &name) const
 {
     return Words::codeHintHeld(name);
 }
 
-QString Profiles::sayRetainedOn(const QString &device) const
+QString ProfilesWords::sayRetainedOn(const QString &device) const
 {
     return Words::retainedOn(device);
 }
 
-QString Profiles::saySeriesUpToYears(int age) const
+QString ProfilesWords::saySeriesUpToYears(int age) const
 {
     return Words::seriesUpToYears(age);
 }
 
-QString Profiles::sayEraseProfile(const QString &name) const
+QString ProfilesWords::sayEraseProfile(const QString &name) const
 {
     return Words::eraseProfile(name);
 }
 
-QString Profiles::sayEraseProfileButton(const QString &name) const
+QString ProfilesWords::sayEraseProfileButton(const QString &name) const
 {
     return Words::eraseProfileButton(name);
 }
 
-QString Profiles::sayAddProfileButton(const QString &name) const
+QString ProfilesWords::sayAddProfileButton(const QString &name) const
 {
     return Words::addProfileButton(name);
 }
 
-QString Profiles::sayPrincipalManages(const QString &principal) const
+QString ProfilesWords::sayPrincipalManages(const QString &principal) const
 {
     return Words::principalManages(principal);
 }
 
-QString Profiles::sayColourName(const QString &id, const QString &owner) const
+QString ProfilesWords::sayColourName(const QString &id, const QString &owner) const
 {
     return Words::colourName(id, owner);
 }
 
-QString Profiles::sayOpensOn(const QString &name) const
+QString ProfilesWords::sayOpensOn(const QString &name) const
 {
     return Words::opensOn(name);
 }
 
-QString Profiles::sayDeviceSeen(const QVariant &milliseconds) const
+QString ProfilesWords::sayDeviceSeen(const QVariant &milliseconds) const
 {
     return milliseconds.isValid() && !milliseconds.isNull()
                ? Words::deviceSeen(milliseconds.toLongLong()) : QString();
 }
 
-QString Profiles::saySeriesForYou(int count) const
+QString ProfilesWords::saySeriesForYou(int count) const
 {
     return Words::seriesForYou(count);
 }
 
-QString Profiles::sayProfileLine(const QVariantMap &profile, const QStringList &marks) const
+QString ProfilesWords::sayProfileLine(const QVariantMap &profile, const QStringList &marks) const
 {
     const int age = profile.value(u"maxAge"_s).toInt();
     const Api::Kind said = Api::kind(profile.value(u"kind"_s).toString());
     return Words::profileLine(said, age > 0 ? std::optional<int>(age) : std::nullopt, marks);
 }
 
-void Profiles::take(const Api::Seating &seating)
+void ProfilesSeating::take(const Api::Seating &seating)
 {
     m_seating = seating;
     // The server's own word on whether this device must choose is the truth again.
@@ -415,11 +415,20 @@ void Profiles::take(const Api::Seating &seating)
     }
 }
 
-bool Profiles::failed(const Server::Answer &answer)
+bool ProfilesSeating::failed(const Server::Answer &answer)
 {
     if (answer.went()) {
         m_trouble.clear();
         return false;
+    }
+    m_trouble = answer.trouble;
+    return true;
+}
+
+bool Profiles::failed(const Server::Answer &answer)
+{
+    if (answer.went()) {
+        return ProfilesSeating::failed(answer);
     }
     // `code` is the server's word for a missing or wrong code on any route that takes one.
     // `Server` words a 403 as the key's refusal, which is a different sentence about a
@@ -433,21 +442,21 @@ bool Profiles::failed(const Server::Answer &answer)
     }
     if (answer.status == 403
         && answer.body.object().value(u"error"_s).toString() == u"code"_s) {
-        m_trouble = recovering ? Words::wrongRecovery() : Words::wrongCode();
+        setTrouble(recovering ? Words::wrongRecovery() : Words::wrongCode());
         emit codeRefused();
     } else if (answer.status == 429) {
         // The pause after ten wrong codes. `Server` words a 429 as wrong keys, which is not
         // what was typed here.
-        m_trouble = Words::tooManyTries(answer.retryAfter);
+        setTrouble(Words::tooManyTries(answer.retryAfter));
     } else {
-        m_trouble = answer.trouble;
+        setTrouble(answer.trouble);
     }
     if (drawing)
-        emit recoveryRefused(m_trouble);
+        emit recoveryRefused(trouble());
     return true;
 }
 
-void Profiles::ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok)
+void ProfilesSeating::ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok)
 {
     if (!m_server) {
         m_trouble = Words::notSetUp(Words::Asking::State);
@@ -488,12 +497,12 @@ void Profiles::ask(Verb verb, const QString &path, const QJsonObject &body, cons
     }
 }
 
-void Profiles::ask()
+void ProfilesSeating::ask()
 {
     reseat(false);
 }
 
-void Profiles::reseat(bool announce)
+void ProfilesSeating::reseat(bool announce)
 {
     ++m_generation;
     const int mine = m_generation;
@@ -526,7 +535,7 @@ void Profiles::switchTo(const QString &id, const QString &code, bool keep)
     ask(Verb::Put, u"/profiles/active"_s, body, [this, code](const Server::Answer &answer) {
         const Api::Read<Api::Seating> read = Api::seating(answer.body.object());
         if (!read.ok()) {
-            m_trouble = read.trouble;
+            setTrouble(read.trouble);
             emit changed();
             return;
         }
@@ -539,7 +548,7 @@ void Profiles::switchTo(const QString &id, const QString &code, bool keep)
         // for it to let go.
         const bool another =
             read.value->active != active().value(u"id"_s).toString() || !code.isEmpty();
-        m_unproven = false;
+        setUnproven(false);
         take(*read.value);
         emit changed();
         if (another)
@@ -625,7 +634,7 @@ void Profiles::recover(const QString &recoveryCode, const QString &code, const Q
             const Api::Read<QString> read = Api::recoveryCode(answer.body.object());
             ask();
             if (!read.ok()) {
-                m_trouble = read.trouble;
+                setTrouble(read.trouble);
                 emit changed();
                 return;
             }
@@ -647,7 +656,7 @@ void Profiles::devices()
     ask(Verb::Get, u"/devices"_s, {}, [this](const Server::Answer &answer) {
         const Api::Read<QList<Api::DeviceSeat>> read = Api::deviceSeats(answer.body.object());
         if (!read.ok()) {
-            m_trouble = read.trouble;
+            setTrouble(read.trouble);
             emit changed();
             return;
         }

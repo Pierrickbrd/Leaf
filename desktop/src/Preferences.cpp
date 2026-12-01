@@ -249,15 +249,8 @@ Preferences *Preferences::create(QQmlEngine *, QJSEngine *)
     return std::make_unique<Preferences>().release();
 }
 
-Preferences::Preferences(QObject *parent)
-    : QObject(parent)
+PreferencesWarnings::PreferencesWarnings(QObject *parent) : QObject(parent)
 {
-    m_appearance = read(m_file.value(u"appearance"_s).toString());
-    m_language = chosenLanguage();
-    m_languageAtStart = m_language;
-    m_lastPlace = QUrl(m_file.value(u"lastPlace"_s).toString());
-    m_volumesAsGrid = m_file.value(u"volumesAsGrid"_s, false).toBool();
-
     // Everything on at the start, except the desktop for a download: a copy saved in two
     // seconds wakes nobody. It is being pestered that makes somebody open that screen, not
     // silence — so the defaults are noisy and the reader turns off what they do not want.
@@ -267,18 +260,31 @@ Preferences::Preferences(QObject *parent)
         m_desktop.insert(which, m_file.value(u"desktop/"_s + spell(which),
                                              which != Downloads).toBool());
     }
-    m_pageLayout = readLayout(m_file.value(u"reader/layout"_s).toString());
-    m_fit = readFit(m_file.value(u"reader/fit"_s).toString());
-    m_backdrop = readBackdrop(m_file.value(u"reader/backdrop"_s).toString());
-    m_motion = readMotion(m_file.value(u"reader/motion"_s).toString());
-    m_stripSensitivity = aStep(m_file.value(u"strip/sensitivity"_s), MiddleStep);
-    m_stripAutoSpeed = aStep(m_file.value(u"strip/autoSpeed"_s), AutoStep);
-    m_stripControls = readStripControls(m_file.value(u"strip/controls"_s).toString());
-    m_stripAtRest = m_file.value(u"strip/atRest"_s, false).toBool();
     m_corner = readCorner(m_file.value(u"corner"_s).toString());
 }
 
-QVariantList Preferences::warnings() const
+PreferencesReading::PreferencesReading(QObject *parent) : PreferencesWarnings(parent)
+{
+    m_volumesAsGrid = file().value(u"volumesAsGrid"_s, false).toBool();
+    m_pageLayout = readLayout(file().value(u"reader/layout"_s).toString());
+    m_fit = readFit(file().value(u"reader/fit"_s).toString());
+    m_backdrop = readBackdrop(file().value(u"reader/backdrop"_s).toString());
+    m_motion = readMotion(file().value(u"reader/motion"_s).toString());
+    m_stripSensitivity = aStep(file().value(u"strip/sensitivity"_s), MiddleStep);
+    m_stripAutoSpeed = aStep(file().value(u"strip/autoSpeed"_s), AutoStep);
+    m_stripControls = readStripControls(file().value(u"strip/controls"_s).toString());
+    m_stripAtRest = file().value(u"strip/atRest"_s, false).toBool();
+}
+
+Preferences::Preferences(QObject *parent) : PreferencesReading(parent)
+{
+    m_appearance = read(file().value(u"appearance"_s).toString());
+    m_language = chosenLanguage();
+    m_languageAtStart = m_language;
+    m_lastPlace = QUrl(file().value(u"lastPlace"_s).toString());
+}
+
+QVariantList PreferencesWarnings::warnings() const
 {
     using enum Warns;
     QVariantList said;
@@ -295,42 +301,42 @@ QVariantList Preferences::warnings() const
     return said;
 }
 
-QString Preferences::warningsTitle() const
+QString PreferencesWarnings::warningsTitle() const
 {
     return Words::whatWarnsYou();
 }
 
-QString Preferences::cornerTitle() const
+QString PreferencesWarnings::cornerTitle() const
 {
     return Words::whereBubblesAppear();
 }
 
-QString Preferences::eventColumn() const
+QString PreferencesWarnings::eventColumn() const
 {
     return Words::eventColumn();
 }
 
-QString Preferences::bubbleColumn() const
+QString PreferencesWarnings::bubbleColumn() const
 {
     return Words::bubbleColumn();
 }
 
-QString Preferences::desktopColumn() const
+QString PreferencesWarnings::desktopColumn() const
 {
     return Words::desktopColumn();
 }
 
-bool Preferences::bubbles(Warns which) const
+bool PreferencesWarnings::bubbles(Warns which) const
 {
     return concerns(which) && m_bubbles.value(which, true);
 }
 
-bool Preferences::reachesTheDesktop(Warns which) const
+bool PreferencesWarnings::reachesTheDesktop(Warns which) const
 {
     return concerns(which) && m_desktop.value(which, true);
 }
 
-bool Preferences::concerns(Warns which) const
+bool PreferencesWarnings::concerns(Warns which) const
 {
     using enum Warns;
     switch (which) {
@@ -342,7 +348,7 @@ bool Preferences::concerns(Warns which) const
     return true;
 }
 
-void Preferences::concern(bool imports, bool scans, bool downloads)
+void PreferencesWarnings::concern(bool imports, bool scans, bool downloads)
 {
     if (imports == m_concerned.imports && scans == m_concerned.scans
         && downloads == m_concerned.downloads)
@@ -353,14 +359,14 @@ void Preferences::concern(bool imports, bool scans, bool downloads)
     emit changed();
 }
 
-bool Preferences::anythingBubbles() const
+bool PreferencesWarnings::anythingBubbles() const
 {
     using enum Warns;
     return std::ranges::any_of(std::array{Imports, Scans, Downloads, Failures},
                                [this](const Warns which) { return bubbles(which); });
 }
 
-void Preferences::showBubble(Warns which, bool wanted)
+void PreferencesWarnings::showBubble(Warns which, bool wanted)
 {
     if (m_bubbles.value(which, true) == wanted)
         return;
@@ -370,7 +376,7 @@ void Preferences::showBubble(Warns which, bool wanted)
     emit changed();
 }
 
-void Preferences::reachTheDesktop(Warns which, bool wanted)
+void PreferencesWarnings::reachTheDesktop(Warns which, bool wanted)
 {
     if (m_desktop.value(which, true) == wanted)
         return;
@@ -380,12 +386,12 @@ void Preferences::reachTheDesktop(Warns which, bool wanted)
     emit changed();
 }
 
-QString Preferences::cornerLabel() const
+QString PreferencesWarnings::cornerLabel() const
 {
     return Words::corner(m_corner);
 }
 
-void Preferences::putBubbles(Corner where)
+void PreferencesWarnings::putBubbles(Corner where)
 {
     if (where == m_corner)
         return;
@@ -480,10 +486,10 @@ void Preferences::chooseLanguage(const QString &code)
     // The system is the absence of a key, so that a file never says « system » in a word a
     // later version might spell differently.
     if (wanted.isEmpty())
-        m_file.remove(u"language"_s);
+        file().remove(u"language"_s);
     else
-        m_file.setValue(u"language"_s, wanted);
-    m_file.sync();
+        file().setValue(u"language"_s, wanted);
+    file().sync();
     emit changed();
 }
 
@@ -504,8 +510,8 @@ void Preferences::chooseAppearance(Appearance wanted)
     m_appearance = wanted;
     // Written at once and not on the way out: an application that is killed, or that
     // crashes, has still been told what somebody wanted.
-    m_file.setValue(u"appearance"_s, spell(wanted));
-    m_file.sync();
+    file().setValue(u"appearance"_s, spell(wanted));
+    file().sync();
     emit changed();
     emit appearanceChosen(wanted);
 }
@@ -515,18 +521,18 @@ void Preferences::rememberPlace(const QUrl &place)
     if (!place.isValid() || place.isEmpty() || place == m_lastPlace)
         return;
     m_lastPlace = place;
-    m_file.setValue(u"lastPlace"_s, place.toString());
+    file().setValue(u"lastPlace"_s, place.toString());
 }
 
 QVariantMap Preferences::windowFrame() const
 {
-    const int width = m_file.value(u"window/width"_s, 0).toInt();
-    const int height = m_file.value(u"window/height"_s, 0).toInt();
+    const int width = file().value(u"window/width"_s, 0).toInt();
+    const int height = file().value(u"window/height"_s, 0).toInt();
     if (width <= 0 || height <= 0)
         return {};
     return {{u"width"_s, width},
             {u"height"_s, height},
-            {u"maximized"_s, m_file.value(u"window/maximized"_s, false).toBool()}};
+            {u"maximized"_s, file().value(u"window/maximized"_s, false).toBool()}};
 }
 
 void Preferences::rememberWindow(int width, int height, bool maximized)
@@ -534,80 +540,80 @@ void Preferences::rememberWindow(int width, int height, bool maximized)
     // A maximised window keeps the size it had before, which is the one to come back to when
     // it is restored: the screen's own is no choice of the reader's.
     if (!maximized && width > 0 && height > 0) {
-        m_file.setValue(u"window/width"_s, width);
-        m_file.setValue(u"window/height"_s, height);
+        file().setValue(u"window/width"_s, width);
+        file().setValue(u"window/height"_s, height);
     }
-    m_file.setValue(u"window/maximized"_s, maximized);
+    file().setValue(u"window/maximized"_s, maximized);
 }
 
-void Preferences::showVolumesAsGrid(bool asGrid)
+void PreferencesReading::showVolumesAsGrid(bool asGrid)
 {
     if (asGrid == m_volumesAsGrid)
         return;
     m_volumesAsGrid = asGrid;
-    m_file.setValue(u"volumesAsGrid"_s, asGrid);
-    m_file.sync();
+    file().setValue(u"volumesAsGrid"_s, asGrid);
+    file().sync();
     // Once. It was said before the write and again after it, which is two notifications for
     // one fact and one redraw of everything bound to this object for nothing.
     emit changed();
     announce();
 }
 
-void Preferences::choosePageLayout(PageLayout wanted)
+void PreferencesReading::choosePageLayout(PageLayout wanted)
 {
     if (wanted == m_pageLayout)
         return;
     m_pageLayout = wanted;
-    m_file.setValue(u"reader/layout"_s, spell(wanted));
-    m_file.sync();
+    file().setValue(u"reader/layout"_s, spell(wanted));
+    file().sync();
     emit changed();
     announce();
 }
 
-void Preferences::chooseFit(Fit wanted)
+void PreferencesReading::chooseFit(Fit wanted)
 {
     if (wanted == m_fit)
         return;
     m_fit = wanted;
-    m_file.setValue(u"reader/fit"_s, spell(wanted));
-    m_file.sync();
+    file().setValue(u"reader/fit"_s, spell(wanted));
+    file().sync();
     emit changed();
     announce();
 }
 
-Preferences::Strip Preferences::strip(const QString &series, const QString &entry) const
+Preferences::Strip PreferencesReading::strip(const QString &series, const QString &entry) const
 {
     const QString at = u"strips/"_s + series;
-    return {aWidth(m_file.value(at + u"/width"_s)), aWidth(m_file.value(at + u"/base"_s)),
-            aWidth(m_file.value(at + u"/chapters/"_s + entry))};
+    return {aWidth(file().value(at + u"/width"_s)), aWidth(file().value(at + u"/base"_s)),
+            aWidth(file().value(at + u"/chapters/"_s + entry))};
 }
 
-void Preferences::keepStrip(const QString &series, const QString &entry, const Strip &kept)
+void PreferencesReading::keepStrip(const QString &series, const QString &entry, const Strip &kept)
 {
     if (series.isEmpty())
         return;
     const QString at = u"strips/"_s + series;
-    m_file.setValue(at + u"/width"_s, kept.width);
-    m_file.setValue(at + u"/base"_s, kept.base);
+    file().setValue(at + u"/width"_s, kept.width);
+    file().setValue(at + u"/base"_s, kept.base);
     if (kept.chapter > 0 && !entry.isEmpty())
-        m_file.setValue(at + u"/chapters/"_s + entry, kept.chapter);
+        file().setValue(at + u"/chapters/"_s + entry, kept.chapter);
     else if (!entry.isEmpty())
-        m_file.remove(at + u"/chapters/"_s + entry);
-    m_file.sync();
+        file().remove(at + u"/chapters/"_s + entry);
+    file().sync();
 }
 
-void Preferences::chooseBackdrop(Backdrop wanted)
+void PreferencesReading::chooseBackdrop(Backdrop wanted)
 {
     if (wanted == m_backdrop)
         return;
     m_backdrop = wanted;
-    m_file.setValue(u"reader/backdrop"_s, spell(wanted));
-    m_file.sync();
+    file().setValue(u"reader/backdrop"_s, spell(wanted));
+    file().sync();
     emit changed();
     announce();
 }
 
-void Preferences::chooseStripSensitivity(int step)
+void PreferencesReading::chooseStripSensitivity(int step)
 {
     const int kept = std::clamp(step, 0, LastStep);
     if (kept == m_stripSensitivity)
@@ -616,7 +622,7 @@ void Preferences::chooseStripSensitivity(int step)
     keepHere(u"strip/sensitivity"_s, kept);
 }
 
-void Preferences::chooseStripAutoSpeed(int step)
+void PreferencesReading::chooseStripAutoSpeed(int step)
 {
     const int kept = std::clamp(step, 0, LastStep);
     if (kept == m_stripAutoSpeed)
@@ -625,7 +631,7 @@ void Preferences::chooseStripAutoSpeed(int step)
     keepHere(u"strip/autoSpeed"_s, kept);
 }
 
-void Preferences::chooseStripControls(StripControls wanted)
+void PreferencesReading::chooseStripControls(StripControls wanted)
 {
     if (wanted == m_stripControls)
         return;
@@ -633,7 +639,7 @@ void Preferences::chooseStripControls(StripControls wanted)
     keepHere(u"strip/controls"_s, spell(wanted));
 }
 
-void Preferences::chooseStripAtRest(bool wanted)
+void PreferencesReading::chooseStripAtRest(bool wanted)
 {
     if (wanted == m_stripAtRest)
         return;
@@ -641,7 +647,7 @@ void Preferences::chooseStripAtRest(bool wanted)
     keepHere(u"strip/atRest"_s, wanted);
 }
 
-void Preferences::keepHere(const QString &key, const QVariant &value)
+void PreferencesWarnings::keepHere(const QString &key, const QVariant &value)
 {
     // Not `announce`d: these follow the desk, not the profile.
     m_file.setValue(key, value);
@@ -649,18 +655,18 @@ void Preferences::keepHere(const QString &key, const QVariant &value)
     emit changed();
 }
 
-void Preferences::chooseMotion(Motion wanted)
+void PreferencesReading::chooseMotion(Motion wanted)
 {
     if (wanted == m_motion)
         return;
     m_motion = wanted;
-    m_file.setValue(u"reader/motion"_s, spell(wanted));
-    m_file.sync();
+    file().setValue(u"reader/motion"_s, spell(wanted));
+    file().sync();
     emit changed();
     announce();
 }
 
-QVariantMap Preferences::synced() const
+QVariantMap PreferencesReading::synced() const
 {
     return {{u"layout"_s, spell(m_pageLayout)},
             {u"fit"_s, spell(m_fit)},
@@ -669,13 +675,13 @@ QVariantMap Preferences::synced() const
             {u"volumesAsGrid"_s, m_volumesAsGrid}};
 }
 
-void Preferences::announce()
+void PreferencesReading::announce()
 {
     if (!m_adopting)
         emit syncedChanged(synced());
 }
 
-void Preferences::adopt(const QVariantMap &held)
+void PreferencesReading::adopt(const QVariantMap &held)
 {
     // The ordinary setters, with the echo switched off: one place writes each choice, and a
     // word this version does not know falls back to the default through the same readers the
@@ -695,7 +701,7 @@ void Preferences::adopt(const QVariantMap &held)
         showVolumesAsGrid(held.value(u"volumesAsGrid"_s).toBool());
 }
 
-Spreads::Layout Preferences::layoutFor(QSizeF window) const
+Spreads::Layout PreferencesReading::layoutFor(QSizeF window) const
 {
     switch (m_pageLayout) {
     case PageLayout::Single:

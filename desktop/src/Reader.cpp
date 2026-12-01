@@ -127,20 +127,24 @@ Reader *Reader::create(QQmlEngine *engine, QJSEngine *)
     return new Reader(server, library, preferences);
 }
 
+ReaderPages::ReaderPages(Server *server, Preferences *preferences, QObject *parent)
+    : ReaderBook(server, parent)
+{
+    laid().preferences = preferences;
+}
+
 Reader::Reader(Server *server, Library *library, Preferences *preferences, QObject *parent)
-    : QObject(parent)
-    , m_server(server)
+    : ReaderPages(server, preferences, parent)
     , m_library(library)
-    , m_preferences(preferences)
 {
     m_delay.setSingleShot(true);
     m_delay.setInterval(Delay);
     connect(&m_delay, &QTimer::timeout, this, &Reader::write);
     // The layout is chosen in the reader's own card, over the page: the change has to show
     // behind the card at once, not at the next page turned.
-    if (m_preferences) {
-        connect(m_preferences, &Preferences::changed, this, [this] {
-            if (m_pages.isEmpty())
+    if (laid().preferences) {
+        connect(laid().preferences, &Preferences::changed, this, [this] {
+            if (book().pages.isEmpty())
                 return;
             lay();
             emit changed();
@@ -157,81 +161,81 @@ Reader::~Reader()
     flush();
 }
 
-QString Reader::seriesName() const
+QString ReaderBook::seriesName() const
 {
-    return m_series ? m_series->name : QString();
+    return book().series ? book().series->name : QString();
 }
 
-QString Reader::entryLabel() const
+QString ReaderBook::entryLabel() const
 {
-    if (!m_entry)
+    if (!book().entry)
         return {};
     // A chapter that arrived on its own is called what its chapter is called, « Chap. 13 »
     // or « Level.01 », and not « Chapitre 13 » made up here from its number: the bar read
     // « Chapitre 13 · Chap. 13 » of one file.
-    if (m_entry->kind == Api::Entry::Kind::Chapter && m_chapters.size() == 1
-        && !m_chapters.front().label.trimmed().isEmpty())
-        return m_chapters.front().label;
-    return entryName(*m_entry);
+    if (book().entry->kind == Api::Entry::Kind::Chapter && book().chapters.size() == 1
+        && !book().chapters.front().label.trimmed().isEmpty())
+        return book().chapters.front().label;
+    return entryName(*book().entry);
 }
 
-int Reader::firstPage() const
+int ReaderBook::firstPage() const
 {
-    return m_displays.isEmpty() ? -1 : m_displays.at(m_display).first;
+    return book().displays.isEmpty() ? -1 : book().displays.at(book().display).first;
 }
 
-int Reader::secondPage() const
+int ReaderBook::secondPage() const
 {
-    return m_displays.isEmpty() ? -1 : m_displays.at(m_display).second.value_or(-1);
+    return book().displays.isEmpty() ? -1 : book().displays.at(book().display).second.value_or(-1);
 }
 
-int Reader::direction() const
+int ReaderBook::direction() const
 {
-    if (m_series && m_series->readingDirectionChosen)
-        return std::to_underlying(*m_series->readingDirectionChosen);
-    if (m_series && m_series->readingDirection)
-        return std::to_underlying(*m_series->readingDirection);
+    if (book().series && book().series->reading.chosen)
+        return std::to_underlying(*book().series->reading.chosen);
+    if (book().series && book().series->reading.files)
+        return std::to_underlying(*book().series->reading.files);
     return std::to_underlying(Api::ReadingDirection::LeftToRight);
 }
 
-int Reader::declaredDirection() const
+int ReaderBook::declaredDirection() const
 {
-    return m_series && m_series->readingDirection
-               ? std::to_underlying(*m_series->readingDirection)
+    return book().series && book().series->reading.files
+               ? std::to_underlying(*book().series->reading.files)
                : -1;
 }
 
-int Reader::chosenDirection() const
+int ReaderBook::chosenDirection() const
 {
-    return m_series && m_series->readingDirectionChosen
-               ? std::to_underlying(*m_series->readingDirectionChosen)
+    return book().series && book().series->reading.chosen
+               ? std::to_underlying(*book().series->reading.chosen)
                : -1;
 }
 
-bool Reader::webtoon() const
+bool ReaderBook::webtoon() const
 {
-    return m_series && m_series->medium == Api::Medium::Webtoon;
+    return book().series && book().series->medium == Api::Medium::Webtoon;
 }
 
-int Reader::noun() const
+int ReaderBook::noun() const
 {
-    if (!m_entry)
+    if (!book().entry)
         return std::to_underlying(Words::Noun::Volume);
     return std::to_underlying(
-        Words::nounOf(m_entry->kind, m_series ? m_series->medium : std::nullopt));
+        Words::nounOf(book().entry->kind, book().series ? book().series->medium : std::nullopt));
 }
 
-bool Reader::chapterEntry() const
+bool ReaderBook::chapterEntry() const
 {
-    return m_entry && m_entry->kind == Api::Entry::Kind::Chapter;
+    return book().entry && book().entry->kind == Api::Entry::Kind::Chapter;
 }
 
-QVariantList Reader::chapters() const
+QVariantList ReaderBook::chapters() const
 {
-    const int current = currentChapter();
+    const int current = chapterAt(firstPage());
     QVariantList all;
-    for (int i = 0; i < m_chapters.size(); ++i) {
-        const Api::Chapter &one = m_chapters.at(i);
+    for (int i = 0; i < book().chapters.size(); ++i) {
+        const Api::Chapter &one = book().chapters.at(i);
         all.append(QVariantMap{{u"label"_s, one.label},
                                {u"title"_s, one.title.value_or(QString())},
                                {u"startPage"_s, one.startPage.value_or(-1)},
@@ -240,21 +244,21 @@ QVariantList Reader::chapters() const
     return all;
 }
 
-QVariantMap Reader::volume() const
+QVariantMap ReaderBook::volume() const
 {
-    if (!m_entry || !m_server)
+    if (!book().entry || !book().server)
         return {};
     const int shown = std::max(firstPage(), secondPage());
-    const bool finished = m_finishedBefore && !m_moved;
+    const bool finished = book().finishedBefore && !book().moved;
     qreal howFar = 0.0;
     if (finished)
         howFar = 1.0;
     else if (pageCount() > 0)
         howFar = std::clamp(qreal(std::max(0, shown)) / pageCount(), 0.0, 1.0);
-    QVariantMap about{{u"cover"_s, m_server->address() + entryPath(m_entry->id) + u"/cover"_s},
+    QVariantMap about{{u"cover"_s, book().server->address() + entryPath(book().entry->id) + u"/cover"_s},
                       {u"pageCount"_s, pageCount()},
                       {u"page"_s, firstPage() + 1},
-                      {u"started"_s, m_hadProgress || m_moved},
+                      {u"started"_s, book().hadProgress || book().moved},
                       {u"finished"_s, finished},
                       // The shelf's own count (`Entries`): the page index over the pages, and
                       // full once finished — so the bar here and the row on the series page
@@ -264,18 +268,18 @@ QVariantMap Reader::volume() const
         if (value && !value->isEmpty())
             about.insert(key, *value);
     };
-    when(u"title"_s, m_entry->title);
+    when(u"title"_s, book().entry->title);
     // A chapter has no ISBN of its own: one in its file is the volume's it was cut from, and
     // the panel would offer to copy the number of another book.
-    if (m_entry->kind != Api::Entry::Kind::Chapter)
-        when(u"isbn"_s, m_entry->isbn);
-    when(u"publishedOn"_s, m_entry->publishedOn);
-    when(u"summary"_s, m_entry->summary);
+    if (book().entry->kind != Api::Entry::Kind::Chapter)
+        when(u"isbn"_s, book().entry->isbn);
+    when(u"publishedOn"_s, book().entry->publishedOn);
+    when(u"summary"_s, book().entry->summary);
     // Who made this volume, a line a role, every name: the card said the series and never the
     // people, and Takeshi Obata, who drew every page of Death Note, was nowhere on it.
     QVariantList credits;
     for (const Words::CreditLine &line :
-         Words::creditLines(m_entry->credits.authors, m_entry->credits.artists))
+         Words::creditLines(book().entry->credits.authors, book().entry->credits.artists))
         credits << QVariantMap{{u"name"_s, line.label}, {u"value"_s, line.names.join(u", "_s)}};
     about.insert(u"credits"_s, credits);
 
@@ -283,7 +287,7 @@ QVariantMap Reader::volume() const
     // nothing about it, and a volume none of whose chapters does has no stretch.
     std::optional<double> from;
     std::optional<double> to;
-    for (const Api::Chapter &one : m_chapters) {
+    for (const Api::Chapter &one : book().chapters) {
         if (!one.number.has_value())
             continue;
         from = from.has_value() ? std::min(*from, *one.number) : *one.number;
@@ -296,32 +300,32 @@ QVariantMap Reader::volume() const
     return about;
 }
 
-QVariantMap Reader::next() const
+QVariantMap ReaderBook::next() const
 {
-    if (!m_next || !m_server)
+    if (!book().next || !book().server)
         return {};
-    const bool chapter = m_next->kind == Api::Entry::Kind::Chapter;
-    return {{u"entryId"_s, m_next->id},
-            {u"label"_s, entryName(*m_next)},
-            {u"cover"_s, m_server->address() + entryPath(m_next->id) + u"/cover"_s},
+    const bool chapter = book().next->kind == Api::Entry::Kind::Chapter;
+    return {{u"entryId"_s, book().next->id},
+            {u"label"_s, entryName(*book().next)},
+            {u"cover"_s, book().server->address() + entryPath(book().next->id) + u"/cover"_s},
             {u"kind"_s, chapter ? u"Chapter"_s : u"Volume"_s},
             {u"number"_s,
-             m_next->number.has_value() ? Words::number(*m_next->number) : QString()},
-            {u"caption"_s, Words::nextEntryCaption(m_next->kind)},
+             book().next->number.has_value() ? Words::number(*book().next->number) : QString()},
+            {u"caption"_s, Words::nextEntryCaption(book().next->kind)},
             {u"action"_s,
-             m_next->number.has_value() ? Words::readOn(m_next->kind, *m_next->number)
-                            : Words::readOnNamed(entryName(*m_next))}};
+             book().next->number.has_value() ? Words::readOn(book().next->kind, *book().next->number)
+                            : Words::readOnNamed(entryName(*book().next))}};
 }
 
-QString Reader::ending() const
+QString ReaderBook::ending() const
 {
-    if (!m_entry)
+    if (!book().entry)
         return {};
     // Only once the series has answered: before that, no suite is not yet the same fact as
     // nothing after this one.
-    if (!m_entry->number.has_value())
-        return Words::endingUnnumbered(m_entry->kind, lastOfSeries());
-    return Words::ending(m_entry->kind, *m_entry->number, lastOfSeries());
+    if (!book().entry->number.has_value())
+        return Words::endingUnnumbered(book().entry->kind, lastOfSeries());
+    return Words::ending(book().entry->kind, *book().entry->number, lastOfSeries());
 }
 
 void Reader::open(const QString &seriesId, const QString &entryId)
@@ -336,35 +340,35 @@ void Reader::openAt(const QString &seriesId, const QString &entryId, bool atTheE
     flush();
 
     ++m_generation;
-    m_seriesId = seriesId;
-    m_entryId = entryId;
-    m_series.reset();
-    m_entry.reset();
-    m_pages.clear();
-    m_chapters.clear();
-    m_displays.clear();
-    m_display = 0;
-    m_common = 0;
-    m_strip = {};
+    book().seriesId = seriesId;
+    book().entryId = entryId;
+    book().series.reset();
+    book().entry.reset();
+    book().pages.clear();
+    book().chapters.clear();
+    book().displays.clear();
+    book().display = 0;
+    book().common = 0;
+    laid().strip = {};
     // The copy kept larger belongs to the volume it was asked for; this one starts from the
     // window it opens in, and asks its list of pages at that width.
-    m_asked = 0;
+    laid().asked = 0;
     reach();
     m_rewind = false;
     m_held = 0;
     m_unsent = false;
-    m_atTheEnd = false;
+    book().atTheEnd = false;
     m_wayOnAsked = false;
-    m_wayOnKnown = false;
-    m_next.reset();
-    m_previous.reset();
-    m_entryPosition = 0;
-    m_entryCount = 0;
-    m_backOwed = false;
+    book().wayOnKnown = false;
+    book().next.reset();
+    book().previous.reset();
+    book().entryPosition = 0;
+    book().entryCount = 0;
+    laid().backOwed = false;
     m_landAtTheEnd = atTheEnd;
     m_trouble.clear();
 
-    if (!m_server) {
+    if (!book().server) {
         m_loading = false;
         m_trouble = Words::notSetUp(Words::Asking::Reader);
         emit changed();
@@ -391,8 +395,8 @@ void Reader::openAt(const QString &seriesId, const QString &entryId, bool atTheE
     // them while this is still being laid out. Unknown, nothing is said: a guessed width is
     // work thrown away.
     QUrlQuery sized;
-    if (m_asked > 0)
-        sized.addQueryItem(u"width"_s, QString::number(m_asked));
+    if (laid().asked > 0)
+        sized.addQueryItem(u"width"_s, QString::number(laid().asked));
     ask(entry + u"/pages"_s, sized, [this](const Server::Answer &answer) {
         QList<Api::PageInfo> pages;
         const QString why = readAll(answer.body, &Api::pageInfo, pages);
@@ -434,7 +438,7 @@ void Reader::ask(const QString &path, const QUrlQuery &query,
                  const std::function<QString(const Server::Answer &)> &take)
 {
     const int mine = m_generation;
-    m_server->get(path, query, this, [this, mine, take](const Server::Answer &answer) {
+    book().server->get(path, query, this, [this, mine, take](const Server::Answer &answer) {
         if (mine != m_generation)
             return;
         if (!answer.went()) {
@@ -463,12 +467,12 @@ void Reader::arrived()
     if (--m_arriving.waiting > 0)
         return;
 
-    m_entry = m_arriving.entry;
-    m_series = m_arriving.series;
-    m_pages = m_arriving.pages.value_or(QList<Api::PageInfo>());
-    m_chapters = m_arriving.chapters.value_or(QList<Api::Chapter>());
-    m_common = commonWidthOf(m_pages);
-    m_strip = m_preferences ? m_preferences->strip(m_seriesId, m_entryId) : Preferences::Strip{};
+    book().entry = m_arriving.entry;
+    book().series = m_arriving.series;
+    book().pages = m_arriving.pages.value_or(QList<Api::PageInfo>());
+    book().chapters = m_arriving.chapters.value_or(QList<Api::Chapter>());
+    book().common = commonWidthOf(book().pages);
+    laid().strip = laid().preferences ? laid().preferences->strip(book().seriesId, book().entryId) : Preferences::Strip{};
     const std::optional<Api::Progress> where =
         m_arriving.progress.value_or(std::optional<Api::Progress>());
     m_arriving = {};
@@ -477,18 +481,18 @@ void Reader::arrived()
     // its first write is below the page the server holds, so it says `rewind` (`write`).
     const bool finished = where && where->finished;
     m_held = where ? where->page : 0;
-    m_hadProgress = where.has_value();
-    m_finishedBefore = finished;
-    m_moved = false;
+    book().hadProgress = where.has_value();
+    book().finishedBefore = finished;
+    book().moved = false;
     int page = 0;
     if (m_landAtTheEnd)
-        page = int(m_pages.size()) - 1;
+        page = int(book().pages.size()) - 1;
     else if (where.has_value() && !finished)
         page = where->page;
     m_landAtTheEnd = false;
 
     lay();
-    m_display = std::max(0, Spreads::displayOf(m_displays, page));
+    book().display = std::max(0, Spreads::displayOf(book().displays, page));
     m_loading = false;
     emit changed();
     // A webtoon's band names the chapter among the others and steps to its neighbours from
@@ -497,60 +501,65 @@ void Reader::arrived()
         askTheWayOn();
 }
 
-Spreads::Layout Reader::layout() const
+Spreads::Layout ReaderPages::layout() const
 {
     // Two pages only where a book is read page by page across: a vertical one turns down,
     // and a webtoon is one strip (spec §04).
-    if (webtoon() || direction() == std::to_underlying(Api::ReadingDirection::Vertical) || !m_preferences)
+    if (webtoon() || direction() == std::to_underlying(Api::ReadingDirection::Vertical) || !laid().preferences)
         return Spreads::Layout::Single;
-    return m_preferences->layoutFor(m_window);
+    return laid().preferences->layoutFor(laid().window);
 }
 
-int Reader::pageWidth() const
+int ReaderPages::pageWidth() const
 {
-    if (m_window.width() <= 0)
+    if (laid().window.width() <= 0)
         return 0;
-    const qreal room = m_window.width();
+    const qreal room = laid().window.width();
     const qreal slot = layout() == Spreads::Layout::Double ? room / 2 : room;
     return int(std::ceil(slot));
 }
 
-void Reader::lay()
+void ReaderPages::lay()
 {
     // The page being read is what stays: a window turned on its side changes how many
     // screens there are, so the screen's index means nothing across the change.
     const int keep = firstPage();
-    m_displays = Spreads::lay(m_pages, layout());
-    m_display = keep < 0 ? 0 : std::max(0, Spreads::displayOf(m_displays, keep));
+    book().displays = Spreads::lay(book().pages, layout());
+    book().display = keep < 0 ? 0 : std::max(0, Spreads::displayOf(book().displays, keep));
     reach();
 }
 
-void Reader::reach()
+void ReaderPages::reach()
 {
     // Narrower keeps the larger copy, scaled down: what was drawn stays drawn, and nothing
     // is asked again for a window that will likely be widened back — full screen left, a
     // window dragged back.
     const int drawn = pageWidth();
     const int step = drawn > 0 ? (drawn + WidthStep - 1) / WidthStep * WidthStep : 0;
-    m_asked = std::max(m_asked, step);
+    laid().asked = std::max(laid().asked, step);
 }
 
-void Reader::relayout(QSizeF window)
+void ReaderPages::relayout(QSizeF window)
 {
-    m_window = window;
+    laid().window = window;
     reach();
-    if (m_pages.isEmpty())
+    if (book().pages.isEmpty())
         return;
     lay();
     emit changed();
 }
 
-void Reader::show(int display)
+void ReaderPages::show(int display)
 {
-    m_display = display;
-    m_moved = true;
-    m_atTheEnd = false;
-    m_backOwed = false;
+    book().display = display;
+    book().moved = true;
+    book().atTheEnd = false;
+    laid().backOwed = false;
+    turned();
+}
+
+void Reader::turned()
+{
     m_delay.start();
     emit changed();
     if (nearTheEnd())
@@ -576,58 +585,58 @@ bool Reader::flush()
     return (m_delay.isActive() || m_unsent) && write();
 }
 
-void Reader::forward()
+void ReaderPages::forward()
 {
-    if (m_displays.isEmpty())
+    if (book().displays.isEmpty())
         return;
-    if (m_display + 1 < m_displays.size()) {
-        show(m_display + 1);
+    if (book().display + 1 < book().displays.size()) {
+        show(book().display + 1);
         return;
     }
-    if (!m_atTheEnd) {
-        m_atTheEnd = true;
+    if (!book().atTheEnd) {
+        book().atTheEnd = true;
         emit changed();
         askTheWayOn();
         return;
     }
     // Once the card is up, turning the page does what its button does (spec §07).
-    if (m_next)
-        open(m_seriesId, m_next->id);
+    if (book().next)
+        openAt(book().seriesId, book().next->id, false);
     else
         // The way on failed, or is still out: a turn is the reader asking again. A no-op
         // while one is out or once answered.
         askTheWayOn();
 }
 
-void Reader::backward()
+void ReaderPages::backward()
 {
-    if (m_displays.isEmpty())
+    if (book().displays.isEmpty())
         return;
-    if (m_atTheEnd) {
-        m_atTheEnd = false;
+    if (book().atTheEnd) {
+        book().atTheEnd = false;
         emit changed();
         return;
     }
-    if (m_display > 0) {
-        show(m_display - 1);
+    if (book().display > 0) {
+        show(book().display - 1);
         return;
     }
     // Back from the first page is the end of the volume before, as forward from the last is
     // the start of the next: tried by hand on 22/10/2026, the back button on a first page
     // did nothing, where a reader paging back through a series expected the previous tome.
     // What precedes comes from the same list as what follows, asked now if it was not.
-    if (m_wayOnKnown) {
-        if (m_previous)
-            openAt(m_seriesId, m_previous->id, true);
+    if (book().wayOnKnown) {
+        if (book().previous)
+            openAt(book().seriesId, book().previous->id, true);
         return;
     }
-    m_backOwed = true;
+    laid().backOwed = true;
     askTheWayOn();
 }
 
 void Reader::goToPage(int page)
 {
-    const int display = Spreads::displayOf(m_displays, page);
+    const int display = Spreads::displayOf(book().displays, page);
     if (display >= 0)
         show(display);
 }
@@ -636,8 +645,8 @@ void Reader::scrolledTo(int page)
 {
     // Single layout in a webtoon, so a page is a display. Anything else is a strip that
     // reported before the book was laid out, or past it.
-    const int display = Spreads::displayOf(m_displays, page);
-    if (display < 0 || display == m_display)
+    const int display = Spreads::displayOf(book().displays, page);
+    if (display < 0 || display == book().display)
         return;
     show(display);
 }
@@ -646,7 +655,7 @@ void Reader::nextChapter()
 {
     const int here = firstPage();
     std::optional<int> target;
-    for (const Api::Chapter &one : std::as_const(m_chapters)) {
+    for (const Api::Chapter &one : std::as_const(book().chapters)) {
         // No start page is no jump: « I do not know » is not the cover.
         if (one.startPage.has_value() && *one.startPage > here
             && (!target.has_value() || *one.startPage < *target))
@@ -660,7 +669,7 @@ void Reader::previousChapter()
 {
     const int here = firstPage();
     std::optional<int> target;
-    for (const Api::Chapter &one : std::as_const(m_chapters)) {
+    for (const Api::Chapter &one : std::as_const(book().chapters)) {
         if (one.startPage.has_value() && *one.startPage < here
             && (!target.has_value() || *one.startPage > *target))
             target = one.startPage;
@@ -671,33 +680,28 @@ void Reader::previousChapter()
 
 void Reader::openNextEntry()
 {
-    if (m_next)
-        open(m_seriesId, m_next->id);
+    if (book().next)
+        open(book().seriesId, book().next->id);
 }
 
 void Reader::openPreviousEntry()
 {
-    if (m_previous)
-        open(m_seriesId, m_previous->id);
+    if (book().previous)
+        open(book().seriesId, book().previous->id);
 }
 
-int Reader::currentChapter() const
-{
-    return chapterAt(firstPage());
-}
-
-int Reader::chapterAt(int page) const
+int ReaderBook::chapterAt(int page) const
 {
     // The server's own rule, so the reader and the resume band name the same chapter: a
     // file holding one chapter is that chapter, and otherwise the last mark at or before
     // the page — a mark with no start page never answers.
-    if (m_chapters.size() == 1)
+    if (book().chapters.size() == 1)
         return 0;
     int found = -1;
-    for (int i = 0; i < m_chapters.size(); ++i) {
-        const std::optional<int> start = m_chapters.at(i).startPage;
+    for (int i = 0; i < book().chapters.size(); ++i) {
+        const std::optional<int> start = book().chapters.at(i).startPage;
         if (start && *start <= page
-            && (found < 0 || *start > *m_chapters.at(found).startPage))
+            && (found < 0 || *start > *book().chapters.at(found).startPage))
             found = i;
     }
     return found;
@@ -705,7 +709,7 @@ int Reader::chapterAt(int page) const
 
 void Reader::chooseDirection(int direction)
 {
-    if (!m_server || !m_series || webtoon() || direction < -1
+    if (!book().server || !book().series || webtoon() || direction < -1
         || direction > std::to_underlying(Api::ReadingDirection::Vertical))
         return;
     // `null` and not an absent field: « Par défaut » is taking the choice away.
@@ -719,8 +723,8 @@ void Reader::chooseDirection(int direction)
     // network's order, and the older one landing second put the series back on the direction
     // the reader had just left.
     const int latest = ++m_choice;
-    const QString seriesId = m_seriesId;
-    m_server->set(seriesPath(seriesId) + u"/reading-direction"_s, body, this,
+    const QString seriesId = book().seriesId;
+    book().server->set(seriesPath(seriesId) + u"/reading-direction"_s, body, this,
                   [this, mine, latest, seriesId](const Server::Answer &answer) {
                       if (mine != m_generation || latest != m_choice)
                           return;
@@ -734,7 +738,7 @@ void Reader::chooseDirection(int direction)
                           emit refused(read.trouble);
                           return;
                       }
-                      m_series = read.value;
+                      book().series = read.value;
                       // A series turned vertical has no second page any more.
                       lay();
                       emit changed();
@@ -746,10 +750,10 @@ void Reader::chooseDirection(int direction)
 bool Reader::write()
 {
     m_delay.stop();
-    if (!m_server || m_displays.isEmpty())
+    if (!book().server || book().displays.isEmpty())
         return false;
     // A pair counts as its later page: that is how far reading went (spec §08).
-    const int page = Spreads::lastPageOf(m_displays.at(m_display));
+    const int page = Spreads::lastPageOf(book().displays.at(book().display));
     QJsonObject body{{u"page"_s, page}};
     // The page shown is the page recorded, backwards too. Tried by hand on 22/10/2026: a
     // reader gone back from page 46 to 40 and leaving found the shelf, and the next opening,
@@ -757,7 +761,7 @@ bool Reader::write()
     // only once, after reopening a finished volume. Now any page below the one the server
     // holds says it.
     const bool rewind = m_rewind || page < m_held;
-    if (page >= m_pages.size() - 1)
+    if (page >= book().pages.size() - 1)
         body[u"finished"_s] = true;
     else if (rewind)
         // A volume read to its end and paged back must not stay « Lu » on the shelf at page
@@ -777,10 +781,10 @@ bool Reader::write()
     // has a series to refresh when it lands.
     QPointer<Library> library = m_library;
     QPointer<Reader> self = this;
-    const QString seriesId = m_seriesId;
-    const QString entryId = m_entryId;
+    const QString seriesId = book().seriesId;
+    const QString entryId = book().entryId;
     const int mine = m_generation;
-    m_server->patch(entryPath(entryId) + u"/progress"_s,
+    book().server->patch(entryPath(entryId) + u"/progress"_s,
                     QJsonDocument(body).toJson(QJsonDocument::Compact), nullptr,
                     [library, self, seriesId, entryId, mine, rewind](
                         const Server::Answer &answer) {
@@ -798,7 +802,7 @@ bool Reader::write()
                         // Still owed, and still owed a `rewind`: lost, the server keeps the
                         // old position and ignores every lower page of the re-read after it.
                         // The next screen writes again, still after the delay.
-                        if (self->m_generation == mine && self->m_entryId == entryId) {
+                        if (self->m_generation == mine && self->book().entryId == entryId) {
                             self->m_unsent = true;
                             self->m_rewind = self->m_rewind || rewind;
                         }
@@ -807,11 +811,11 @@ bool Reader::write()
     return true;
 }
 
-bool Reader::nearTheEnd() const
+bool ReaderPages::nearTheEnd() const
 {
-    if (m_displays.isEmpty())
+    if (book().displays.isEmpty())
         return false;
-    return m_pages.size() - 1 - Spreads::lastPageOf(m_displays.at(m_display)) <= NearTheEnd;
+    return book().pages.size() - 1 - Spreads::lastPageOf(book().displays.at(book().display)) <= NearTheEnd;
 }
 
 void Reader::askTheWayOn()
@@ -819,11 +823,11 @@ void Reader::askTheWayOn()
     // Once per volume, and only near its end or on a turn back from its first page: most
     // volumes opened are not read to either end in one sitting, and the rest of the series
     // is a list of every entry in it.
-    if (m_wayOnAsked || !m_server || m_seriesId.isEmpty())
+    if (m_wayOnAsked || !book().server || book().seriesId.isEmpty())
         return;
     m_wayOnAsked = true;
     const int mine = m_generation;
-    m_server->get(seriesPath(m_seriesId) + u"/entries"_s, this,
+    book().server->get(seriesPath(book().seriesId) + u"/entries"_s, this,
                   [this, mine](const Server::Answer &answer) {
                       if (mine == m_generation)
                           wayOnHeard(answer);
@@ -841,46 +845,46 @@ void Reader::wayOnHeard(const Server::Answer &answer)
     // The entries on either side of this one in the order received,
     // which is the edition's: the client never re-sorts what the server
     // ordered.
-    m_entryCount = int(all.size());
+    book().entryCount = int(all.size());
     for (int i = 0; i < all.size(); ++i) {
-        if (all.at(i).id != m_entryId)
+        if (all.at(i).id != book().entryId)
             continue;
-        m_entryPosition = i + 1;
+        book().entryPosition = i + 1;
         if (i + 1 < all.size())
-            m_next = all.at(i + 1);
+            book().next = all.at(i + 1);
         if (i > 0)
-            m_previous = all.at(i - 1);
+            book().previous = all.at(i - 1);
         break;
     }
-    m_wayOnKnown = true;
+    book().wayOnKnown = true;
     emit changed();
     // Still on the first page, and still going back: nothing turned since.
-    if (m_backOwed) {
-        m_backOwed = false;
-        if (m_previous && m_display == 0 && !m_atTheEnd)
-            openAt(m_seriesId, m_previous->id, true);
+    if (laid().backOwed) {
+        laid().backOwed = false;
+        if (book().previous && book().display == 0 && !book().atTheEnd)
+            openAt(book().seriesId, book().previous->id, true);
     }
 }
 
-QString Reader::pageUrl(int page, int width) const
+QString ReaderPages::pageUrl(int page, int width) const
 {
-    if (!m_server || m_entryId.isEmpty() || page < 0 || page >= m_pages.size())
+    if (!book().server || book().entryId.isEmpty() || page < 0 || page >= book().pages.size())
         return {};
-    QString url = m_server->address() + entryPath(m_entryId) + u"/pages/"_s
+    QString url = book().server->address() + entryPath(book().entryId) + u"/pages/"_s
                   + QString::number(page);
     if (width > 0)
         url += u"?width="_s + QString::number(width);
     return url;
 }
 
-void Reader::startStrip(qreal width)
+void ReaderPages::startStrip(qreal width)
 {
-    if (!webtoon() || width <= 0 || m_strip.width > 0)
+    if (!webtoon() || width <= 0 || laid().strip.width > 0)
         return;
-    keepStrip({width, width, m_strip.chapter});
+    keepStrip({width, width, laid().strip.chapter});
 }
 
-void Reader::zoomStrip(qreal drawn, qreal to, qreal native)
+void ReaderPages::zoomStrip(qreal drawn, qreal to, qreal native)
 {
     if (!webtoon() || drawn <= 0 || to <= 0 || native <= 0)
         return;
@@ -888,7 +892,7 @@ void Reader::zoomStrip(qreal drawn, qreal to, qreal native)
     const qreal target = std::clamp(to, native / 4, native * 4);
     // Half a pixel: a width read back from the file, or rounded on the way, is the same one.
     constexpr qreal Pixel = 0.5;
-    Preferences::Strip kept = m_strip;
+    Preferences::Strip kept = laid().strip;
     if (kept.width <= 0)
         kept = {drawn, drawn, kept.chapter};
     if (kept.chapter > 0 || kept.width > native + Pixel)
@@ -904,11 +908,11 @@ void Reader::zoomStrip(qreal drawn, qreal to, qreal native)
     keepStrip(kept);
 }
 
-void Reader::resetStrip()
+void ReaderPages::resetStrip()
 {
     if (!webtoon())
         return;
-    Preferences::Strip kept = m_strip;
+    Preferences::Strip kept = laid().strip;
     if (kept.chapter > 0)
         kept.chapter = 0;
     else
@@ -916,66 +920,66 @@ void Reader::resetStrip()
     keepStrip(kept);
 }
 
-void Reader::keepStrip(const Preferences::Strip &kept)
+void ReaderPages::keepStrip(const Preferences::Strip &kept)
 {
-    if (qFuzzyCompare(1 + kept.width, 1 + m_strip.width)
-        && qFuzzyCompare(1 + kept.base, 1 + m_strip.base)
-        && qFuzzyCompare(1 + kept.chapter, 1 + m_strip.chapter))
+    if (qFuzzyCompare(1 + kept.width, 1 + laid().strip.width)
+        && qFuzzyCompare(1 + kept.base, 1 + laid().strip.base)
+        && qFuzzyCompare(1 + kept.chapter, 1 + laid().strip.chapter))
         return;
-    m_strip = kept;
-    if (m_preferences)
-        m_preferences->keepStrip(m_seriesId, m_entryId, kept);
+    laid().strip = kept;
+    if (laid().preferences)
+        laid().preferences->keepStrip(book().seriesId, book().entryId, kept);
     emit stripChanged();
 }
 
-qreal Reader::pageRatio(int page) const
+qreal ReaderPages::pageRatio(int page) const
 {
-    if (page < 0 || page >= m_pages.size())
+    if (page < 0 || page >= book().pages.size())
         return 0;
-    const Api::PageInfo &one = m_pages.at(page);
+    const Api::PageInfo &one = book().pages.at(page);
     return one.width.has_value() && one.height.has_value() && *one.width > 0
                ? qreal(*one.height) / *one.width
                : 0;
 }
 
-int Reader::pageNativeWidth(int page) const
+int ReaderPages::pageNativeWidth(int page) const
 {
-    if (page < 0 || page >= m_pages.size())
+    if (page < 0 || page >= book().pages.size())
         return 0;
-    return m_pages.at(page).width.value_or(0);
+    return book().pages.at(page).width.value_or(0);
 }
 
-QStringList Reader::ahead(int width) const
+QStringList ReaderPages::ahead(int width) const
 {
     QStringList wanted;
-    if (m_displays.isEmpty())
+    if (book().displays.isEmpty())
         return wanted;
     // A strip holds its own pages, three screens round the view; what it cannot hold is the
     // next chapter, fetched as this one ends so that it opens on pages already there, with
     // the cover its offer shows.
     if (webtoon()) {
-        if (!nearTheEnd() || !m_next || !m_server)
+        if (!nearTheEnd() || !book().next || !book().server)
             return wanted;
         for (int page = 0; page < AheadOfAChapter; ++page)
-            wanted << m_server->address() + entryPath(m_next->id) + u"/pages/"_s
+            wanted << book().server->address() + entryPath(book().next->id) + u"/pages/"_s
                           + QString::number(page);
         wanted << next().value(u"cover"_s).toString();
         return wanted;
     }
     const auto pagesOf = [this, width, &wanted](qsizetype display) {
-        if (display < 0 || display >= m_displays.size())
+        if (display < 0 || display >= book().displays.size())
             return;
-        const Spreads::Display &one = m_displays.at(display);
+        const Spreads::Display &one = book().displays.at(display);
         wanted << pageUrl(one.first, width);
         if (one.second.has_value())
             wanted << pageUrl(*one.second, width);
     };
     // Two screens forward so that turning never shows a gap, one back so that turning back
     // is instant (spec §10).
-    pagesOf(m_display + 1);
-    pagesOf(m_display + 2);
-    pagesOf(m_display - 1);
-    if (nearTheEnd() && m_next)
+    pagesOf(book().display + 1);
+    pagesOf(book().display + 2);
+    pagesOf(book().display - 1);
+    if (nearTheEnd() && book().next)
         wanted << next().value(u"cover"_s).toString();
     return wanted;
 }

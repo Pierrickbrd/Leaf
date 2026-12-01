@@ -45,8 +45,6 @@ constexpr std::array<Tint, 16> Tints{{
 constexpr int Slate = 14;
 } // namespace
 
-Theme::Theme(QObject *parent) : QObject(parent) {}
-
 namespace {
 /// The eight palettes, read once from the file the build embeds. A missing or broken file
 /// gives none, and every token then keeps the commune's own colour: a personal library with
@@ -68,8 +66,8 @@ void Theme::setPalette(const QString &id)
     if (m_palette == id)
         return;
     m_palette = id;
-    m_light = {};
-    m_night = {};
+    QHash<QString, QRgb> light;
+    QHash<QString, QRgb> night;
     for (const QJsonValue &one : loadedPalettes()) {
         const QJsonObject palette = one.toObject();
         if (palette.value(QStringLiteral("id")).toString() != id)
@@ -81,9 +79,10 @@ void Theme::setPalette(const QString &id)
                 tokens.insert(at.key(), QColor(at.value().toString()).rgb());
             return tokens;
         };
-        m_light = read(u"light"_s);
-        m_night = read(u"dark"_s);
+        light = read(u"light"_s);
+        night = read(u"dark"_s);
     }
+    paint(light, night);
     emit changed();
 }
 
@@ -92,7 +91,7 @@ QVariantList Theme::palettes() const
     QVariantList out;
     for (const QJsonValue &one : loadedPalettes()) {
         const QJsonObject palette = one.toObject();
-        const QJsonObject mine = palette.value(m_dark ? u"dark"_s : u"light"_s).toObject();
+        const QJsonObject mine = palette.value(ThemeColours::dark() ? u"dark"_s : u"light"_s).toObject();
         out.append(QVariantMap{{QStringLiteral("id"), palette.value(u"id"_s).toString()},
                                {QStringLiteral("name"), palette.value(u"name"_s).toString()},
                                {QStringLiteral("accent"), QColor(mine.value(u"accent"_s).toString())}});
@@ -100,7 +99,7 @@ QVariantList Theme::palettes() const
     return out;
 }
 
-QColor Theme::tinted(const char *token, QRgb light, QRgb night) const
+QColor ThemeColours::tinted(const char *token, QRgb light, QRgb night) const
 {
     const QHash<QString, QRgb> &mine = m_dark ? m_night : m_light;
     if (const auto found = mine.constFind(QString::fromUtf8(token)); found != mine.constEnd())
@@ -110,9 +109,9 @@ QColor Theme::tinted(const char *token, QRgb light, QRgb night) const
 
 void Theme::setDark(bool dark)
 {
-    if (m_dark == dark)
+    if (ThemeColours::dark() == dark)
         return;
-    m_dark = dark;
+    turn(dark);
     emit changed();
 }
 
@@ -133,9 +132,10 @@ void Theme::follow(int appearance)
     }
 }
 
-qreal Theme::hairOf(QWindow *window) const
+qreal Theme::hairOf(const QVariant &window) const
 {
-    const qreal ratio = window ? window->devicePixelRatio() : 1.0;
+    const auto *shown = qobject_cast<const QWindow *>(window.value<QObject *>());
+    const qreal ratio = shown ? shown->devicePixelRatio() : 1.0;
     return ratio > 0 ? 1.0 / ratio : 1.0;
 }
 
@@ -160,26 +160,26 @@ void Theme::followSystem()
     setDark(QGuiApplication::palette().color(QPalette::Window).lightness() < 128);
 }
 
-QColor Theme::paper() const        { return tinted("paper", 0xE9E3D6u, 0x0C100Eu); }
-QColor Theme::surface() const      { return tinted("surface", 0xF0ECE3u, 0x141916u); }
-QColor Theme::onBar() const        { return tinted("onPaper", 0xEBE2D5u, 0x1B211Du); }
-QColor Theme::onPaper() const      { return tinted("onPaper", 0xDFD6C9u, 0x1B211Du); }
-QColor Theme::rule() const         { return tinted("rule", 0xC2BEB5u, 0x2A322Cu); }
-QColor Theme::ink() const          { return tinted("ink", 0x1A1D1Bu, 0xE7EBE7u); }
-QColor Theme::inkSoft() const      { return tinted("inkSoft", 0x555C56u, 0x99A39Bu); }
-QColor Theme::inkFaint() const     { return tinted("inkFaint", 0x666C63u, 0x6B756Du); }
-QColor Theme::accent() const      { return tinted("accent", 0x0A6A55u, 0x2FB98Bu); }
-QColor Theme::accentWash() const  { return tinted("wash", 0xC9DCD3u, 0x12241Du); }
-QColor Theme::onAccent() const    { return tinted("on", 0xF0ECE3u, 0x08110Du); }
+QColor ThemeColours::paper() const        { return tinted("paper", 0xE9E3D6u, 0x0C100Eu); }
+QColor ThemeColours::surface() const      { return tinted("surface", 0xF0ECE3u, 0x141916u); }
+QColor ThemeColours::onBar() const        { return tinted("onPaper", 0xEBE2D5u, 0x1B211Du); }
+QColor ThemeColours::onPaper() const      { return tinted("onPaper", 0xDFD6C9u, 0x1B211Du); }
+QColor ThemeColours::rule() const         { return tinted("rule", 0xC2BEB5u, 0x2A322Cu); }
+QColor ThemeColours::ink() const          { return tinted("ink", 0x1A1D1Bu, 0xE7EBE7u); }
+QColor ThemeColours::inkSoft() const      { return tinted("inkSoft", 0x555C56u, 0x99A39Bu); }
+QColor ThemeColours::inkFaint() const     { return tinted("inkFaint", 0x666C63u, 0x6B756Du); }
+QColor ThemeColours::accent() const      { return tinted("accent", 0x0A6A55u, 0x2FB98Bu); }
+QColor ThemeColours::accentWash() const  { return tinted("wash", 0xC9DCD3u, 0x12241Du); }
+QColor ThemeColours::onAccent() const    { return tinted("on", 0xF0ECE3u, 0x08110Du); }
 // The dark value is the mockup's (#1A7558 under #2FB98B); the light one keeps the same step
 // down from its own accent.
-QColor Theme::accentLip() const   { return tinted("lip", 0x054537u, 0x1A7558u); }
+QColor ThemeColours::accentLip() const   { return tinted("lip", 0x054537u, 0x1A7558u); }
 // The dark values are `accent`, `onAccent` and `accentLip` as approved; the light ones a
 // paler accent under a near-black, the lip the same step down. 7,69:1 and 8,54:1.
-QColor Theme::coverAccent() const { return tinted("cover", 0x2FB98Bu, 0x2FB98Bu); }
-QColor Theme::barcodeFace() const  { return tinted("cover", 0x4CC59Bu, 0x2FB98Bu); }
-QColor Theme::barcodeInk() const   { return pick(m_dark, 0x0A1712u, 0x08110Du); }
-QColor Theme::barcodeLip() const   { return tinted("lip", 0x2B8F6Cu, 0x1A7558u); }
+QColor ThemeColours::coverAccent() const { return tinted("cover", 0x2FB98Bu, 0x2FB98Bu); }
+QColor ThemeColours::barcodeFace() const  { return tinted("cover", 0x4CC59Bu, 0x2FB98Bu); }
+QColor ThemeColours::barcodeInk() const   { return pick(m_dark, 0x0A1712u, 0x08110Du); }
+QColor ThemeColours::barcodeLip() const   { return tinted("lip", 0x2B8F6Cu, 0x1A7558u); }
 // Garnet, where this was amber. One alert colour and not two: a red beside an orange would
 // be the « one colour per value » the architecture refuses for pills, and what changes here is
 // the value, not the role. The eleven places that call these — the badge of a card that
@@ -188,20 +188,20 @@ QColor Theme::barcodeLip() const   { return tinted("lip", 0x2B8F6Cu, 0x1A7558u);
 //
 // The hollow of a hovered row decided the dark value: a deeper garnet fell to 4,44 there,
 // under the floor. `keeps_its_contrast` holds the four figures of each theme.
-QColor Theme::alert() const        { return pick(m_dark, 0x8E1F2Bu, 0xE0656Eu); }
-QColor Theme::alertWash() const    { return pick(m_dark, 0xF2DCE0u, 0x2A1216u); }
-QColor Theme::readerPaper() const  { return pick(m_dark, 0xDCD2BCu, 0x070908u); }
+QColor ThemeColours::alert() const        { return pick(m_dark, 0x8E1F2Bu, 0xE0656Eu); }
+QColor ThemeColours::alertWash() const    { return pick(m_dark, 0xF2DCE0u, 0x2A1216u); }
+QColor ThemeColours::readerPaper() const  { return pick(m_dark, 0xDCD2BCu, 0x070908u); }
 // A hair apart between the themes, only because a token must differ (see the header); the
 // dark theme's black is `readerPaper`'s own, the one the reader had before it was a choice.
-QColor Theme::readerBlack() const  { return pick(m_dark, 0x0A0C0Bu, 0x070908u); }
-QColor Theme::readerGrey() const   { return pick(m_dark, 0x2B2F2Cu, 0x292D2Au); }
-QColor Theme::readerWhite() const  { return pick(m_dark, 0xF4F3EFu, 0xF2F1EDu); }
+QColor ThemeColours::readerBlack() const  { return pick(m_dark, 0x0A0C0Bu, 0x070908u); }
+QColor ThemeColours::readerGrey() const   { return pick(m_dark, 0x2B2F2Cu, 0x292D2Au); }
+QColor ThemeColours::readerWhite() const  { return pick(m_dark, 0xF4F3EFu, 0xF2F1EDu); }
 
 QVariantMap Theme::profileTints() const
 {
     QVariantMap tints;
     for (const Tint &tint : Tints)
-        tints.insert(QString::fromUtf8(tint.id), pick(m_dark, tint.light, tint.night));
+        tints.insert(QString::fromUtf8(tint.id), pick(ThemeColours::dark(), tint.light, tint.night));
     return tints;
 }
 
@@ -209,13 +209,13 @@ QColor Theme::profileTintIn(const QVariantMap &tints, const QString &color) cons
 {
     if (const QVariant found = tints.value(color); found.isValid())
         return found.value<QColor>();
-    return pick(m_dark, Tints[Slate].light, Tints[Slate].night);
+    return pick(ThemeColours::dark(), Tints[Slate].light, Tints[Slate].night);
 }
 
 // The initial is the surface tone of the theme it is in, the same inversion `onAccent`
 // makes: pale on the dark tints of the light theme, near-black on the bright ones of the
 // dark theme. `keeps_its_contrast` holds all thirty-two pairs at 4,5:1.
-QColor Theme::profileInk() const   { return pick(m_dark, 0xF0ECE3u, 0x0C100Eu); }
+QColor Theme::profileInk() const   { return pick(ThemeColours::dark(), 0xF0ECE3u, 0x0C100Eu); }
 
 QStringList Theme::profileColors() const
 {

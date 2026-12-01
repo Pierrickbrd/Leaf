@@ -66,7 +66,7 @@ QString codePath(const QString &id)
 } // namespace
 
 Bond::Bond(Settings *settings, Server *server, Linking *linking, QObject *parent)
-    : QObject(parent), m_settings(settings), m_server(server), m_linking(linking)
+    : BondRelay(server, parent), m_settings(settings), m_linking(linking)
 {
     // The address, the name and the date are the settings' own; this only words them.
     connect(settings, &Settings::changed, this, &Bond::changed);
@@ -98,11 +98,14 @@ Bond::Bond(Settings *settings, Server *server, Linking *linking, QObject *parent
             m_newPin = !m_pin.isEmpty() && presented(reply) == m_pin ? m_pin : QString();
         },
         Qt::DirectConnection);
+}
 
+BondRelay::BondRelay(Server *server, QObject *parent) : BondWords(parent), m_server(server)
+{
     m_relayClock.setInterval(TickEvery);
-    connect(&m_relayClock, &QTimer::timeout, this, &Bond::tick);
+    connect(&m_relayClock, &QTimer::timeout, this, &BondRelay::tick);
     m_relayFollow.setInterval(FollowEvery);
-    connect(&m_relayFollow, &QTimer::timeout, this, &Bond::follow);
+    connect(&m_relayFollow, &QTimer::timeout, this, &BondRelay::follow);
 }
 
 Bond *Bond::create(QQmlEngine *engine, QJSEngine *)
@@ -136,47 +139,47 @@ QString Bond::linkedOn() const
     return Words::linkedOn(m_settings->linkedAt());
 }
 
-QString Bond::title() const
+QString BondWords::title() const
 {
     return Words::linkedLibrary();
 }
 
-QString Bond::deviceLabel() const
+QString BondWords::deviceLabel() const
 {
     return Words::thisDevice();
 }
 
-QString Bond::linkedLabel() const
+QString BondWords::linkedLabel() const
 {
     return Words::linkedOnLabel();
 }
 
-QString Bond::renameLabel() const
+QString BondWords::renameLabel() const
 {
     return Words::renameDevice();
 }
 
-QString Bond::moveLabel() const
+QString BondWords::moveLabel() const
 {
     return Words::changeAddress();
 }
 
-QString Bond::movePlaceholder() const
+QString BondWords::movePlaceholder() const
 {
     return Words::addressPlaceholder();
 }
 
-QString Bond::moveAction() const
+QString BondWords::moveAction() const
 {
     return Words::tryThisAddress();
 }
 
-QString Bond::unlinkLabel() const
+QString BondWords::unlinkLabel() const
 {
     return Words::unlinkDevice();
 }
 
-QString Bond::unlinkQuestion() const
+QString BondWords::unlinkQuestion() const
 {
     return Words::unlinkQuestion();
 }
@@ -186,7 +189,7 @@ QString Bond::unlinkWhat() const
     return Words::unlinkWhat(m_settings->deviceName());
 }
 
-QString Bond::unlinkComeBack() const
+QString BondWords::unlinkComeBack() const
 {
     return Words::unlinkComeBack();
 }
@@ -196,59 +199,59 @@ QString Bond::unlinkIfSilent() const
     return Words::unlinkIfSilent(m_settings->deviceName());
 }
 
-QString Bond::unlinkGo() const
+QString BondWords::unlinkGo() const
 {
     return Words::unlinkGo();
 }
 
-QString Bond::cancelLabel() const
+QString BondWords::cancelLabel() const
 {
     return Words::cancel();
 }
 
-QString Bond::relayTimeLeft() const
+QString BondRelay::relayTimeLeft() const
 {
     return m_relaySeconds > 0 ? Words::relayTimeLeft(m_relaySeconds) : QString();
 }
 
-QString Bond::relayedSaid() const
+QString BondRelay::relayedSaid() const
 {
     return m_relayed.isEmpty() ? QString() : Words::deviceRelayed(m_relayed);
 }
 
-QString Bond::relayLabel() const
+QString BondWords::relayLabel() const
 {
     return Words::relayAnother();
 }
 
-QString Bond::relayIntro() const
+QString BondWords::relayIntro() const
 {
     return Words::relayIntro();
 }
 
-QString Bond::copyLabel() const
+QString BondWords::copyLabel() const
 {
     return Words::copyTheLink();
 }
 
-QString Bond::copiedLabel() const
+QString BondWords::copiedLabel() const
 {
     return Words::linkCopied();
 }
 
-QString Bond::anotherLinkLabel() const
+QString BondWords::anotherLinkLabel() const
 {
     return Words::anotherLink();
 }
 
-QString Bond::closeLabel() const
+QString BondWords::closeLabel() const
 {
     return Words::closeThePanel();
 }
 
 void Bond::rename(const QString &name)
 {
-    if (m_busy || !m_server) {
+    if (m_busy || !server()) {
         return;
     }
     const QString wanted = name.trimmed();
@@ -263,7 +266,7 @@ void Bond::rename(const QString &name)
     setBusy(true);
     const QByteArray body =
         QJsonDocument(QJsonObject{{u"name"_s, wanted}}).toJson(QJsonDocument::Compact);
-    m_server->patch(u"/device"_s, body, this, [this, wanted](const Server::Answer &answer) {
+    server()->patch(u"/device"_s, body, this, [this, wanted](const Server::Answer &answer) {
         renamed(answer, wanted);
     });
 }
@@ -409,14 +412,14 @@ void Bond::unlink()
         say(Words::settingsFromEnvironment());
         return;
     }
-    if (!m_server) {
+    if (!server()) {
         forget({});
         return;
     }
     setBusy(true);
     // Read now: forgetting takes the name with it, and the sentence afterwards needs it.
     const QString name = m_settings->deviceName();
-    m_server->remove(u"/device"_s, this, [this, name](const Server::Answer &answer) {
+    server()->remove(u"/device"_s, this, [this, name](const Server::Answer &answer) {
         m_busy = false;
         // Forgotten already, by `revoked`: the server answered this very request « unknown
         // key », and said so on the link screen. A second forgetting would wipe that.
@@ -487,8 +490,7 @@ bool Bond::forget(const QString &why)
     }
     // Nothing withdrawn: the key that would ask is gone, and the code dies with its ten
     // minutes. Only the panel lets go of it.
-    m_relayed.clear();
-    endRelay({});
+    dropRelay();
     m_sentence.clear();
     if (m_linking) {
         m_linking->startOver(why);
@@ -514,7 +516,7 @@ void Bond::setBusy(bool busy)
 }
 
 
-void Bond::relay()
+void BondRelay::relay()
 {
     if (!m_server || !m_relayId.isEmpty()) {
         return;
@@ -533,7 +535,7 @@ void Bond::relay()
                    [this](const Server::Answer &answer) { relayAnswered(answer); });
 }
 
-void Bond::relayAnswered(const Server::Answer &answer)
+void BondRelay::relayAnswered(const Server::Answer &answer)
 {
     m_relayAsking = false;
     // The server knows nobody else reaches it, and the tab did not yet: said in the
@@ -571,7 +573,7 @@ void Bond::relayAnswered(const Server::Answer &answer)
     issued(*read.value);
 }
 
-void Bond::issued(const Api::IssuedCode &code)
+void BondRelay::issued(const Api::IssuedCode &code)
 {
     // The panel closed while the code was being made: it is withdrawn before anybody saw it.
     if (std::exchange(m_relayWithdrawn, false)) {
@@ -597,13 +599,13 @@ void Bond::issued(const Api::IssuedCode &code)
     tick();
 }
 
-QString Bond::relaySameNetwork() const
+QString BondRelay::relaySameNetwork() const
 {
     // Goes with the link: shown while it is, gone when it is.
     return !m_relayLink.isEmpty() && m_relayLocal ? Words::relaySameNetwork() : QString();
 }
 
-void Bond::follow()
+void BondRelay::follow()
 {
     if (!m_server || m_relayId.isEmpty() || m_relayFollowing) {
         return;
@@ -614,7 +616,7 @@ void Bond::follow()
                   [this, id](const Server::Answer &answer) { followed(answer, id); });
 }
 
-void Bond::followed(const Server::Answer &answer, const QString &id)
+void BondRelay::followed(const Server::Answer &answer, const QString &id)
 {
     m_relayFollowing = false;
     // Closed, used or run out while the question was out.
@@ -650,7 +652,7 @@ void Bond::followed(const Server::Answer &answer, const QString &id)
     // Anything else — the server out of reach for a moment — is asked again next turn.
 }
 
-void Bond::tick()
+void BondRelay::tick()
 {
     if (m_relayId.isEmpty()) {
         return;
@@ -667,7 +669,7 @@ void Bond::tick()
     }
 }
 
-void Bond::stopRelay()
+void BondRelay::stopRelay()
 {
     if (m_relayAsking) {
         m_relayWithdrawn = true;
@@ -677,11 +679,16 @@ void Bond::stopRelay()
     if (!m_relayId.isEmpty()) {
         withdraw(m_relayId);
     }
+    dropRelay();
+}
+
+void BondRelay::dropRelay()
+{
     m_relayed.clear();
     endRelay({});
 }
 
-void Bond::copyRelay() const
+void BondRelay::copyRelay() const
 {
     if (m_relayLink.isEmpty()) {
         return;
@@ -689,7 +696,7 @@ void Bond::copyRelay() const
     QGuiApplication::clipboard()->setText(m_relayLink);
 }
 
-void Bond::withdraw(const QString &id)
+void BondRelay::withdraw(const QString &id)
 {
     if (!m_server) {
         return;
@@ -700,7 +707,7 @@ void Bond::withdraw(const QString &id)
     });
 }
 
-void Bond::endRelay(const QString &why)
+void BondRelay::endRelay(const QString &why)
 {
     m_relayClock.stop();
     m_relayFollow.stop();

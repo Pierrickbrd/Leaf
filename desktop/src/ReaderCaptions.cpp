@@ -11,11 +11,11 @@
 using Qt::Literals::StringLiterals::operator""_s;
 
 ReaderCaptions::ReaderCaptions(QObject *parent)
-    : QObject(parent)
+    : ReaderCardCaptions(parent)
 {
 }
 
-QString ReaderCaptions::volumePanel() const
+QString ReaderCardCaptions::volumePanel() const
 {
     return Words::readerVolumePanel();
 }
@@ -55,127 +55,127 @@ QString ReaderCaptions::previousChapter() const
     return Words::readerChapterStep(false);
 }
 
-QString ReaderCaptions::cardTitle() const
+QString ReaderCardCaptions::cardTitle() const
 {
     return Words::readerCardTitle();
 }
 
-QString ReaderCaptions::closeCard() const
+QString ReaderCardCaptions::closeCard() const
 {
     return Words::readerCloseCard();
 }
 
-QString ReaderCaptions::backToSeries() const
+QString ReaderCardCaptions::backToSeries() const
 {
     return Words::readerBackToSeries();
 }
 
-QString ReaderCaptions::stayHere() const
+QString ReaderCardCaptions::stayHere() const
 {
     return Words::readerStayHere();
 }
 
-QString ReaderCaptions::thisSeries() const
+QString ReaderCardCaptions::thisSeries() const
 {
     return Words::readerThisSeries();
 }
 
-QString ReaderCaptions::thisDesk() const
+QString ReaderCardCaptions::thisDesk() const
 {
     return Words::readerThisDesk();
 }
 
-QString ReaderCaptions::deskNote() const
+QString ReaderCardCaptions::deskNote() const
 {
     return Words::readerDeskNote();
 }
 
-QString ReaderCaptions::pagesGroup() const
+QString ReaderPanelCaptions::pagesGroup() const
 {
     return Words::readerDeskGroup(Words::ReaderDeskGroup::Pages);
 }
 
-QString ReaderCaptions::comfortGroup() const
+QString ReaderPanelCaptions::comfortGroup() const
 {
     return Words::readerDeskGroup(Words::ReaderDeskGroup::Comfort);
 }
 
-QString ReaderCaptions::layoutName() const
+QString ReaderPanelCaptions::layoutName() const
 {
     return Words::readerSetting(Words::ReaderSetting::Layout);
 }
 
-QString ReaderCaptions::fitName() const
+QString ReaderPanelCaptions::fitName() const
 {
     return Words::readerSetting(Words::ReaderSetting::Fit);
 }
 
-QString ReaderCaptions::backdropName() const
+QString ReaderPanelCaptions::backdropName() const
 {
     return Words::readerSetting(Words::ReaderSetting::Backdrop);
 }
 
-QString ReaderCaptions::motionName() const
+QString ReaderPanelCaptions::motionName() const
 {
     return Words::readerSetting(Words::ReaderSetting::Motion);
 }
 
-QString ReaderCaptions::factSeries() const
+QString ReaderCardCaptions::factSeries() const
 {
     return Words::readerFact(Words::ReaderFact::Series);
 }
 
-QString ReaderCaptions::factPages() const
+QString ReaderCardCaptions::factPages() const
 {
     return Words::readerFact(Words::ReaderFact::Pages);
 }
 
-QString ReaderCaptions::factChapters() const
+QString ReaderCardCaptions::factChapters() const
 {
     return Words::readerFact(Words::ReaderFact::Chapters);
 }
 
-QString ReaderCaptions::factPublished() const
+QString ReaderCardCaptions::factPublished() const
 {
     return Words::readerFact(Words::ReaderFact::Published);
 }
 
-QString ReaderCaptions::factIsbn() const
+QString ReaderCardCaptions::factIsbn() const
 {
     return Words::readerFact(Words::ReaderFact::Isbn);
 }
 
-QString ReaderCaptions::factRead() const
+QString ReaderCardCaptions::factRead() const
 {
     return Words::readerFact(Words::ReaderFact::Read);
 }
 
-QString ReaderCaptions::copyIsbn() const
+QString ReaderCardCaptions::copyIsbn() const
 {
     return Words::readerCopyIsbn();
 }
 
-QString ReaderCaptions::volumeHead(const QString &entry, const QString &title) const
+QString ReaderCardCaptions::volumeHead(const QString &entry, const QString &title) const
 {
     return Words::readerVolumeHead(entry, title);
 }
 
-QString ReaderCaptions::published(const QString &iso) const
+QString ReaderCardCaptions::published(const QString &iso) const
 {
     return Words::readerPublished(iso);
 }
 
-QString ReaderCaptions::readAt(int page, int count, bool finished) const
+QString ReaderCardCaptions::readAt(int page, int count, bool finished) const
 {
     return Words::readerReadAt(page, count, finished);
 }
 
-QString ReaderCaptions::chapterPage(int startPage) const
+QString ReaderCardCaptions::chapterPage(int startPage) const
 {
     return Words::readerChapterPage(startPage + 1);
 }
 
-QVariantList ReaderCaptions::directions() const
+QVariantList ReaderPanelCaptions::directions() const
 {
     using enum Api::ReadingDirection;
     QVariantList all{QVariantMap{{u"value"_s, -1},
@@ -186,7 +186,7 @@ QVariantList ReaderCaptions::directions() const
     return all;
 }
 
-QVariantList ReaderCaptions::layouts() const
+QVariantList ReaderPanelCaptions::layouts() const
 {
     using enum Preferences::PageLayout;
     const auto one = [](Preferences::PageLayout which, const QString &name) {
@@ -206,59 +206,59 @@ QVariantMap aFit(Preferences::Fit which, const QString &name)
 }
 } // namespace
 
-QVariantList ReaderCaptions::fits() const
+QVariantList ReaderPanelCaptions::fits() const
 {
     using enum Preferences::Fit;
     return {aFit(Height, u"height"_s), aFit(Width, u"width"_s), aFit(Original, u"original"_s)};
 }
 
-QString ReaderCaptions::closeNextOffer() const
+QString ReaderCardCaptions::closeNextOffer() const
 {
     return Words::closeNextOffer();
 }
 
-QString ReaderCaptions::loupe() const
+QString ReaderPanelCaptions::loupe() const
 {
     return Words::readerLoupe();
 }
 
-QString ReaderCaptions::scrollingGroup() const
+QString ReaderPanelCaptions::scrollingGroup() const
 {
     return Words::readerDeskGroup(Words::ReaderDeskGroup::Scrolling);
 }
 
-QString ReaderCaptions::controlsGroup() const
+QString ReaderPanelCaptions::controlsGroup() const
 {
     return Words::readerDeskGroup(Words::ReaderDeskGroup::Controls);
 }
 
-QString ReaderCaptions::sensitivityName() const
+QString ReaderPanelCaptions::sensitivityName() const
 {
     return Words::readerSetting(Words::ReaderSetting::Sensitivity);
 }
 
-QString ReaderCaptions::autoSpeedName() const
+QString ReaderPanelCaptions::autoSpeedName() const
 {
     return Words::readerSetting(Words::ReaderSetting::AutoSpeed);
 }
 
-QString ReaderCaptions::controlsName() const
+QString ReaderPanelCaptions::controlsName() const
 {
     return Words::readerSetting(Words::ReaderSetting::Controls);
 }
 
-QStringList ReaderCaptions::sensitivityEnds() const
+QStringList ReaderPanelCaptions::sensitivityEnds() const
 {
     return {Words::readerStepEnd(Words::StepEnd::Gentle),
             Words::readerStepEnd(Words::StepEnd::Lively)};
 }
 
-QStringList ReaderCaptions::autoSpeedEnds() const
+QStringList ReaderPanelCaptions::autoSpeedEnds() const
 {
     return {Words::readerStepEnd(Words::StepEnd::Slow), Words::readerStepEnd(Words::StepEnd::Fast)};
 }
 
-QVariantList ReaderCaptions::stripControls() const
+QVariantList ReaderPanelCaptions::stripControls() const
 {
     using Controls = Preferences::StripControls;
     const auto one = [](Controls which, const QString &name) {
@@ -270,42 +270,42 @@ QVariantList ReaderCaptions::stripControls() const
             one(Controls::OnClick, u"click"_s)};
 }
 
-QString ReaderCaptions::atRest() const
+QString ReaderPanelCaptions::atRest() const
 {
     return Words::readerStripAtRest();
 }
 
-QString ReaderCaptions::stripDeskNote() const
+QString ReaderPanelCaptions::stripDeskNote() const
 {
     return Words::readerStripDeskNote();
 }
 
-QString ReaderCaptions::controlsHint(int which) const
+QString ReaderPanelCaptions::controlsHint(int which) const
 {
     return Words::readerStripControlsHint(Preferences::StripControls(which));
 }
 
-QString ReaderCaptions::zoomIn() const
+QString ReaderPanelCaptions::zoomIn() const
 {
     return Words::readerZoomStep(true);
 }
 
-QString ReaderCaptions::zoomOut() const
+QString ReaderPanelCaptions::zoomOut() const
 {
     return Words::readerZoomStep(false);
 }
 
-QString ReaderCaptions::among(int count) const
+QString ReaderCardCaptions::among(int count) const
 {
     return Words::readerAmong(count);
 }
 
-QString ReaderCaptions::autoRead(bool running) const
+QString ReaderPanelCaptions::autoRead(bool running) const
 {
     return Words::readerAutoRead(running);
 }
 
-QVariantList ReaderCaptions::backdrops() const
+QVariantList ReaderPanelCaptions::backdrops() const
 {
     using Backdrop = Preferences::Backdrop;
     const auto one = [](Backdrop which, const QString &name) {
@@ -317,7 +317,7 @@ QVariantList ReaderCaptions::backdrops() const
             one(Backdrop::White, u"white"_s)};
 }
 
-QVariantList ReaderCaptions::motions() const
+QVariantList ReaderPanelCaptions::motions() const
 {
     using Motion = Preferences::Motion;
     const auto one = [](Motion which, const QString &name) {
@@ -329,7 +329,7 @@ QVariantList ReaderCaptions::motions() const
             one(Motion::Instant, u"instant"_s)};
 }
 
-QString ReaderCaptions::declares(int declaredDirection) const
+QString ReaderPanelCaptions::declares(int declaredDirection) const
 {
     const bool known = declaredDirection >= 0
                        && declaredDirection <= std::to_underlying(Api::ReadingDirection::Vertical);
@@ -353,22 +353,22 @@ QString ReaderCaptions::besideLabel(const QString &label, const QString &title) 
     return Words::readerBesideLabel(label, title);
 }
 
-QString ReaderCaptions::volumeEnd(const QString &label, const QString &title, int noun) const
+QString ReaderCardCaptions::volumeEnd(const QString &label, const QString &title, int noun) const
 {
     return Words::readerVolumeEnd(label, title, Words::Noun(noun));
 }
 
-QString ReaderCaptions::volumePanelOf(int noun) const
+QString ReaderCardCaptions::volumePanelOf(int noun) const
 {
     return Words::readerVolumePanel(Words::Noun(noun));
 }
 
-QString ReaderCaptions::outOf(int count) const
+QString ReaderCardCaptions::outOf(int count) const
 {
     return Words::readerOutOf(count);
 }
 
-QString ReaderCaptions::zoom(qreal level) const
+QString ReaderPanelCaptions::zoom(qreal level) const
 {
     return Words::readerZoom(level);
 }

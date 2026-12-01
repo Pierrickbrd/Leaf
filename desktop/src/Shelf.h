@@ -36,15 +36,20 @@
 #include <QVariantMap>
 #include <QTimer>
 
-class Shelf final : public QAbstractListModel
+/// What a shelf is asked for: the order, the words typed, the pills lit — and the pause that
+/// lets a hand finish before the question goes out.
+///
+/// A layer of `Shelf`, and not an object of its own for QML: the grid and the bar read
+/// `Shelf.sort` and `Shelf.query`, and what they read is one shelf. It was counted among the
+/// methods of the class that also holds the rows, the pages in flight and the series being
+/// erased — Sonar's `cpp:S1448`, forty-eight against thirty-five. What it does not know is the
+/// rows: when the criteria move it says `criteriaChanged` and asks its heir to `reload`, and
+/// when a new selection arrives it asks it to let the rows go.
+class ShelfCriteria : public QAbstractListModel
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-    Q_PROPERTY(int count READ count NOTIFY changed)
-    Q_PROPERTY(int total READ total NOTIFY changed)
-    Q_PROPERTY(bool loading READ loading NOTIFY changed)
-    Q_PROPERTY(QString trouble READ trouble NOTIFY changed)
+    QML_ANONYMOUS
+
     /// The lit pills, in the contract's own spelling — "UNREAD", "manga" — because that is
     /// what goes on the wire and a second spelling here would be a second thing to keep in
     /// step. Readable so the pills can light themselves from the shelf rather than keep a
@@ -63,62 +68,13 @@ class Shelf final : public QAbstractListModel
     Q_PROPERTY(QString query READ query NOTIFY changed)
 
 public:
-    /// What a tile shows, one role each. `Q_ENUM` so a test names them rather than counting
-    /// from `Qt::UserRole` and hoping.
-    enum class Role {
-        SeriesId = Qt::UserRole,
-        Name,
-        Work,
-        Cover,
-        Medium,
-        Volumes,
-        InProgress,
-        Finished,
-        HowFarRead,
-        /// The one file of a book that is a whole book on its own, empty for any other
-        /// series: its tile opens the reader on it (spec §01).
-        OneShotEntry,
-        /// The volumes held, as a number: `Volumes` is the sentence a tile prints.
-        VolumeCount,
-        /// A webtoon, which is not read in a direction: its menu does not offer to choose one.
-        Webtoon,
-    };
-    Q_ENUM(Role)
+    explicit ShelfCriteria(QObject *parent = nullptr);
 
-    explicit Shelf(Server *server, QObject *parent = nullptr);
-
-    /// The shelf the application shows, built by the engine from the `Server` singleton.
-    static Shelf *create(QQmlEngine *engine, QJSEngine *);
-
-    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
-    QVariant data(const QModelIndex &index, int role) const override;
-    QHash<int, QByteArray> roleNames() const override;
-
-    /// Qt's own paging hooks rather than a `loadNextPage()` of this client's invention:
-    /// `libQt6QmlModels` carries undefined references to both `QAbstractItemModel::fetchMore`
-    /// and `::canFetchMore`, so the delegate model behind every `GridView` calls them itself
-    /// as the view runs past the rows it has. A method of our own would be a second way to
-    /// say the same thing, and QML would have to remember which one.
-    ///
-    /// What they cannot do is start. A view showing nothing asks for nothing, so the first
-    /// page is `reload`'s job and never theirs.
-    bool canFetchMore(const QModelIndex &parent) const override;
-    void fetchMore(const QModelIndex &parent) override;
-
-    int count() const;
-    /// How many there are behind the current answer, which is not how many are held.
-    int total() const;
-    bool loading() const;
-    /// Empty while nothing is wrong. The only thing a screen should ever show about a shelf
-    /// that did not fill.
-    QString trouble() const;
-
-    QStringList readStatuses() const { return chosen(QStringLiteral("read")); }
-    QStringList media() const { return chosen(QStringLiteral("medium")); }
+    QStringList readStatuses() const { return m_narrowing.value(QStringLiteral("read")).toStringList(); }
+    QStringList media() const { return m_narrowing.value(QStringLiteral("medium")).toStringList(); }
     /// The whole selection, by the contract's own axis names. One value rather than eight
     /// getters: the panel repeats over it, and a ninth axis costs nothing.
     QVariantMap narrowing() const { return m_narrowing; }
-    QStringList chosen(const QString &axis) const;
     /// The base's own `sort(int, Qt::SortOrder)` brought back into scope beside this one.
     /// Without it this getter hid it, and `model->sort(0)` — which nothing here calls, and
     /// which anything reaching this model through `QAbstractItemModel` might — stopped
@@ -172,9 +128,102 @@ public:
     /// fifth of a second to answer does not.
     Q_INVOKABLE void searchFor(const QString &query);
 
+signals:
+    /// One signal for the four properties above. It fires on every transition of every one of
+    /// them — a `NOTIFY` that only fires sometimes is a binding that is sometimes wrong.
+    void changed();
+
+    /// Only the part of changed that alters what a search is allowed to find. Loading a page
+    /// and changing its total must not ask /search again; changing a chip or the field must.
+    /// A search-results model can therefore follow the shelf without guessing which of its
+    /// many transitions mattered.
+    void criteriaChanged();
+
+protected:
+    /// Forget everything and ask again from the first page, for what the criteria now say.
+    virtual void reload() = 0;
+    /// Lets go of every row, between the two halves of a reset that `narrowTo` brackets.
+    virtual void emptyRows() = 0;
+
+private:
+    QString m_sort = Api::spell(Api::Sort::Name);
+    /// The way each criterion was last being read, by its contract spelling. Held per
+    /// criterion rather than once for the shelf: coming back to « Ajout » from an alphabet
+    /// turned round should give the dates the way they were left, and a single flag made the
+    /// reversal of one order silently become the reversal of the next.
+    QHash<QString, bool> m_reversed;
+    QString m_query;
+    QTimer m_settling;
+    /// Axis name to the values lit on it — `read`, `medium`, `universe`, `genre`, `author`,
+    /// `publisher`, `language`, `status`. Held as one map because it goes out as one query
+    /// and comes back from one panel; two lists could disagree about what is being asked.
+    QVariantMap m_narrowing;
+};
+
+class Shelf final : public ShelfCriteria
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+    Q_PROPERTY(int count READ count NOTIFY changed)
+    Q_PROPERTY(int total READ total NOTIFY changed)
+    Q_PROPERTY(bool loading READ loading NOTIFY changed)
+    Q_PROPERTY(QString trouble READ trouble NOTIFY changed)
+
+public:
+    /// What a tile shows, one role each. `Q_ENUM` so a test names them rather than counting
+    /// from `Qt::UserRole` and hoping.
+    enum class Role {
+        SeriesId = Qt::UserRole,
+        Name,
+        Work,
+        Cover,
+        Medium,
+        Volumes,
+        InProgress,
+        Finished,
+        HowFarRead,
+        /// The one file of a book that is a whole book on its own, empty for any other
+        /// series: its tile opens the reader on it (spec §01).
+        OneShotEntry,
+        /// The volumes held, as a number: `Volumes` is the sentence a tile prints.
+        VolumeCount,
+        /// A webtoon, which is not read in a direction: its menu does not offer to choose one.
+        Webtoon,
+    };
+    Q_ENUM(Role)
+
+    explicit Shelf(Server *server, QObject *parent = nullptr);
+
+    /// The shelf the application shows, built by the engine from the `Server` singleton.
+    static Shelf *create(QQmlEngine *engine, QJSEngine *);
+
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    /// Qt's own paging hooks rather than a `loadNextPage()` of this client's invention:
+    /// `libQt6QmlModels` carries undefined references to both `QAbstractItemModel::fetchMore`
+    /// and `::canFetchMore`, so the delegate model behind every `GridView` calls them itself
+    /// as the view runs past the rows it has. A method of our own would be a second way to
+    /// say the same thing, and QML would have to remember which one.
+    ///
+    /// What they cannot do is start. A view showing nothing asks for nothing, so the first
+    /// page is `reload`'s job and never theirs.
+    bool canFetchMore(const QModelIndex &parent) const override;
+    void fetchMore(const QModelIndex &parent) override;
+
+    int count() const;
+    /// How many there are behind the current answer, which is not how many are held.
+    int total() const;
+    bool loading() const;
+    /// Empty while nothing is wrong. The only thing a screen should ever show about a shelf
+    /// that did not fill.
+    QString trouble() const;
+
     /// Forget everything and ask again from the first page. Also the retry after a refusal,
     /// and what a changed filter does.
-    Q_INVOKABLE void reload();
+    Q_INVOKABLE void reload() override;
     /// The same criteria, asked again because the library changed under them — a scan, an
     /// import. As many as are held come back in one answer, where `reload` asked for the
     /// first hundred: a reader a hundred and fifty series down saw the rest taken off the
@@ -209,22 +258,15 @@ signals:
     /// is when the tiles it adds are told how to come in.
     void arriving();
 
-    /// One signal for the four properties above. It fires on every transition of every one of
-    /// them — a `NOTIFY` that only fires sometimes is a binding that is sometimes wrong.
-    void changed();
-
-    /// Only the part of changed that alters what a search is allowed to find. Loading a page
-    /// and changing its total must not ask /search again; changing a chip or the field must.
-    /// A search-results model can therefore follow the shelf without guessing which of its
-    /// many transitions mattered.
-    void criteriaChanged();
-
     /// A series changed in a way only a fresh page can place. See `take`.
     void outOfOrder();
     /// What `take` found: whether the series was on the wall, and its read status before and
     /// after, as `Api::ReadStatus`, or -1 where the server said none. The counts on the pills follow from it without a question
     /// when it was; when it was not, nobody here knew what it was before.
     void taken(bool held, int before, int after);
+
+protected:
+    void emptyRows() override;
 
 private:
     /// `size` is the shelf's own page except for `refresh`, which asks for all it holds.
@@ -234,22 +276,10 @@ private:
 
     Server *m_server;
 
-    QString m_sort = Api::spell(Api::Sort::Name);
-    /// The way each criterion was last being read, by its contract spelling. Held per
-    /// criterion rather than once for the shelf: coming back to « Ajout » from an alphabet
-    /// turned round should give the dates the way they were left, and a single flag made the
-    /// reversal of one order silently become the reversal of the next.
-    QHash<QString, bool> m_reversed;
     /// Whether the answer in flight replaces the shelf rather than extending it. Held here
     /// because the reply arrives long after the criteria changed, and what is on screen in
     /// between is the old shelf, deliberately.
     bool m_replacing = false;
-    QString m_query;
-    QTimer m_settling;
-    /// Axis name to the values lit on it — `read`, `medium`, `universe`, `genre`, `author`,
-    /// `publisher`, `language`, `status`. Held as one map because it goes out as one query
-    /// and comes back from one panel; two lists could disagree about what is being asked.
-    QVariantMap m_narrowing;
     QList<Api::Series> m_held;
     int m_total = 0;
     int m_erasureLead = 0;

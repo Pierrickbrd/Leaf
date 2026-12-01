@@ -20,7 +20,7 @@ Library *Library::create(QQmlEngine *engine, QJSEngine *)
     }
     auto *library = new Library(server);
     // Everything that draws a series, told what became of it.
-    if (auto *shelf = engine->singletonInstance<Shelf *>(qmlTypeId("Leaf", 1, 0, "Shelf"))) {
+    if (const auto *shelf = engine->singletonInstance<Shelf *>(qmlTypeId("Leaf", 1, 0, "Shelf"))) {
         connect(library, &Library::fresh, shelf, &Shelf::take);
         connect(library, &Library::gone, shelf, &Shelf::forget);
     }
@@ -34,7 +34,7 @@ Library *Library::create(QQmlEngine *engine, QJSEngine *)
                         page->description()->takeVolumes(list->pointedAt(), list->files());
                     });
     }
-    if (auto *universe =
+    if (const auto *universe =
             engine->singletonInstance<Elsewhere *>(qmlTypeId("Leaf", 1, 0, "Elsewhere")))
         connect(library, &Library::fresh, universe, &Elsewhere::take);
     if (auto *found = engine->singletonInstance<Search *>(qmlTypeId("Leaf", 1, 0, "Search"))) {

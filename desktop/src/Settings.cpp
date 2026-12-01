@@ -52,6 +52,79 @@ QString service()
     return QStandardPaths::isTestModeEnabled() ? QStringLiteral("Leaf-under-test")
                                                : QStringLiteral("Leaf");
 }
+
+/// Writes `key` back to the keyring, or erases the entry when `key` is empty. Best effort,
+/// unwaited.
+void putBackInTheKeyring(const QString &key)
+{
+    // Best effort, and nobody waits for it: if the keyring will not take this either, the
+    // file is still the one place `load` believes first — see `fromFile`.
+    std::unique_ptr<QKeychain::Job> owned;
+    if (key.isEmpty()) {
+        auto erase = std::make_unique<QKeychain::DeletePasswordJob>(service());
+        erase->setKey(Entry);
+        owned = std::move(erase);
+    } else {
+        auto restore = std::make_unique<QKeychain::WritePasswordJob>(service());
+        restore->setKey(Entry);
+        restore->setTextData(key);
+        owned = std::move(restore);
+    }
+    owned->setAutoDelete(true);
+    owned.release()->start();
+}
+
+/// Applies `edit` to `leaf.conf`, readable by its owner alone before anything is written. Says
+/// what went wrong through `on.trouble`.
+///
+/// A template and not a `std::function`: the four edits are lambdas below, and none of them
+/// outlives the call. Free, and not a member of `Settings`, because nothing in it reads what
+/// `Settings` holds — only where the file is and whom to tell.
+template <typename Edit>
+bool write(Settings &on, const Edit &edit)
+{
+    const QString path = Settings::configurationFile();
+    const auto ownerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
+    QDir().mkpath(QFileInfo(path).absolutePath());
+
+    // Owner-only *before* anything goes in, not after: a key written into a file and then
+    // chmodded has been readable by the rest of the machine for as long as that took.
+    // `QSettings` saves through a temporary file renamed over this one, and keeps the
+    // permissions it finds here.
+    if (QFile::exists(path)) {
+        if (!QFile::setPermissions(path, ownerOnly)) {
+            emit on.trouble(Words::couldNotWrite(path));
+            return false;
+        }
+    } else {
+        QFile created(path);
+        if (!created.open(QIODevice::WriteOnly, ownerOnly)) {
+            emit on.trouble(Words::couldNotWrite(path));
+            return false;
+        }
+    }
+
+    QSettings file(path, QSettings::IniFormat);
+    QVariantMap before;
+    for (const QString &name : file.allKeys()) {
+        before.insert(name, file.value(name));
+    }
+    edit(file);
+    file.sync();
+    if (file.status() != QSettings::NoError || !QFile::setPermissions(path, ownerOnly)) {
+        // Undone in memory as well. Every `QSettings` on one file in one process shares a
+        // cache, and a save that failed stays in it: the next one opened here read back the
+        // address that never reached the disk, and the next save that worked would have
+        // written it there after all.
+        file.clear();
+        for (auto one = before.cbegin(); one != before.cend(); ++one) {
+            file.setValue(one.key(), one.value());
+        }
+        emit on.trouble(Words::couldNotWrite(path));
+        return false;
+    }
+    return true;
+}
 } // namespace
 
 Settings::Settings(QObject *parent) : QObject(parent)
@@ -108,77 +181,12 @@ void Settings::refuseTheKeyringForTests(bool refuse)
     s_keyringRefused = refuse && QStandardPaths::isTestModeEnabled();
 }
 
-void Settings::putBackInTheKeyring(const QString &key)
-{
-    // Best effort, and nobody waits for it: if the keyring will not take this either, the
-    // file is still the one place `load` believes first — see `fromFile`.
-    std::unique_ptr<QKeychain::Job> owned;
-    if (key.isEmpty()) {
-        auto erase = std::make_unique<QKeychain::DeletePasswordJob>(service());
-        erase->setKey(Entry);
-        owned = std::move(erase);
-    } else {
-        auto restore = std::make_unique<QKeychain::WritePasswordJob>(service());
-        restore->setKey(Entry);
-        restore->setTextData(key);
-        owned = std::move(restore);
-    }
-    owned->setAutoDelete(true);
-    owned.release()->start();
-}
-
 bool Settings::refusedByEnvironment()
 {
     if (m_storage != Storage::Environment) {
         return false;
     }
     emit trouble(Words::settingsFromEnvironment());
-    return true;
-}
-
-template <typename Edit>
-bool Settings::write(const Edit &edit)
-{
-    const QString path = configurationFile();
-    const auto ownerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
-    QDir().mkpath(QFileInfo(path).absolutePath());
-
-    // Owner-only *before* anything goes in, not after: a key written into a file and then
-    // chmodded has been readable by the rest of the machine for as long as that took.
-    // `QSettings` saves through a temporary file renamed over this one, and keeps the
-    // permissions it finds here.
-    if (QFile::exists(path)) {
-        if (!QFile::setPermissions(path, ownerOnly)) {
-            emit trouble(Words::couldNotWrite(path));
-            return false;
-        }
-    } else {
-        QFile created(path);
-        if (!created.open(QIODevice::WriteOnly, ownerOnly)) {
-            emit trouble(Words::couldNotWrite(path));
-            return false;
-        }
-    }
-
-    QSettings file(path, QSettings::IniFormat);
-    QVariantMap before;
-    for (const QString &name : file.allKeys()) {
-        before.insert(name, file.value(name));
-    }
-    edit(file);
-    file.sync();
-    if (file.status() != QSettings::NoError || !QFile::setPermissions(path, ownerOnly)) {
-        // Undone in memory as well. Every `QSettings` on one file in one process shares a
-        // cache, and a save that failed stays in it: the next one opened here read back the
-        // address that never reached the disk, and the next save that worked would have
-        // written it there after all.
-        file.clear();
-        for (auto one = before.cbegin(); one != before.cend(); ++one) {
-            file.setValue(one.key(), one.value());
-        }
-        emit trouble(Words::couldNotWrite(path));
-        return false;
-    }
     return true;
 }
 
@@ -233,7 +241,7 @@ void Settings::keyStored(bool accepted, const QUrl &address, const QString &fing
     // file refuse the address that goes with the new one.
     const QString before = m_storage == Storage::Keyring ? m_key : QString();
     const bool written =
-        write([&address, &pin, &deviceName, &linkedAt, &key, accepted](QSettings &file) {
+        write(*this, [&address, &pin, &deviceName, &linkedAt, &key, accepted](QSettings &file) {
             file.setValue(AddressName, address.toString());
             put(file, FingerprintName, pin);
             put(file, DeviceName, deviceName);
@@ -270,7 +278,7 @@ void Settings::keyStored(bool accepted, const QUrl &address, const QString &fing
 
 void Settings::rename(const QString &deviceName)
 {
-    if (!write([&deviceName](QSettings &file) { put(file, DeviceName, deviceName); })) {
+    if (!write(*this, [&deviceName](QSettings &file) { put(file, DeviceName, deviceName); })) {
         return;
     }
     m_deviceName = deviceName;
@@ -283,7 +291,7 @@ void Settings::moveTo(const QUrl &address, const QString &fingerprint)
         return;
     }
     const QString pin = normalised(fingerprint);
-    if (!write([&address, &pin](QSettings &file) {
+    if (!write(*this, [&address, &pin](QSettings &file) {
             file.setValue(AddressName, address.toString());
             put(file, FingerprintName, pin);
         })) {
@@ -304,7 +312,7 @@ void Settings::forget()
     // The file first, and nothing else changes if it refuses: a screen saying « délié »
     // over a leaf.conf that still holds the key would be lying. `trouble` says why.
     if (QFile::exists(configurationFile())) {
-        const bool cleared = write([](QSettings &file) {
+        const bool cleared = write(*this, [](QSettings &file) {
             for (const QString &name :
                  {AddressName, KeyName, FingerprintName, DeviceName, LinkedName}) {
                 file.remove(name);
@@ -405,24 +413,16 @@ QString Settings::missing() const
     return {};
 }
 
-bool Settings::fromEnvironment()
-{
-    const QString address = qEnvironmentVariable("LEAF_ADDRESS");
-    const QString key = qEnvironmentVariable("LEAF_KEY");
-    if (address.isEmpty() && key.isEmpty()) {
-        return false;
-    }
-    m_address = address;
-    m_key = key;
-    m_storage = Storage::Environment;
-    return true;
-}
-
 void Settings::load()
 {
     // The environment first, and then nothing else: what a launcher sets for one run should
     // not be half-overridden by what is on the disk.
-    if (fromEnvironment()) {
+    const QString address = qEnvironmentVariable("LEAF_ADDRESS");
+    const QString key = qEnvironmentVariable("LEAF_KEY");
+    if (!address.isEmpty() || !key.isEmpty()) {
+        m_address = address;
+        m_key = key;
+        m_storage = Storage::Environment;
         m_loaded = true;
         // Queued, so that whoever connects to it right after constructing this still hears.
         QMetaObject::invokeMethod(this, &Settings::changed, Qt::QueuedConnection);

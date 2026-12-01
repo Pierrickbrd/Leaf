@@ -11,12 +11,14 @@ the conformance check pass by having nothing to disagree about.
 import contextlib
 import io
 import json
+import os
 import pathlib
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 
-from fixture import JPEG, archive, main
+from fixture import JPEG, archive, main, target
 
 
 class WritesASmallLibrary(unittest.TestCase):
@@ -83,6 +85,29 @@ class WritesOneArchive(unittest.TestCase):
             with zipfile.ZipFile(path) as z:
                 self.assertEqual(z.namelist(), ["000.jpg", "001.jpg", "entry.json"])
                 self.assertEqual(json.loads(z.read("entry.json"))["work"], "Essai")
+
+
+class ChoosesWhereToWrite(unittest.TestCase):
+    def test_a_folder_under_the_temporary_one_is_accepted(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = pathlib.Path(root) / "library"
+            self.assertEqual(target(str(folder)), folder.resolve())
+
+    def test_a_folder_under_the_runner_temp_is_accepted(self):
+        with tempfile.TemporaryDirectory() as root, \
+                unittest.mock.patch.dict(os.environ, {"RUNNER_TEMP": root}), \
+                unittest.mock.patch("tempfile.gettempdir", return_value="/nonexistent"), \
+                unittest.mock.patch("os.getcwd", return_value="/nonexistent"):
+            folder = pathlib.Path(root) / "library"
+            self.assertEqual(target(str(folder)), folder.resolve())
+
+    def test_a_path_climbing_out_of_the_allowed_folders_is_refused(self):
+        with self.assertRaises(SystemExit):
+            target("/etc/leaf-fixture")
+
+    def test_a_file_is_refused_rather_than_filled(self):
+        with tempfile.NamedTemporaryFile() as file, self.assertRaises(SystemExit):
+            target(file.name)
 
 
 if __name__ == "__main__":

@@ -23,14 +23,14 @@ QVariantMap seriesFields(const Api::Series &one, const QString &address)
     QVariantMap said{
         {u"id"_s, one.id},
         {u"cover"_s, address + u"/series/"_s + one.id + u"/cover"_s},
-        {u"coverImage"_s, one.coverImage},
+        {u"coverImage"_s, one.cover.image},
         // The number of the volume chosen as the cover; left out, so that the window
         // reads `undefined`, when none was: a volume can be numbered 0.
         {u"title"_s, one.work},
-        {u"summary"_s, text(one.summary)},
+        {u"summary"_s, text(one.prose.summary)},
         // Which of the two the summary is: an edition's own words are edited in its own
         // file, and the work's sentence is never copied into it.
-        {u"ownSummary"_s, one.ownSummary.has_value()},
+        {u"ownSummary"_s, one.prose.own.has_value()},
         // What `work.json` declares, never the union of the volumes the series is shown
         // with: saving the window wrote that union back as the default, and Jul, who wrote
         // three albums, became the writer of every album that names nobody.
@@ -38,12 +38,12 @@ QVariantMap seriesFields(const Api::Series &one, const QString &address)
         {u"artists"_s, QVariant::fromValue(one.declared.artists)},
         {u"authorsDefault"_s, Words::creditDefault(false, one.medium, Words::entriesOf(one))},
         {u"artistsDefault"_s, Words::creditDefault(true, one.medium, Words::entriesOf(one))},
-        {u"genres"_s, QVariant::fromValue(one.genres)},
-        {u"tags"_s, QVariant::fromValue(one.tags)},
+        {u"genres"_s, QVariant::fromValue(one.classification.genres)},
+        {u"tags"_s, QVariant::fromValue(one.classification.tags)},
         {u"publisher"_s, text(one.publication.publisher)},
         {u"collection"_s, text(one.publication.collection)},
         {u"language"_s, text(one.publication.language)},
-        {u"ageRating"_s, text(one.ageRating)},
+        {u"ageRating"_s, text(one.classification.ageRating)},
         {u"volumeCount"_s, one.publication.declaredVolumes.value_or(0)},
         // Chapters and no volume, as the shelf counts it (`Words::holdings`): a webtoon is
         // announced in chapters, in the same field.
@@ -57,8 +57,8 @@ QVariantMap seriesFields(const Api::Series &one, const QString &address)
         // The run's own number (`Api::Run`), −1 not said: the window's choice speaks integers.
         {u"status"_s, one.run ? std::to_underlying(*one.run) : -1},
         {u"medium"_s, one.medium ? std::to_underlying(*one.medium) : -1}};
-    if (one.coverVolume.has_value())
-        said.insert(u"coverVolume"_s, *one.coverVolume);
+    if (one.cover.volume.has_value())
+        said.insert(u"coverVolume"_s, *one.cover.volume);
     return said;
 }
 

@@ -132,7 +132,6 @@ signals:
 
 private:
     void load();
-    bool fromEnvironment();
     void fromFile();
     /// Whether the environment set this run’s address or key — see the note at the top —
     /// and if so, says through `trouble` that the write was refused.
@@ -140,15 +139,6 @@ private:
     /// Where `remember` goes once the keyring has answered.
     void keyStored(bool accepted, const QUrl &address, const QString &fingerprint,
                    const QString &key, const QString &deviceName, const QDateTime &linkedAt);
-    /// Writes `key` back to the keyring, or erases the entry when `key` is empty. Best effort,
-    /// unwaited.
-    static void putBackInTheKeyring(const QString &key);
-    /// Applies `edit` to `leaf.conf`, readable by its owner alone before anything is
-    /// written. Says what went wrong through `trouble`.
-    /// A template and not a `std::function`: the four edits are lambdas in `Settings.cpp`,
-    /// and none of them outlives the call.
-    template <typename Edit>
-    bool write(const Edit &edit);
 
     /// See `refuseTheKeyringForTests`.
     static inline bool s_keyringRefused = false;

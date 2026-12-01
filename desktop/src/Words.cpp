@@ -3836,12 +3836,12 @@ QString weights(const Api::Series &one)
         said << volumes(one.holding.ownedVolumes, one.medium);
     if (const QString spread = arcs(one.counts.arcs); !spread.isEmpty())
         said << spread;
-    if (one.ageRating && !one.ageRating->isEmpty())
-        said << *one.ageRating;
+    if (one.classification.ageRating && !one.classification.ageRating->isEmpty())
+        said << *one.classification.ageRating;
     // A webtoon scrolls, and « Verticale » beside it names nothing it chose: it is read the one
     // way, and nothing in its page offers another.
-    if (one.readingDirection && one.medium != Api::Medium::Webtoon)
-        said << readingDirection(*one.readingDirection);
+    if (one.reading.files && one.medium != Api::Medium::Webtoon)
+        said << readingDirection(*one.reading.files);
     return said.join(u" · "_s);
 }
 

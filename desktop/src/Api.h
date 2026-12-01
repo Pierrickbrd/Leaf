@@ -117,6 +117,44 @@ struct Publication {
     std::optional<int> declaredVolumes;
 };
 
+/// The prose of a series, in two voices.
+struct Prose {
+    /// The prose about the work, shown as it stands — the one thing a description tab is
+    /// opened for.
+    std::optional<QString> summary;
+    /// The edition's own words, when it has some: the part of `summary` that is not the work's.
+    std::optional<QString> own;
+};
+
+/// Which way a series is read: what its files say, and what somebody chose beside it.
+struct Reading {
+    std::optional<ReadingDirection> files;
+    /// What somebody chose for this series, beside what its files say. Absent is « par
+    /// défaut », not a direction: a screen shows which of the two is in force, and folding
+    /// them into one field would hide that a choice exists to be undone.
+    std::optional<ReadingDirection> chosen;
+};
+
+/// What stands for a series on its tile, and where it came from.
+struct Cover {
+    /// An image was chosen as this series' cover from the reader's disk; false for a `cover.jpg`
+    /// somebody placed in the folder, which is not ours to take back.
+    bool image = false;
+    /// The `number` of the volume chosen as the series' cover; absent when none was.
+    std::optional<double> volume;
+};
+
+/// How a series is filed and labelled: the words it can be found under.
+struct Classification {
+    QList<QString> genres;
+    /// Beside `genres`, never folded into them.
+    QList<QString> tags;
+    /// A free string, never an enum: "16+" at Kana, "T" elsewhere.
+    std::optional<QString> ageRating;
+    /// Positive form, never `blackAndWhite`.
+    std::optional<bool> colour;
+};
+
 /// A row of the shelf. "Series" is the API's word; in the model it is an EDITION.
 struct Series {
     // Required by the contract.
@@ -140,11 +178,7 @@ struct Series {
     /// such a tile goes to the reader rather than to a series page, and the id is here so
     /// that the click needs no request of its own to find out what to open.
     std::optional<QString> oneShotEntry;
-    /// The prose about the work, shown as it stands — the one thing a description tab is
-    /// opened for.
-    std::optional<QString> summary;
-    /// The edition's own words, when it has some: the part of `summary` that is not the work's.
-    std::optional<QString> ownSummary;
+    Prose prose;
     /// Everybody the volumes are credited with, once each.
     Credits credits;
     /// What `work.json` declares, and only that: who a volume that names nobody is credited
@@ -153,24 +187,10 @@ struct Series {
     Credits declared;
     Publication publication;
     std::optional<Medium> medium;
-    std::optional<ReadingDirection> readingDirection;
-    /// What somebody chose for this series, beside what its files say. Absent is « par
-    /// défaut », not a direction: a screen shows which of the two is in force, and folding
-    /// them into one field would hide that a choice exists to be undone.
-    std::optional<ReadingDirection> readingDirectionChosen;
-    /// An image was chosen as this series' cover from the reader's disk; false for a `cover.jpg`
-    /// somebody placed in the folder, which is not ours to take back.
-    bool coverImage = false;
+    Reading reading;
+    Cover cover;
     std::optional<Run> run;
-    QList<QString> genres;
-    /// Beside `genres`, never folded into them.
-    QList<QString> tags;
-    /// A free string, never an enum: "16+" at Kana, "T" elsewhere.
-    std::optional<QString> ageRating;
-    /// Positive form, never `blackAndWhite`.
-    std::optional<bool> colour;
-    /// The `number` of the volume chosen as the series' cover; absent when none was.
-    std::optional<double> coverVolume;
+    Classification classification;
 
     Holding holding;
 };

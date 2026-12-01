@@ -33,13 +33,18 @@
 #include <QStringList>
 #include <QWindow>
 
-class Theme : public QObject
+/// The colour tokens, in the theme that is on and the palette it wears.
+///
+/// A layer of `Theme` and not a class of its own for QML: one object answers to `Theme`, and
+/// every token is read as `Theme.paper`. They are split off because twenty-two tokens, each a
+/// property and a getter, were more than half of what `Theme` held — Sonar's `cpp:S1448`, a
+/// class with forty methods — while sharing with the rest of it nothing but which theme is on.
+/// What stays in `Theme` is the choosing: dark or light, which palette, the profile tints, the
+/// radii and the families.
+class ThemeColours : public QObject
 {
     Q_OBJECT
-    QML_ELEMENT
-    QML_SINGLETON
-
-    Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY changed)
+    QML_ANONYMOUS
 
     Q_PROPERTY(QColor paper READ paper NOTIFY changed)
     Q_PROPERTY(QColor surface READ surface NOTIFY changed)
@@ -88,6 +93,65 @@ class Theme : public QObject
     Q_PROPERTY(QColor readerGrey READ readerGrey NOTIFY changed)
     Q_PROPERTY(QColor readerWhite READ readerWhite NOTIFY changed)
 
+public:
+    using QObject::QObject;
+
+    bool dark() const { return m_dark; }
+
+protected:
+    /// The two writes a layer above makes: the mode, and the palette read for it.
+    void turn(bool dark) { m_dark = dark; }
+    void paint(const QHash<QString, QRgb> &light, const QHash<QString, QRgb> &night)
+    {
+        m_light = light;
+        m_night = night;
+    }
+
+public:
+
+    QColor paper() const;
+    QColor surface() const;
+    QColor onBar() const;
+    QColor onPaper() const;
+    QColor rule() const;
+    QColor ink() const;
+    QColor inkSoft() const;
+    QColor inkFaint() const;
+    QColor accent() const;
+    QColor accentWash() const;
+    QColor onAccent() const;
+    QColor accentLip() const;
+    QColor coverAccent() const;
+    QColor barcodeFace() const;
+    QColor barcodeInk() const;
+    QColor barcodeLip() const;
+    QColor alert() const;
+    QColor alertWash() const;
+    QColor readerPaper() const;
+    QColor readerBlack() const;
+    QColor readerGrey() const;
+    QColor readerWhite() const;
+
+signals:
+    /// Anything a binding on a token, or on the choice that moves one, should be re-read for.
+    void changed();
+
+private:
+    bool m_dark = false;
+    QHash<QString, QRgb> m_light;
+    QHash<QString, QRgb> m_night;
+    /// The palette's value for `token` when it has one, else the commune's own.
+    QColor tinted(const char *token, QRgb light, QRgb night) const;
+};
+
+class Theme : public ThemeColours
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_SINGLETON
+
+    Q_PROPERTY(bool dark READ dark WRITE setDark NOTIFY changed)
+
     Q_PROPERTY(int cardRadius READ cardRadius CONSTANT)
     Q_PROPERTY(int coverRadius READ coverRadius CONSTANT)
     Q_PROPERTY(int buttonRadius READ buttonRadius CONSTANT)
@@ -120,13 +184,12 @@ class Theme : public QObject
     Q_PROPERTY(QString commandFamily READ commandFamily CONSTANT)
 
 public:
-    explicit Theme(QObject *parent = nullptr);
+    using ThemeColours::ThemeColours;
 
     QVariantList palettes() const;
     QString palette() const { return m_palette; }
     void setPalette(const QString &id);
 
-    bool dark() const { return m_dark; }
     void setDark(bool dark);
 
     /// Qt 6.4 has no QStyleHints::colorScheme — it arrived in 6.5 — so the desktop's own
@@ -140,7 +203,11 @@ public:
     /// wide and not a pixel and a bit. Asked of the window and not of `Screen`, because the
     /// two disagree — 2 for the screen against 1.33 for the window that is on it, in the
     /// harness the shelf tests run in — and it is the window that draws.
-    Q_INVOKABLE qreal hairOf(QWindow *window) const;
+    ///
+    /// A `QVariant` and not a `const QWindow *`: QML only converts to a pointer type that
+    /// `QMetaType` knows derives from `QObject`, and it does not for a pointer to const. Read
+    /// here as the window it is, or as none.
+    Q_INVOKABLE qreal hairOf(const QVariant &window) const;
 
     /// Each profile colour in the current theme, by id, and what is written on them. Properties
     /// that notify, like every other token: a swatch bound to them turns with the theme without
@@ -154,46 +221,15 @@ public:
     Q_INVOKABLE QColor profileTintIn(const QVariantMap &tints, const QString &color) const;
     QStringList profileColors() const;
 
-    QColor paper() const;
-    QColor surface() const;
-    QColor onBar() const;
-    QColor onPaper() const;
-    QColor rule() const;
-    QColor ink() const;
-    QColor inkSoft() const;
-    QColor inkFaint() const;
-    QColor accent() const;
-    QColor accentWash() const;
-    QColor onAccent() const;
-    QColor accentLip() const;
-    QColor coverAccent() const;
-    QColor barcodeFace() const;
-    QColor barcodeInk() const;
-    QColor barcodeLip() const;
-    QColor alert() const;
-    QColor alertWash() const;
-    QColor readerPaper() const;
-    QColor readerBlack() const;
-    QColor readerGrey() const;
-    QColor readerWhite() const;
-
     int cardRadius() const { return 18; }
     int coverRadius() const { return 12; }
     int buttonRadius() const { return 12; }
-    int focusGap() const { return m_dark ? 3 : 2; }
+    int focusGap() const { return dark() ? 3 : 2; }
 
     QString displayFamily() const { return Fonts::display(); }
     QString textFamily() const { return Fonts::text(); }
     QString commandFamily() const;
 
-signals:
-    void changed();
-
 private:
-    QColor tinted(const char *token, QRgb light, QRgb night) const;
-
-    bool m_dark = false;
     QString m_palette;
-    QHash<QString, QRgb> m_light;
-    QHash<QString, QRgb> m_night;
 };
