@@ -4338,18 +4338,48 @@ QString whatWouldRemain(int remaining, std::optional<Api::Medium> medium, double
                         bool between, std::optional<double> nextHeld, Entries kind)
 {
     // What remains is counted in its own word: « Il restera 119 tomes » after erasing a
-    // chapter of a webtoon was a count in a word nothing in the edition says.
-    const Noun noun = nounOf(kind, medium);
-    const QString left = kind == Entries::Volumes ? volumes(remaining, medium)
-                                                  : counted(remaining, noun);
+    // chapter of a webtoon was a count in a word nothing in the edition says. A BD says
+    // albums, and `nounOf` is the one place that knows it.
+    //
+    // One whole sentence per noun, with the count inside it as `%n`: the verb that follows
+    // « il restera » agrees with the count, and a count handed in as a finished phrase left a
+    // language whose verb or article follows the noun nothing to follow.
+    //
     // A hole only where there is something either side of it. Erasing the last brings the
     // ceiling down and erasing the first raises the floor, and neither is reported as
     // missing — `store/text.rs::gaps` answers that, and the sentence follows it.
-    //: Words::whatWouldRemain() — « Il restera 28 albums, et le 23 rejoindra les manquants. La numérotation ne bouge pas : le 24 reste le 24. » The sentence changes with the volume, and that is the whole reason it is composed rather than written once: erasing the last or the first leaves no hole. This is its first sentence when the erased volume leaves a hole: %1 is what remains (« 28 albums »), %2 the number of the erased volume.
-    QString said = between ? say("Il restera %1, et le %2 rejoindra les manquants.")
-                                 .arg(left, number(number_))
-                           //: Words::whatWouldRemain() — The first sentence when the erased volume leaves no hole: « Il restera 28 albums. » %1 is what remains.
-                           : say("Il restera %1.").arg(left);
+    const QString hole = number(number_);
+    QString said;
+    switch (nounOf(kind, medium)) {
+    case Noun::Chapter:
+        said = between
+            //: Words::whatWouldRemain() — « Il restera 119 chapitres, et le 98 rejoindra les manquants. » The first sentence when the erased chapter leaves a hole in a series of chapters: %n is how many chapters remain, %1 the number of the erased one.
+            ? say("Il restera %n chapitre(s), et le %1 rejoindra les manquants.", nullptr, remaining).arg(hole)
+            //: Words::whatWouldRemain() — « Il restera 119 chapitres. » The first sentence when the erased chapter leaves no hole: %n is how many chapters remain.
+            : say("Il restera %n chapitre(s).", nullptr, remaining);
+        break;
+    case Noun::Album:
+        said = between
+            //: Words::whatWouldRemain() — « Il restera 28 albums, et le 23 rejoindra les manquants. » The first sentence when the erased album of a BD leaves a hole: %n is how many albums remain, %1 the number of the erased one.
+            ? say("Il restera %n album(s), et le %1 rejoindra les manquants.", nullptr, remaining).arg(hole)
+            //: Words::whatWouldRemain() — « Il restera 28 albums. » The first sentence when the erased album of a BD leaves no hole: %n is how many albums remain.
+            : say("Il restera %n album(s).", nullptr, remaining);
+        break;
+    case Noun::Item:
+        said = between
+            //: Words::whatWouldRemain() — « Il restera 9 éléments, et le 3 rejoindra les manquants. » The first sentence when the erased file, in a series that holds volumes and chapters together, leaves a hole: %n is how many files remain, %1 the number of the erased one.
+            ? say("Il restera %n élément(s), et le %1 rejoindra les manquants.", nullptr, remaining).arg(hole)
+            //: Words::whatWouldRemain() — « Il restera 9 éléments. » The first sentence when the erased file, in a series that holds volumes and chapters together, leaves no hole: %n is how many files remain.
+            : say("Il restera %n élément(s).", nullptr, remaining);
+        break;
+    case Noun::Volume:
+        said = between
+            //: Words::whatWouldRemain() — « Il restera 28 tomes, et le 23 rejoindra les manquants. La numérotation ne bouge pas : le 24 reste le 24. » The sentence changes with the volume, and that is the whole reason it is composed rather than written once: erasing the last or the first leaves no hole. This is its first sentence when the erased volume leaves a hole: %n is how many volumes remain, %1 the number of the erased one.
+            ? say("Il restera %n tome(s), et le %1 rejoindra les manquants.", nullptr, remaining).arg(hole)
+            //: Words::whatWouldRemain() — « Il restera 28 tomes. » The first sentence when the erased volume leaves no hole: %n is how many volumes remain.
+            : say("Il restera %n tome(s).", nullptr, remaining);
+        break;
+    }
     if (nextHeld.has_value()) {
         //: Words::whatWouldRemain() — The second sentence, when the volume after the erased one keeps its number: « La numérotation ne bouge pas : le 24 reste le 24. » %1 is that number.
         said += u" "_s + say("La numérotation ne bouge pas : le %1 reste le %1.").arg(number(*nextHeld));
@@ -4366,44 +4396,80 @@ QString whatAWholeEditionTakes(int files, qint64 bytes, int finished, bool oneOp
         return said;
 
     // What a deletion carries away besides the files. Said in the same sentence, because a
-    // reader who has to look twice to find it is a reader who finds it afterwards. One
-    // sentence for each thing that can be lost, because the verb and the participle follow
-    // what is lost, not whether one thing was.
+    // reader who has to look twice to find it is a reader who finds it afterwards.
+    //
+    // One whole sentence for each thing that can be lost and for each noun, none of them
+    // assembled: the word of the entry (« tome », « chapitre », « album », « élément ») sits
+    // inside its sentence, since the article, the participle and the preposition that join
+    // it to the rest follow its gender and its case, and no language but French has the same
+    // ones for all four. A caller hands in the noun and never the word.
     const QString place = ordinal(which);
-    if (noun != Noun::Volume && finished > 0) {
-        // What was read, in the edition's own word: « Le chapitre lu », « Les 4 albums lus ».
-        // Masculine in all four words, so the participle never changes.
-        const QString read = finished == 1
-            //: Words::whatAWholeEditionTakes() — What was read, one of them, as the subject of the sentence: « Le chapitre lu ». %1 is the word with its article.
-            ? say("%1 lu").arg(theOne(noun))
-            //: Words::whatAWholeEditionTakes() — What was read, several, as the subject of the sentence: « Les 4 chapitres lus ». %1 is their number with their word.
-            : say("Les %1 lus").arg(counted(finished, noun));
-        if (oneOpen)
-            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses what was read and the reader's place in an open one: « Les 4 chapitres lus et la position dans le 5ᵉ seront oubliés avec eux. » %1 is what was read, %2 the ordinal of the open one.
-            return said + u" "_s + say("%1 et la position dans le %2 seront oubliés avec eux.").arg(read, place);
-        return said + u" "_s
-               //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one that was read: « Le chapitre lu sera oublié avec eux. » %1 is what was read.
-               + (finished == 1 ? say("%1 sera oublié avec eux.").arg(read)
-                                //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several that were read: « Les 4 chapitres lus seront oubliés avec eux. » %1 is what was read.
-                                : say("%1 seront oubliés avec eux.").arg(read));
+    const bool several = finished > 1;
+    const bool read = finished > 0;
+    const QString tail = u" "_s;
+    switch (noun) {
+    case Noun::Chapter:
+        if (!read)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open chapter: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
+            return said + tail + say("La position dans le %1 sera oubliée avec eux.", "chapter").arg(place);
+        if (!several && !oneOpen)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one chapter that was read: « Le chapitre lu sera oublié avec eux. » « eux » is the files of the first sentence.
+            return said + tail + say("Le chapitre lu sera oublié avec eux.");
+        if (!several)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one chapter that was read and the reader's place in an open one: « Le chapitre lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
+            return said + tail + say("Le chapitre lu et la position dans le %1 seront oubliés avec eux.").arg(place);
+        if (!oneOpen)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several chapters that were read: « Les 4 chapitres lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
+            return said + tail + say("Les %n chapitres lus seront oubliés avec eux.", nullptr, finished);
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several chapters that were read and the reader's place in an open one: « Les 4 chapitres lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of chapters read, %1 the ordinal of the open one.
+        return said + tail + say("Les %n chapitres lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
+    case Noun::Album:
+        if (!read)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open album of a BD: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
+            return said + tail + say("La position dans le %1 sera oubliée avec eux.", "album").arg(place);
+        if (!several && !oneOpen)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one album that was read: « L’album lu sera oublié avec eux. » « eux » is the files of the first sentence.
+            return said + tail + say("L’album lu sera oublié avec eux.");
+        if (!several)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one album that was read and the reader's place in an open one: « L’album lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
+            return said + tail + say("L’album lu et la position dans le %1 seront oubliés avec eux.").arg(place);
+        if (!oneOpen)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several albums that were read: « Les 4 albums lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
+            return said + tail + say("Les %n albums lus seront oubliés avec eux.", nullptr, finished);
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several albums that were read and the reader's place in an open one: « Les 4 albums lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of albums read, %1 the ordinal of the open one.
+        return said + tail + say("Les %n albums lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
+    case Noun::Item:
+        if (!read)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open file of a series that holds volumes and chapters together: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.
+            return said + tail + say("La position dans le %1 sera oubliée avec eux.", "item").arg(place);
+        if (!several && !oneOpen)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one file that was read, in a series that holds volumes and chapters together: « L’élément lu sera oublié avec eux. » « eux » is the files of the first sentence.
+            return said + tail + say("L’élément lu sera oublié avec eux.");
+        if (!several)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one file that was read and the reader's place in an open one, in a series that holds volumes and chapters together: « L’élément lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.
+            return said + tail + say("L’élément lu et la position dans le %1 seront oubliés avec eux.").arg(place);
+        if (!oneOpen)
+            //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several files that were read, in a series that holds volumes and chapters together: « Les 4 éléments lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
+            return said + tail + say("Les %n éléments lus seront oubliés avec eux.", nullptr, finished);
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several files that were read and the reader's place in an open one, in a series that holds volumes and chapters together: « Les 4 éléments lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of files read, %1 the ordinal of the open one.
+        return said + tail + say("Les %n éléments lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
+    case Noun::Volume:
+        break;
     }
-    if (finished <= 0)
+    if (!read)
         //: Words::whatAWholeEditionTakes() — The second sentence when a deletion also loses the reader's place in an open volume: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open volume (« 5ᵉ »). « eux » is the files of the first sentence.
-        return said + u" "_s + say("La position dans le %1 sera oubliée avec eux.").arg(place);
-    if (finished == 1 && !oneOpen)
+        return said + tail + say("La position dans le %1 sera oubliée avec eux.").arg(place);
+    if (!several && !oneOpen)
         //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one volume that was read: « Le tome lu sera oublié avec eux. » « eux » is the files of the first sentence.
-        return said + u" "_s + say("Le tome lu sera oublié avec eux.");
-    if (!oneOpen)
-        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read: « Les 4 tomes lus seront oubliés avec eux. » %1 is their number; « eux » is the files of the first sentence.
-        return said + u" "_s + say("Les %1 tomes lus seront oubliés avec eux.").arg(finished);
-    if (finished == 1)
+        return said + tail + say("Le tome lu sera oublié avec eux.");
+    if (!several)
         //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one volume that was read and the reader's place in an open one: « Le tome lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open volume.
-        return said + u" "_s + say("Le tome lu et la position dans le %1 seront oubliés avec eux.").arg(place);
-    //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read and the reader's place in an open one: « Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the number of volumes read, %2 the ordinal of the open volume.
-    return said + u" "_s
-           + say("Les %1 tomes lus et la position dans le %2 seront oubliés avec eux.")
-                 .arg(finished)
-                 .arg(place);
+        return said + tail + say("Le tome lu et la position dans le %1 seront oubliés avec eux.").arg(place);
+    if (!oneOpen)
+        //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read: « Les 4 tomes lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.
+        return said + tail + say("Les %n tomes lus seront oubliés avec eux.", nullptr, finished);
+    //: Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read and the reader's place in an open one: « Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of volumes read, %1 the ordinal of the open volume.
+    return said + tail + say("Les %n tomes lus et la position dans le %1 seront oubliés avec eux.", nullptr, finished).arg(place);
 }
 
 QString noTrash(bool several)
@@ -8291,7 +8357,84 @@ namespace Words {
 namespace {
 QPointer<QTranslator> chosen;
 QString spoken = u"fr"_s;
+
+/// « pt-br », « PT_br » and « pt_BR » are one request, and the catalogue is named the way
+/// Qt writes a locale: the language in lower case, the region in upper. Lower-casing the
+/// whole of it, as this once did, asked for `leaf_pt_br.qm` and found nothing on a file
+/// system that tells the two apart.
+QString normalised(const QString &code)
+{
+    QString wanted = code.trimmed().replace(u'-', u'_');
+    const qsizetype cut = wanted.indexOf(u'_');
+    if (cut >= 0)
+        return wanted.left(cut).toLower() + u'_' + wanted.mid(cut + 1).toUpper();
+    return wanted.toLower();
+}
+
+/// The region asked for, then the language alone, then — for a language that has two
+/// catalogues and was asked for with no region — the one with the most readers. A desktop
+/// set to « pt » alone is far likelier Brazilian than European. Said once, because the
+/// language a catalogue is loaded for and the language the settings name for the system
+/// must be the same one.
+QStringList candidatesFor(const QString &wanted)
+{
+    QStringList candidates{wanted};
+    if (const qsizetype cut = wanted.indexOf(u'_'); cut >= 0)
+        candidates << wanted.left(cut);
+    if (wanted == u"pt"_s || wanted.startsWith(u"pt_"_s))
+        candidates << u"pt_BR"_s;
+    return candidates;
+}
 } // namespace
+
+const QList<Language> &languages()
+{
+    // Each language under its own name, and never translated: someone who landed in a
+    // language they cannot read must still find theirs in the list. French first, being the
+    // source, then the order the catalogues were written in.
+    static const QList<Language> all{
+        {u"fr"_s, u"Français"_s},   {u"en"_s, u"English"_s},
+        {u"es"_s, u"Español"_s},    {u"de"_s, u"Deutsch"_s},
+        {u"it"_s, u"Italiano"_s},   {u"nl"_s, u"Nederlands"_s},
+        {u"pt_BR"_s, u"Português (Brasil)"_s}, {u"pt_PT"_s, u"Português (Portugal)"_s},
+        {u"ja"_s, u"日本語"_s},
+    };
+    return all;
+}
+
+QString knownLanguage(const QString &code)
+{
+    const QString wanted = normalised(code);
+    for (const Language &one : languages()) {
+        if (one.code == wanted)
+            return one.code;
+    }
+    return {};
+}
+
+QString languageNamed(const QString &code)
+{
+    const QString known = knownLanguage(code);
+    for (const Language &one : languages()) {
+        if (one.code == known)
+            return one.name;
+    }
+    return {};
+}
+
+QString systemLanguage(const QString &localeName)
+{
+    const QString wanted = normalised(localeName);
+    // « C » and « POSIX » are what a bare terminal answers: nobody's language, so the source.
+    if (wanted.isEmpty() || wanted == u"c"_s || wanted == u"posix"_s)
+        return u"fr"_s;
+    for (const QString &name : candidatesFor(wanted)) {
+        if (const QString known = knownLanguage(name); !known.isEmpty())
+            return known;
+    }
+    // Any French — « fr_CA », « fr_BE » — is the source, which the catalogues never name.
+    return u"fr"_s;
+}
 
 bool chooseLanguage(const QString &code, const QString &folder)
 {
@@ -8299,17 +8442,7 @@ bool chooseLanguage(const QString &code, const QString &folder)
     if (!application)
         return false;
 
-    // « pt-br », « PT_br » and « pt_BR » are one request, and the catalogue is named the way
-    // Qt writes a locale: the language in lower case, the region in upper. Lower-casing the
-    // whole of it, as this once did, asked for `leaf_pt_br.qm` and found nothing on a file
-    // system that tells the two apart.
-    QString wanted = code.trimmed().replace(u'-', u'_');
-    const qsizetype cut = wanted.indexOf(u'_');
-    if (cut >= 0)
-        wanted = wanted.left(cut).toLower() + u'_' + wanted.mid(cut + 1).toUpper();
-    else
-        wanted = wanted.toLower();
-
+    const QString wanted = normalised(code);
     if (chosen) {
         QCoreApplication::removeTranslator(chosen);
         chosen->deleteLater();
@@ -8320,16 +8453,7 @@ bool chooseLanguage(const QString &code, const QString &folder)
     if (wanted.isEmpty() || wanted == u"fr"_s || wanted.startsWith(u"fr_"_s))
         return true;
 
-    // The region asked for, then the language alone, then — for a language that has two
-    // catalogues and was asked for with no region — the one with the most readers. A desktop
-    // set to « pt » alone is far likelier Brazilian than European.
-    QStringList candidates{wanted};
-    if (cut >= 0)
-        candidates << wanted.left(cut);
-    if (wanted == u"pt"_s || wanted.startsWith(u"pt_"_s))
-        candidates << u"pt_BR"_s;
-
-    for (const QString &name : std::as_const(candidates)) {
+    for (const QString &name : candidatesFor(wanted)) {
         auto *catalogue = new QTranslator(application);
         if (!catalogue->load(u"leaf_"_s + name, folder, QString(), u".qm"_s)) {
             delete catalogue;
@@ -8348,6 +8472,30 @@ bool chooseLanguage(const QString &code, const QString &folder)
 QString spokenLanguage()
 {
     return spoken;
+}
+
+QString languageTitle()
+{
+    //: Words::languageTitle() — The heading of the settings card that holds the language, and the name a screen reader gives its list.
+    return say("Langue");
+}
+
+QString languageOfTheSystem(const QString &name)
+{
+    //: Words::languageOfTheSystem() — « Système (English) » — the first choice of the language list: follow the system, and say which language that is, written in that language. %1 is its own name, which is never translated.
+    return say("Système (%1)").arg(name);
+}
+
+QString languageTakesEffectAtNextStart()
+{
+    //: Words::languageTakesEffectAtNextStart() — Under the language list, once a language has been chosen: the sentences already drawn are not rewritten, so it applies when Leaf is started again.
+    return say("Prend effet au prochain démarrage.");
+}
+
+QString languageImposed()
+{
+    //: Words::languageImposed() — Under the language list when the environment variable LEAF_LANGUAGE is set, which wins over the list: the list is shown as it stands and says that it does not act.
+    return say("Langue imposée par LEAF_LANGUAGE : ce choix n’agit pas tant qu’elle est définie.");
 }
 
 // ---------------------------------------------------------------------------------------

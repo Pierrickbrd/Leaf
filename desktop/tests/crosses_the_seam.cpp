@@ -3075,10 +3075,14 @@ private slots:
             QCOMPARE(corner(first).x(), qreal(widths->space()->gutter()));
             QCOMPARE(corner(first).y(), strip);
             const int section = widths->space()->section();
-            // The reader's habits stand under the appearance, in the same column.
+            // The language stands under the appearance, and the reader's habits under the
+            // language, in the same column.
+            QQuickItem *language = shown(u"settings-language"_s);
             QQuickItem *habits = shown(u"settings-reader-defaults"_s);
+            QVERIFY(language);
             QVERIFY(habits);
-            QCOMPARE(corner(habits).y(), corner(first).y() + first->height() + section);
+            QCOMPARE(corner(language).y(), corner(first).y() + first->height() + section);
+            QCOMPARE(corner(habits).y(), corner(language).y() + language->height() + section);
             if (corner(next).x() > corner(first).x())
                 QCOMPARE(corner(next).x(), corner(first).x() + first->width() + section);
             else
@@ -4427,6 +4431,78 @@ private slots:
                     ->property("text").toString().contains(u"rejoindra les manquants"_s));
         QVERIFY(itemNamed(window->contentItem(), u"erase-warning"_s)
                     ->property("text").toString().contains(u"corbeille"_s));
+    }
+
+    /// The language list of the general settings, opened and moved with the keys alone, in the
+    /// real window: the system first, nine languages under their own names, Enter taking the
+    /// one pointed at, and the line about the next start appearing only once something was
+    /// chosen. The choice reaches the file; the sentences on screen do not move.
+    void the_language_is_chosen_from_the_list_with_the_keyboard()
+    {
+        QQmlApplicationEngine engine;
+        Boot::run(engine, *qGuiApp, nowhere());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *preferences =
+            engine.singletonInstance<Preferences *>(qmlTypeId("Leaf", 1, 0, "Preferences"));
+        auto *navigation =
+            engine.singletonInstance<Navigation *>(qmlTypeId("Leaf", 1, 0, "Navigation"));
+        QVERIFY(preferences && navigation);
+        QVERIFY(navigation->open(Navigation::Destination::Settings, {}));
+
+        QQuickItem *screen = nullptr;
+        QTRY_VERIFY((screen = itemNamed(window->contentItem(), u"settings-view"_s)));
+        QQuickItem *select = nullptr;
+        QTRY_VERIFY((select = itemNamed(screen, u"language"_s)) && select->isVisible());
+        QTRY_VERIFY(itemNamed(screen, u"settings-language"_s)->isVisible());
+        // Nothing chosen yet: no line, and the heading and the name for a screen reader agree.
+        QVERIFY(!itemNamed(screen, u"language-note"_s)->isVisible());
+        QCOMPARE(select->property("name").toString(), Words::languageTitle());
+        QCOMPARE(select->property("options").toList().size(), 10);
+
+        // The list is reached the way Tab reaches it, and opened by Down.
+        select->metaObject()->invokeMethod(select, "takeKeys");
+        keysInCharge(window);
+        QTRY_VERIFY(select->window()->activeFocusItem() != nullptr);
+        QTest::keyClick(window, Qt::Key_Down);
+        auto *list = window->findChild<QObject *>(u"language-list"_s);
+        QVERIFY(list);
+        QTRY_VERIFY(list->property("opened").toBool());
+        // The system is the row the keys start on; Down twice is English (system, Français, English).
+        QTRY_VERIFY(itemNamed(window->contentItem(), u"language-0"_s) != nullptr);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(itemNamed(window->contentItem(), u"language-2"_s)->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+
+        QTRY_COMPARE(preferences->language(), u"en"_s);
+        QTRY_VERIFY(!list->property("opened").toBool());
+        QCOMPARE(select->property("chosen").toInt(), 2);
+        QTRY_VERIFY(itemNamed(screen, u"language-note"_s)->isVisible());
+        QCOMPARE(textNamed(screen, u"language-note"_s), Words::languageTakesEffectAtNextStart());
+        // Said in French still: the list changes what is spoken at the next start.
+        QCOMPARE(Words::spokenLanguage(), u"fr"_s);
+        const QSettings file(QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s,
+                             u"preferences"_s);
+        QCOMPARE(file.value(u"language"_s).toString(), u"en"_s);
+
+        // Escape shuts the list and keeps the value; the system, the first row, takes it back.
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(list->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!list->property("opened").toBool());
+        QCOMPARE(preferences->language(), u"en"_s);
+        QTest::keyClick(window, Qt::Key_Down);
+        QTRY_VERIFY(list->property("opened").toBool());
+        QTest::keyClick(window, Qt::Key_Home);
+        QTRY_VERIFY(itemNamed(window->contentItem(), u"language-0"_s)->hasActiveFocus());
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(preferences->language(), QString());
+        const QSettings emptied(QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s,
+                                u"preferences"_s);
+        QVERIFY(!emptied.contains(u"language"_s));
+        QTRY_VERIFY(!itemNamed(screen, u"language-note"_s)->isVisible());
     }
 
     /// The third section of the settings, and a bubble drawn over whatever is on screen.

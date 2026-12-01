@@ -46,6 +46,9 @@ Column {
     /// of its own colour: in the dark theme `onBar` and `onPaper` are one, and the field of a
     /// step's unit could not be told from the line it stands on.
     property bool edged: false
+    /// A picture drawn before the value, for a field that says what it is about (the globe of
+    /// the language list). Empty: the value starts at the edge, as it always did.
+    property url icon: ""
 
     signal picked(int value)
 
@@ -203,10 +206,23 @@ Column {
             cornerRadius: field.radius
         }
 
-        Text {
-            objectName: select.objectName + "-text"
+        Glyph {
+            id: picture
+
+            objectName: select.objectName + "-icon"
+            visible: select.icon.toString().length > 0
             anchors.left: parent.left
             anchors.leftMargin: Widths.scale.size(10)
+            anchors.verticalCenter: parent.verticalCenter
+            side: Widths.scale.icon(16)
+            source: select.icon
+            tint: Theme.inkFaint
+        }
+
+        Text {
+            objectName: select.objectName + "-text"
+            anchors.left: picture.visible ? picture.right : parent.left
+            anchors.leftMargin: picture.visible ? Widths.space.compact : Widths.scale.size(10)
             anchors.right: chevron.left
             anchors.rightMargin: Widths.space.tight
             anchors.verticalCenter: parent.verticalCenter

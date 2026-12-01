@@ -23,6 +23,7 @@
 #include "Widths.h"
 
 #include <QDateTime>
+#include <QList>
 #include <QString>
 #include <QVariantMap>
 #include <QStringList>
@@ -40,6 +41,35 @@ namespace Words {
 bool chooseLanguage(const QString &code, const QString &folder = QStringLiteral(":/i18n"));
 /// The code of the language the sentences are said in, « fr » until another is chosen.
 QString spokenLanguage();
+
+/// A language Leaf can be read in: its code, as the preferences file holds it, and its own
+/// name, which is never translated.
+struct Language
+{
+    QString code;
+    QString name;
+};
+/// **The one list of the languages**: the code the file may hold, in the order the settings
+/// offer them. What the settings list, what a preferences file may say, and the name shown
+/// for each are all read from here; a language is added by adding a line.
+const QList<Language> &languages();
+/// The code of the list that `code` is — « pt-br » is « pt_BR » — or empty when it names none.
+QString knownLanguage(const QString &code);
+/// The own name of `code`, or empty when it is not in the list.
+QString languageNamed(const QString &code);
+/// The language of the list that a system whose locale is `localeName` (« en_US », « pt_PT »,
+/// « C ») is read in: the one the catalogue would be loaded for, and French — the source —
+/// when it has none.
+QString systemLanguage(const QString &localeName);
+
+/// « Langue » — the heading of the settings card, and the name of its list.
+QString languageTitle();
+/// « Système (English) » — follow the system; %1 is the own name of the language it resolves to.
+QString languageOfTheSystem(const QString &name);
+/// « Prend effet au prochain démarrage. » — said once a language has been chosen.
+QString languageTakesEffectAtNextStart();
+/// « Langue imposée par LEAF_LANGUAGE : ce choix n’agit pas… » — said when the variable is set.
+QString languageImposed();
 
 /// A non-breaking space. French puts one before every two-part punctuation mark, and a normal
 /// space lets the line break in front of the colon.

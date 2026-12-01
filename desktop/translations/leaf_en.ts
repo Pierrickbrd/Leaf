@@ -2,10 +2,19 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="en" sourcelanguage="fr">
 <context>
+    <name>Main</name>
+    <message>
+        <source>Leaf</source>
+        <translation>Leaf</translation>
+    </message>
+</context>
+<context>
     <name>Words</name>
     <message numerus="yes">
         <source>%n album(s)</source>
-        <extracomment>What a series holds, under its tile: a count of the albums of a comic (BD). Words::volumes() — &quot;21 tomes&quot;, &quot;7 albums&quot;, &quot;1 tome&quot;. A BD comes in albums and everything else in volumes — which is a fact about the medium, so it is read from the medium and not from the shelf.</extracomment>
+        <extracomment>What a series holds, under its tile: a count of the albums of a comic (BD). Words::volumes() — "21 tomes", "7 albums", "1 tome". A BD comes in albums and everything else in volumes — which is a fact about the medium, so it is read from the medium and not from the shelf.
+----------
+Words::counted() — A count of the albums of a BD: « 28 albums ». %n is the number.</extracomment>
         <translation>
             <numerusform>%n album</numerusform>
             <numerusform>%n albums</numerusform>
@@ -15,7 +24,7 @@
         <source>%n tome(s)</source>
         <extracomment>What a series holds, under its tile: a count of its volumes (manga, books, anything that is not a BD).
 ----------
-Words::scanCounts() — « 6 séries, 59 tomes, 546 chapitres » — what the library holds, as the last scan counted it. The counts describe the library and not the work done on it: an unchanged rescan still reports every chapter, because that is how many there are.
+Words::counted() — A count of volumes: « 12 tomes ». %n is the number.
 ----------
 Words::seriesHolds() — A series in a list: « 2 éditions · 76 tomes · 1,2 Gio ».
 ----------
@@ -71,18 +80,13 @@ Words::readingSummary() — « 1 série · 2 éditions · 84 tomes » — what a
         <translation>Webtoon</translation>
     </message>
     <message>
-        <source>Artbook</source>
-        <extracomment>Words::medium() — The pills, right: « Manga », « BD », « Comics ». The acronym stays an acronym.</extracomment>
-        <translation>Artbook</translation>
-    </message>
-    <message>
         <source>Autre</source>
         <extracomment>Words::medium() — The pills, right: « Manga », « BD », « Comics ». The acronym stays an acronym.</extracomment>
         <translation>Other</translation>
     </message>
     <message>
         <source>Tout effacer</source>
-        <extracomment>Words::clearEveryFilter() — « Tout effacer » — the one command of the filter panel&apos;s heading, and the only way out of a selection spread across eight axes that a reader has lost track of.</extracomment>
+        <extracomment>Words::clearEveryFilter() — « Tout effacer » — the one command of the filter panel's heading, and the only way out of a selection spread across eight axes that a reader has lost track of.</extracomment>
         <translation>Clear all</translation>
     </message>
     <message>
@@ -142,9 +146,9 @@ Words::readingSummary() — « 1 série · 2 éditions · 84 tomes » — what a
     </message>
     <message>
         <source>Lecteur</source>
-        <extracomment>Words::readerDefaults() — The card of the reader&apos;s own habits — layout, fit, backdrop, motion — as the general settings hold them: what a volume opens with, before it is changed from inside the reader.
+        <extracomment>Words::readerDefaults() — The card of the reader's own habits — layout, fit, backdrop, motion — as the general settings hold them: what a volume opens with, before it is changed from inside the reader.
 ----------
-Words::destination() — The screen&apos;s own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.</extracomment>
+Words::destination() — The screen's own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.</extracomment>
         <translation>Reader</translation>
     </message>
     <message>
@@ -203,7 +207,7 @@ Words::back() — Back out of a sheet, without the destination `goBack` and `bac
     </message>
     <message>
         <source>Général</source>
-        <extracomment>Words::generalSettings() — Its sections, behind the same pills the search scopes use. Two today; the reader&apos;s own preferences will be a third, and adding one is adding a line here.</extracomment>
+        <extracomment>Words::generalSettings() — Its sections, behind the same pills the search scopes use. Two today; the reader's own preferences will be a third, and adding one is adding a line here.</extracomment>
         <translation>General</translation>
     </message>
     <message>
@@ -240,7 +244,9 @@ Words::heldSide() — « Bibliothèque » and « Apport », the two sides of a c
     </message>
     <message>
         <source>Terminé</source>
-        <extracomment>Words::scanState() — What the scan is doing, and what it found. « Jamais lancé » is not a failure: a library scanned at startup and never since is the ordinary case.</extracomment>
+        <extracomment>Words::scanState() — What the scan is doing, and what it found. « Jamais lancé » is not a failure: a library scanned at startup and never since is the ordinary case.
+----------
+Words::endingUnnumbered() — The end card's first line for a file that has no number: « Terminé ».</extracomment>
         <translation>Done</translation>
     </message>
     <message>
@@ -368,11 +374,11 @@ Words::heldSide() — « Bibliothèque » and « Apport », the two sides of a c
         <translation>Collapse</translation>
     </message>
     <message>
-        <source>Dernier scan&#xa0;: %1</source>
+        <source>Dernier scan : %1</source>
         <translation>Last scan: %1</translation>
     </message>
     <message>
-        <source>Commencé&#xa0;: %1</source>
+        <source>Commencé : %1</source>
         <extracomment>Words::scanStarted() — « Commencé : 12 mars 2026, 14:03 » — when the last scan started. %1 is the date and the time.</extracomment>
         <translation>Started: %1</translation>
     </message>
@@ -388,12 +394,12 @@ Words::heldSide() — « Bibliothèque » and « Apport », the two sides of a c
     </message>
     <message>
         <source>Lecture</source>
-        <extracomment>Words::readerCardTitle() — The settings card. Two groups, named for what they reach: what is kept for the series on the server and so follows the reader to every device, and what is kept on this desk alone. « Lecture » — the card&apos;s own heading — and what its cross …</extracomment>
+        <extracomment>Words::readerCardTitle() — The settings card. Two groups, named for what they reach: what is kept for the series on the server and so follows the reader to every device, and what is kept on this desk alone. « Lecture » — the card's own heading — and what its cross …</extracomment>
         <translation>Reading</translation>
     </message>
     <message>
         <source>Type</source>
-        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract&apos;s own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
+        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract's own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
 ----------
 Words::editing() — label of the field choosing the kind of work (manga, BD, comics…).
 ----------
@@ -402,56 +408,58 @@ Words::fact()</extracomment>
     </message>
     <message>
         <source>Univers</source>
-        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract&apos;s own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
+        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract's own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
 ----------
 Words::levelTitle() — The same level as a label begins: « Univers », « Série », « Édition ». Written out rather than computed from `level`, for the reason this whole file exists — a capital put on by code is a capital nobody sweeps, and « édition » would have …
 ----------
-Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role&apos;s chip, so it begins with its capital.
+Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role's chip, so it begins with its capital.
 ----------
 Words::universeHeading()</extracomment>
         <translation>Universe</translation>
     </message>
     <message>
         <source>Genre</source>
-        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract&apos;s own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …</extracomment>
+        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract's own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …</extracomment>
         <translation>Genre</translation>
     </message>
     <message>
         <source>Auteur</source>
-        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract&apos;s own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …</extracomment>
+        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract's own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …</extracomment>
         <translation>Author</translation>
     </message>
     <message>
         <source>Éditeur</source>
-        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract&apos;s own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
+        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract's own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
 ----------
 Words::editing() — label of the publisher field.
 ----------
 Words::fact()
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Publisher</translation>
     </message>
     <message>
         <source>Langue</source>
-        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract&apos;s own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
+        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract's own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
 ----------
 Words::editing() — label of the language field.
 ----------
 Words::fact()
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
+----------
+Words::languageTitle() — The heading of the settings card that holds the language, and the name a screen reader gives its list.</extracomment>
         <translation>Language</translation>
     </message>
     <message>
         <source>Statut</source>
-        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract&apos;s own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
+        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract's own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …
 ----------
 Words::editing() — label of the publication status field.
 ----------
 Words::fact()
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Status</translation>
     </message>
     <message>
@@ -461,9 +469,7 @@ Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » 
     </message>
     <message>
         <source>Terminée</source>
-        <extracomment>Words::editionStatus() — « En parution », « Terminée » — whether the work is still being published, which is not the same question as whether *you* have read it. Worded apart from `readStatus` on purpose: « En cours » under two different headings is one word doing …
-----------
-Words::editing() — publication status option: the work is complete (feminine in French, agreeing with « série »).</extracomment>
+        <extracomment>Words::editionStatus() — « En parution », « Terminée » — whether the work is still being published, which is not the same question as whether *you* have read it. Worded apart from `readStatus` on purpose: « En cours » under two different headings is one word doing …</extracomment>
         <translation>Completed</translation>
     </message>
     <message>
@@ -473,13 +479,11 @@ Words::editing() — publication status option: the work is complete (feminine i
     </message>
     <message>
         <source>Abandonnée</source>
-        <extracomment>Words::editionStatus() — « En parution », « Terminée » — whether the work is still being published, which is not the same question as whether *you* have read it. Worded apart from `readStatus` on purpose: « En cours » under two different headings is one word doing …
-----------
-Words::editing() — publication status option: publication was abandoned (feminine in French, agreeing with « série »).</extracomment>
+        <extracomment>Words::editionStatus() — « En parution », « Terminée » — whether the work is still being published, which is not the same question as whether *you* have read it. Worded apart from `readStatus` on purpose: « En cours » under two different headings is one word doing …</extracomment>
         <translation>Cancelled</translation>
     </message>
     <message numerus="yes">
-        <source>%1&#xa0;· %n album(s) annoncé(s)</source>
+        <source>%1 · %n album(s) annoncé(s)</source>
         <extracomment>Words::runAnnounced() — « En parution · 30 albums annoncés » — the state of the run beside what the publisher announces, one line, because « En parution » alone leaves « out of how many? » unanswered. The space before « · » does not break. %1 is the state, %n the number of albums (a BD comes in albums).</extracomment>
         <translation>
             <numerusform>%1 · %n album announced</numerusform>
@@ -487,7 +491,7 @@ Words::editing() — publication status option: publication was abandoned (femin
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1&#xa0;· %n tome(s) annoncé(s)</source>
+        <source>%1 · %n tome(s) annoncé(s)</source>
         <extracomment>Words::runAnnounced() — The same line for everything that is not a BD: « En parution · 30 tomes annoncés ». %1 is the state, %n the number of volumes.</extracomment>
         <translation>
             <numerusform>%1 · %n volume announced</numerusform>
@@ -500,7 +504,7 @@ Words::editing() — publication status option: publication was abandoned (femin
 ----------
 Words::profileName() — Label of the name field.
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
 ----------
 Words::arcsColumn()</extracomment>
         <translation>Name</translation>
@@ -512,9 +516,7 @@ Words::arcsColumn()</extracomment>
     </message>
     <message>
         <source>Nombre de tomes</source>
-        <extracomment>Words::sortOrder() — « Nom », « Ajout », « Nombre de tomes », « Dernière lecture » — the four the bar offers, and the only place they are worded. The value is the information, so the bar shows it in full rather than an icon alone.
-----------
-Words::editing() — label of the field holding how many volumes the publisher announces.</extracomment>
+        <extracomment>Words::editing() — label of the field holding how many volumes the publisher announces.</extracomment>
         <translation>Number of volumes</translation>
     </message>
     <message>
@@ -523,7 +525,7 @@ Words::editing() — label of the field holding how many volumes the publisher a
         <translation>Last read</translation>
     </message>
     <message>
-        <source>Trier&#xa0;: %1</source>
+        <source>Trier : %1</source>
         <extracomment>Words::sortedBy() — The label of the sort button in the application bar: « Trier : Nom · A → Z ». %1 is the criterion and its direction, already said.</extracomment>
         <translation>Sort: %1</translation>
     </message>
@@ -578,7 +580,7 @@ Words::resumeIt()</extracomment>
         <source>%n page(s)</source>
         <extracomment>Words::fileContext() — The size of a volume in the second line of a search result: « 187 pages ». %n is the number of pages.
 ----------
-Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title of a volume&apos;s chapters window; the pages left out when the file was not counted (-1).</extracomment>
+Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title of a volume's chapters window; the pages left out when the file was not counted (-1).</extracomment>
         <translation>
             <numerusform>%n page</numerusform>
             <numerusform>%n pages</numerusform>
@@ -611,7 +613,7 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
     </message>
     <message>
         <source>Filtrer</source>
-        <extracomment>Words::filter() — « Filtrer » — the bar&apos;s own command, and where the pills fold when the window narrows.</extracomment>
+        <extracomment>Words::filter() — « Filtrer » — the bar's own command, and where the pills fold when the window narrows.</extracomment>
         <translation>Filter</translation>
     </message>
     <message>
@@ -631,14 +633,14 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
     </message>
     <message>
         <source>Étagère</source>
-        <extracomment>Words::destination() — The screen&apos;s own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.
+        <extracomment>Words::destination() — The screen's own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.
 ----------
-Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role&apos;s chip, so it begins with its capital.</extracomment>
+Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role's chip, so it begins with its capital.</extracomment>
         <translation>Shelf</translation>
     </message>
     <message>
         <source>Série</source>
-        <extracomment>Words::destination() — The screen&apos;s own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.
+        <extracomment>Words::destination() — The screen's own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.
 ----------
 Words::readerFact()
 ----------
@@ -646,17 +648,17 @@ Words::recapSeries()
 ----------
 Words::levelTitle() — The same level as a label begins: « Univers », « Série », « Édition ». Written out rather than computed from `level`, for the reason this whole file exists — a capital put on by code is a capital nobody sweeps, and « édition » would have …
 ----------
-Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role&apos;s chip, so it begins with its capital.</extracomment>
+Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role's chip, so it begins with its capital.</extracomment>
         <translation>Series</translation>
     </message>
     <message>
         <source>Santé</source>
-        <extracomment>Words::destination() — The screen&apos;s own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.</extracomment>
+        <extracomment>Words::destination() — The screen's own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.</extracomment>
         <translation>Health</translation>
     </message>
     <message>
         <source>Réglages</source>
-        <extracomment>Words::destination() — The screen&apos;s own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.</extracomment>
+        <extracomment>Words::destination() — The screen's own name — « Étagère », « Série », « Lecteur », « Santé », « Réglages » — which is otherwise the one string this client would put in a `.qml` file and never test.</extracomment>
         <translation>Settings</translation>
     </message>
     <message>
@@ -709,11 +711,15 @@ Words::pagesLabel()</extracomment>
         <source>Chapitres</source>
         <extracomment>Words::readerFact()
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
+Words::recapVolumes() — Header of the column that counts what each line sends, when everything sent is chapters.
+----------
+Words::tab() — The first tab of a series page when everything it holds is chapters.
+----------
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
 ----------
 Words::chaptersSection() — The chapters of a volume, as the sheet and the window that edits them say them.
 ----------
-Words::orderUnit() — « Œuvre entière », « Tomes », « Chapitres » — a step&apos;s unit, &quot;&quot;, &quot;VOLUME&quot; or &quot;CHAPTER&quot;.
+Words::orderUnit() — « Œuvre entière », « Tomes », « Chapitres » — a step's unit, "", "VOLUME" or "CHAPTER".
 ----------
 Words::chaptersLabel()</extracomment>
         <translation>Chapters</translation>
@@ -729,7 +735,7 @@ Words::chaptersLabel()</extracomment>
 ----------
 Words::editing() — label of the ISBN field (the code printed as a barcode on a book).
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>ISBN</translation>
     </message>
     <message>
@@ -739,7 +745,7 @@ Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » 
     </message>
     <message>
         <source>Cliquer pour copier</source>
-        <extracomment>Words::readerCopyIsbn() — « Cliquer pour copier », under the ISBN drawn as a barcode in the volume&apos;s panel.</extracomment>
+        <extracomment>Words::readerCopyIsbn() — « Cliquer pour copier », under the ISBN drawn as a barcode in the volume's panel.</extracomment>
         <translation>Click to copy</translation>
     </message>
     <message>
@@ -749,14 +755,14 @@ Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » 
     </message>
     <message>
         <source>page %1</source>
-        <extracomment>Words::readerScrubbing() — The label shown while the reader drags its progress bar: « Chap. 13 : Le réveil · page 4 », or « page 4 » alone when the chapter has no name. %1 is the chapter&apos;s name, %2 the page.
+        <extracomment>Words::readerScrubbing() — The label shown while the reader drags its progress bar: « Chap. 13 : Le réveil · page 4 », or « page 4 » alone when the chapter has no name. %1 is the chapter's name, %2 the page.
 ----------
 Words::pageNumbered()</extracomment>
         <translation>page %1</translation>
     </message>
     <message>
         <source>Le tome</source>
-        <extracomment>Words::readerVolumePanel() — The reader&apos;s buttons, said by their tooltips and to whoever reads the screen aloud.</extracomment>
+        <extracomment>The noun of a volume with its article, opening a sentence: « Le tome ».</extracomment>
         <translation>The volume</translation>
     </message>
     <message>
@@ -954,17 +960,17 @@ Words::shortcutDoes()</extracomment>
     </message>
     <message>
         <source>En remontant</source>
-        <extracomment>Words::readerStripControls() — « Discrètes », « En remontant », « Au clic » — when a webtoon&apos;s bars go and come back.</extracomment>
+        <extracomment>Words::readerStripControls() — « Discrètes », « En remontant », « Au clic » — when a webtoon's bars go and come back.</extracomment>
         <translation>On scroll up</translation>
     </message>
     <message>
         <source>Au clic</source>
-        <extracomment>Words::readerStripControls() — « Discrètes », « En remontant », « Au clic » — when a webtoon&apos;s bars go and come back.</extracomment>
+        <extracomment>Words::readerStripControls() — « Discrètes », « En remontant », « Au clic » — when a webtoon's bars go and come back.</extracomment>
         <translation>On click</translation>
     </message>
     <message>
         <source>Discrètes</source>
-        <extracomment>Words::readerStripControls() — « Discrètes », « En remontant », « Au clic » — when a webtoon&apos;s bars go and come back.</extracomment>
+        <extracomment>Words::readerStripControls() — « Discrètes », « En remontant », « Au clic » — when a webtoon's bars go and come back.</extracomment>
         <translation>Subtle</translation>
     </message>
     <message>
@@ -984,7 +990,7 @@ Words::shortcutDoes()</extracomment>
     </message>
     <message>
         <source>Raccourcis</source>
-        <extracomment>Words::readerShortcuts() — « Raccourcis » — the card of the reader&apos;s keys: its title, and what the bar&apos;s button that opens it says under the pointer.</extracomment>
+        <extracomment>Words::readerShortcuts() — « Raccourcis » — the card of the reader's keys: its title, and what the bar's button that opens it says under the pointer.</extracomment>
         <translation>Shortcuts</translation>
     </message>
     <message>
@@ -1166,11 +1172,11 @@ Words::shortcutDoes()</extracomment>
     </message>
     <message>
         <source>Le serveur est injoignable — %1</source>
-        <extracomment>Words::unreachable() — « Le serveur est injoignable — connexion refusée ». The tail is Qt&apos;s own words for the network error, which Qt does translate; only Leaf&apos;s half of the sentence was English.</extracomment>
+        <extracomment>Words::unreachable() — « Le serveur est injoignable — connexion refusée ». The tail is Qt's own words for the network error, which Qt does translate; only Leaf's half of the sentence was English.</extracomment>
         <translation>The server is unreachable — %1</translation>
     </message>
     <message>
-        <source>Leaf n’a pas pu lire la réponse du serveur&#xa0;: ce n’est pas ce qu’il attend. Le serveur et l’application ne sont sans doute pas de la même version.</source>
+        <source>Leaf n’a pas pu lire la réponse du serveur : ce n’est pas ce qu’il attend. Le serveur et l’application ne sont sans doute pas de la même version.</source>
         <extracomment>Words::unreadableAnswer() — « Leaf n’a pas pu lire la réponse du serveur… » — an answer that is not the JSON its own contract promises.</extracomment>
         <translation>Leaf couldn’t read the server’s response: it isn’t what it expects. The server and the app are probably not the same version.</translation>
     </message>
@@ -1181,7 +1187,7 @@ Words::shortcutDoes()</extracomment>
     </message>
     <message>
         <source>Aucune bibliothèque reliée</source>
-        <extracomment>Words::noLibraryLinked() — The screen&apos;s title, its one paragraph, and the names of its two fields.</extracomment>
+        <extracomment>Words::noLibraryLinked() — The screen's title, its one paragraph, and the names of its two fields.</extracomment>
         <translation>No library linked</translation>
     </message>
     <message>
@@ -1236,7 +1242,7 @@ Words::shortcutDoes()</extracomment>
     </message>
     <message>
         <source>Trop de clés fausses ont été essayées. Attendez %1.</source>
-        <extracomment>Words::tooManyWrongKeys() — « Trop de clés fausses ont été essayées. Attendez 30 secondes. » — the server&apos;s own `Retry-After`, said rather than counted down, because nothing here ticks.</extracomment>
+        <extracomment>Words::tooManyWrongKeys() — « Trop de clés fausses ont été essayées. Attendez 30 secondes. » — the server's own `Retry-After`, said rather than counted down, because nothing here ticks.</extracomment>
         <translation>Too many wrong keys have been tried. Wait %1.</translation>
     </message>
     <message>
@@ -1261,7 +1267,7 @@ Words::shortcutDoes()</extracomment>
     </message>
     <message>
         <source>Un paramètre se donne à part du chemin, pas collé dedans.</source>
-        <extracomment>Words::queryBelongsApart() — « Un paramètre se donne à part du chemin, pas collé dedans. » — a caller&apos;s mistake and not a reader&apos;s, but it comes out on the same screens as the rest.</extracomment>
+        <extracomment>Words::queryBelongsApart() — « Un paramètre se donne à part du chemin, pas collé dedans. » — a caller's mistake and not a reader's, but it comes out on the same screens as the rest.</extracomment>
         <translation>A parameter is given apart from the path, not stuck into it.</translation>
     </message>
     <message>
@@ -1286,7 +1292,7 @@ Words::shortcutDoes()</extracomment>
     </message>
     <message>
         <source>Bibliothèque reliée</source>
-        <extracomment>Words::linkedLibrary() — The card&apos;s title, and the names of its two lines.</extracomment>
+        <extracomment>Words::linkedLibrary() — The card's title, and the names of its two lines.</extracomment>
         <translation>Linked library</translation>
     </message>
     <message>
@@ -1358,7 +1364,7 @@ Words::aboutFact()</extracomment>
     </message>
     <message>
         <source>Cet appareil a été retiré de la bibliothèque. Reliez-le de nouveau pour la lire.</source>
-        <extracomment>Words::deviceRevoked() — « Cet appareil a été retiré de la bibliothèque. … » — the link screen, opened because the server no longer knows this device&apos;s key: `device revoke` was run.</extracomment>
+        <extracomment>Words::deviceRevoked() — « Cet appareil a été retiré de la bibliothèque. … » — the link screen, opened because the server no longer knows this device's key: `device revoke` was run.</extracomment>
         <translation>This device was removed from the library. Link it again to read.</translation>
     </message>
     <message>
@@ -1368,7 +1374,9 @@ Words::aboutFact()</extracomment>
     </message>
     <message>
         <source>Copier</source>
-        <extracomment>Words::copyTheLink()</extracomment>
+        <extracomment>Words::copyTheLink()
+----------
+Words::keyCopy() — The button that copies the recovery key.</extracomment>
         <translation>Copy</translation>
     </message>
     <message>
@@ -1407,14 +1415,14 @@ Words::aboutFact()</extracomment>
 ----------
 Words::closeWhoReads() — The cross of « Qui lit ? », opened from the bar by a profile free to stay where it is.
 ----------
-Words::closeIt() — « Fermer » — the frame&apos;s button when there is nothing left to import.</extracomment>
+Words::closeIt() — « Fermer » — the frame's button when there is nothing left to import.</extracomment>
         <translation>Close</translation>
     </message>
     <message>
         <source>Importer</source>
-        <extracomment>Words::importing() — « Importer » — the dialog&apos;s own name, and the bar button&apos;s.
+        <extracomment>Words::importing() — « Importer » — the dialog's own name, and the bar button's.
 ----------
-Words::importIt() — « Importer » — the third step&apos;s button, the one that starts the transfer.
+Words::importIt() — « Importer » — the third step's button, the one that starts the transfer.
 ----------
 Words::mayImport() — Right to import.
 ----------
@@ -1434,7 +1442,7 @@ Words::tab()
 ----------
 Words::arcsUnit()
 ----------
-Words::orderUnit() — « Œuvre entière », « Tomes », « Chapitres » — a step&apos;s unit, &quot;&quot;, &quot;VOLUME&quot; or &quot;CHAPTER&quot;.</extracomment>
+Words::orderUnit() — « Œuvre entière », « Tomes », « Chapitres » — a step's unit, "", "VOLUME" or "CHAPTER".</extracomment>
         <translation>Volumes</translation>
     </message>
     <message>
@@ -1451,7 +1459,9 @@ Words::aboutFact()</extracomment>
     </message>
     <message>
         <source>Terminer</source>
-        <extracomment>Words::finishIt() — « Terminer » — that same button once every line has arrived: it closes the window.</extracomment>
+        <extracomment>Words::finishIt() — « Terminer » — that same button once every line has arrived: it closes the window.
+----------
+Words::keyDone() — The button that closes the recovery key window.</extracomment>
         <translation>Finish</translation>
     </message>
     <message>
@@ -1481,7 +1491,7 @@ Words::aboutFact()</extracomment>
     </message>
     <message>
         <source>Complet</source>
-        <extracomment>Words::readHow() — How a whole card was read — « Complet » (its own JSON), « Komga » (a ComicInfo), « Nu » (nothing).</extracomment>
+        <extracomment>Words::readHow() — How a whole card was read — « Complet » (its own JSON), « ComicInfo » (a ComicInfo.xml), « Nu » (nothing).</extracomment>
         <translation>Complete</translation>
     </message>
     <message>
@@ -1493,11 +1503,6 @@ Words::aboutFact()</extracomment>
         <source>Disponible quand tout est lu et vérifié</source>
         <extracomment>Words::startWaitsHint() — What the greyed « Suivant » says when it is hovered.</extracomment>
         <translation>Available when everything has been read and checked</translation>
-    </message>
-    <message>
-        <source>Plusieurs univers, séries ou tomes à la fois. Leaf lit ce qu’ils disent déjà, que ce soit du JSON Leaf ou un ComicInfo de Komga.</source>
-        <extracomment>Words::dropWhat() — The drop zone&apos;s one sentence under its title: what may be dropped, and what is read of it.</extracomment>
-        <translation>Several universes, series or volumes at once. Leaf reads what they already say, whether it is Leaf JSON or a Komga ComicInfo.</translation>
     </message>
     <message>
         <source>Vider</source>
@@ -1518,7 +1523,9 @@ Words::aboutFact()</extracomment>
         <source>Annuler</source>
         <extracomment>Words::editing() — button that closes the form without saving.
 ----------
-Words::cancel() — The commands along the bottom, in the order they appear and change.</extracomment>
+Words::cancel() — The commands along the bottom, in the order they appear and change.
+----------
+Words::cancelAction() — The button that closes a window without doing what it asked.</extracomment>
         <translation>Cancel</translation>
     </message>
     <message>
@@ -1582,7 +1589,7 @@ Words::failedChip() — « Échec » — the chip of a card refused, on its line
     </message>
     <message>
         <source>%1 sur %2</source>
-        <extracomment>Words::howFar() — « 12,0 Mio sur 128,0 Mio » — how far one file has got, in `size`&apos;s own units rather than a vocabulary of its own.
+        <extracomment>Words::howFar() — « 12,0 Mio sur 128,0 Mio » — how far one file has got, in `size`'s own units rather than a vocabulary of its own.
 ----------
 Words::heldOutOf() — « 29 sur 30 » — what this library holds of what the edition runs to.</extracomment>
         <translation>%1 of %2</translation>
@@ -1603,8 +1610,8 @@ Words::heldOutOf() — « 29 sur 30 » — what this library holds of what the e
         <translation>Abandon</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» n’a pas pu être lu.</source>
-        <extracomment>Words::couldNotBeRead() — « « Tome 7.cbz » n&apos;a pas pu être lu. » — the local file went away, or turned unreadable, between the moment it was chosen and the moment its bytes were wanted.</extracomment>
+        <source>« %1 » n’a pas pu être lu.</source>
+        <extracomment>Words::couldNotBeRead() — « « Tome 7.cbz » n'a pas pu être lu. » — the local file went away, or turned unreadable, between the moment it was chosen and the moment its bytes were wanted.</extracomment>
         <translation>“%1” couldn’t be read.</translation>
     </message>
     <message>
@@ -1613,13 +1620,13 @@ Words::heldOutOf() — « 29 sur 30 » — what this library holds of what the e
         <translation>Accept</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» est déjà dans la bibliothèque — le ranger ici l’y déplacera.</source>
-        <extracomment>Words::alreadyElsewhere() — « « Elfes » est déjà dans « Mangas » — le ranger ici l&apos;y déplacera » — the sixth case of an import, said in full because every part of it matters: what is already there, where it is, and what ticking the box would do to it. The folder is …</extracomment>
+        <source>« %1 » est déjà dans la bibliothèque — le ranger ici l’y déplacera.</source>
+        <extracomment>Words::alreadyElsewhere() — « « Elfes » est déjà dans « Mangas » — le ranger ici l'y déplacera » — the sixth case of an import, said in full because every part of it matters: what is already there, where it is, and what ticking the box would do to it. The folder is …</extracomment>
         <translation>“%1” is already in the library — filing it here will move it there.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» est déjà dans «&#xa0;%2&#xa0;» — le ranger ici l’y déplacera.</source>
-        <extracomment>Words::alreadyElsewhere() — « « Elfes » est déjà dans « Mangas » — le ranger ici l&apos;y déplacera » — the sixth case of an import, said in full because every part of it matters: what is already there, where it is, and what ticking the box would do to it. The folder is …</extracomment>
+        <source>« %1 » est déjà dans « %2 » — le ranger ici l’y déplacera.</source>
+        <extracomment>Words::alreadyElsewhere() — « « Elfes » est déjà dans « Mangas » — le ranger ici l'y déplacera » — the sixth case of an import, said in full because every part of it matters: what is already there, where it is, and what ticking the box would do to it. The folder is …</extracomment>
         <translation>“%1” is already in “%2” — filing it here will move it there.</translation>
     </message>
     <message>
@@ -1639,7 +1646,7 @@ Words::heldOutOf() — « 29 sur 30 » — what this library holds of what the e
     </message>
     <message>
         <source>Choisir des fichiers…</source>
-        <extracomment>Words::chooseFiles() — « Des fichiers » — the other way in, for a reader who does not drag. The title is the picker window&apos;s own, which on this desktop is the only place it shows.</extracomment>
+        <extracomment>Words::chooseFiles() — « Des fichiers » — the other way in, for a reader who does not drag. The title is the picker window's own, which on this desktop is the only place it shows.</extracomment>
         <translation>Choose files…</translation>
     </message>
     <message>
@@ -1678,7 +1685,7 @@ Words::heldOutOf() — « 29 sur 30 » — what this library holds of what the e
         <translation>chapter</translation>
     </message>
     <message>
-        <source>Rien à filtrer ici&#xa0;: tout ce que vous avez porte les mêmes réponses.</source>
+        <source>Rien à filtrer ici : tout ce que vous avez porte les mêmes réponses.</source>
         <extracomment>Words::nothingToFilter() — What the panel says when the library gives it nothing to narrow by: six series all unread and all manga leave no axis that cuts anything, and an empty panel with no sentence in it reads as a panel that failed to load.</extracomment>
         <translation>Nothing to filter here: everything you have gives the same answers.</translation>
     </message>
@@ -1692,22 +1699,22 @@ Words::heldOutOf() — « 29 sur 30 » — what this library holds of what the e
         <translation>No connection</translation>
     </message>
     <message>
-        <source>Export enregistré&#xa0;: %1</source>
+        <source>Export enregistré : %1</source>
         <extracomment>Words::readingExported() — « Export enregistré : /chemin/leaf-lecture.json »</extracomment>
         <translation>Export saved: %1</translation>
     </message>
     <message>
-        <source>Supprime les couvertures et les pages redimensionnées que le serveur garde sur son disque. Rien de la bibliothèque ni des lectures n’est touché&#xa0;: les images sont recalculées à la demande, un peu plus lentement la première fois.</source>
+        <source>Supprime les couvertures et les pages redimensionnées que le serveur garde sur son disque. Rien de la bibliothèque ni des lectures n’est touché : les images sont recalculées à la demande, un peu plus lentement la première fois.</source>
         <extracomment>Words::purgeExplained()</extracomment>
         <translation>Deletes the covers and resized pages the server keeps on its disk. Nothing in the library or in your reading is touched: images are regenerated on demand, a little more slowly the first time.</translation>
     </message>
     <message>
-        <source>Cache vidé&#xa0;: 1 fichier, %1.</source>
+        <source>Cache vidé : 1 fichier, %1.</source>
         <extracomment>Words::cachePurged() — « Cache vidé : 12 fichiers, 3,4 Mio. », or that there was nothing to empty.</extracomment>
         <translation>Cache cleared: 1 file, %1.</translation>
     </message>
     <message>
-        <source>Cache vidé&#xa0;: %1 fichiers, %2.</source>
+        <source>Cache vidé : %1 fichiers, %2.</source>
         <extracomment>Words::cachePurged() — « Cache vidé : 12 fichiers, 3,4 Mio. », or that there was nothing to empty.</extracomment>
         <translation>Cache cleared: %1 files, %2.</translation>
     </message>
@@ -1741,7 +1748,7 @@ Words::ordersSummary() — « 1 univers · 5 séries · universe.json et 2 ordre
 ----------
 Words::libraryHolds() — How many series the library holds, in the settings: « 12 séries ». %n is the number.
 ----------
-Words::lineAbout() — What a line says under its name: « Série · 2 éditions · sera créée · JSON Leaf lu ». `works` and `editions` count what stands under the card&apos;s own root; `state` is what becomes of that root, empty when nothing is known; `origin` is how the …
+Words::lineAbout() — What a line says under its name: « Série · 2 éditions · sera créée · JSON Leaf lu ». `works` and `editions` count what stands under the card's own root; `state` is what becomes of that root, empty when nothing is known; `origin` is how the …
 ----------
 Words::seriesCount()
 ----------
@@ -1765,22 +1772,18 @@ Words::ordersSummary() — « 1 univers · 5 séries · universe.json et 2 ordre
         <source>%n chapitre(s)</source>
         <extracomment>Words::holdings() — What a series holds, under its tile: « 12 tomes », or « 120 chapitres » when it holds no volume and files that are all chapters — a webtoon is downloaded as chapters and read « 0 tome » for as long as the line counted volumes only. %n is the number of chapters.
 ----------
+Words::counted() — A count of chapters: « 120 chapitres ». %n is the number.
+----------
 Words::scanCounts() — « 6 séries, 59 tomes, 546 chapitres » — what the library holds, as the last scan counted it. The counts describe the library and not the work done on it: an unchanged rescan still reports every chapter, because that is how many there are.
+----------
+Words::seriesHolds() — A series of chapters in a list: « 2 éditions · 120 chapitres · 1,2 Gio ».
 ----------
 Words::weights() — « 29 albums · 5 arcs · Tout public · Gauche à droite » — what it weighs. The count of volumes follows the medium, so a BD is counted in albums; the rest is left out when it is not recorded.
 ----------
-Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title of a volume&apos;s chapters window; the pages left out when the file was not counted (-1).</extracomment>
+Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title of a volume's chapters window; the pages left out when the file was not counted (-1).</extracomment>
         <translation>
             <numerusform>%n chapter</numerusform>
             <numerusform>%n chapters</numerusform>
-        </translation>
-    </message>
-    <message numerus="yes">
-        <source>%n tome(s) relu(s)</source>
-        <extracomment>Words::reanalysed() — « 12 tomes relus » — how many volumes the scan read again because their files changed. %n is the number.</extracomment>
-        <translation>
-            <numerusform>%n volume re-read</numerusform>
-            <numerusform>%n volumes re-read</numerusform>
         </translation>
     </message>
     <message numerus="yes">
@@ -1808,7 +1811,7 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
         </translation>
     </message>
     <message>
-        <source>Le scan a échoué&#xa0;: %1</source>
+        <source>Le scan a échoué : %1</source>
         <extracomment>Words::scanFailed()</extracomment>
         <translation>The scan failed: %1</translation>
     </message>
@@ -1863,15 +1866,6 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
         <translation>Added · newest → oldest</translation>
     </message>
     <message>
-        <source>Tomes · moins → plus</source>
-        <extracomment>Words::sortValue() — The criterion and its effective direction, compact enough for the application bar.</extracomment>
-        <translation>Volumes · fewest → most</translation>
-    </message>
-    <message>
-        <source>Tomes · plus → moins</source>
-        <translation>Volumes · most → fewest</translation>
-    </message>
-    <message>
         <source>Lecture · ancienne → récente</source>
         <extracomment>Words::sortValue() — The criterion and its effective direction, compact enough for the application bar.</extracomment>
         <translation>Reading · oldest → latest</translation>
@@ -1896,7 +1890,7 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
     </message>
     <message>
         <source>Agrandir</source>
-        <extracomment>Words::readerZoomStep() — « Agrandir », « Réduire » — the zoom steps of a webtoon&apos;s band, for the bubble and for whoever reads the screen aloud.</extracomment>
+        <extracomment>Words::readerZoomStep() — « Agrandir », « Réduire » — the zoom steps of a webtoon's band, for the bubble and for whoever reads the screen aloud.</extracomment>
         <translation>Zoom in</translation>
     </message>
     <message>
@@ -1905,7 +1899,7 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
     </message>
     <message>
         <source>Arrêter la lecture automatique</source>
-        <extracomment>Words::readerAutoRead() — « Lecture automatique », and « Arrêter la lecture automatique » while it runs: the A of a webtoon&apos;s band.</extracomment>
+        <extracomment>Words::readerAutoRead() — « Lecture automatique », and « Arrêter la lecture automatique » while it runs: the A of a webtoon's band.</extracomment>
         <translation>Stop auto-scroll</translation>
     </message>
     <message>
@@ -1924,7 +1918,9 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
     </message>
     <message>
         <source>Chapitre suivant</source>
-        <extracomment>Words::readerChapterStep()</extracomment>
+        <extracomment>Words::nextEntryCaption() — Label under the play button of the card a webtoon offers at the foot of a chapter: « Chapitre suivant ». The number of the chapter is written above it, on the picture.
+----------
+Words::readerChapterStep()</extracomment>
         <translation>Next chapter</translation>
     </message>
     <message>
@@ -1932,22 +1928,22 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
         <translation>Previous chapter</translation>
     </message>
     <message>
-        <source>Reviennent aussi à l’arrêt, après 5&#xa0;s sans défiler</source>
+        <source>Reviennent aussi à l’arrêt, après 5 s sans défiler</source>
         <extracomment>Words::readerStripAtRest() — « Reviennent aussi à l’arrêt, après 5 s sans défiler ».</extracomment>
         <translation>Also come back at rest, after 5 s without scrolling</translation>
     </message>
     <message>
-        <source>Revenir à 100&#x202f;%</source>
+        <source>Revenir à 100 %</source>
         <extracomment>Words::shortcutDoes()</extracomment>
         <translation>Back to 100%</translation>
     </message>
     <message>
-        <source>il manque «&#xa0;%1&#xa0;»</source>
-        <extracomment>Words::answerNotUnderstood() — What the client says when the server answered and the answer lacks what it needs, from the machine&apos;s « part: field is missing ». A line that is not in that shape is returned as it came: it was already a sentence.</extracomment>
+        <source>il manque « %1 »</source>
+        <extracomment>Words::answerNotUnderstood() — What the client says when the server answered and the answer lacks what it needs, from the machine's « part: field is missing ». A line that is not in that shape is returned as it came: it was already a sentence.</extracomment>
         <translation>“%1” is missing</translation>
     </message>
     <message>
-        <source>Le serveur à cette adresse ne se présente pas comme la bibliothèque attendue. Par prudence, Leaf ne lui envoie rien&#xa0;: prévenez la personne qui a installé la bibliothèque.</source>
+        <source>Le serveur à cette adresse ne se présente pas comme la bibliothèque attendue. Par prudence, Leaf ne lui envoie rien : prévenez la personne qui a installé la bibliothèque.</source>
         <extracomment>Words::certificateMismatch() — « Le serveur à cette adresse ne se présente pas comme la bibliothèque attendue. … » — the pinned certificate, refused, in words for anyone. It offers no way past: a certificate that is not the pinned one is either a server that changed or …</extracomment>
         <translation>The server at this address doesn’t present itself as the expected library. As a precaution, Leaf sends it nothing: tell the person who installed the library.</translation>
     </message>
@@ -1961,7 +1957,7 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
         <translation>Link</translation>
     </message>
     <message>
-        <source>Bibliothèque trouvée&#xa0;: %1</source>
+        <source>Bibliothèque trouvée : %1</source>
         <extracomment>Words::libraryFound() — « Bibliothèque trouvée : 192.168.1.20 », and under it what was checked and what it holds.</extracomment>
         <translation>Library found: %1</translation>
     </message>
@@ -1971,32 +1967,32 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
         <translation>Verified · %1</translation>
     </message>
     <message>
-        <source>Ce n’est pas un lien de liaison. Collez celui qu’a donné un appareil relié ou la personne qui a installé la bibliothèque&#xa0;: il commence par leaf://.</source>
+        <source>Ce n’est pas un lien de liaison. Collez celui qu’a donné un appareil relié ou la personne qui a installé la bibliothèque : il commence par leaf://.</source>
         <extracomment>Words::notALink() — « Ce n’est pas un lien de liaison. … » — what is not a link is told where one comes from and what it looks like.</extracomment>
         <translation>This isn’t a device link. Paste the one given by a linked device or by the person who installed the library: it starts with leaf://.</translation>
     </message>
     <message>
-        <source>Ce lien n’est plus valable&#xa0;: demandez-en un nouveau.</source>
+        <source>Ce lien n’est plus valable : demandez-en un nouveau.</source>
         <extracomment>Words::linkNoLongerValid() — « Ce lien n’est plus valable … » — expired, already used, or never issued: the server gives one answer for the three, and so does this.</extracomment>
         <translation>This link is no longer valid: ask for a new one.</translation>
     </message>
     <message>
-        <source>Ce nom ne convient pas&#xa0;: de 1 à 40 caractères, sans caractère de contrôle.</source>
+        <source>Ce nom ne convient pas : de 1 à 40 caractères, sans caractère de contrôle.</source>
         <extracomment>Words::nameNotAccepted() — The server refused the name itself: empty, too long, or holding a control character.</extracomment>
         <translation>This name isn’t acceptable: 1 to 40 characters, no control characters.</translation>
     </message>
     <message>
-        <source>La bibliothèque à cette adresse ne connaît pas la clé de cet appareil&#xa0;: ce n’est pas la même. L’adresse n’a pas changé.</source>
-        <extracomment>Words::keyUnknownThere() — The new address answered, and did not know this device&apos;s key: not the same library, or not this device&apos;s. Nothing is written.</extracomment>
+        <source>La bibliothèque à cette adresse ne connaît pas la clé de cet appareil : ce n’est pas la même. L’adresse n’a pas changé.</source>
+        <extracomment>Words::keyUnknownThere() — The new address answered, and did not know this device's key: not the same library, or not this device's. Nothing is written.</extracomment>
         <translation>The library at this address doesn’t know this device’s key: it isn’t the same library. The address hasn’t changed.</translation>
     </message>
     <message>
-        <source>Délier cet appareil&#xa0;?</source>
+        <source>Délier cet appareil ?</source>
         <extracomment>Words::unlinkQuestion()</extracomment>
         <translation>Unlink this device?</translation>
     </message>
     <message>
-        <source>Sa clé est retirée du serveur&#xa0;: %1 ne pourra plus lire la bibliothèque. Rien n’est supprimé de la bibliothèque, et la progression reste sur le serveur.</source>
+        <source>Sa clé est retirée du serveur : %1 ne pourra plus lire la bibliothèque. Rien n’est supprimé de la bibliothèque, et la progression reste sur le serveur.</source>
         <extracomment>Words::unlinkWhat()</extracomment>
         <translation>Its key is removed from the server: %1 will no longer be able to read the library. Nothing is deleted from the library, and progress stays on the server.</translation>
     </message>
@@ -2006,58 +2002,62 @@ Words::chaptersCount() — « 12 chapitres · 188 pages » — beside the title 
         <translation>this device</translation>
     </message>
     <message>
-        <source>Cet appareil a oublié la bibliothèque, mais le serveur n’a pas confirmé&#xa0;: demandez à la personne qui l’a installée de retirer %1 de la liste des appareils de la bibliothèque.</source>
+        <source>Cet appareil a oublié la bibliothèque, mais le serveur n’a pas confirmé : demandez à la personne qui l’a installée de retirer %1 de la liste des appareils de la bibliothèque.</source>
         <extracomment>Words::unlinkedWithoutTheServer() — The link screen, after an unlinking the server did not confirm — it did not answer, or the client was holding back and never asked: the key may still work there.</extracomment>
         <translation>This device has forgotten the library, but the server didn’t confirm: ask the person who installed it to remove %1 from the library’s list of devices.</translation>
     </message>
     <message>
-        <source>Cet appareil a oublié la bibliothèque. Il y entrait avec une ancienne clé, que le serveur ne peut pas retirer seul&#xa0;: demandez à la personne qui a installé la bibliothèque de la supprimer.</source>
+        <source>Cet appareil a oublié la bibliothèque. Il y entrait avec une ancienne clé, que le serveur ne peut pas retirer seul : demandez à la personne qui a installé la bibliothèque de la supprimer.</source>
         <extracomment>Words::unlinkedAnOldKey() — The link screen, after an unlinking the server refused with a 409: this device came in with a key from `LEAF_KEYS`, which no device command removes — only the file does. The README says how; the screen says who.</extracomment>
         <translation>This device has forgotten the library. It was using an old key, which the server can’t remove on its own: ask the person who installed the library to delete it.</translation>
     </message>
     <message>
-        <source>La bibliothèque ne reconnaît plus la clé de cet appareil. Elle est fixée au lancement de Leaf, qui ne peut pas l’oublier&#xa0;: demandez à la personne qui a configuré cet appareil de la retirer, puis reliez-le.</source>
+        <source>La bibliothèque ne reconnaît plus la clé de cet appareil. Elle est fixée au lancement de Leaf, qui ne peut pas l’oublier : demandez à la personne qui a configuré cet appareil de la retirer, puis reliez-le.</source>
         <extracomment>Words::revokedUnderEnvironment() — The same refusal for a key the environment set, which Leaf does not erase.</extracomment>
         <translation>The library no longer recognizes this device’s key. It is set when Leaf starts, and Leaf can’t forget it: ask the person who configured this device to remove it, then link the device again.</translation>
     </message>
     <message>
-        <source>La demande a été interrompue parce que l’adresse de la bibliothèque a changé. Elle n’est peut-être pas arrivée&#xa0;: refaites-la.</source>
+        <source>La demande a été interrompue parce que l’adresse de la bibliothèque a changé. Elle n’est peut-être pas arrivée : refaites-la.</source>
         <extracomment>Words::cutShortByANewPin() — A command cancelled because the pin changed under it, and not by anything the server said: it may have arrived, and it may not.</extracomment>
         <translation>The request was interrupted because the library’s address changed. It may not have arrived: make it again.</translation>
     </message>
     <message>
-        <source>Ouvrez ce lien sur l’appareil à relier, ou scannez le code QR. Valable 10&#xa0;minutes, une seule fois.</source>
+        <source>Ouvrez ce lien sur l’appareil à relier, ou scannez le code QR. Valable 10 minutes, une seule fois.</source>
         <extracomment>Words::relayIntro()</extracomment>
         <translation>Open this link on the device to link, or scan the QR code. Valid for 10 minutes, single use.</translation>
     </message>
     <message>
-        <source>Voici ce que le serveur va recevoir, tel que vous l’avez réglé à l’étape précédente. Aucune case à cocher ici&#xa0;: tout ce qui est dans la liste part.</source>
+        <source>Voici ce que le serveur va recevoir, tel que vous l’avez réglé à l’étape précédente. Aucune case à cocher ici : tout ce qui est dans la liste part.</source>
         <extracomment>Words::recapExplains()</extracomment>
         <translation>This is what the server is about to receive, as you set it in the previous step. No checkboxes here: everything in the list is sent.</translation>
     </message>
     <message>
-        <source>Choisi à l’étape 1. Chaque page est comparée à l’arrivée, modifications de l’étape 2 comprises&#xa0;; un tome qui diffère n’est pas installé. Plus long, plus sûr.</source>
+        <source>Choisi à l’étape 1. Chaque page est comparée à l’arrivée, modifications de l’étape 2 comprises ; un tome qui diffère n’est pas installé. Plus long, plus sûr.</source>
         <extracomment>Words::recapVerifies() — Under the checking box of the third step, which only recalls what the first chose.</extracomment>
         <translation>Chosen in step 1. Each page is compared on arrival, including the edits of step 2; a volume that differs isn’t installed. Slower, safer.</translation>
     </message>
     <message>
-        <source>Le bouton rond de chaque ligne lance, met en pause (vraiment) ou reprend. ✕ remet la ligne à 0&#xa0;: elle reste dans la liste et peut être relancée.</source>
+        <source>Le bouton rond de chaque ligne lance, met en pause (vraiment) ou reprend. ✕ remet la ligne à 0 : elle reste dans la liste et peut être relancée.</source>
         <extracomment>Words::sendingExplains()</extracomment>
         <translation>The round button on each row starts, pauses (for real) or resumes. ✕ resets the row to 0: it stays in the list and can be restarted.</translation>
     </message>
     <message>
-        <source>Importer tout lance l’envoi. Vous pourrez fermer la fenêtre&#xa0;: il continue.</source>
-        <extracomment>Words::recapFoot() — The foot&apos;s sentence before and after a line has gone.</extracomment>
+        <source>Importer tout lance l’envoi. Vous pourrez fermer la fenêtre : il continue.</source>
+        <extracomment>Words::recapFoot() — The foot's sentence before and after a line has gone.</extracomment>
         <translation>Import all starts the upload. You can close the window: it keeps going.</translation>
     </message>
     <message>
-        <source>Vous pouvez fermer cette fenêtre&#xa0;: l’envoi continue.</source>
+        <source>Vous pouvez fermer cette fenêtre : l’envoi continue.</source>
         <extracomment>Words::sendingFoot()</extracomment>
         <translation>You can close this window: the upload continues.</translation>
     </message>
     <message numerus="yes">
         <source>%n édition(s)</source>
-        <extracomment>Words::lineAbout() — What a line says under its name: « Série · 2 éditions · sera créée · JSON Leaf lu ». `works` and `editions` count what stands under the card&apos;s own root; `state` is what becomes of that root, empty when nothing is known; `origin` is how the …
+        <extracomment>Words::lineAbout() — What a line says under its name: « Série · 2 éditions · sera créée · JSON Leaf lu ». `works` and `editions` count what stands under the card's own root; `state` is what becomes of that root, empty when nothing is known; `origin` is how the …
+----------
+Words::seriesHolds() — A series of chapters in a list: « 2 éditions · 120 chapitres · 1,2 Gio ».
+----------
+Words::seriesHolds() — A series of volumes and chapters in a list: « 2 éditions · 14 éléments · 1,2 Gio ».
 ----------
 Words::seriesHolds() — A series in a list: « 2 éditions · 76 tomes · 1,2 Gio ».
 ----------
@@ -2071,18 +2071,13 @@ Words::readingSummary() — « 1 série · 2 éditions · 84 tomes » — what a
     </message>
     <message>
         <source>JSON Leaf lu</source>
-        <extracomment>Words::lineAbout() — What a line says under its name: « Série · 2 éditions · sera créée · JSON Leaf lu ». `works` and `editions` count what stands under the card&apos;s own root; `state` is what becomes of that root, empty when nothing is known; `origin` is how the …</extracomment>
+        <extracomment>Words::lineAbout() — What a line says under its name: « Série · 2 éditions · sera créée · JSON Leaf lu ». `works` and `editions` count what stands under the card's own root; `state` is what becomes of that root, empty when nothing is known; `origin` is how the …</extracomment>
         <translation>Leaf JSON read</translation>
     </message>
     <message>
         <source>ComicInfo.xml lu</source>
-        <extracomment>Words::lineAbout() — What a line says under its name: « Série · 2 éditions · sera créée · JSON Leaf lu ». `works` and `editions` count what stands under the card&apos;s own root; `state` is what becomes of that root, empty when nothing is known; `origin` is how the …</extracomment>
+        <extracomment>Words::lineAbout() — What a line says under its name: « Série · 2 éditions · sera créée · JSON Leaf lu ». `works` and `editions` count what stands under the card's own root; `state` is what becomes of that root, empty when nothing is known; `origin` is how the …</extracomment>
         <translation>ComicInfo.xml read</translation>
-    </message>
-    <message>
-        <source>Komga</source>
-        <extracomment>Words::readHow() — How a whole card was read — « Complet » (its own JSON), « Komga » (a ComicInfo), « Nu » (nothing).</extracomment>
-        <translation>Komga</translation>
     </message>
     <message>
         <source>Nu</source>
@@ -2103,18 +2098,18 @@ Words::readingSummary() — « 1 série · 2 éditions · 84 tomes » — what a
         <translation>File verified, pages not verified</translation>
     </message>
     <message>
-        <source>Tout passe par la vérification&#xa0;: rien n’est écrit avant d’avoir été vu.</source>
-        <extracomment>Words::everythingIsChecked() — The footer&apos;s sentence while the cards are shown: nothing is written before it was seen.</extracomment>
+        <source>Tout passe par la vérification : rien n’est écrit avant d’avoir été vu.</source>
+        <extracomment>Words::everythingIsChecked() — The footer's sentence while the cards are shown: nothing is written before it was seen.</extracomment>
         <translation>Everything goes through verification: nothing is written before it has been seen.</translation>
     </message>
     <message>
-        <source>Aucune série ne correspond. Un fichier seul rejoint une série existante&#xa0;; pour en créer une, déposez le dossier.</source>
+        <source>Aucune série ne correspond. Un fichier seul rejoint une série existante ; pour en créer une, déposez le dossier.</source>
         <extracomment>Words::noSeriesForThisFile() — « Aucune série ne correspond. Un fichier seul rejoint une série existante ; pour en créer une, déposez le dossier. » The honest answer, and the one that teaches the model rather than pretending a single file can create anything.</extracomment>
         <translation>No series matches. A single file joins an existing series; to create one, drop the folder.</translation>
     </message>
     <message>
         <source>une décision</source>
-        <extracomment>Words::decisionsWaiting() — « 3 décisions » / « une décision » — what the bar&apos;s button says while the dialog is shut. A transfer that finished and a question nobody saw look the same from there.</extracomment>
+        <extracomment>Words::decisionsWaiting() — « 3 décisions » / « une décision » — what the bar's button says while the dialog is shut. A transfer that finished and a question nobody saw look the same from there.</extracomment>
         <translation>one decision</translation>
     </message>
     <message>
@@ -2155,7 +2150,7 @@ Words::readingSummary() — « 1 série · 2 éditions · 84 tomes » — what a
     </message>
     <message>
         <source>tome</source>
-        <extracomment>The word « tome » on its own, lowercase. A volume&apos;s name that already contains this word is shown as it is, instead of being introduced by it a second time.
+        <extracomment>The word « tome » on its own, lowercase. A volume's name that already contains this word is shown as it is, instead of being introduced by it a second time.
 ----------
 Words::level() — The name of a level of the model, and the icon that marks it. Both live here because they serve everywhere the application names these levels — the scan report, the search, the import tree — and a universe drawn one way on one screen and …</extracomment>
         <translation>volume</translation>
@@ -2169,7 +2164,7 @@ Words::level() — The name of a level of the model, and the icon that marks it.
         <source>Édition</source>
         <extracomment>Words::levelTitle() — The same level as a label begins: « Univers », « Série », « Édition ». Written out rather than computed from `level`, for the reason this whole file exists — a capital put on by code is a capital nobody sweeps, and « édition » would have …
 ----------
-Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role&apos;s chip, so it begins with its capital.
+Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role's chip, so it begins with its capital.
 ----------
 Words::stepEdition()</extracomment>
         <translation>Edition</translation>
@@ -2183,49 +2178,49 @@ Words::stepEdition()</extracomment>
         <source>Tome</source>
         <extracomment>Words::levelTitle() — The same level as a label begins: « Univers », « Série », « Édition ». Written out rather than computed from `level`, for the reason this whole file exists — a capital put on by code is a capital nobody sweeps, and « édition » would have …
 ----------
-Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role&apos;s chip, so it begins with its capital.</extracomment>
+Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role's chip, so it begins with its capital.</extracomment>
         <translation>Volume</translation>
     </message>
     <message>
         <source>Livre</source>
         <extracomment>Words::levelTitle() — The same level as a label begins: « Univers », « Série », « Édition ». Written out rather than computed from `level`, for the reason this whole file exists — a capital put on by code is a capital nobody sweeps, and « édition » would have …
 ----------
-Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role&apos;s chip, so it begins with its capital.</extracomment>
+Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role's chip, so it begins with its capital.</extracomment>
         <translation>Book</translation>
     </message>
     <message>
         <source>public</source>
-        <extracomment>Words::levelIcon() — The file&apos;s own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
+        <extracomment>Words::levelIcon() — The file's own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
         <translation>public</translation>
     </message>
     <message>
         <source>collections_bookmark</source>
-        <extracomment>Words::levelIcon() — The file&apos;s own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
+        <extracomment>Words::levelIcon() — The file's own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
         <translation>collections_bookmark</translation>
     </message>
     <message>
         <source>book_2</source>
-        <extracomment>Words::levelIcon() — The file&apos;s own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
+        <extracomment>Words::levelIcon() — The file's own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
         <translation>book_2</translation>
     </message>
     <message>
         <source>bookmark</source>
-        <extracomment>Words::levelIcon() — The file&apos;s own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
+        <extracomment>Words::levelIcon() — The file's own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
         <translation>bookmark</translation>
     </message>
     <message>
         <source>book</source>
-        <extracomment>Words::levelIcon() — The file&apos;s own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
+        <extracomment>Words::levelIcon() — The file's own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
         <translation>book</translation>
     </message>
     <message>
         <source>menu_book</source>
-        <extracomment>Words::levelIcon() — The file&apos;s own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
+        <extracomment>Words::levelIcon() — The file's own name, without `.svg` or a path — `LevelMark.qml` composes the two.</extracomment>
         <translation>menu_book</translation>
     </message>
     <message>
         <source>sera créée</source>
-        <extracomment>Words::willBeCreated() — What becomes of one node of an import&apos;s tree, in seven sentences and not one more. A tree of sixty lines each carrying a different wording is a tree nobody reads: the same thing has to be said with the same word wherever it happens. They …</extracomment>
+        <extracomment>Words::willBeCreated() — What becomes of one node of an import's tree, in seven sentences and not one more. A tree of sixty lines each carrying a different wording is a tree nobody reads: the same thing has to be said with the same word wherever it happens. They …</extracomment>
         <translation>will be created</translation>
     </message>
     <message>
@@ -2269,7 +2264,7 @@ Words::wasSent()</extracomment>
     </message>
     <message>
         <source>échec</source>
-        <extracomment>Words::failedToSend() — « échec » — the volume the queue tried to send and could not. Without a word for it, the node kept saying « à envoyer » at the exact moment somebody looked at it to see what had gone wrong; the row&apos;s own `trouble` says why, but the node …</extracomment>
+        <extracomment>Words::failedToSend() — « échec » — the volume the queue tried to send and could not. Without a word for it, the node kept saying « à envoyer » at the exact moment somebody looked at it to see what had gone wrong; the row's own `trouble` says why, but the node …</extracomment>
         <translation>failed</translation>
     </message>
     <message>
@@ -2323,7 +2318,7 @@ Words::wasSent()</extracomment>
         <translation>the declaration already there</translation>
     </message>
     <message>
-        <source>la déclaration de «&#xa0;%1&#xa0;»</source>
+        <source>la déclaration de « %1 »</source>
         <translation>the declaration of “%1”</translation>
     </message>
     <message>
@@ -2382,7 +2377,7 @@ Words::wasSent()</extracomment>
     </message>
     <message>
         <source>Cette archive est trop grande pour être lue ici.</source>
-        <extracomment>Words::archiveTooBig() — Bigger than this client reads in one go. Said rather than attempted, because attempting it is what fills a laptop&apos;s memory.</extracomment>
+        <extracomment>Words::archiveTooBig() — Bigger than this client reads in one go. Said rather than attempted, because attempting it is what fills a laptop's memory.</extracomment>
         <translation>This archive is too large to be read here.</translation>
     </message>
     <message>
@@ -2402,7 +2397,7 @@ Words::wasSent()</extracomment>
     </message>
     <message>
         <source>Un fichier de cette archive est compressé d’une façon inconnue.</source>
-        <extracomment>Words::memberCompressedInAnUnknownWay() — Why a volume&apos;s members could not be hashed, as opposed to its sidecar read.</extracomment>
+        <extracomment>Words::memberCompressedInAnUnknownWay() — Why a volume's members could not be hashed, as opposed to its sidecar read.</extracomment>
         <translation>A file in this archive is compressed in an unknown way.</translation>
     </message>
     <message>
@@ -2416,7 +2411,7 @@ Words::wasSent()</extracomment>
         <translation>This archive’s metadata file couldn’t be decompressed.</translation>
     </message>
     <message>
-        <source>Ce dossier est trop profond pour être lu — un lien qui boucle&#xa0;?</source>
+        <source>Ce dossier est trop profond pour être lu — un lien qui boucle ?</source>
         <extracomment>Words::folderTooDeep() — The walk stopped: a folder deeper than the model goes, which on a real disk means a symbolic link pointing back at a parent.</extracomment>
         <translation>This folder is too deep to be read — a link that loops?</translation>
     </message>
@@ -2437,17 +2432,19 @@ Words::wasSent()</extracomment>
     </message>
     <message>
         <source>albums</source>
-        <extracomment>Words::creditDefault() — Under a series&apos; credit in its window: « Pour les albums ne précisant pas de scénariste ». What the field holds is the default its volumes draw on, not the union of what they name, and nothing else on the window said so. `drawing` for « …</extracomment>
+        <extracomment>Words::creditDefault() — Under a series' credit in its window: « Pour les albums ne précisant pas de scénariste ». What the field holds is the default its volumes draw on, not the union of what they name, and nothing else on the window said so. `drawing` for « …</extracomment>
         <translation>albums</translation>
     </message>
     <message>
         <source>Pour les %1 ne précisant pas de %2</source>
-        <extracomment>Words::creditDefault() — Under a series&apos; credit in its window: « Pour les albums ne précisant pas de scénariste ». What the field holds is the default its volumes draw on, not the union of what they name, and nothing else on the window said so. `drawing` for « …</extracomment>
+        <extracomment>Words::creditDefault() — Under a series' credit in its window: « Pour les chapitres ne précisant pas de scénariste ». %1 is what the series holds, %2 the role.
+----------
+Words::creditDefault() — Under a series' credit in its window: « Pour les albums ne précisant pas de scénariste ». What the field holds is the default its volumes draw on, not the union of what they name, and nothing else on the window said so. `drawing` for « …</extracomment>
         <translation>For %1 with no %2 specified</translation>
     </message>
     <message>
         <source>dessinateur</source>
-        <extracomment>Words::creditDefault() — Under a series&apos; credit in its window: « Pour les albums ne précisant pas de scénariste ». What the field holds is the default its volumes draw on, not the union of what they name, and nothing else on the window said so. `drawing` for « …</extracomment>
+        <extracomment>Words::creditDefault() — Under a series' credit in its window: « Pour les albums ne précisant pas de scénariste ». What the field holds is the default its volumes draw on, not the union of what they name, and nothing else on the window said so. `drawing` for « …</extracomment>
         <translation>artist</translation>
     </message>
     <message>
@@ -2455,15 +2452,15 @@ Words::wasSent()</extracomment>
         <translation>writer</translation>
     </message>
     <message>
-        <source>&lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</source>
+        <source>&lt;a href="%1"&gt;%2&lt;/a&gt;</source>
         <extracomment>Words::namesWithin() — `most` names and « et N autres » — two in the header, three a line of the description — but never « et 1 autre », since the name it would hide takes no more room than the words hiding it. With a `link`, written for a rich text and the …</extracomment>
-        <translation>&lt;a href=&quot;%1&quot;&gt;%2&lt;/a&gt;</translation>
+        <translation>&lt;a href="%1"&gt;%2&lt;/a&gt;</translation>
     </message>
     <message numerus="yes">
         <source>%n arc(s)</source>
         <extracomment>Words::arcs() — « 5 arcs », and nothing at all at nought.
 ----------
-Words::arcsCount() — « 3 sagas · 9 arcs » beside the window&apos;s title; the sagas left out when there are none.</extracomment>
+Words::arcsCount() — « 3 sagas · 9 arcs » beside the window's title; the sagas left out when there are none.</extracomment>
         <translation>
             <numerusform>%n arc</numerusform>
             <numerusform>%n arcs</numerusform>
@@ -2491,8 +2488,109 @@ Words::creditLines() — The label of the line of people who wrote the story of 
 ----------
 Words::fact()
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Story</translation>
+    </message>
+    <message>
+        <source>Le chapitre</source>
+        <extracomment>The noun of a chapter with its article, opening a sentence: « Le chapitre ».</extracomment>
+        <translation>The chapter</translation>
+    </message>
+    <message>
+        <source>L’album</source>
+        <extracomment>The noun of an album of a BD with its article, opening a sentence: « L’album ».</extracomment>
+        <translation>The album</translation>
+    </message>
+    <message>
+        <source>L’élément</source>
+        <extracomment>The generic noun for a volume or a chapter with its article, opening a sentence: « L’élément ».</extracomment>
+        <translation>The item</translation>
+    </message>
+    <message>
+        <source>Livre d’art</source>
+        <extracomment>Words::medium() — The pills, right: « Manga », « BD », « Comics ». The acronym stays an acronym.</extracomment>
+        <translation>Art book</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n élément(s)</source>
+        <extracomment>Words::counted() — A count of what is a mixture of volumes and chapters, or not known yet: « 9 éléments ». %n is the number.
+----------
+Words::scanCounts() — « 6 séries, 59 tomes, 546 chapitres » — what the library holds, as the last scan counted it. The counts describe the library and not the work done on it: an unchanged rescan still reports every chapter, because that is how many there are.
+----------
+Words::seriesHolds() — A series of volumes and chapters in a list: « 2 éditions · 14 éléments · 1,2 Gio ».</extracomment>
+        <translation>
+            <numerusform>%n item</numerusform>
+            <numerusform>%n items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n élément(s) relu(s)</source>
+        <extracomment>Words::reanalysed() — « 12 éléments relus » — how many files, volumes or chapters, the scan read again because they changed. %n is the number.</extracomment>
+        <translation>
+            <numerusform>%n item re-read</numerusform>
+            <numerusform>%n items re-read</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 · %n chapitre(s) annoncé(s)</source>
+        <extracomment>Words::runAnnounced() — The same line for a series made of chapters: « En parution · 120 chapitres annoncés ». %1 is the state, %n the number of chapters.</extracomment>
+        <translation>
+            <numerusform>%1 · %n chapter announced</numerusform>
+            <numerusform>%1 · %n chapters announced</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Nombre d’éléments</source>
+        <extracomment>Words::sortOrder() — « Nom », « Ajout », « Nombre d’éléments », « Dernière lecture » — the four the bar offers, and the only place they are worded. The server counts every file of an edition, volume or chapter, so the word is the generic one.</extracomment>
+        <translation>Number of items</translation>
+    </message>
+    <message>
+        <source>Éléments · moins → plus</source>
+        <extracomment>Words::sortValue() — The criterion and its effective direction, compact enough for the application bar.</extracomment>
+        <translation>Items · fewest → most</translation>
+    </message>
+    <message>
+        <source>Éléments · plus → moins</source>
+        <translation>Items · most → fewest</translation>
+    </message>
+    <message>
+        <source>Tome suivant</source>
+        <translation>Next volume</translation>
+    </message>
+    <message>
+        <source>Fermer la suite proposée</source>
+        <extracomment>Words::closeNextOffer() — What the cross of the card offering the next chapter does, for whoever reads the screen aloud. Never drawn.</extracomment>
+        <translation>Close the next-up suggestion</translation>
+    </message>
+    <message>
+        <source>Lire</source>
+        <extracomment>Words::readOnNamed() — The button of the end card when the next file has neither number nor name: « Lire ».</extracomment>
+        <translation>Read</translation>
+    </message>
+    <message>
+        <source>Lire « %1 »</source>
+        <extracomment>Words::readOnNamed() — The button of the end card when the next file has no number: « Lire « Hors-série » ». The quotes hold a non-breaking space each. %1 is its name.</extracomment>
+        <translation>Read “%1”</translation>
+    </message>
+    <message>
+        <source>fin du chapitre</source>
+        <extracomment>Words::readerVolumeEnd() — The same end for a file that is a chapter on its own: « Chap.107 · fin du chapitre ».</extracomment>
+        <translation>end of chapter</translation>
+    </message>
+    <message>
+        <source>fin de l’album</source>
+        <extracomment>Words::readerVolumeEnd() — The same end for an album of a BD: « Chap.107 · fin de l’album ».</extracomment>
+        <translation>end of album</translation>
+    </message>
+    <message>
+        <source>Nombre d’albums</source>
+        <extracomment>Words::editedCount() — Label of the field holding how many albums the publisher announces, on the edit window of a BD.</extracomment>
+        <translation>Number of albums</translation>
+    </message>
+    <message>
+        <source>Nombre de chapitres</source>
+        <extracomment>Words::editedCount() — Label of the field holding how many chapters the publisher announces, on the edit window of a series that holds chapters and no volume.</extracomment>
+        <translation>Number of chapters</translation>
     </message>
     <message>
         <source>Dessin</source>
@@ -2502,14 +2600,12 @@ Words::creditLines() — The label of the line of people who drew a work, in the
 ----------
 Words::fact()
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
-----------
-Words::creditLacking() — « Scénario manquant pour 41 tomes » — on a series some of whose volumes nobody is said to have written (`authors`) or drawn (`artists`), neither they nor the series: the one place a name typed releases them all. The role and not the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Art</translation>
     </message>
     <message>
         <source>Collection</source>
-        <extracomment>Words::editing() — label of the collection field (the publisher&apos;s line of books).
+        <extracomment>Words::editing() — label of the collection field (the publisher's line of books).
 ----------
 Words::fact()</extracomment>
         <translation>Collection</translation>
@@ -2522,12 +2618,338 @@ Words::fact()</extracomment>
         <translation>Age</translation>
     </message>
     <message>
+        <source>Les infos du chapitre</source>
+        <extracomment>Words::shortcutDoes() — The key that opens the panel of the file being read, when it is a chapter.</extracomment>
+        <translation>Chapter info</translation>
+    </message>
+    <message>
+        <source>Les infos de l’album</source>
+        <extracomment>Words::shortcutDoes() — The key that opens the panel of the file being read, when it is an album of a BD.</extracomment>
+        <translation>Album info</translation>
+    </message>
+    <message numerus="yes">
+        <source>Prêt à envoyer : %n chapitre(s)</source>
+        <extracomment>Words::recapTitle() — Title of the recap before sending, when everything that goes is chapters: « Prêt à envoyer : 120 chapitres ». %n is the number of chapters.</extracomment>
+        <translation>
+            <numerusform>Ready to send: %n chapter</numerusform>
+            <numerusform>Ready to send: %n chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Prêt à envoyer : %n élément(s)</source>
+        <extracomment>Words::recapTitle() — The same title when what goes is a mixture of volumes and chapters, or not yet known: « Prêt à envoyer : 12 éléments ». %n is the number of entries.</extracomment>
+        <translation>
+            <numerusform>Ready to send: %n item</numerusform>
+            <numerusform>Ready to send: %n items</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Éléments</source>
+        <extracomment>Words::recapVolumes() — The same header when what is sent is a mixture of volumes and chapters, or not yet known.
+----------
+Words::tab() — The first tab of a series page that holds volumes and chapters together, or nothing yet.</extracomment>
+        <translation>Items</translation>
+    </message>
+    <message>
+        <source>Choisi à l’étape 1. Chaque page est comparée à l’arrivée, modifications de l’étape 2 comprises ; un chapitre qui diffère n’est pas installé. Plus long, plus sûr.</source>
+        <extracomment>Words::recapVerifies() — The same sentence when everything that goes is chapters.</extracomment>
+        <translation>Chosen in step 1. Each page is compared on arrival, including the edits of step 2; a chapter that differs isn’t installed. Slower, safer.</translation>
+    </message>
+    <message>
+        <source>Choisi à l’étape 1. Chaque page est comparée à l’arrivée, modifications de l’étape 2 comprises ; un élément qui diffère n’est pas installé. Plus long, plus sûr.</source>
+        <extracomment>Words::recapVerifies() — The same sentence when what goes is a mixture of volumes and chapters, or not yet known.</extracomment>
+        <translation>Chosen in step 1. Each page is compared on arrival, including the edits of step 2; an item that differs isn’t installed. Slower, safer.</translation>
+    </message>
+    <message>
+        <source>Finalisation…</source>
+        <extracomment>Words::finalisingTitle() — Banner title once every file has been sent and the server is still putting them away (re-reading, checking, filing): several seconds with nothing else to say. Ends with an ellipsis.</extracomment>
+        <translation>Finishing up…</translation>
+    </message>
+    <message numerus="yes">
+        <source>Envoi en cours : %n chapitre(s) sur %1</source>
+        <extracomment>Words::sendingTitle() — Title while the import uploads chapters: « Envoi en cours : 4 chapitres sur 12 ». %n is the chapters done, %1 the chapters in all.</extracomment>
+        <translation>
+            <numerusform>Sending: %n of %1 chapters</numerusform>
+            <numerusform>Sending: %n of %1 chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Envoi en cours : %n élément(s) sur %1</source>
+        <extracomment>Words::sendingTitle() — Title while the import uploads a mixture of volumes and chapters: « Envoi en cours : 4 éléments sur 12 ». %n is the entries done, %1 the entries in all.</extracomment>
+        <translation>
+            <numerusform>Sending: %n of %1 items</numerusform>
+            <numerusform>Sending: %n of %1 items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Envoi terminé : %n chapitre(s)</source>
+        <extracomment>Words::sentTitle() — Title of an upload that arrived whole: « Envoi terminé : 120 chapitres ». %n is the number of chapters.</extracomment>
+        <translation>
+            <numerusform>Upload finished: %n chapter</numerusform>
+            <numerusform>Upload finished: %n chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Envoi terminé : %n élément(s)</source>
+        <extracomment>Words::sentTitle() — The same title for a mixture of volumes and chapters: « Envoi terminé : 12 éléments ». %n is the number of entries.</extracomment>
+        <translation>
+            <numerusform>Upload finished: %n item</numerusform>
+            <numerusform>Upload finished: %n items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Envoi interrompu : %n chapitre(s) sur %1</source>
+        <extracomment>Words::sentTitle() — Title of an upload of chapters that stopped before the end: « Envoi interrompu : 4 chapitres sur 12 ». %n is the chapters done, %1 the chapters in all.</extracomment>
+        <translation>
+            <numerusform>Upload interrupted: %n of %1 chapters</numerusform>
+            <numerusform>Upload interrupted: %n of %1 chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Envoi interrompu : %n élément(s) sur %1</source>
+        <extracomment>Words::sentTitle() — The same title for a mixture of volumes and chapters: « Envoi interrompu : 4 éléments sur 12 ». %n is the entries done, %1 the entries in all.</extracomment>
+        <translation>
+            <numerusform>Upload interrupted: %n of %1 items</numerusform>
+            <numerusform>Upload interrupted: %n of %1 items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 existe déjà dans la bibliothèque : %n chapitre(s) sur %2. Cet apport sera traité comme un réimport.</source>
+        <extracomment>Words::heldNamed() — The same sentence when the drop is chapters: « Cohabitation Forcée existe déjà dans la bibliothèque : 3 chapitres sur 14. … » %1 is the series' name, %n the chapters the library already holds, %2 the chapters the drop holds.</extracomment>
+        <translation>
+            <numerusform>%1 already exists in the library: %n of %2 chapters. This drop will be treated as a re-import.</numerusform>
+            <numerusform>%1 already exists in the library: %n of %2 chapters. This drop will be treated as a re-import.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%1 existe déjà dans la bibliothèque : %n élément(s) sur %2. Cet apport sera traité comme un réimport.</source>
+        <extracomment>Words::heldNamed() — The same sentence when the drop is a mixture of volumes and chapters: « … : 3 éléments sur 14. … » %1 is the series' name, %n the entries the library already holds, %2 the entries the drop holds.</extracomment>
+        <translation>
+            <numerusform>%1 already exists in the library: %n of %2 items. This drop will be treated as a re-import.</numerusform>
+            <numerusform>%1 already exists in the library: %n of %2 items. This drop will be treated as a re-import.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Vérification : %n chapitre(s) sur %1</source>
+        <extracomment>Words::checkingAll() — « Vérification : 37 chapitres sur 120 » over a whole drop of chapters. %n is the chapters checked, %1 the chapters in all.</extracomment>
+        <translation>
+            <numerusform>Checking: %n of %1 chapters</numerusform>
+            <numerusform>Checking: %n of %1 chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Vérification : %n élément(s) sur %1</source>
+        <extracomment>Words::checkingAll() — The same line for a mixture of volumes and chapters, or while it is not known yet: « Vérification : 37 éléments sur 120 ». %n is the entries checked, %1 the entries in all.</extracomment>
+        <translation>
+            <numerusform>Checking: %n of %1 items</numerusform>
+            <numerusform>Checking: %n of %1 items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Lecture : %n chapitre(s) sur %1</source>
+        <extracomment>Words::checkingAll() — « Lecture : 37 chapitres sur 120 » over a whole drop of chapters when nothing is verified by fingerprint. %n is the chapters read, %1 the chapters in all.</extracomment>
+        <translation>
+            <numerusform>Reading: %n of %1 chapters</numerusform>
+            <numerusform>Reading: %n of %1 chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Lecture : %n élément(s) sur %1</source>
+        <extracomment>Words::checkingAll() — The same line for a mixture of volumes and chapters, or while it is not known yet: « Lecture : 37 éléments sur 120 ». %n is the entries read, %1 the entries in all.</extracomment>
+        <translation>
+            <numerusform>Reading: %n of %1 items</numerusform>
+            <numerusform>Reading: %n of %1 items</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Plusieurs univers, séries ou tomes à la fois. Leaf lit ce qu’ils disent déjà, que ce soit du JSON Leaf ou un fichier ComicInfo.</source>
+        <extracomment>Words::dropWhat() — The drop zone's one sentence under its title: what may be dropped, and what is read of it.</extracomment>
+        <translation>Several universes, series or volumes at once. Leaf reads what they already say, whether it’s Leaf JSON or a ComicInfo file.</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n chapitre(s) envoyé(s)</source>
+        <extracomment>Words::whatLanded() — The first fact about what an upload of chapters put on the server: « 120 chapitres envoyés ». %n is the number of chapters.</extracomment>
+        <translation>
+            <numerusform>%n chapter sent</numerusform>
+            <numerusform>%n chapters sent</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n élément(s) envoyé(s)</source>
+        <extracomment>Words::whatLanded() — The first fact about what an upload of volumes and chapters put on the server: « 12 éléments envoyés ». %n is the number of entries.</extracomment>
+        <translation>
+            <numerusform>%n item sent</numerusform>
+            <numerusform>%n items sent</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Vérifier que chaque chapitre arrive intact</source>
+        <extracomment>Words::verifyEachFile() — The same label when everything dropped is chapters.</extracomment>
+        <translation>Verify that each chapter arrives intact</translation>
+    </message>
+    <message>
+        <source>Vérifier que chaque élément arrive intact</source>
+        <extracomment>Words::verifyEachFile() — The same label when what is dropped is a mixture of volumes and chapters, or not yet known.</extracomment>
+        <translation>Verify that each item arrives intact</translation>
+    </message>
+    <message>
+        <source>1 chapitre remplaçable</source>
+        <extracomment>Words::holdsReplacements() — What a container of chapters says instead of « déjà là » when something under it would be overwritten, while nobody has ticked it: « 1 chapitre remplaçable ».</extracomment>
+        <translation>1 chapter replaceable</translation>
+    </message>
+    <message>
+        <source>1 élément remplaçable</source>
+        <translation>1 item replaceable</translation>
+    </message>
+    <message>
+        <source>%1 chapitres remplaçables</source>
+        <extracomment>Words::holdsReplacements() — « 6 chapitres remplaçables ». %1 is the number of chapters.</extracomment>
+        <translation>%1 chapters replaceable</translation>
+    </message>
+    <message>
+        <source>%1 éléments remplaçables</source>
+        <extracomment>Words::holdsReplacements() — « 6 éléments remplaçables ». %1 is the number of entries.</extracomment>
+        <translation>%1 items replaceable</translation>
+    </message>
+    <message>
+        <source>1 chapitre sera remplacé</source>
+        <extracomment>Words::holdsReplacements() — Once one is ticked: « 1 chapitre sera remplacé ».</extracomment>
+        <translation>1 chapter will be replaced</translation>
+    </message>
+    <message>
+        <source>1 élément sera remplacé</source>
+        <translation>1 item will be replaced</translation>
+    </message>
+    <message>
+        <source>%1 chapitres seront remplacés</source>
+        <extracomment>Words::holdsReplacements() — Once several are ticked: « 2 chapitres seront remplacés ». %1 is the number of chapters ticked.</extracomment>
+        <translation>%1 chapters will be replaced</translation>
+    </message>
+    <message>
+        <source>%1 éléments seront remplacés</source>
+        <extracomment>Words::holdsReplacements() — Once several are ticked, for a mixture of volumes and chapters: « 2 éléments seront remplacés ». %1 is the number of entries ticked.</extracomment>
+        <translation>%1 items will be replaced</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n chapitre(s) · %1</source>
+        <extracomment>Words::nodeHolds() — « 120 chapitres · 1,2 Gio » — what a node holds when everything under it is chapters. %n is the number of chapters, %1 their size.</extracomment>
+        <translation>
+            <numerusform>%n chapter · %1</numerusform>
+            <numerusform>%n chapters · %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n élément(s) · %1</source>
+        <extracomment>Words::nodeHolds() — « 14 éléments · 1,2 Gio » — what a node holds when volumes and chapters are mixed under it, or when it is not known which. %n is the number of entries, %1 their size.</extracomment>
+        <translation>
+            <numerusform>%n item · %1</numerusform>
+            <numerusform>%n items · %1</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Vérification · %1/%n chapitre(s)</source>
+        <extracomment>Words::checking() — « Vérification · 12/68 chapitres » — the same count over chapters. %n is the number of chapters in all, %1 the number checked.</extracomment>
+        <translation>
+            <numerusform>Checking · %1/%n chapter</numerusform>
+            <numerusform>Checking · %1/%n chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Vérification · %1/%n élément(s)</source>
+        <extracomment>Words::checking() — « Vérification · 12/68 éléments » — the same count over a mixture of volumes and chapters, or while it is not known which. %n is the number of entries in all, %1 the number checked.</extracomment>
+        <translation>
+            <numerusform>Checking · %1/%n item</numerusform>
+            <numerusform>Checking · %1/%n items</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Lecture · %1/%n chapitre(s)</source>
+        <extracomment>Words::reading() — « Lecture · 23/50 chapitres » — the same count over chapters. %n is the number of chapters in all, %1 the number read.</extracomment>
+        <translation>
+            <numerusform>Reading · %1/%n chapter</numerusform>
+            <numerusform>Reading · %1/%n chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Lecture · %1/%n élément(s)</source>
+        <extracomment>Words::reading() — « Lecture · 23/50 éléments » — the same count over a mixture of volumes and chapters, or while it is not known which. %n is the number of entries in all, %1 the number read.</extracomment>
+        <translation>
+            <numerusform>Reading · %1/%n item</numerusform>
+            <numerusform>Reading · %1/%n items</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Albums</source>
+        <extracomment>Words::tab() — The first tab of the page of a BD, whose volumes are albums.</extracomment>
+        <translation>Albums</translation>
+    </message>
+    <message>
+        <source>chapitres</source>
+        <extracomment>Words::creditDefault() — « Pour les chapitres ne précisant pas de scénariste », over a series of chapters. The same sentence says « éléments » over volumes and chapters together.</extracomment>
+        <translation>chapters</translation>
+    </message>
+    <message>
+        <source>éléments</source>
+        <translation>items</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n personne(s) · rangées par nombre de chapitres</source>
+        <extracomment>Words::peopleCount() — « 3 personnes · rangées par nombre de chapitres » over a series of chapters.</extracomment>
+        <translation>
+            <numerusform>%n person · sorted by number of chapters</numerusform>
+            <numerusform>%n people · sorted by number of chapters</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n personne(s) · rangées par nombre d’éléments</source>
+        <extracomment>Words::peopleCount() — « 3 personnes · rangées par nombre d’éléments » over a series of volumes and chapters together.</extracomment>
+        <translation>
+            <numerusform>%n person · sorted by number of items</numerusform>
+            <numerusform>%n people · sorted by number of items</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Chapitre manquant</source>
+        <extracomment>Words::missingLabel() — « Chapitre manquant » · « Chapitres manquants » — the gaps in the chapters of a series of chapters. The label agrees, and the value below enumerates.</extracomment>
+        <translation>Missing chapter</translation>
+    </message>
+    <message>
+        <source>Chapitres manquants</source>
+        <translation>Missing chapters</translation>
+    </message>
+    <message>
+        <source>Album %1</source>
+        <extracomment>Words::missingVolumes() — « Album 7 », « Albums 7, 9, 12 » — the gaps in the albums of a BD, as a list of identifiers and not a sentence.</extracomment>
+        <translation>Album %1</translation>
+    </message>
+    <message>
+        <source>Albums %1</source>
+        <translation>Albums %1</translation>
+    </message>
+    <message>
+        <source>Chapitres détenus</source>
+        <extracomment>Words::heldLabel() — The label of what the library holds of a series made of chapters.</extracomment>
+        <translation>Chapters owned</translation>
+    </message>
+    <message>
+        <source>Albums détenus</source>
+        <extracomment>Words::heldLabel() — The label of what the library holds of a BD, whose volumes are albums.</extracomment>
+        <translation>Albums owned</translation>
+    </message>
+    <message>
+        <source>Éléments détenus</source>
+        <extracomment>Words::heldLabel() — The label of what the library holds of a series of volumes and chapters together.</extracomment>
+        <translation>Items owned</translation>
+    </message>
+    <message>
         <source>Couleur</source>
         <extracomment>Words::fact()
 ----------
 Words::colour() — « Couleur » · « Noir et blanc » — positive form on both sides, never « pas en couleur ».
 ----------
-Words::profileColour() — Label of the colour field.</extracomment>
+Words::profileColour() — Label of the colour field.
+----------
+Words::colourHeading() — Heading of the row of colours the personal library may wear.</extracomment>
         <translation>Color</translation>
     </message>
     <message>
@@ -2585,9 +3007,39 @@ Words::profileColour() — Label of the colour field.</extracomment>
         <translation>As grid</translation>
     </message>
     <message>
+        <source>les chapitres</source>
+        <extracomment>Words::volumesAxis() — « les chapitres » — the same axis when the page holds chapters only.</extracomment>
+        <translation>chapters</translation>
+    </message>
+    <message>
+        <source>les albums</source>
+        <extracomment>Words::volumesAxis() — « les albums » — the same axis on the page of a BD.</extracomment>
+        <translation>albums</translation>
+    </message>
+    <message>
+        <source>les éléments</source>
+        <extracomment>Words::volumesAxis() — « les éléments » — the same axis when the page holds volumes and chapters together.</extracomment>
+        <translation>items</translation>
+    </message>
+    <message>
         <source>les tomes</source>
         <extracomment>Words::volumesAxis() — « les tomes » — the axis the field of a series page narrows, handed to `searchWithin` rather than spelled into a sentence of its own. One rule writes « Chercher dans … », and a second copy of it would be a second thing to keep in step.</extracomment>
         <translation>volumes</translation>
+    </message>
+    <message>
+        <source>Aucun chapitre ne porte ce nom.</source>
+        <extracomment>Words::noVolumeByThatName() — « Aucun chapitre ne porte ce nom. » — under an emptied list of chapters.</extracomment>
+        <translation>No chapter has this name.</translation>
+    </message>
+    <message>
+        <source>Aucun album ne porte ce nom.</source>
+        <extracomment>Words::noVolumeByThatName() — « Aucun album ne porte ce nom. » — under an emptied list of the albums of a BD.</extracomment>
+        <translation>No album has this name.</translation>
+    </message>
+    <message>
+        <source>Aucun élément ne porte ce nom.</source>
+        <extracomment>Words::noVolumeByThatName() — « Aucun élément ne porte ce nom. » — under an emptied list of volumes and chapters together.</extracomment>
+        <translation>No item has this name.</translation>
     </message>
     <message>
         <source>Aucun tome ne porte ce nom.</source>
@@ -2596,7 +3048,7 @@ Words::profileColour() — Label of the colour field.</extracomment>
     </message>
     <message>
         <source>La même œuvre, autrement</source>
-        <extracomment>Words::sameWorkOtherwise() — « La même œuvre, autrement » and « Dans l&apos;univers » — the two blocks of the last tab, titled apart because they are not the same intention: changing edition is this book in another binding, walking the universe is other books.</extracomment>
+        <extracomment>Words::sameWorkOtherwise() — « La même œuvre, autrement » and « Dans l'univers » — the two blocks of the last tab, titled apart because they are not the same intention: changing edition is this book in another binding, walking the universe is other books.</extracomment>
         <translation>The same work, differently</translation>
     </message>
     <message>
@@ -2606,7 +3058,7 @@ Words::profileColour() — Label of the colour field.</extracomment>
     </message>
     <message numerus="yes">
         <source>%n autre(s)</source>
-        <extracomment>Words::universeLine() — « Terres d&apos;Arran · 3 autres » — the universe a series belongs to and how many other series it holds, on one line. The count drops with its separator when a way through is walked: that walk names its own steps, and a count beside them would …
+        <extracomment>Words::universeLine() — « Terres d'Arran · 3 autres » — the universe a series belongs to and how many other series it holds, on one line. The count drops with its separator when a way through is walked: that walk names its own steps, and a count beside them would …
 ----------
 Words::moreBubbles() — « 4 autres » — what is said in place of the fourth bubble and everything after it. Forty volumes that fail do not make forty bubbles.</extracomment>
         <translation>
@@ -2618,6 +3070,45 @@ Words::moreBubbles() — « 4 autres » — what is said in place of the fourth 
         <source>Hors parcours</source>
         <extracomment>Words::outsideTheOrder() — « Hors parcours » and « 2 séries » — what a chosen way through does not name. Under its own heading rather than slipped onto the end, where it would read as the end of the walk.</extracomment>
         <translation>Off the path</translation>
+    </message>
+    <message>
+        <source>Réimporter ce chapitre…</source>
+        <extracomment>Words::command() — Menu of a file: « Réimporter ce chapitre… ».</extracomment>
+        <translation>Re-import this chapter…</translation>
+    </message>
+    <message>
+        <source>Réimporter cet album…</source>
+        <translation>Re-import this album…</translation>
+    </message>
+    <message>
+        <source>Réimporter cet élément…</source>
+        <translation>Re-import this item…</translation>
+    </message>
+    <message>
+        <source>Supprimer le chapitre…</source>
+        <extracomment>Words::command() — Menu of a file: « Supprimer le chapitre… ».</extracomment>
+        <translation>Delete chapter…</translation>
+    </message>
+    <message>
+        <source>Supprimer l’album…</source>
+        <translation>Delete album…</translation>
+    </message>
+    <message>
+        <source>Supprimer l’élément…</source>
+        <translation>Delete item…</translation>
+    </message>
+    <message>
+        <source>Modifier le chapitre…</source>
+        <extracomment>Words::command() — Menu of a file: « Modifier le chapitre… ».</extracomment>
+        <translation>Edit chapter…</translation>
+    </message>
+    <message>
+        <source>Modifier l’album…</source>
+        <translation>Edit album…</translation>
+    </message>
+    <message>
+        <source>Modifier l’élément…</source>
+        <translation>Edit item…</translation>
     </message>
     <message>
         <source>Marquer toute la série comme lue</source>
@@ -2724,6 +3215,75 @@ Words::moreBubbles() — « 4 autres » — what is said in place of the fourth 
         <extracomment>Words::command()</extracomment>
         <translation>Export the universe…</translation>
     </message>
+    <message>
+        <source>Modifier le chapitre</source>
+        <extracomment>Words::editEntryTitle() — Window title of the form that edits a file that is a chapter.</extracomment>
+        <translation>Edit chapter</translation>
+    </message>
+    <message>
+        <source>Modifier l’album</source>
+        <extracomment>Words::editEntryTitle() — Window title of the form that edits an album of a BD.</extracomment>
+        <translation>Edit album</translation>
+    </message>
+    <message>
+        <source>Modifier l’élément</source>
+        <extracomment>Words::editEntryTitle() — Window title of the form that edits a file that is neither a volume nor a chapter.</extracomment>
+        <translation>Edit item</translation>
+    </message>
+    <message>
+        <source>Revenir au chapitre 1</source>
+        <extracomment>Words::coverBackTo() — Menu entry that takes back the cover chosen for a series of chapters.</extracomment>
+        <translation>Back to chapter 1</translation>
+    </message>
+    <message>
+        <source>Revenir à l’album 1</source>
+        <extracomment>Words::coverBackTo() — Menu entry that takes back the cover chosen for a BD.</extracomment>
+        <translation>Back to album 1</translation>
+    </message>
+    <message>
+        <source>Revenir au premier élément</source>
+        <extracomment>Words::coverBackTo() — Menu entry that takes back the cover chosen for a series of volumes and chapters together.</extracomment>
+        <translation>Back to the first item</translation>
+    </message>
+    <message>
+        <source>Couverture du chapitre 1</source>
+        <extracomment>Words::coverIsFirst() — Status under the cover of a series of chapters whose cover is its first one.</extracomment>
+        <translation>Cover of chapter 1</translation>
+    </message>
+    <message>
+        <source>Couverture de l’album 1</source>
+        <extracomment>Words::coverIsFirst() — Status under the cover of a BD whose cover is its first album.</extracomment>
+        <translation>Cover of album 1</translation>
+    </message>
+    <message>
+        <source>Couverture du premier élément</source>
+        <extracomment>Words::coverIsFirst() — Status under the cover of a series of volumes and chapters together.</extracomment>
+        <translation>Cover of the first item</translation>
+    </message>
+    <message numerus="yes">
+        <source>%n chapitre(s) sélectionné(s)</source>
+        <extracomment>Words::selectionCount() — What the selection bar says of the chapters ticked in a series of chapters: « 3 chapitres sélectionnés ». %n is the number.</extracomment>
+        <translation>
+            <numerusform>%n chapter selected</numerusform>
+            <numerusform>%n chapters selected</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n album(s) sélectionné(s)</source>
+        <extracomment>Words::selectionCount() — What the selection bar says of the albums ticked in the series of a BD: « 3 albums sélectionnés ». %n is the number.</extracomment>
+        <translation>
+            <numerusform>%n album selected</numerusform>
+            <numerusform>%n albums selected</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n élément(s) sélectionné(s)</source>
+        <extracomment>Words::selectionCount() — What the selection bar says of what is ticked in a series that holds volumes and chapters together: « 3 éléments sélectionnés ». %n is the number.</extracomment>
+        <translation>
+            <numerusform>%n item selected</numerusform>
+            <numerusform>%n items selected</numerusform>
+        </translation>
+    </message>
     <message numerus="yes">
         <source>%n tome(s) sélectionné(s)</source>
         <extracomment>Words::selectionCount() — What the selection bar says of the volumes ticked in a series: « 3 tomes sélectionnés ». %n is the number.</extracomment>
@@ -2751,17 +3311,32 @@ Words::moreBubbles() — « 4 autres » — what is said in place of the fourth 
     </message>
     <message>
         <source>Désélectionner</source>
-        <extracomment>Words::clearSelection() — « Désélectionner » — empties the selection, and is the word of the bar&apos;s last button.</extracomment>
+        <extracomment>Words::clearSelection() — « Désélectionner » — empties the selection, and is the word of the bar's last button.</extracomment>
         <translation>Deselect</translation>
     </message>
     <message>
-        <source>Supprimer le tome %1&#xa0;?</source>
+        <source>Supprimer le chapitre %1 ?</source>
+        <extracomment>Words::eraseEntryQuestion() — « Supprimer le chapitre 23 ? » — the question a deletion asks of a chapter.</extracomment>
+        <translation>Delete chapter %1?</translation>
+    </message>
+    <message>
+        <source>Supprimer l’album %1 ?</source>
+        <extracomment>Words::eraseEntryQuestion() — « Supprimer l’album 23 ? » — the question a deletion asks of an album of a BD.</extracomment>
+        <translation>Delete album %1?</translation>
+    </message>
+    <message>
+        <source>Supprimer l’élément %1 ?</source>
+        <extracomment>Words::eraseEntryQuestion() — « Supprimer l’élément 23 ? » — the question a deletion asks of a file that is neither.</extracomment>
+        <translation>Delete item %1?</translation>
+    </message>
+    <message>
+        <source>Supprimer le tome %1 ?</source>
         <extracomment>Words::eraseEntryQuestion() — « Supprimer le tome 23 ? » — the question a deletion asks, naming the one thing that goes.</extracomment>
         <translation>Delete volume %1?</translation>
     </message>
     <message>
-        <source>Supprimer «&#xa0;%1&#xa0;»&#xa0;?</source>
-        <extracomment>Words::eraseSeriesQuestion() — « Supprimer « Elfes » ? » — with its guillemets, because an edition&apos;s name is a name and « Supprimer Elfes ? » reads as a sentence about elves.</extracomment>
+        <source>Supprimer « %1 » ?</source>
+        <extracomment>Words::eraseSeriesQuestion() — « Supprimer « Elfes » ? » — with its guillemets, because an edition's name is a name and « Supprimer Elfes ? » reads as a sentence about elves.</extracomment>
         <translation>Delete “%1”?</translation>
     </message>
     <message>
@@ -2769,30 +3344,32 @@ Words::moreBubbles() — « 4 autres » — what is said in place of the fourth 
         <translation>%1 pages, %2</translation>
     </message>
     <message>
-        <source>Fichier&#xa0;: %1</source>
+        <source>Fichier : %1</source>
         <extracomment>Words::whichFile() — « Fichier : Elfes - Tome 23.cbz » — the name alone. `Entry.file` is « the file name alone, never a path », so the modal says the name and does not invent the place.</extracomment>
         <translation>File: %1</translation>
     </message>
     <message>
         <source>L’édition %1 de la même œuvre n’est pas touchée.</source>
-        <extracomment>Words::otherEditionUntouched() — « L&apos;édition Intégrale de la même œuvre n&apos;est pas touchée. » — said only when there is one. « Supprimer Elfes » is ambiguous the day two editions carry that name, and that is exactly the day one must not be wrong.</extracomment>
+        <extracomment>Words::otherEditionUntouched() — « L'édition Intégrale de la même œuvre n'est pas touchée. » — said only when there is one. « Supprimer Elfes » is ambiguous the day two editions carry that name, and that is exactly the day one must not be wrong.</extracomment>
         <translation>The %1 edition of the same work isn’t affected.</translation>
     </message>
     <message>
-        <source>Tapez «&#xa0;%1&#xa0;» pour confirmer</source>
-        <extracomment>Words::typeToConfirm() — « Tapez « Supprimer » pour confirmer » — the only protection that works against a reflex, and it is worth its weight on thirty files where it would be ceremony on one. The word is the button&apos;s own, so what is typed is what is pressed.</extracomment>
+        <source>Tapez « %1 » pour confirmer</source>
+        <extracomment>Words::typeToConfirm() — « Tapez « Supprimer » pour confirmer » — the only protection that works against a reflex, and it is worth its weight on thirty files where it would be ceremony on one. The word is the button's own, so what is typed is what is pressed.</extracomment>
         <translation>Type “%1” to confirm</translation>
     </message>
     <message>
         <source>Supprimer</source>
         <extracomment>Words::eraseButton() — « Supprimer » — the button that does it, and the one word on the screen painted in the alert colour.
 ----------
-Words::mayErase() — Right to delete.</extracomment>
+Words::mayErase() — Right to delete.
+----------
+Words::deleteAction() — The button that erases the personal library.</extracomment>
         <translation>Delete</translation>
     </message>
     <message>
         <source>L’envoi n’a pas abouti</source>
-        <extracomment>Words::couldNotSend() — The headline of each thing that warns. The second line is the work&apos;s own words — an import says `whatLanded` and a refusal says what the server said — so only the first line is written here, and it names what happened rather than repeating …</extracomment>
+        <extracomment>Words::couldNotSend() — The headline of each thing that warns. The second line is the work's own words — an import says `whatLanded` and a refusal says what the server said — so only the first line is written here, and it names what happened rather than repeating …</extracomment>
         <translation>The upload didn’t complete</translation>
     </message>
     <message>
@@ -2815,7 +3392,7 @@ Words::mayErase() — Right to delete.</extracomment>
         <translation>Copy saved</translation>
     </message>
     <message>
-        <source>Cet appareil est déjà relié à une bibliothèque&#xa0;: déliez-le d’abord pour en changer.</source>
+        <source>Cet appareil est déjà relié à une bibliothèque : déliez-le d’abord pour en changer.</source>
         <extracomment>Words::alreadyLinked() — « Cet appareil est déjà relié à une bibliothèque : déliez-le d’abord pour en changer. » — what a clicked link is answered when there is already a library, which it never replaces.</extracomment>
         <translation>This device is already linked to a library: unlink it first to change.</translation>
     </message>
@@ -2826,12 +3403,12 @@ Words::mayErase() — Right to delete.</extracomment>
     </message>
     <message>
         <source>ISBN copié</source>
-        <extracomment>Words::isbnCopied() — « ISBN copié » — the one bubble that answers a click rather than reports on something unseen: a copy to the clipboard changes nothing on the screen, so without it the click on the volume&apos;s ISBN looked like a click on nothing.</extracomment>
+        <extracomment>Words::isbnCopied() — « ISBN copié » — the one bubble that answers a click rather than reports on something unseen: a copy to the clipboard changes nothing on the screen, so without it the click on the volume's ISBN looked like a click on nothing.</extracomment>
         <translation>ISBN copied</translation>
     </message>
     <message>
         <source>Il manque le module d’images WebP de Qt</source>
-        <extracomment>Words::webpMissing() — « Il manque le module d’images WebP de Qt », and what to install. Said at startup when Qt cannot read WebP: every cover and every resized page is WebP, and without the plugin the desktop showed a shelf of « Format d&apos;image non supporté » …</extracomment>
+        <extracomment>Words::webpMissing() — « Il manque le module d’images WebP de Qt », and what to install. Said at startup when Qt cannot read WebP: every cover and every resized page is WebP, and without the plugin the desktop showed a shelf of « Format d'image non supporté » …</extracomment>
         <translation>The Qt WebP image module is missing</translation>
     </message>
     <message>
@@ -2926,7 +3503,7 @@ Words::mayErase() — Right to delete.</extracomment>
     </message>
     <message>
         <source>Notifications</source>
-        <extracomment>Words::notificationSettings() — « Ce qui vous prévient » and « Où les bulles apparaissent » — the two cards of the third section of the settings, and the section&apos;s own name.</extracomment>
+        <extracomment>Words::notificationSettings() — « Ce qui vous prévient » and « Où les bulles apparaissent » — the two cards of the third section of the settings, and the section's own name.</extracomment>
         <translation>Notifications</translation>
     </message>
     <message>
@@ -2979,13 +3556,13 @@ Words::chapterReplaced()</extracomment>
         <translation>Complete</translation>
     </message>
     <message>
-        <source>Export de «&#xa0;%1&#xa0;»</source>
-        <extracomment>Words::exportingNow() — « Export de « Dragon Ball » » — the bar&apos;s name for what is on its way.</extracomment>
+        <source>Export de « %1 »</source>
+        <extracomment>Words::exportingNow() — « Export de « Dragon Ball » » — the bar's name for what is on its way.</extracomment>
         <translation>Exporting “%1”</translation>
     </message>
     <message>
         <source>Export terminé</source>
-        <extracomment>Words::exportDone() — « Export terminé », and under it the folder&apos;s name and the sidecars the disk did not have.</extracomment>
+        <extracomment>Words::exportDone() — « Export terminé », and under it the folder's name and the sidecars the disk did not have.</extracomment>
         <translation>Export finished</translation>
     </message>
     <message>
@@ -2999,7 +3576,7 @@ Words::chapterReplaced()</extracomment>
         <translation>There is nothing to export here.</translation>
     </message>
     <message>
-        <source>Le serveur a donné un chemin qui sort du dossier choisi&#xa0;: %1</source>
+        <source>Le serveur a donné un chemin qui sort du dossier choisi : %1</source>
         <extracomment>Words::exportUnsafePath()</extracomment>
         <translation>The server gave a path that leaves the chosen folder: %1</translation>
     </message>
@@ -3010,22 +3587,22 @@ Words::chapterReplaced()</extracomment>
     </message>
     <message>
         <source>%1 n’a pas pu être écrit.</source>
-        <extracomment>Words::couldNotWrite() — « Tome 5.cbz n&apos;a pas pu être écrit. » — a copy that did not reach the disk. Named by the file it was going to be, because that is the only part of it the reader chose.</extracomment>
+        <extracomment>Words::couldNotWrite() — « Tome 5.cbz n'a pas pu être écrit. » — a copy that did not reach the disk. Named by the file it was going to be, because that is the only part of it the reader chose.</extracomment>
         <translation>%1 couldn’t be written.</translation>
     </message>
     <message>
         <source>Il n’y a rien à supprimer ici.</source>
-        <extracomment>Words::nothingToErase() — « Il n&apos;y a rien à supprimer ici. » — said when the modal was opened about nothing at all, which is a client fault and not a server one. It is still said rather than swallowed: a confirmation that comes up empty and does nothing is worse …</extracomment>
+        <extracomment>Words::nothingToErase() — « Il n'y a rien à supprimer ici. » — said when the modal was opened about nothing at all, which is a client fault and not a server one. It is still said rather than swallowed: a confirmation that comes up empty and does nothing is worse …</extracomment>
         <translation>There is nothing to delete here.</translation>
     </message>
     <message>
-        <source>Un fichier n’a pas pu être supprimé&#xa0;: %1</source>
-        <extracomment>Words::wouldNotGo() — « 2 fichiers n&apos;ont pas pu être supprimés : Tome 4.cbz, Tome 9.cbz » — what the server refused. Named, because « the caller is told exactly which files are still there instead of working it out from a count ».</extracomment>
+        <source>Un fichier n’a pas pu être supprimé : %1</source>
+        <extracomment>Words::wouldNotGo() — « 2 fichiers n'ont pas pu être supprimés : Tome 4.cbz, Tome 9.cbz » — what the server refused. Named, because « the caller is told exactly which files are still there instead of working it out from a count ».</extracomment>
         <translation>A file couldn’t be deleted: %1</translation>
     </message>
     <message>
-        <source>%1 fichiers n’ont pas pu être supprimés&#xa0;: %2</source>
-        <extracomment>Words::wouldNotGo() — « 2 fichiers n&apos;ont pas pu être supprimés : Tome 4.cbz, Tome 9.cbz » — what the server refused. Named, because « the caller is told exactly which files are still there instead of working it out from a count ».</extracomment>
+        <source>%1 fichiers n’ont pas pu être supprimés : %2</source>
+        <extracomment>Words::wouldNotGo() — « 2 fichiers n'ont pas pu être supprimés : Tome 4.cbz, Tome 9.cbz » — what the server refused. Named, because « the caller is told exactly which files are still there instead of working it out from a count ».</extracomment>
         <translation>%1 files couldn’t be deleted: %2</translation>
     </message>
     <message>
@@ -3034,28 +3611,28 @@ Words::chapterReplaced()</extracomment>
         <translation>here</translation>
     </message>
     <message>
-        <source>Qui lit&#xa0;?</source>
+        <source>Qui lit ?</source>
         <extracomment>Words::whoReads() — « Qui lit ? » — the question, and the name of the screen that asks it.</extracomment>
         <translation>Who’s reading?</translation>
     </message>
     <message>
         <source>Ce code n’est pas le bon.</source>
-        <extracomment>Words::wrongCode() — « Ce code n’est pas le bon. » — said by every route that takes the code, and not the server&apos;s own « code », which `keyRefused` would turn into a sentence about the key.</extracomment>
+        <extracomment>Words::wrongCode() — « Ce code n’est pas le bon. » — said by every route that takes the code, and not the server's own « code », which `keyRefused` would turn into a sentence about the key.</extracomment>
         <translation>That code is wrong.</translation>
     </message>
     <message>
         <source>Principal</source>
-        <extracomment>Words::profileNote() — What stands under a profile&apos;s name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.</extracomment>
+        <extracomment>Words::profileNote() — What stands under a profile's name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.</extracomment>
         <translation>Main</translation>
     </message>
     <message>
         <source>Jusqu’à %1</source>
-        <extracomment>Words::profileNote() — What stands under a profile&apos;s name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.</extracomment>
+        <extracomment>Words::profileNote() — What stands under a profile's name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.</extracomment>
         <translation>Up to %1</translation>
     </message>
     <message>
         <source>Restreint</source>
-        <extracomment>Words::profileNote() — What stands under a profile&apos;s name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.
+        <extracomment>Words::profileNote() — What stands under a profile's name in a list: « Principal » for the first, nothing for a reader, « Jusqu’à 12 ans » for a restricted profile, and a plain « Restreint » when that profile is of a kind this client was not taught or has no age.
 ----------
 Words::restrictedRole() — The second role.</extracomment>
         <translation>Restricted</translation>
@@ -3115,7 +3692,7 @@ Words::seriesNewChip()</extracomment>
         <translation>Adding a profile is protected by the code.</translation>
     </message>
     <message>
-        <source>Code oublié&#xa0;?</source>
+        <source>Code oublié ?</source>
         <extracomment>Words::forgotCode() — The link under the code field.</extracomment>
         <translation>Forgot the code?</translation>
     </message>
@@ -3200,7 +3777,7 @@ Words::seriesChangedChip()</extracomment>
         <translation>Your recovery code</translation>
     </message>
     <message>
-        <source>Notez-le et gardez-le à part, pas sur cet appareil&#xa0;: il ne sera plus montré. Si vous oubliez le code, il permet d’en choisir un nouveau, depuis n’importe quel appareil.</source>
+        <source>Notez-le et gardez-le à part, pas sur cet appareil : il ne sera plus montré. Si vous oubliez le code, il permet d’en choisir un nouveau, depuis n’importe quel appareil.</source>
         <extracomment>Words::recoveryExplained() — What the window says under it: write it down, keep it apart, it is not shown again, and what it is for.</extracomment>
         <translation>Write it down and keep it apart, not on this device: it won’t be shown again. If you forget the code, it lets you choose a new one, from any device.</translation>
     </message>
@@ -3226,7 +3803,7 @@ Words::seriesChangedChip()</extracomment>
     </message>
     <message>
         <source>Entrez votre code de secours, puis choisissez un nouveau code.</source>
-        <extracomment>Words::recoverExplained() — In the window of a forgotten code: what to type, and the two fields&apos; placeholders.</extracomment>
+        <extracomment>Words::recoverExplained() — In the window of a forgotten code: what to type, and the two fields' placeholders.</extracomment>
         <translation>Enter your recovery code, then choose a new code.</translation>
     </message>
     <message>
@@ -3241,7 +3818,7 @@ Words::seriesChangedChip()</extracomment>
     </message>
     <message>
         <source>Code actuel</source>
-        <extracomment>Words::currentCode() — « Code actuel » — the field that proves the code is known before it is changed or taken off, and the sentence under it. The principal&apos;s profile proves nothing of the kind: a device that keeps the principal opens on it with no code.</extracomment>
+        <extracomment>Words::currentCode() — « Code actuel » — the field that proves the code is known before it is changed or taken off, and the sentence under it. The principal's profile proves nothing of the kind: a device that keeps the principal opens on it with no code.</extracomment>
         <translation>Current code</translation>
     </message>
     <message>
@@ -3260,18 +3837,18 @@ Words::seriesChangedChip()</extracomment>
         <translation>That recovery code is wrong.</translation>
     </message>
     <message>
-        <source>Pas de code de secours&#xa0;? Il ne reste que le serveur, avec cette commande&#xa0;:</source>
+        <source>Pas de code de secours ? Il ne reste que le serveur, avec cette commande :</source>
         <extracomment>Words::noRecoveryCommand() — Under the fields: no recovery code, so the terminal is the way, with the command below.</extracomment>
         <translation>No recovery code? Only the server is left, with this command:</translation>
     </message>
     <message>
         <source>Le code</source>
-        <extracomment>Words::codeFirst() — Label of the confirmation field. The placeholder of the first code field, as « Une seconde fois » is the second&apos;s: a field left blank beside one that says what it wants read as the one that was forgotten.</extracomment>
+        <extracomment>Words::codeFirst() — Label of the confirmation field. The placeholder of the first code field, as « Une seconde fois » is the second's: a field left blank beside one that says what it wants read as the one that was forgotten.</extracomment>
         <translation>The code</translation>
     </message>
     <message>
         <source>Une seconde fois</source>
-        <extracomment>Words::codeAgain() — The second code field&apos;s placeholder.</extracomment>
+        <extracomment>Words::codeAgain() — The second code field's placeholder.</extracomment>
         <translation>Once more</translation>
     </message>
     <message>
@@ -3295,12 +3872,12 @@ Words::seriesChangedChip()</extracomment>
         <translation>Also to return to your profile</translation>
     </message>
     <message>
-        <source>C’est le profil principal&#xa0;: vous gérez les autres profils, les appareils et la bibliothèque.</source>
-        <extracomment>Words::principalExplained() — Shown on the principal profile&apos;s form, where there are no rights to tick.</extracomment>
+        <source>C’est le profil principal : vous gérez les autres profils, les appareils et la bibliothèque.</source>
+        <extracomment>Words::principalExplained() — Shown on the principal profile's form, where there are no rights to tick.</extracomment>
         <translation>This is the main profile: you manage the other profiles, the devices and the library.</translation>
     </message>
     <message>
-        <source>Le seul code de Leaf, de 4 à 8 caractères. Facultatif tant qu’aucun profil n’est restreint&#xa0;; il devient obligatoire avec le premier.</source>
+        <source>Le seul code de Leaf, de 4 à 8 caractères. Facultatif tant qu’aucun profil n’est restreint ; il devient obligatoire avec le premier.</source>
         <extracomment>Words::codeHintFree() — Under the code block while no profile is restricted.</extracomment>
         <translation>Leaf’s only code, 4 to 8 characters. Optional as long as no profile is restricted; it becomes required with the first one.</translation>
     </message>
@@ -3341,8 +3918,321 @@ Words::seriesChangedChip()</extracomment>
     </message>
     <message>
         <source>Supprimer %1</source>
-        <extracomment>Words::eraseProfileButton() — The confirmation&apos;s button: « Supprimer Inès ». The name again, so that the button that cannot be undone says on whom.</extracomment>
+        <extracomment>Words::eraseProfileButton() — The confirmation's button: « Supprimer Inès ». The name again, so that the button that cannot be undone says on whom.</extracomment>
         <translation>Delete %1</translation>
+    </message>
+    <message>
+        <source>Système (%1)</source>
+        <extracomment>Words::languageOfTheSystem() — « Système (English) » — the first choice of the language list: follow the system, and say which language that is, written in that language. %1 is its own name, which is never translated.</extracomment>
+        <translation>System (%1)</translation>
+    </message>
+    <message>
+        <source>Prend effet au prochain démarrage.</source>
+        <extracomment>Words::languageTakesEffectAtNextStart() — Under the language list, once a language has been chosen: the sentences already drawn are not rewritten, so it applies when Leaf is started again.</extracomment>
+        <translation>Takes effect the next time Leaf starts.</translation>
+    </message>
+    <message>
+        <source>Langue imposée par LEAF_LANGUAGE : ce choix n’agit pas tant qu’elle est définie.</source>
+        <extracomment>Words::languageImposed() — Under the language list when the environment variable LEAF_LANGUAGE is set, which wins over the list: the list is shown as it stands and says that it does not act.</extracomment>
+        <translation>Language set by LEAF_LANGUAGE: this choice has no effect while it is set.</translation>
+    </message>
+    <message>
+        <source>La bibliothèque est fermée.</source>
+        <extracomment>Words::libraryClosed() — Said in place of an answer when a request that reads a library is not sent because the library is closed (sealed and not yet opened).</extracomment>
+        <translation>The library is closed.</translation>
+    </message>
+    <message>
+        <source>La bibliothèque s’ouvre. Un instant.</source>
+        <extracomment>Words::libraryOpening() — Said in place of an answer when a request that reads the common library is not sent because the server is still building its index.</extracomment>
+        <translation>The library is opening. One moment.</translation>
+    </message>
+    <message>
+        <source>Ce mot de passe n’est pas le bon.</source>
+        <extracomment>Words::wrongPassword() — Under the password field of the personal library when the server refused it.</extracomment>
+        <translation>That password is wrong.</translation>
+    </message>
+    <message>
+        <source>Ce n’est pas une clé de secours : elle compte treize groupes de quatre caractères.</source>
+        <extracomment>Words::notARecoveryKey() — Under a recovery key field when what was typed cannot be a key at all: nothing is sent to the server.</extracomment>
+        <translation>That isn’t a recovery key: it has thirteen groups of four characters.</translation>
+    </message>
+    <message>
+        <source>Cette clé n’ouvre pas cette bibliothèque.</source>
+        <extracomment>Words::recoveryKeyRefused() — Under a recovery key field when the server did not accept it for this library.</extracomment>
+        <translation>This key doesn’t open this library.</translation>
+    </message>
+    <message>
+        <source>Vous avez déjà une bibliothèque perso.</source>
+        <extracomment>Words::alreadyHasAPersonalLibrary() — The server refused to make a second personal library for the same profile.</extracomment>
+        <translation>You already have a personal library.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Trop d’essais ratés. Réessayez dans %n seconde(s).</source>
+        <extracomment>Words::tryAgainIn() — Under a field the server has put a brake on after wrong guesses. %n is the seconds left, counted down.</extracomment>
+        <translation>
+            <numerusform>Too many failed attempts. Try again in %n second.</numerusform>
+            <numerusform>Too many failed attempts. Try again in %n seconds.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>La bibliothèque commune est fermée</source>
+        <extracomment>Words::sealedTitle() — The title of the page that stands in place of the common library while it is sealed and closed.</extracomment>
+        <translation>The shared library is closed</translation>
+    </message>
+    <message>
+        <source>Saisissez la clé de secours pour l’ouvrir. Ensuite, cet appareil l’ouvrira seul.</source>
+        <extracomment>Words::sealedForThePrincipal() — Under the title, to the principal, who can open the common library with its recovery key.</extracomment>
+        <translation>Enter the recovery key to open it. After that, this device will open it on its own.</translation>
+    </message>
+    <message>
+        <source>Le principal doit l’ouvrir avec la clé de secours. Elle apparaîtra ici dès qu’elle sera ouverte.</source>
+        <extracomment>Words::sealedForAReader() — Under the title, to a profile that cannot open the common library: nothing to type, only to wait for the principal.</extracomment>
+        <translation>The main profile has to open it with the recovery key. It will appear here as soon as it’s open.</translation>
+    </message>
+    <message>
+        <source>Clé de secours</source>
+        <extracomment>Words::recoveryKeyField() — The label of the field where the recovery key is typed.</extracomment>
+        <translation>Recovery key</translation>
+    </message>
+    <message>
+        <source>7KM2-Q9X4-TW6Z-3DNC-…</source>
+        <extracomment>Words::recoveryKeyHint() — The example shown in the empty recovery key field: groups of four letters and digits.</extracomment>
+        <translation>7KM2-Q9X4-TW6Z-3DNC-…</translation>
+    </message>
+    <message>
+        <source>Ouvrir</source>
+        <extracomment>Words::openTheLibrary() — The button that sends the recovery key and opens the common library.</extracomment>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <source>Ouverture…</source>
+        <extracomment>Words::openingTitle() — The title of the page shown while the server builds the index of the common library.</extracomment>
+        <translation>Opening…</translation>
+    </message>
+    <message>
+        <source>La bibliothèque commune se prépare. Cela peut prendre une quinzaine de secondes pour une grande bibliothèque.</source>
+        <extracomment>Words::openingBody() — Under « Ouverture… »: what is happening and how long it may take.</extracomment>
+        <translation>The shared library is getting ready. This can take about fifteen seconds for a large library.</translation>
+    </message>
+    <message>
+        <source>Ma bibliothèque perso</source>
+        <extracomment>Words::personalLabel() — The name of the personal library: the settings card, the lock button's accessible name.</extracomment>
+        <translation>My personal library</translation>
+    </message>
+    <message>
+        <source>Ma bibliothèque perso (Ctrl+Maj+L)</source>
+        <extracomment>Words::personalTip() — The tooltip of the bar's padlock: the personal library and the keys that open or leave it.</extracomment>
+        <translation>My personal library (Ctrl+Shift+L)</translation>
+    </message>
+    <message>
+        <source>Ouvrir votre bibliothèque perso</source>
+        <extracomment>Words::personalPasswordTitle() — Title of the window that asks the password of the personal library.</extracomment>
+        <translation>Open your personal library</translation>
+    </message>
+    <message>
+        <source>Saisissez votre mot de passe. La bibliothèque se verrouille seule après 30 minutes d’inactivité.</source>
+        <extracomment>Words::personalPasswordBody() — What the password window says under its title.</extracomment>
+        <translation>Enter your password. The library locks itself after 30 minutes of inactivity.</translation>
+    </message>
+    <message>
+        <source>Mot de passe</source>
+        <extracomment>Words::passwordField() — Label of a password field.</extracomment>
+        <translation>Password</translation>
+    </message>
+    <message>
+        <source>Confirmer le mot de passe</source>
+        <extracomment>Words::passwordAgainField() — Label of the field where the new password is typed a second time.</extracomment>
+        <translation>Confirm password</translation>
+    </message>
+    <message>
+        <source>Les deux mots de passe ne sont pas identiques.</source>
+        <extracomment>Words::passwordsDiffer() — Said under the fields when the two passwords typed differ.</extracomment>
+        <translation>The two passwords don’t match.</translation>
+    </message>
+    <message>
+        <source>Mot de passe oublié ?</source>
+        <extracomment>Words::forgotPassword() — The link to the recovery window, under the password field.</extracomment>
+        <translation>Forgot your password?</translation>
+    </message>
+    <message>
+        <source>Créer votre bibliothèque perso</source>
+        <extracomment>Words::createTitle() — Title of the window that creates the personal library.</extracomment>
+        <translation>Create your personal library</translation>
+    </message>
+    <message>
+        <source>Elle est chiffrée et reste invisible des autres profils. Choisissez un mot de passe et une couleur.</source>
+        <extracomment>Words::createBody() — What the creation window says under its title.</extracomment>
+        <translation>It’s encrypted and stays invisible to other profiles. Choose a password and a color.</translation>
+    </message>
+    <message>
+        <source>Créer</source>
+        <extracomment>Words::createAction() — The button that creates the personal library.</extracomment>
+        <translation>Create</translation>
+    </message>
+    <message>
+        <source>Votre clé de secours</source>
+        <extracomment>Words::keyTitle() — Title of the window that shows the recovery key, once.</extracomment>
+        <translation>Your recovery key</translation>
+    </message>
+    <message>
+        <source>Notez-la maintenant : elle ne sera plus affichée. Sans elle, un mot de passe oublié ne peut pas être remplacé.</source>
+        <extracomment>Words::keyBody() — What the recovery key window says: shown once, and the only way back from a forgotten password.</extracomment>
+        <translation>Write it down now: it won’t be shown again. Without it, a forgotten password can’t be replaced.</translation>
+    </message>
+    <message>
+        <source>Je l’ai notée</source>
+        <extracomment>Words::keyNoted() — The box that must be ticked before the recovery key window can be closed.</extracomment>
+        <translation>I’ve written it down</translation>
+    </message>
+    <message>
+        <source>Retrouver l’accès</source>
+        <extracomment>Words::recoverTitle() — Title of the window that replaces a forgotten password with the recovery key.</extracomment>
+        <translation>Regain access</translation>
+    </message>
+    <message>
+        <source>Saisissez la clé de secours de votre bibliothèque perso, puis choisissez un nouveau mot de passe.</source>
+        <extracomment>Words::recoverBody() — What the recovery window says under its title.</extracomment>
+        <translation>Enter the recovery key of your personal library, then choose a new password.</translation>
+    </message>
+    <message>
+        <source>Nouveau mot de passe</source>
+        <extracomment>Words::newPasswordField() — Label of the field for the password that replaces the old one.</extracomment>
+        <translation>New password</translation>
+    </message>
+    <message>
+        <source>Mot de passe actuel</source>
+        <extracomment>Words::currentPasswordField() — Label of the field for the password in force.</extracomment>
+        <translation>Current password</translation>
+    </message>
+    <message>
+        <source>Changer le mot de passe</source>
+        <extracomment>Words::changePasswordTitle() — Title of the window and the command that change the password of the personal library.</extracomment>
+        <translation>Change password</translation>
+    </message>
+    <message>
+        <source>Changer</source>
+        <extracomment>Words::changeAction() — The button that changes the password.</extracomment>
+        <translation>Change</translation>
+    </message>
+    <message>
+        <source>Supprimer votre bibliothèque perso ?</source>
+        <extracomment>Words::deleteTitle() — Title of the confirmation before the personal library is erased.</extracomment>
+        <translation>Delete your personal library?</translation>
+    </message>
+    <message>
+        <source>Tout ce qu’elle contient sera effacé, sans retour possible.</source>
+        <extracomment>Words::deleteBody() — What erasing the personal library does.</extracomment>
+        <translation>Everything in it will be erased, and this can’t be undone.</translation>
+    </message>
+    <message>
+        <source>Supprimer ma bibliothèque perso</source>
+        <extracomment>Words::deletePersonal() — The settings command that asks to erase the personal library.</extracomment>
+        <translation>Delete my personal library</translation>
+    </message>
+    <message>
+        <source>Créer ma bibliothèque perso</source>
+        <extracomment>Words::createPersonal() — The settings command that creates the personal library.</extracomment>
+        <translation>Create my personal library</translation>
+    </message>
+    <message>
+        <source>Ouverte</source>
+        <extracomment>Words::stateOpen() — The personal library is open.</extracomment>
+        <translation>Open</translation>
+    </message>
+    <message>
+        <source>Verrouillée</source>
+        <extracomment>Words::stateLocked() — The personal library is locked.</extracomment>
+        <translation>Locked</translation>
+    </message>
+    <message>
+        <source>Pas encore créée</source>
+        <extracomment>Words::stateAbsent() — The personal library does not exist yet.</extracomment>
+        <translation>Not created yet</translation>
+    </message>
+    <message>
+        <source>Se verrouille seule après 30 minutes d’inactivité.</source>
+        <extracomment>Words::lockAfterIdle() — What the settings say about the idle lock of the personal library.</extracomment>
+        <translation>Locks itself after 30 minutes of inactivity.</translation>
+    </message>
+    <message>
+        <source>Verrouiller maintenant</source>
+        <extracomment>Words::lockNow() — The settings command that locks the personal library.</extracomment>
+        <translation>Lock now</translation>
+    </message>
+    <message>
+        <source>Changer de profil ?</source>
+        <extracomment>Words::leaveTitle() — Title of the confirmation asked in the personal library before another profile reads.</extracomment>
+        <translation>Switch profile?</translation>
+    </message>
+    <message>
+        <source>Votre bibliothèque perso va être verrouillée avant de changer de profil.</source>
+        <extracomment>Words::leaveBody() — What changing profile does to an open personal library.</extracomment>
+        <translation>Your personal library will be locked before you switch profile.</translation>
+    </message>
+    <message>
+        <source>Rester</source>
+        <extracomment>Words::leaveStay() — The button that stays in the personal library.</extracomment>
+        <translation>Stay</translation>
+    </message>
+    <message>
+        <source>Changer de profil</source>
+        <extracomment>Words::leaveGo() — The button that locks the personal library and asks who reads.</extracomment>
+        <translation>Switch profile</translation>
+    </message>
+    <message>
+        <source>Bibliothèque commune</source>
+        <extracomment>Words::importIntoCommon() — The pill of the import window when it files into the common library.</extracomment>
+        <translation>Shared library</translation>
+    </message>
+    <message>
+        <source>Bibliothèque perso</source>
+        <extracomment>Words::importIntoPersonal() — The pill of the import window when it files into the personal library.</extracomment>
+        <translation>Personal library</translation>
+    </message>
+    <message>
+        <source>Votre bibliothèque perso est vide</source>
+        <extracomment>Words::emptyPersonalTitle() — Title of the home of a personal library with nothing in it.</extracomment>
+        <translation>Your personal library is empty</translation>
+    </message>
+    <message>
+        <source>Importez vos premiers tomes pour les retrouver ici.</source>
+        <extracomment>Words::emptyPersonalBody() — What the empty personal home says under its title.</extracomment>
+        <translation>Import your first volumes to find them here.</translation>
+    </message>
+    <message>
+        <source>Importer des fichiers</source>
+        <extracomment>Words::emptyPersonalAction() — The button of the empty personal home.</extracomment>
+        <translation>Import files</translation>
+    </message>
+    <message>
+        <source>Bibliothèque perso créée</source>
+        <extracomment>Words::personalCreated() — Headline of the bubble that follows the creation of the personal library.</extracomment>
+        <translation>Personal library created</translation>
+    </message>
+    <message>
+        <source>Elle est ouverte et se verrouillera seule après 30 minutes d’inactivité.</source>
+        <extracomment>Words::personalCreatedDetail() — Detail of the bubble that follows the creation of the personal library.</extracomment>
+        <translation>It’s open and will lock itself after 30 minutes of inactivity.</translation>
+    </message>
+    <message>
+        <source>Bibliothèque perso verrouillée</source>
+        <extracomment>Words::personalLockedIdle() — Headline of the bubble said when the server locked the personal library for inactivity.</extracomment>
+        <translation>Personal library locked</translation>
+    </message>
+    <message>
+        <source>Après 30 minutes d’inactivité.</source>
+        <extracomment>Words::personalLockedIdleDetail() — Detail of the idle-lock bubble.</extracomment>
+        <translation>After 30 minutes of inactivity.</translation>
+    </message>
+    <message>
+        <source>Rouvrir</source>
+        <extracomment>Words::reopen() — The one thing the idle-lock bubble offers: ask the password again.</extracomment>
+        <translation>Reopen</translation>
+    </message>
+    <message>
+        <source>Ouvrir ou quitter la bibliothèque perso</source>
+        <extracomment>Words::personalShortcut() — What the shortcut Ctrl+Maj+L does, in the guide of commands.</extracomment>
+        <translation>Open or leave the personal library</translation>
     </message>
     <message>
         <source>Les lectures en cours et les préférences de ce profil seront effacées.</source>
@@ -3356,18 +4246,18 @@ Words::seriesChangedChip()</extracomment>
     </message>
     <message>
         <source>Ajouter %1</source>
-        <extracomment>Words::addProfileButton() — The form&apos;s button when it creates: « Ajouter Inès », or « Ajouter » before a name is typed.</extracomment>
+        <extracomment>Words::addProfileButton() — The form's button when it creates: « Ajouter Inès », or « Ajouter » before a name is typed.</extracomment>
         <translation>Add %1</translation>
     </message>
     <message>
         <source>Enregistrer</source>
         <extracomment>Words::editing() — button that saves the form.
 ----------
-Words::saveProfile() — The form&apos;s button when it changes a profile that exists.</extracomment>
+Words::saveProfile() — The form's button when it changes a profile that exists.</extracomment>
         <translation>Save</translation>
     </message>
     <message>
-        <source>%1&#xa0;: %2</source>
+        <source>%1 : %2</source>
         <extracomment>Words::chapterName() — A chapter named by its label and its title: « Chap. 13 : Le réveil ». %1 is the label, %2 the title.
 ----------
 Words::labelled() — A label, a colon and its value, with a non-breaking space before the colon: « Dernier scan : 12 mars 2026 ». %1 is the label, %2 the value.
@@ -3378,7 +4268,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>%1: %2</translation>
     </message>
     <message>
-        <source>Vouliez-vous dire %1&#xa0;?</source>
+        <source>Vouliez-vous dire %1 ?</source>
         <extracomment>Words::didYouMean() — « Vouliez-vous dire Tsugumi Ōba ? » — the approximate guess, and only when the search found nothing at all. A guess shown like an exact hit costs more trust than finding nothing, so it is phrased as a question, with the space French puts …</extracomment>
         <translation>Did you mean %1?</translation>
     </message>
@@ -3403,22 +4293,22 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>Chapter %1 finished</translation>
     </message>
     <message>
-        <source>%1&#xa0;· page %2</source>
+        <source>%1 · page %2</source>
         <translation>%1 · page %2</translation>
     </message>
     <message>
-        <source>&#xa0;: %1</source>
+        <source> : %1</source>
         <extracomment>Words::readerBesideLabel() — The title drawn right after the label of a chapter, introduced by the colon: « : Le réveil ». %1 is the title.</extracomment>
         <translation>: %1</translation>
     </message>
     <message>
-        <source>%1&#x202f;%</source>
+        <source>%1 %</source>
         <extracomment>Words::readerZoom() — The zoom level of the reader: « 150 % ». %1 is the number; the space before the sign is a narrow non-breaking one, and the language writes it, or not, as it writes percentages.</extracomment>
         <translation>%1%</translation>
     </message>
     <message>
-        <source>sur&#xa0;%1</source>
-        <extracomment>Words::readerAmong() — « sur 187 », after the page the reader is on, in the bar&apos;s caption. %1 is the number of pages.</extracomment>
+        <source>sur %1</source>
+        <extracomment>Words::readerAmong() — « sur 187 », after the page the reader is on, in the bar's caption. %1 is the number of pages.</extracomment>
         <translation>of %1</translation>
     </message>
     <message>
@@ -3447,7 +4337,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>Search or create, Enter to add</translation>
     </message>
     <message>
-        <source>Créer «&#xa0;%1&#xa0;»</source>
+        <source>Créer « %1 »</source>
         <extracomment>Words::editing() — option offered under a list field to create a new value; %1 is what was typed, between quotation marks.</extracomment>
         <translation>Create “%1”</translation>
     </message>
@@ -3543,7 +4433,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
     </message>
     <message>
         <source>Choisir un tome…</source>
-        <extracomment>Words::editing() — menu item: pick which volume&apos;s cover stands for the series.</extracomment>
+        <extracomment>Words::editing() — menu item: pick which volume's cover stands for the series.</extracomment>
         <translation>Choose a volume…</translation>
     </message>
     <message>
@@ -3632,7 +4522,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>Not specified</translation>
     </message>
     <message>
-        <source>Le fichier sera réécrit&#xa0;: l’archive est modifiée sur le disque.</source>
+        <source>Le fichier sera réécrit : l’archive est modifiée sur le disque.</source>
         <extracomment>Words::editing() — note by the Save button: saving rewrites the archive file on the disk.</extracomment>
         <translation>The file will be rewritten: the archive is modified on disk.</translation>
     </message>
@@ -3647,80 +4537,80 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>This summary is the work’s, shared by all its editions.</translation>
     </message>
     <message>
-        <source>page %1&#xa0;/&#xa0;%2</source>
-        <extracomment>Words::readerReadAt() — « page 47 / 190 », or « terminé » for a volume read to its end and not opened since. Words::readerReadAt() — Where a volume stands in the reader&apos;s panel: « page 12 / 187 ». %1 is the page, %2 the number of pages.</extracomment>
+        <source>page %1 / %2</source>
+        <extracomment>Words::readerReadAt() — « page 47 / 190 », or « terminé » for a volume read to its end and not opened since. Words::readerReadAt() — Where a volume stands in the reader's panel: « page 12 / 187 ». %1 is the page, %2 the number of pages.</extracomment>
         <translation>page %1 / %2</translation>
     </message>
     <message>
-        <source>p.&#xa0;%1</source>
-        <extracomment>Words::readerChapterPage() — The page a chapter starts on, in the reader&apos;s panel: « p. 34 ». %1 is the page.</extracomment>
+        <source>p. %1</source>
+        <extracomment>Words::readerChapterPage() — The page a chapter starts on, in the reader's panel: « p. 34 ». %1 is the page.</extracomment>
         <translation>p. %1</translation>
     </message>
     <message>
-        <source>La série ne déclare rien&#xa0;: %1 par défaut. Ce que vous choisissez ici ne vaut que pour cette série, mais sur tous vos appareils.</source>
+        <source>La série ne déclare rien : %1 par défaut. Ce que vous choisissez ici ne vaut que pour cette série, mais sur tous vos appareils.</source>
         <extracomment>Words::readerDeclares() — « La série déclare : **droite → gauche**. Ce que vous choisissez ici ne vaut que pour cette série, mais sur tous vos appareils. » The bold is `&lt;b&gt;…&lt;/b&gt;` for a `Text` in styled-text format, so the emphasis is decided here with the words and …</extracomment>
         <translation>The series declares nothing: %1 by default. What you choose here applies only to this series, but on all your devices.</translation>
     </message>
     <message>
-        <source>gauche&#xa0;→&#xa0;droite</source>
+        <source>gauche → droite</source>
         <translation>left → right</translation>
     </message>
     <message>
-        <source>droite&#xa0;→&#xa0;gauche</source>
-        <extracomment>Words::readerDeclares() — The direction a series&apos; files declare, as a path between two edges: « droite → gauche ». Shown in bold inside the sentence, so no markup here.</extracomment>
+        <source>droite → gauche</source>
+        <extracomment>Words::readerDeclares() — The direction a series' files declare, as a path between two edges: « droite → gauche ». Shown in bold inside the sentence, so no markup here.</extracomment>
         <translation>right → left</translation>
     </message>
     <message>
-        <source>haut&#xa0;→&#xa0;bas</source>
+        <source>haut → bas</source>
         <translation>top → bottom</translation>
     </message>
     <message>
-        <source>La série déclare&#xa0;: %1. Ce que vous choisissez ici ne vaut que pour cette série, mais sur tous vos appareils.</source>
+        <source>La série déclare : %1. Ce que vous choisissez ici ne vaut que pour cette série, mais sur tous vos appareils.</source>
         <extracomment>Words::readerDeclares() — « La série déclare : droite → gauche. Ce que vous choisissez ici ne vaut que pour cette série, mais sur tous vos appareils. » %1 is the direction, in bold (`&lt;b&gt;…&lt;/b&gt;`, for a `Text` in styled-text format).</extracomment>
         <translation>The series declares: %1. What you choose here applies only to this series, but on all your devices.</translation>
     </message>
     <message>
-        <source>Leaf n’a pas pu s’installer&#xa0;: il n’y a rien à afficher.</source>
-        <extracomment>Words::notSetUp() — What the shelf says when Leaf could not set itself up: « Leaf n’a pas pu s’installer : il n’y a rien à afficher. » One sentence for each screen that can be asking, since the verb at the end is the screen&apos;s.</extracomment>
+        <source>Leaf n’a pas pu s’installer : il n’y a rien à afficher.</source>
+        <extracomment>Words::notSetUp() — What the shelf says when Leaf could not set itself up: « Leaf n’a pas pu s’installer : il n’y a rien à afficher. » One sentence for each screen that can be asking, since the verb at the end is the screen's.</extracomment>
         <translation>Leaf couldn’t set itself up: there is nothing to display.</translation>
     </message>
     <message>
-        <source>Leaf n’a pas pu s’installer&#xa0;: il n’y a rien à rechercher.</source>
+        <source>Leaf n’a pas pu s’installer : il n’y a rien à rechercher.</source>
         <extracomment>Words::notSetUp() — The same sentence for the search: « … il n’y a rien à rechercher. »</extracomment>
         <translation>Leaf couldn’t set itself up: there is nothing to search.</translation>
     </message>
     <message>
-        <source>Leaf n’a pas pu s’installer&#xa0;: il n’y a rien à filtrer.</source>
+        <source>Leaf n’a pas pu s’installer : il n’y a rien à filtrer.</source>
         <extracomment>Words::notSetUp() — The same sentence for the filters: « … il n’y a rien à filtrer. »</extracomment>
         <translation>Leaf couldn’t set itself up: there is nothing to filter.</translation>
     </message>
     <message>
-        <source>Leaf n’a pas pu s’installer&#xa0;: il n’y a rien à reprendre.</source>
+        <source>Leaf n’a pas pu s’installer : il n’y a rien à reprendre.</source>
         <extracomment>Words::notSetUp() — The same sentence for the « continue reading » band: « … il n’y a rien à reprendre. »</extracomment>
         <translation>Leaf couldn’t set itself up: there is nothing to resume.</translation>
     </message>
     <message>
-        <source>Leaf n’a pas pu s’installer&#xa0;: il n’y a rien à demander.</source>
+        <source>Leaf n’a pas pu s’installer : il n’y a rien à demander.</source>
         <extracomment>Words::notSetUp() — The same sentence for what asks the server for its state: « … il n’y a rien à demander. »</extracomment>
         <translation>Leaf couldn’t set itself up: there is nothing to ask.</translation>
     </message>
     <message>
-        <source>Leaf n’a pas pu s’installer&#xa0;: il n’y a rien à lire.</source>
+        <source>Leaf n’a pas pu s’installer : il n’y a rien à lire.</source>
         <extracomment>Words::notSetUp() — The same sentence for the reader: « … il n’y a rien à lire. »</extracomment>
         <translation>Leaf couldn’t set itself up: there is nothing to read.</translation>
     </message>
     <message>
-        <source>Leaf n’a pas compris la réponse du serveur&#xa0;: %1 dans «&#xa0;%2&#xa0;». Le serveur et l’application ne sont sans doute pas de la même version&#xa0;: mettez le serveur à jour, puis réessayez. Rien ne se corrige dans cette fiche.</source>
-        <extracomment>Words::answerNotUnderstood() — The whole message when a part of the server&apos;s answer is missing or wrong. %1 is what is wrong (« il manque « present » »), %2 the part of the answer it was found in; both stay between quotation marks for whoever has to look for them in the code.</extracomment>
+        <source>Leaf n’a pas compris la réponse du serveur : %1 dans « %2 ». Le serveur et l’application ne sont sans doute pas de la même version : mettez le serveur à jour, puis réessayez. Rien ne se corrige dans cette fiche.</source>
+        <extracomment>Words::answerNotUnderstood() — The whole message when a part of the server's answer is missing or wrong. %1 is what is wrong (« il manque « present » »), %2 the part of the answer it was found in; both stay between quotation marks for whoever has to look for them in the code.</extracomment>
         <translation>Leaf didn’t understand the server’s response: %1 in “%2”. The server and the app are probably not the same version: update the server, then try again. Nothing can be fixed from this page.</translation>
     </message>
     <message>
-        <source>La clé a été refusée&#xa0;: %1</source>
-        <extracomment>Words::keyRefused() — « La clé a été refusée : &lt;ce que le serveur a dit&gt; ». %1 is the server&apos;s own sentence.</extracomment>
+        <source>La clé a été refusée : %1</source>
+        <extracomment>Words::keyRefused() — « La clé a été refusée : &lt;ce que le serveur a dit&gt; ». %1 is the server's own sentence.</extracomment>
         <translation>The key was refused: %1</translation>
     </message>
     <message>
-        <source>Le serveur a répondu %1&#xa0;: %2</source>
+        <source>Le serveur a répondu %1 : %2</source>
         <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
         <translation>The server answered %1: %2</translation>
     </message>
@@ -3748,7 +4638,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>Prêt à envoyer&#xa0;: %n tome(s)</source>
+        <source>Prêt à envoyer : %n tome(s)</source>
         <extracomment>Words::recapTitle() — The third step, « Envoyer »: what is about to travel, said once at the top and then line by line, and the same frame once a line has gone. Volumes, which is what a reader counts: the archives are what a folder holds that is sent. Words::recapTitle() — Title of the recap before sending: « Prêt à envoyer : 12 tomes ». %n is the number of volumes.</extracomment>
         <translation>
             <numerusform>Ready to send: %n volume</numerusform>
@@ -3764,7 +4654,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>Envoi en cours&#xa0;: %n tome(s) sur %1</source>
+        <source>Envoi en cours : %n tome(s) sur %1</source>
         <extracomment>Words::sendingTitle() — « Envoi en cours : 69 tomes sur 79 » and « 3,1 Gio sur 7,5 Gio » — the banner once a line has gone. Words::sendingTitle() — Title while the import uploads: « Envoi en cours : 4 tomes sur 12 ». %n is the volumes done, %1 the volumes in all.</extracomment>
         <translation>
             <numerusform>Sending: %n of %1 volumes</numerusform>
@@ -3772,7 +4662,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>Envoi terminé&#xa0;: %n tome(s)</source>
+        <source>Envoi terminé : %n tome(s)</source>
         <extracomment>Words::sentTitle() — « Envoi terminé : 79 tomes », or « Envoi interrompu : 69 tomes sur 79 » when a line did not arrive.</extracomment>
         <translation>
             <numerusform>Upload finished: %n volume</numerusform>
@@ -3780,7 +4670,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>Envoi interrompu&#xa0;: %n tome(s) sur %1</source>
+        <source>Envoi interrompu : %n tome(s) sur %1</source>
         <extracomment>Words::sentTitle() — « Envoi terminé : 79 tomes », or « Envoi interrompu : 69 tomes sur 79 » when a line did not arrive. Words::sentTitle() — Title of an upload that stopped before the end: « Envoi interrompu : 4 tomes sur 12 ». %n is the volumes done, %1 the volumes in all.</extracomment>
         <translation>
             <numerusform>Upload interrupted: %n of %1 volumes</numerusform>
@@ -3801,7 +4691,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>%1 sent</translation>
     </message>
     <message>
-        <source>%1&#xa0;%</source>
+        <source>%1 %</source>
         <extracomment>Words::percentSent() — How much of an upload is done: « 42 % ». %1 is the number; the space before the sign is a non-breaking one, and the language writes it, or not, as it writes percentages.</extracomment>
         <translation>%1%</translation>
     </message>
@@ -3816,15 +4706,15 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>Paused · %1</translation>
     </message>
     <message numerus="yes">
-        <source>%1 existe déjà dans la bibliothèque&#xa0;: %n tome(s) sur %2. Cet apport sera traité comme un réimport.</source>
-        <extracomment>Words::heldNamed() — « Blue Period existe déjà dans la bibliothèque : 3 tomes sur 14. Cet apport sera traité comme un réimport. » %1 is the series&apos; name, %n the volumes the library already holds, %2 the volumes the drop holds.</extracomment>
+        <source>%1 existe déjà dans la bibliothèque : %n tome(s) sur %2. Cet apport sera traité comme un réimport.</source>
+        <extracomment>Words::heldNamed() — « Blue Period existe déjà dans la bibliothèque : 3 tomes sur 14. Cet apport sera traité comme un réimport. » %1 is the series' name, %n the volumes the library already holds, %2 the volumes the drop holds.</extracomment>
         <translation>
             <numerusform>%1 already exists in the library: %n of %2 volumes. This drop will be treated as a re-import.</numerusform>
             <numerusform>%1 already exists in the library: %n of %2 volumes. This drop will be treated as a re-import.</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>Vérification&#xa0;: %n tome(s) sur %1</source>
+        <source>Vérification : %n tome(s) sur %1</source>
         <extracomment>Words::checkingAll() — « Vérification : 37 tomes sur 120 » over the whole drop — the one line that says why « Suivant » is not yet there. %n is the volumes checked, %1 the volumes in all.</extracomment>
         <translation>
             <numerusform>Checking: %n of %1 volumes</numerusform>
@@ -3832,7 +4722,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>Lecture&#xa0;: %n tome(s) sur %1</source>
+        <source>Lecture : %n tome(s) sur %1</source>
         <extracomment>Words::checkingAll() — « Lecture : 37 tomes sur 120 » over the whole drop when nothing is verified by fingerprint — the one line that says why « Suivant » is not yet there. %n is the volumes read, %1 the volumes in all.</extracomment>
         <translation>
             <numerusform>Reading: %n of %1 volumes</numerusform>
@@ -3840,7 +4730,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>Lecture en cours&#xa0;: %n série(s) sur %1</source>
+        <source>Lecture en cours : %n série(s) sur %1</source>
         <extracomment>Words::readingAll() — « Lecture en cours : 2 séries sur 5 » — before any folder has said how many volumes it holds. Words::readingAll() — The one line over the folders being read: « Lecture en cours : 3 séries sur 8 ». %n is the folders read, %1 the folders to read in all.</extracomment>
         <translation>
             <numerusform>Reading: %n of %1 series</numerusform>
@@ -3848,7 +4738,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>Prêt&#xa0;: %n série(s) à importer</source>
+        <source>Prêt : %n série(s) à importer</source>
         <extracomment>Words::readyAll() — The one line over the folders once everything is read: « Prêt : 8 séries à importer ». %n is the number of series.</extracomment>
         <translation>
             <numerusform>Ready: %n series to import</numerusform>
@@ -3856,7 +4746,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>À vous de dire&#xa0;: %n série(s)</source>
+        <source>À vous de dire : %n série(s)</source>
         <extracomment>Words::decidingAll() — « À vous de dire : 2 séries » — what the drop still asks, once it is all read. %n is the number of series waiting for a decision.</extracomment>
         <translation>
             <numerusform>Your call: %n series</numerusform>
@@ -3872,47 +4762,47 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message>
-        <source>Le nettoyage de %1 a échoué&#xa0;: ses octets restent sur le serveur.</source>
-        <extracomment>Words::couldNotCleanUp() — « Le nettoyage de Koro a échoué : ses octets restent sur le serveur. » — `abandon()`&apos;s own `Row::trouble`, on the rare occasion its `DELETE` got a refusal rather than the 204 the contract otherwise promises. The row is reinserted, …</extracomment>
+        <source>Le nettoyage de %1 a échoué : ses octets restent sur le serveur.</source>
+        <extracomment>Words::couldNotCleanUp() — « Le nettoyage de Koro a échoué : ses octets restent sur le serveur. » — `abandon()`'s own `Row::trouble`, on the rare occasion its `DELETE` got a refusal rather than the 204 the contract otherwise promises. The row is reinserted, …</extracomment>
         <translation>Cleaning up %1 failed: its bytes remain on the server.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» arriverait au même endroit que «&#xa0;%2&#xa0;». Déposez-les séparément.</source>
+        <source>« %1 » arriverait au même endroit que « %2 ». Déposez-les séparément.</source>
         <extracomment>Words::sameDestination() — Two things dropped would be filed at the same place. %1 and %2 are their names, between quotation marks.</extracomment>
         <translation>“%1” would arrive at the same place as “%2”. Drop them separately.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» est dit par %2 là où il ne peut pas être. %3 Corrigez ce fichier, puis déposez le dossier à nouveau.</source>
+        <source>« %1 » est dit par %2 là où il ne peut pas être. %3 Corrigez ce fichier, puis déposez le dossier à nouveau.</source>
         <extracomment>Words::declaredOutOfPlace() — A file declares something at a level where it cannot be. %1 is the name declared, between quotation marks; %2 is the file that declares it; %3 is a sentence saying why it cannot be there.</extracomment>
         <translation>“%1” is declared by %2 where it can’t be. %3 Fix that file, then drop the folder again.</translation>
     </message>
     <message>
         <source>%1 o</source>
-        <extracomment>Words::size() — A size under a kibibyte, in bytes: « 512 o ». %1 is the count; the unit is the language&apos;s own symbol for the byte.</extracomment>
+        <extracomment>Words::size() — A size under a kibibyte, in bytes: « 512 o ». %1 is the count; the unit is the language's own symbol for the byte.</extracomment>
         <translation>%1 B</translation>
     </message>
     <message>
         <source>%1 Mio</source>
-        <extracomment>Words::size() — A size in mebibytes, one decimal: « 4,1 Mio ». %1 is the number, already written with the language&apos;s decimal mark.</extracomment>
+        <extracomment>Words::size() — A size in mebibytes, one decimal: « 4,1 Mio ». %1 is the number, already written with the language's decimal mark.</extracomment>
         <translation>%1 MiB</translation>
     </message>
     <message>
         <source>%1 Gio</source>
-        <extracomment>Words::size() — A size in gibibytes, one decimal: « 4,1 Gio ». %1 is the number, already written with the language&apos;s decimal mark.</extracomment>
+        <extracomment>Words::size() — A size in gibibytes, one decimal: « 4,1 Gio ». %1 is the number, already written with the language's decimal mark.</extracomment>
         <translation>%1 GiB</translation>
     </message>
     <message>
         <source>%1 Tio</source>
-        <extracomment>Words::size() — A size in tebibytes, one decimal: « 4,1 Tio ». %1 is the number, already written with the language&apos;s decimal mark.</extracomment>
+        <extracomment>Words::size() — A size in tebibytes, one decimal: « 4,1 Tio ». %1 is the number, already written with the language's decimal mark.</extracomment>
         <translation>%1 TiB</translation>
     </message>
     <message>
         <source>%1 Pio</source>
-        <extracomment>Words::size() — A size in pebibytes, one decimal: « 4,1 Pio ». %1 is the number, already written with the language&apos;s decimal mark.</extracomment>
+        <extracomment>Words::size() — A size in pebibytes, one decimal: « 4,1 Pio ». %1 is the number, already written with the language's decimal mark.</extracomment>
         <translation>%1 PiB</translation>
     </message>
     <message numerus="yes">
-        <source>%n tome(s)&#xa0;· %1</source>
+        <source>%n tome(s) · %1</source>
         <extracomment>Words::nodeHolds() — « 34 tomes · 4,1 Gio » — what a node holds. Empty when it holds nothing, because a line reading « 0 tome · 0 o » says nothing a reader needs. The space before « · » does not break, as in `fileDetail` beside it in the same column.</extracomment>
         <translation>
             <numerusform>%n volume · %1</numerusform>
@@ -3937,7 +4827,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
     </message>
     <message>
         <source>Auteurs</source>
-        <extracomment>Words::creditLines() — The label of the line of people who wrote and drew a work: « Auteur » for one, « Auteurs » for several. A comic&apos;s author does both.</extracomment>
+        <extracomment>Words::creditLines() — The label of the line of people who wrote and drew a work: « Auteur » for one, « Auteurs » for several. A comic's author does both.</extracomment>
         <translation>Authors</translation>
     </message>
     <message>
@@ -3951,7 +4841,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>The authors of %1</translation>
     </message>
     <message numerus="yes">
-        <source>%n personne(s)&#xa0;· rangées par nombre d’albums</source>
+        <source>%n personne(s) · rangées par nombre d’albums</source>
         <extracomment>Words::peopleCount()</extracomment>
         <translation>
             <numerusform>%n person · sorted by number of albums</numerusform>
@@ -3959,7 +4849,7 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n personne(s)&#xa0;· rangées par nombre de tomes</source>
+        <source>%n personne(s) · rangées par nombre de tomes</source>
         <translation>
             <numerusform>%n person · sorted by number of volumes</numerusform>
             <numerusform>%n people · sorted by number of volumes</numerusform>
@@ -4004,17 +4894,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <translation>chapters %1 to %2</translation>
     </message>
     <message>
-        <source>Il restera %1, et le %2 rejoindra les manquants.</source>
-        <extracomment>Words::whatWouldRemain() — « Il restera 28 albums, et le 23 rejoindra les manquants. La numérotation ne bouge pas : le 24 reste le 24. » The sentence changes with the volume, and that is the whole reason it is composed rather than written once: erasing the last or the first leaves no hole. This is its first sentence when the erased volume leaves a hole: %1 is what remains (« 28 albums »), %2 the number of the erased volume.</extracomment>
-        <translation>%1 will remain, and number %2 will join the missing.</translation>
-    </message>
-    <message>
-        <source>Il restera %1.</source>
-        <extracomment>Words::whatWouldRemain() — The first sentence when the erased volume leaves no hole: « Il restera 28 albums. » %1 is what remains.</extracomment>
-        <translation>%1 will remain.</translation>
-    </message>
-    <message>
-        <source>La numérotation ne bouge pas&#xa0;: le %1 reste le %1.</source>
+        <source>La numérotation ne bouge pas : le %1 reste le %1.</source>
         <extracomment>Words::whatWouldRemain() — The second sentence, when the volume after the erased one keeps its number: « La numérotation ne bouge pas : le 24 reste le 24. » %1 is that number.</extracomment>
         <translation>Numbering doesn’t change: %1 stays %1.</translation>
     </message>
@@ -4028,7 +4908,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
     </message>
     <message>
         <source>La position dans le %1 sera oubliée avec eux.</source>
-        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion also loses the reader&apos;s place in an open volume: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open volume (« 5ᵉ »). « eux » is the files of the first sentence.</extracomment>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion also loses the reader's place in an open volume: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open volume (« 5ᵉ »). « eux » is the files of the first sentence.</extracomment>
         <translation>Your place in %1 will be forgotten with them.</translation>
     </message>
     <message>
@@ -4037,19 +4917,9 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <translation>The volume read will be forgotten with them.</translation>
     </message>
     <message>
-        <source>Les %1 tomes lus seront oubliés avec eux.</source>
-        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read: « Les 4 tomes lus seront oubliés avec eux. » %1 is their number; « eux » is the files of the first sentence.</extracomment>
-        <translation>The %1 volumes read will be forgotten with them.</translation>
-    </message>
-    <message>
         <source>Le tome lu et la position dans le %1 seront oubliés avec eux.</source>
-        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one volume that was read and the reader&apos;s place in an open one: « Le tome lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open volume.</extracomment>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one volume that was read and the reader's place in an open one: « Le tome lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open volume.</extracomment>
         <translation>The volume read and your place in %1 will be forgotten with them.</translation>
-    </message>
-    <message>
-        <source>Les %1 tomes lus et la position dans le %2 seront oubliés avec eux.</source>
-        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read and the reader&apos;s place in an open one: « Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the number of volumes read, %2 the ordinal of the open volume.</extracomment>
-        <translation>The %1 volumes read and your place in %2 will be forgotten with them.</translation>
     </message>
     <message>
         <source>Les fichiers sont supprimés du disque. Leaf n’a pas de corbeille — un scan ne les ramènera pas.</source>
@@ -4061,7 +4931,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <translation>The file is deleted from the disk. Leaf has no trash — a scan won’t bring it back.</translation>
     </message>
     <message numerus="yes">
-        <source>%n éléments existent déjà dans ce dossier, par exemple «&#xa0;%1&#xa0;».</source>
+        <source>%n éléments existent déjà dans ce dossier, par exemple « %1 ».</source>
         <extracomment>Words::exportConflict() — Shown before an export that would overwrite: « 3 éléments existent déjà dans ce dossier, par exemple « Blue Period ». » %n is how many, %1 the first of them. French agrees the verb, so a single one is its own sentence.</extracomment>
         <translation>
             <numerusform>%n item already exists in this folder, for example “%1”.</numerusform>
@@ -4069,7 +4939,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n élément existe déjà dans ce dossier, par exemple «&#xa0;%1&#xa0;».</source>
+        <source>%n élément existe déjà dans ce dossier, par exemple « %1 ».</source>
         <extracomment>Words::exportConflict() — The same warning when a single item would be overwritten: « 1 élément existe déjà dans ce dossier, par exemple « Blue Period ». » %n is 1, %1 the item.</extracomment>
         <translation>
             <numerusform>%n item already exists in this folder, for example “%1”.</numerusform>
@@ -4077,7 +4947,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         </translation>
     </message>
     <message numerus="yes">
-        <source>%1 · %n fichier(s) absent(s) du disque&#xa0;: %2</source>
+        <source>%1 · %n fichier(s) absent(s) du disque : %2</source>
         <extracomment>Words::exportDoneDetail() — « Blue Period · 2 fichiers absents du disque : a.cbz, b.cbz » — an export that finished but could not copy some files, because the library lists them and the disk no longer has them. %1 is the name of what was exported, %n the number of missing files, %2 their names.</extracomment>
         <translation>
             <numerusform>%1 · %n file missing from the disk: %2</numerusform>
@@ -4085,7 +4955,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         </translation>
     </message>
     <message>
-        <source>Il manque %1 sur ce disque&#xa0;: %2 à écrire, %3 libres.</source>
+        <source>Il manque %1 sur ce disque : %2 à écrire, %3 libres.</source>
         <extracomment>Words::notEnoughRoom() — « Il manque 1,2 Gio sur ce disque : 4,1 Gio à écrire, 2,9 Gio libres. »</extracomment>
         <translation>%1 short on this disk: %2 to write, %3 free.</translation>
     </message>
@@ -4094,7 +4964,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <translation>%1 · here</translation>
     </message>
     <message>
-        <source>Le code est enregistré, mais son code de secours n’a pas pu être créé&#xa0;: %1 Créez-le depuis l’onglet %2, avec «&#xa0;%3&#xa0;».</source>
+        <source>Le code est enregistré, mais son code de secours n’a pas pu être créé : %1 Créez-le depuis l’onglet %2, avec « %3 ».</source>
         <extracomment>Words::recoveryNotDrawn() — Said when a code was saved but its recovery code could not be drawn. %1 is why (a sentence); %2 is the name of the Profiles tab and %3 the name of the button that draws a new recovery code, between quotation marks, both worded elsewhere in the application.</extracomment>
         <translation>The code is saved, but its recovery code couldn’t be created: %1 Create it from the %2 tab, with “%3”.</translation>
     </message>
@@ -4107,12 +4977,12 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         </translation>
     </message>
     <message>
-        <source>Supprimer %1&#xa0;?</source>
-        <extracomment>Words::eraseProfile() — « Supprimer Camille ? » — the confirmation&apos;s title.</extracomment>
+        <source>Supprimer %1 ?</source>
+        <extracomment>Words::eraseProfile() — « Supprimer Camille ? » — the confirmation's title.</extracomment>
         <translation>Delete %1?</translation>
     </message>
     <message>
-        <source>Il n’y a pas encore de code, et un profil restreint en demande un&#xa0;: c’est lui qui permet d’en sortir. De 4 à 8 caractères, à saisir deux fois. Dans votre profil, vous choisirez s’il protège aussi le retour vers le vôtre.</source>
+        <source>Il n’y a pas encore de code, et un profil restreint en demande un : c’est lui qui permet d’en sortir. De 4 à 8 caractères, à saisir deux fois. Dans votre profil, vous choisirez s’il protège aussi le retour vers le vôtre.</source>
         <extracomment>Words::firstCodeHint() — Under « Le code, à créer », when the first restricted profile is the reason for the code.</extracomment>
         <translation>There is no code yet, and a restricted profile needs one: it is what lets you leave it. 4 to 8 characters, entered twice. In your profile, you will choose whether it also protects the way back to yours.</translation>
     </message>
@@ -4283,12 +5153,12 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
     </message>
     <message>
         <source>Le serveur</source>
-        <extracomment>Words::serverHeading() — About: the server. `theServer` is the reader&apos;s name for it, in a sentence about whether it answers.</extracomment>
+        <extracomment>Words::serverHeading() — About: the server. `theServer` is the reader's name for it, in a sentence about whether it answers.</extracomment>
         <translation>The server</translation>
     </message>
     <message>
-        <source>Gérer les autres profils et leurs droits&#xa0;: c’est le rôle du profil principal, %1.</source>
-        <extracomment>Words::managedByPrincipal() — The reader&apos;s Profils tab, under their own row: who manages the rest, by name.</extracomment>
+        <source>Gérer les autres profils et leurs droits : c’est le rôle du profil principal, %1.</source>
+        <extracomment>Words::managedByPrincipal() — The reader's Profils tab, under their own row: who manages the rest, by name.</extracomment>
         <translation>Managing the other profiles and their rights is the job of the main profile, %1.</translation>
     </message>
     <message>
@@ -4297,17 +5167,17 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <translation>%1’s profile, restricted, only reads, whatever happens.</translation>
     </message>
     <message>
-        <source>Modifier, c’est changer les informations d’une série ou d’un tome. Vous, profil principal, pouvez tout faire&#xa0;; un nouveau profil ne fait que lire tant que rien n’est coché.</source>
+        <source>Modifier, c’est changer les informations d’une série ou d’un tome. Vous, profil principal, pouvez tout faire ; un nouveau profil ne fait que lire tant que rien n’est coché.</source>
         <extracomment>Words::rightsExplained() — Under the boxes: what « Modifier » covers, and what a new profile starts with.</extracomment>
         <translation>Edit means changing the information of a series or a volume. You, the main profile, can do everything; a new profile only reads as long as nothing is ticked.</translation>
     </message>
     <message>
-        <source>Retirer un appareil coupe sa clé tout de suite&#xa0;: une tablette perdue ne lit plus rien. Chacun peut faire retenir son propre profil depuis «&#xa0;Qui lit&#xa0;?&#xa0;»&#xa0;; qu’un appareil s’ouvre sur un profil restreint, vous seul le décidez, ici.</source>
+        <source>Retirer un appareil coupe sa clé tout de suite : une tablette perdue ne lit plus rien. Chacun peut faire retenir son propre profil depuis « Qui lit ? » ; qu’un appareil s’ouvre sur un profil restreint, vous seul le décidez, ici.</source>
         <extracomment>Words::devicesExplained() — Under the other devices: what removing one does, and who decides what a device opens on.</extracomment>
         <translation>Removing a device cuts its key immediately: a lost tablet can’t read anything anymore. Anyone can have their own profile remembered from “Who’s reading?”; whether a device opens on a restricted profile is for you alone to decide, here.</translation>
     </message>
     <message>
-        <source>Supprimer un profil efface ses lectures en cours et ses préférences&#xa0;; les appareils qui le retenaient demanderont qui lit.</source>
+        <source>Supprimer un profil efface ses lectures en cours et ses préférences ; les appareils qui le retenaient demanderont qui lit.</source>
         <extracomment>Words::eraseExplained() — Under the list of profiles: what deleting one costs, said before anyone reaches the bin.</extracomment>
         <translation>Deleting a profile erases its reading progress and preferences; devices that remembered it will ask who is reading.</translation>
     </message>
@@ -4322,7 +5192,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <translation>Choose its profile</translation>
     </message>
     <message>
-        <source>Deux fichiers prendraient le même nom&#xa0;: %1 et %2.</source>
+        <source>Deux fichiers prendraient le même nom : %1 et %2.</source>
         <extracomment>Words::namesMeet() — Two files of the import would end up with the same name once renamed. %1 and %2 are their names.</extracomment>
         <translation>Two files would get the same name: %1 and %2.</translation>
     </message>
@@ -4392,7 +5262,7 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <translation>Server version</translation>
     </message>
     <message>
-        <source>Fermé&#xa0;: il faut une clé</source>
+        <source>Fermé : il faut une clé</source>
         <extracomment>Words::libraryAccess() — « Fermé : il faut une clé » / « Ouvert, sur cet ordinateur seulement ».</extracomment>
         <translation>Closed: a key is required</translation>
     </message>
@@ -4401,27 +5271,27 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <translation>Open, on this computer only</translation>
     </message>
     <message>
-        <source>L’API est la langue que parlent le client et le serveur&#xa0;: s’ils n’ont pas la même, ils ne se comprennent pas. Le format est celui des fichiers de la bibliothèque, lus par le serveur.</source>
-        <extracomment>Words::apiExplained() — Under the server&apos;s card: what the two numbers are, since neither says so on its own.</extracomment>
+        <source>L’API est la langue que parlent le client et le serveur : s’ils n’ont pas la même, ils ne se comprennent pas. Le format est celui des fichiers de la bibliothèque, lus par le serveur.</source>
+        <extracomment>Words::apiExplained() — Under the server's card: what the two numbers are, since neither says so on its own.</extracomment>
         <translation>The API is the language the client and the server speak: if they don’t share it, they can’t understand each other. The format is that of the library’s files, read by the server.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» n’est pas un ordre de cet univers</source>
-        <extracomment>Words::orderRefused() — « Ordre « tout », étape 2 : « nowhere » n’est pas un ordre de cet univers » — an inclusion the announcement would refuse, by the order&apos;s declared id and the step counted from 1 as a reader counts. `target` is what was named, or the order …</extracomment>
+        <source>« %1 » n’est pas un ordre de cet univers</source>
+        <extracomment>Words::orderRefused() — « Ordre « tout », étape 2 : « nowhere » n’est pas un ordre de cet univers » — an inclusion the announcement would refuse, by the order's declared id and the step counted from 1 as a reader counts. `target` is what was named, or the order …</extracomment>
         <translation>“%1” isn’t an order of this universe</translation>
     </message>
     <message>
-        <source>une inclusion ne porte rien d’autre&#xa0;: ni œuvre, ni unité, ni édition, ni plage</source>
-        <extracomment>Words::orderRefused() — « Ordre « tout », étape 2 : « nowhere » n’est pas un ordre de cet univers » — an inclusion the announcement would refuse, by the order&apos;s declared id and the step counted from 1 as a reader counts. `target` is what was named, or the order …</extracomment>
+        <source>une inclusion ne porte rien d’autre : ni œuvre, ni unité, ni édition, ni plage</source>
+        <extracomment>Words::orderRefused() — « Ordre « tout », étape 2 : « nowhere » n’est pas un ordre de cet univers » — an inclusion the announcement would refuse, by the order's declared id and the step counted from 1 as a reader counts. `target` is what was named, or the order …</extracomment>
         <translation>an inclusion carries nothing else: no work, unit, edition or range</translation>
     </message>
     <message>
-        <source>inclure «&#xa0;%1&#xa0;» ramène à cet ordre</source>
-        <extracomment>Words::orderRefused() — « Ordre « tout », étape 2 : « nowhere » n’est pas un ordre de cet univers » — an inclusion the announcement would refuse, by the order&apos;s declared id and the step counted from 1 as a reader counts. `target` is what was named, or the order …</extracomment>
+        <source>inclure « %1 » ramène à cet ordre</source>
+        <extracomment>Words::orderRefused() — « Ordre « tout », étape 2 : « nowhere » n’est pas un ordre de cet univers » — an inclusion the announcement would refuse, by the order's declared id and the step counted from 1 as a reader counts. `target` is what was named, or the order …</extracomment>
         <translation>including “%1” leads back to this order</translation>
     </message>
     <message>
-        <source>Cet univers a plus d’ordres, ou d’étapes, que le serveur n’en lit&#xa0;: le reste est laissé de côté</source>
+        <source>Cet univers a plus d’ordres, ou d’étapes, que le serveur n’en lit : le reste est laissé de côté</source>
         <extracomment>Words::ordersPastTheCeiling() — « Cet univers a plus d’ordres, ou d’étapes, que le serveur n’en lit : le reste est laissé de côté » — under the orders of a universe past the ceilings. A doubt, not a refusal.</extracomment>
         <translation>This universe has more orders, or steps, than the server reads: the rest is left out</translation>
     </message>
@@ -4437,16 +5307,16 @@ Words::flatSteps() — « 7 étapes », « 1 étape » — an order once flatten
     </message>
     <message>
         <source>Son numéro est tiré de son nom, et rien d’autre n’a pu y être lu.</source>
-        <extracomment>Words::archiveUnreadable() — Over the sheet of an archive that did not open: `why` is the archive&apos;s own trouble, and what follows is what it costs — a number from the name, and nothing else.</extracomment>
+        <extracomment>Words::archiveUnreadable() — Over the sheet of an archive that did not open: `why` is the archive's own trouble, and what follows is what it costs — a number from the name, and nothing else.</extracomment>
         <translation>Its number is taken from its name, and nothing else could be read from it.</translation>
     </message>
     <message>
-        <source>Le ComicInfo.xml de cette archive est illisible&#xa0;: il y reste, et rien n’en est repris.</source>
+        <source>Le ComicInfo.xml de cette archive est illisible : il y reste, et rien n’en est repris.</source>
         <extracomment>Words::comicInfoUnreadable() — Beside a volume whose ComicInfo.xml could not be read: it stays in the archive, since nothing is removed that was not read.</extracomment>
         <translation>This archive’s ComicInfo.xml is unreadable: it stays in the archive, and nothing is taken from it.</translation>
     </message>
     <message numerus="yes">
-        <source>Univers&#xa0;· %n série(s) dans la bibliothèque&#xa0;· %1 dans l’apport</source>
+        <source>Univers · %n série(s) dans la bibliothèque · %1 dans l’apport</source>
         <extracomment>Words::universeSubtitle() — « Univers · 3 séries dans la bibliothèque · 4 dans l’apport ». %n is how many series the library holds of the universe, %1 how many the drop holds.</extracomment>
         <translation>
             <numerusform>Universe · %n series in the library · %1 in the drop</numerusform>
@@ -4454,7 +5324,7 @@ Words::flatSteps() — « 7 étapes », « 1 étape » — an order once flatten
         </translation>
     </message>
     <message numerus="yes">
-        <source>nouvelle série&#xa0;· %n tome(s)</source>
+        <source>nouvelle série · %n tome(s)</source>
         <extracomment>Words::newSeriesDetail() — « nouvelle série · 26 tomes ». %n is how many volumes.</extracomment>
         <translation>
             <numerusform>new series · %n volume</numerusform>
@@ -4462,7 +5332,7 @@ Words::flatSteps() — « 7 étapes », « 1 étape » — an order once flatten
         </translation>
     </message>
     <message numerus="yes">
-        <source>absente de l’apport&#xa0;· %n tome(s)</source>
+        <source>absente de l’apport · %n tome(s)</source>
         <extracomment>Words::absentSeriesDetail() — « absente de l’apport · 3 tomes ». %n is how many volumes.</extracomment>
         <translation>
             <numerusform>absent from the drop · %n volume</numerusform>
@@ -4485,8 +5355,184 @@ Words::flatSteps() — « 7 étapes », « 1 étape » — an order once flatten
 Words::missing() — « Manquant » — what a required field nobody gave reads, and a line lacking several.</extracomment>
         <translation>Missing</translation>
     </message>
+    <message numerus="yes">
+        <source>Il restera %n chapitre(s), et le %1 rejoindra les manquants.</source>
+        <extracomment>Words::whatWouldRemain() — « Il restera 119 chapitres, et le 98 rejoindra les manquants. » The first sentence when the erased chapter leaves a hole in a series of chapters: %n is how many chapters remain, %1 the number of the erased one.</extracomment>
+        <translation>
+            <numerusform>%n chapter will remain, and the %1 chapter will join the missing ones.</numerusform>
+            <numerusform>%n chapters will remain, and the %1 chapter will join the missing ones.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Il restera %n chapitre(s).</source>
+        <extracomment>Words::whatWouldRemain() — « Il restera 119 chapitres. » The first sentence when the erased chapter leaves no hole: %n is how many chapters remain.</extracomment>
+        <translation>
+            <numerusform>%n chapter will remain.</numerusform>
+            <numerusform>%n chapters will remain.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Il restera %n album(s), et le %1 rejoindra les manquants.</source>
+        <extracomment>Words::whatWouldRemain() — « Il restera 28 albums, et le 23 rejoindra les manquants. » The first sentence when the erased album of a BD leaves a hole: %n is how many albums remain, %1 the number of the erased one.</extracomment>
+        <translation>
+            <numerusform>%n album will remain, and the %1 album will join the missing ones.</numerusform>
+            <numerusform>%n albums will remain, and the %1 album will join the missing ones.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Il restera %n album(s).</source>
+        <extracomment>Words::whatWouldRemain() — « Il restera 28 albums. » The first sentence when the erased album of a BD leaves no hole: %n is how many albums remain.</extracomment>
+        <translation>
+            <numerusform>%n album will remain.</numerusform>
+            <numerusform>%n albums will remain.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Il restera %n élément(s), et le %1 rejoindra les manquants.</source>
+        <extracomment>Words::whatWouldRemain() — « Il restera 9 éléments, et le 3 rejoindra les manquants. » The first sentence when the erased file, in a series that holds volumes and chapters together, leaves a hole: %n is how many files remain, %1 the number of the erased one.</extracomment>
+        <translation>
+            <numerusform>%n item will remain, and the %1 item will join the missing ones.</numerusform>
+            <numerusform>%n items will remain, and the %1 item will join the missing ones.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Il restera %n élément(s).</source>
+        <extracomment>Words::whatWouldRemain() — « Il restera 9 éléments. » The first sentence when the erased file, in a series that holds volumes and chapters together, leaves no hole: %n is how many files remain.</extracomment>
+        <translation>
+            <numerusform>%n item will remain.</numerusform>
+            <numerusform>%n items will remain.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Il restera %n tome(s), et le %1 rejoindra les manquants.</source>
+        <extracomment>Words::whatWouldRemain() — « Il restera 28 tomes, et le 23 rejoindra les manquants. La numérotation ne bouge pas : le 24 reste le 24. » The sentence changes with the volume, and that is the whole reason it is composed rather than written once: erasing the last or the first leaves no hole. This is its first sentence when the erased volume leaves a hole: %n is how many volumes remain, %1 the number of the erased one.</extracomment>
+        <translation>
+            <numerusform>%n volume will remain, and the %1 volume will join the missing ones.</numerusform>
+            <numerusform>%n volumes will remain, and the %1 volume will join the missing ones.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Il restera %n tome(s).</source>
+        <extracomment>Words::whatWouldRemain() — « Il restera 28 tomes. » The first sentence when the erased volume leaves no hole: %n is how many volumes remain.</extracomment>
+        <translation>
+            <numerusform>%n volume will remain.</numerusform>
+            <numerusform>%n volumes will remain.</numerusform>
+        </translation>
+    </message>
     <message>
-        <source>Retirer %1&#xa0;?</source>
+        <source>La position dans le %1 sera oubliée avec eux.</source>
+        <comment>chapter</comment>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open chapter: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.</extracomment>
+        <translation>Your place in the %1 chapter will be forgotten with them.</translation>
+    </message>
+    <message>
+        <source>Le chapitre lu sera oublié avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one chapter that was read: « Le chapitre lu sera oublié avec eux. » « eux » is the files of the first sentence.</extracomment>
+        <translation>The chapter you read will be forgotten with them.</translation>
+    </message>
+    <message>
+        <source>Le chapitre lu et la position dans le %1 seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one chapter that was read and the reader's place in an open one: « Le chapitre lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.</extracomment>
+        <translation>The chapter you read and your place in the %1 chapter will be forgotten with them.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Les %n chapitres lus seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several chapters that were read: « Les 4 chapitres lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.</extracomment>
+        <translation>
+            <numerusform>The chapter you read will be forgotten with them.</numerusform>
+            <numerusform>The %n chapters you read will be forgotten with them.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Les %n chapitres lus et la position dans le %1 seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several chapters that were read and the reader's place in an open one: « Les 4 chapitres lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of chapters read, %1 the ordinal of the open one.</extracomment>
+        <translation>
+            <numerusform>The chapter you read and your place in the %1 chapter will be forgotten with them.</numerusform>
+            <numerusform>The %n chapters you read and your place in the %1 chapter will be forgotten with them.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>La position dans le %1 sera oubliée avec eux.</source>
+        <comment>album</comment>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open album of a BD: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.</extracomment>
+        <translation>Your place in the %1 album will be forgotten with them.</translation>
+    </message>
+    <message>
+        <source>L’album lu sera oublié avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one album that was read: « L’album lu sera oublié avec eux. » « eux » is the files of the first sentence.</extracomment>
+        <translation>The album you read will be forgotten with them.</translation>
+    </message>
+    <message>
+        <source>L’album lu et la position dans le %1 seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one album that was read and the reader's place in an open one: « L’album lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.</extracomment>
+        <translation>The album you read and your place in the %1 album will be forgotten with them.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Les %n albums lus seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several albums that were read: « Les 4 albums lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.</extracomment>
+        <translation>
+            <numerusform>The album you read will be forgotten with them.</numerusform>
+            <numerusform>The %n albums you read will be forgotten with them.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Les %n albums lus et la position dans le %1 seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several albums that were read and the reader's place in an open one: « Les 4 albums lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of albums read, %1 the ordinal of the open one.</extracomment>
+        <translation>
+            <numerusform>The album you read and your place in the %1 album will be forgotten with them.</numerusform>
+            <numerusform>The %n albums you read and your place in the %1 album will be forgotten with them.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>La position dans le %1 sera oubliée avec eux.</source>
+        <comment>item</comment>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses the reader's place in an open file of a series that holds volumes and chapters together: « La position dans le 5ᵉ sera oubliée avec eux. » %1 is the ordinal of the open one (« 5ᵉ »). « eux » is the files of the first sentence.</extracomment>
+        <translation>Your place in the %1 item will be forgotten with them.</translation>
+    </message>
+    <message>
+        <source>L’élément lu sera oublié avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one file that was read, in a series that holds volumes and chapters together: « L’élément lu sera oublié avec eux. » « eux » is the files of the first sentence.</extracomment>
+        <translation>The item you read will be forgotten with them.</translation>
+    </message>
+    <message>
+        <source>L’élément lu et la position dans le %1 seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses one file that was read and the reader's place in an open one, in a series that holds volumes and chapters together: « L’élément lu et la position dans le 5ᵉ seront oubliés avec eux. » %1 is the ordinal of the open one.</extracomment>
+        <translation>The item you read and your place in the %1 item will be forgotten with them.</translation>
+    </message>
+    <message numerus="yes">
+        <source>Les %n éléments lus seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several files that were read, in a series that holds volumes and chapters together: « Les 4 éléments lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.</extracomment>
+        <translation>
+            <numerusform>The item you read will be forgotten with them.</numerusform>
+            <numerusform>The %n items you read will be forgotten with them.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Les %n éléments lus et la position dans le %1 seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several files that were read and the reader's place in an open one, in a series that holds volumes and chapters together: « Les 4 éléments lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of files read, %1 the ordinal of the open one.</extracomment>
+        <translation>
+            <numerusform>The item you read and your place in the %1 item will be forgotten with them.</numerusform>
+            <numerusform>The %n items you read and your place in the %1 item will be forgotten with them.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Les %n tomes lus seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read: « Les 4 tomes lus seront oubliés avec eux. » %n is their number; « eux » is the files of the first sentence.</extracomment>
+        <translation>
+            <numerusform>The volume you read will be forgotten with them.</numerusform>
+            <numerusform>The %n volumes you read will be forgotten with them.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Les %n tomes lus et la position dans le %1 seront oubliés avec eux.</source>
+        <extracomment>Words::whatAWholeEditionTakes() — The second sentence when a deletion loses several volumes that were read and the reader's place in an open one: « Les 4 tomes lus et la position dans le 5ᵉ seront oubliés avec eux. » %n is the number of volumes read, %1 the ordinal of the open volume.</extracomment>
+        <translation>
+            <numerusform>The volume you read and your place in the %1 volume will be forgotten with them.</numerusform>
+            <numerusform>The %n volumes you read and your place in the %1 volume will be forgotten with them.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Retirer %1 ?</source>
         <extracomment>Words::removeDeviceQuestion() — The confirmation before a device is removed, and what it costs.</extracomment>
         <translation>Remove %1?</translation>
     </message>
@@ -4496,8 +5542,8 @@ Words::missing() — « Manquant » — what a required field nobody gave reads,
         <translation>Another file also has number %1</translation>
     </message>
     <message>
-        <source>Ordre «&#xa0;%1&#xa0;», étape %2&#xa0;: %3</source>
-        <extracomment>Words::orderRefused() — « Ordre « tout », étape 2 : « nowhere » n’est pas un ordre de cet univers » — an inclusion the announcement would refuse, by the order&apos;s declared id and the step counted from 1 as a reader counts. `target` is what was named, or the order …</extracomment>
+        <source>Ordre « %1 », étape %2 : %3</source>
+        <extracomment>Words::orderRefused() — « Ordre « tout », étape 2 : « nowhere » n’est pas un ordre de cet univers » — an inclusion the announcement would refuse, by the order's declared id and the step counted from 1 as a reader counts. `target` is what was named, or the order …</extracomment>
         <translation>Order “%1”, step %2: %3</translation>
     </message>
     <message numerus="yes">
@@ -4516,8 +5562,8 @@ Words::missing() — « Manquant » — what a required field nobody gave reads,
         </translation>
     </message>
     <message>
-        <source>Le fichier «&#xa0;%1&#xa0;» n’est pas un objet JSON&#xa0;: il ne peut être ni lu ni complété.</source>
-        <extracomment>Words::sidecarUnreadable() — A metadata file next to an archive holds something other than a JSON object. %1 is the file&apos;s name, between quotation marks.</extracomment>
+        <source>Le fichier « %1 » n’est pas un objet JSON : il ne peut être ni lu ni complété.</source>
+        <extracomment>Words::sidecarUnreadable() — A metadata file next to an archive holds something other than a JSON object. %1 is the file's name, between quotation marks.</extracomment>
         <translation>The file “%1” isn’t a JSON object: it can be neither read nor completed.</translation>
     </message>
     <message>
@@ -4534,7 +5580,7 @@ Words::missing() — « Manquant » — what a required field nobody gave reads,
         <source>Non renseigné</source>
         <extracomment>Words::notFilledIn() — « Non renseigné » — what an empty field shows inside itself, so that a value nobody said is never a blank box that looks like one still loading.
 ----------
-Words::notDeclared() — « Non renseigné » — a value the library&apos;s declaration does not carry.</extracomment>
+Words::notDeclared() — « Non renseigné » — a value the library's declaration does not carry.</extracomment>
         <translation>Not filled in</translation>
     </message>
     <message>
@@ -4576,11 +5622,11 @@ Words::tickAll()</extracomment>
     </message>
     <message>
         <source>Chercher une série, un auteur…</source>
-        <extracomment>Words::searchTheDrop() — « Chercher une série, un auteur… » — what the search over the frame&apos;s list looks in.</extracomment>
+        <extracomment>Words::searchTheDrop() — « Chercher une série, un auteur… » — what the search over the frame's list looks in.</extracomment>
         <translation>Search for a series, an author…</translation>
     </message>
     <message numerus="yes">
-        <source>%n identique(s)&#xa0;: %1 non renvoyés</source>
+        <source>%n identique(s) : %1 non renvoyés</source>
         <extracomment>Words::identicalSpared() — « 3 identiques : 340 Mio non renvoyés » — what the folded group of identical items spares the upload. %n is how many items, %1 their size.</extracomment>
         <translation>
             <numerusform>%n identical: %1 not re-sent</numerusform>
@@ -4599,7 +5645,7 @@ Words::tickAll()</extracomment>
     </message>
     <message>
         <source>Prochain point à vérifier</source>
-        <extracomment>Words::reviewNext() — « Revoir la suivante » — to the next series that still asks something, in the tree&apos;s order.</extracomment>
+        <extracomment>Words::reviewNext() — « Revoir la suivante » — to the next series that still asks something, in the tree's order.</extracomment>
         <translation>Next item to check</translation>
     </message>
     <message>
@@ -4651,7 +5697,7 @@ Words::arcsRemove()</extracomment>
     </message>
     <message>
         <source>Apport</source>
-        <extracomment>Words::apport() — The tree&apos;s caption and its two nodes that are no folder: the whole drop, and the series dropped outside any universe.
+        <extracomment>Words::apport() — The tree's caption and its two nodes that are no folder: the whole drop, and the series dropped outside any universe.
 ----------
 Words::arrivingSide()</extracomment>
         <translation>Drop</translation>
@@ -4673,7 +5719,7 @@ Words::arrivingSide()</extracomment>
     </message>
     <message>
         <source>Tomes d’%1</source>
-        <extracomment>The heading over the list of one series&apos; volumes, « Tomes de Blue Period ». %1 is the series&apos; name. French writes « d’ » before a vowel and « de » before the rest, so the source has both; a language that does not elide gives them the same translation. Words::volumesOf()</extracomment>
+        <extracomment>The heading over the list of one series' volumes, « Tomes de Blue Period ». %1 is the series' name. French writes « d’ » before a vowel and « de » before the rest, so the source has both; a language that does not elide gives them the same translation. Words::volumesOf()</extracomment>
         <translation>Volumes of %1</translation>
     </message>
     <message>
@@ -4682,12 +5728,12 @@ Words::arrivingSide()</extracomment>
         <translation>Volumes of %1</translation>
     </message>
     <message>
-        <source>Les %1 nouveaux fichiers ont un ComicInfo.xml&#xa0;: il sera converti en entry.json, puis retiré.</source>
+        <source>Les %1 nouveaux fichiers ont un ComicInfo.xml : il sera converti en entry.json, puis retiré.</source>
         <extracomment>Words::comicInfoConverted() — Under the tree, when ComicInfo.xml will be converted: how many of the files that travel carry one, and what becomes of it.</extracomment>
         <translation>The %1 new files have a ComicInfo.xml: it will be converted to entry.json, then removed.</translation>
     </message>
     <message>
-        <source>Le nouveau fichier a un ComicInfo.xml&#xa0;: il sera converti en entry.json, puis retiré.</source>
+        <source>Le nouveau fichier a un ComicInfo.xml : il sera converti en entry.json, puis retiré.</source>
         <extracomment>Words::comicInfoConverted() — Under the tree, when ComicInfo.xml will be converted: how many of the files that travel carry one, and what becomes of it.</extracomment>
         <translation>The new file has a ComicInfo.xml: it will be converted to entry.json, then removed.</translation>
     </message>
@@ -4697,17 +5743,12 @@ Words::arrivingSide()</extracomment>
         <translation>Universes, series, editions and volumes already say what they are.</translation>
     </message>
     <message>
-        <source>Le sens de lecture n’est dit nulle part. Il faut le choisir&#xa0;: une série lue à l’envers ne se remarque pas.</source>
+        <source>Le sens de lecture n’est dit nulle part. Il faut le choisir : une série lue à l’envers ne se remarque pas.</source>
         <extracomment>Words::readingDirectionUnsaid() — The sentence on a sheet whose reading direction nobody said. It blocks, because a series read the wrong way round is not noticed until page forty.</extracomment>
         <translation>The reading direction isn’t stated anywhere. You have to choose it: a series read backwards goes unnoticed.</translation>
     </message>
     <message>
-        <source>%1 manquant pour %2</source>
-        <extracomment>Words::creditLacking() — « Scénario manquant pour 41 tomes » — on a series some of whose volumes nobody is said to have written (`authors`) or drawn (`artists`), neither they nor the series: the one place a name typed releases them all. The role and not the …</extracomment>
-        <translation>%1 missing for %2</translation>
-    </message>
-    <message>
-        <source>«&#xa0;%1&#xa0;» n’est pas une des valeurs proposées.</source>
+        <source>« %1 » n’est pas une des valeurs proposées.</source>
         <extracomment>Words::notAChoice() — Under a field with a choice (the reading direction, the status), when what was given is none of its values.</extracomment>
         <translation>“%1” isn’t one of the offered values.</translation>
     </message>
@@ -4767,22 +5808,22 @@ Words::arrivingSide()</extracomment>
         <translation>Two distinct series would rather have two proper names, like Elfes and Mages.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» ne ressemble pas au titre d’une œuvre.</source>
+        <source>« %1 » ne ressemble pas au titre d’une œuvre.</source>
         <extracomment>Words::clueGenericName() — « « Mangas » ne ressemble pas au titre d’une œuvre. » — a reason for a shelf.</extracomment>
         <translation>“%1” doesn’t look like the title of a work.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» est un univers, et un univers ne se range que sur une étagère.</source>
+        <source>« %1 » est un univers, et un univers ne se range que sur une étagère.</source>
         <extracomment>Words::clueHoldsUniverse()</extracomment>
         <translation>“%1” is a universe, and a universe can only be filed on a shelf.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» est une étagère, et un univers ne range que des séries.</source>
+        <source>« %1 » est une étagère, et un univers ne range que des séries.</source>
         <extracomment>Words::clueHoldsAShelf() — A folder made a shelf by a click, under a folder of series: a universe holds series only.</extracomment>
         <translation>“%1” is a shelf, and a universe holds only series.</translation>
     </message>
     <message numerus="yes">
-        <source>%n série(s)&#xa0;: plus qu’un univers n’en range d’habitude.</source>
+        <source>%n série(s) : plus qu’un univers n’en range d’habitude.</source>
         <extracomment>Words::clueManySeries()</extracomment>
         <translation>
             <numerusform>%n series: more than a universe usually holds.</numerusform>
@@ -4790,7 +5831,7 @@ Words::arrivingSide()</extracomment>
         </translation>
     </message>
     <message>
-        <source>Un rangement&#xa0;: la bibliothèque le traverse sans le nommer.</source>
+        <source>Un rangement : la bibliothèque le traverse sans le nommer.</source>
         <extracomment>Words::roleDetail() — What a role is, under its name in the menu: « Une œuvre, avec une seule édition si rien d’autre n’est dit. » The line a possible role carries where an impossible one carries its reason, so a menu reads the same way whichever it is.</extracomment>
         <translation>A filing level: the library walks through it without naming it.</translation>
     </message>
@@ -4820,92 +5861,92 @@ Words::arrivingSide()</extracomment>
         <translation>Work, edition and volume all at once.</translation>
     </message>
     <message>
-        <source>Aucun rôle&#xa0;: il ne sera pas lu.</source>
+        <source>Aucun rôle : il ne sera pas lu.</source>
         <extracomment>Words::roleDetail() — What a role is, under its name in the menu: « Une œuvre, avec une seule édition si rien d’autre n’est dit. » The line a possible role carries where an impossible one carries its reason, so a menu reads the same way whichever it is.</extracomment>
         <translation>No role: it won’t be read.</translation>
     </message>
     <message>
-        <source>Dit par %1&#xa0;: à changer dans le fichier.</source>
+        <source>Dit par %1 : à changer dans le fichier.</source>
         <extracomment>Words::saidBy() — « Dit par work.json : à changer dans le fichier. » — every other role of a folder that declares itself. The import cannot take a sidecar out of the library, and a second one beside the first would be read after it.</extracomment>
         <translation>Stated by %1: change it in the file.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: ce dossier n’a pas de sous-dossier.</source>
+        <source>Impossible : ce dossier n’a pas de sous-dossier.</source>
         <extracomment>Words::impossibleNoSubfolder() — Why a role is greyed where it is, one sentence each, « Impossible : … ».</extracomment>
         <translation>Impossible: this folder has no subfolder.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: ce dossier contient des fichiers.</source>
+        <source>Impossible : ce dossier contient des fichiers.</source>
         <extracomment>Words::impossibleHoldsFiles()</extracomment>
         <translation>Impossible: this folder contains files.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: une édition se range dans une série.</source>
+        <source>Impossible : une édition se range dans une série.</source>
         <extracomment>Words::impossibleEditionAlone() — An edition anywhere but under a series: making it the edition of a series beside it means moving the folder, which this step does not do.</extracomment>
         <translation>Impossible: an edition is filed in a series.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: pas d’univers dans un univers.</source>
+        <source>Impossible : pas d’univers dans un univers.</source>
         <extracomment>Words::impossibleUniverseInUniverse()</extracomment>
         <translation>Impossible: no universe inside a universe.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: dans un univers, un dossier est une série.</source>
+        <source>Impossible : dans un univers, un dossier est une série.</source>
         <extracomment>Words::impossibleFolderInUniverse()</extracomment>
         <translation>Impossible: in a universe, a folder is a series.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: une série ne range pas d’étagère.</source>
+        <source>Impossible : une série ne range pas d’étagère.</source>
         <extracomment>Words::impossibleShelfInSeries()</extracomment>
         <translation>Impossible: a series holds no shelf.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: une série ne range pas d’univers.</source>
+        <source>Impossible : une série ne range pas d’univers.</source>
         <extracomment>Words::impossibleUniverseInSeries()</extracomment>
         <translation>Impossible: a series holds no universe.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: une série ne contient pas d’autre série.</source>
+        <source>Impossible : une série ne contient pas d’autre série.</source>
         <extracomment>Words::impossibleSeriesInSeries()</extracomment>
         <translation>Impossible: a series doesn’t contain another series.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: une édition ne contient que ses fichiers.</source>
+        <source>Impossible : une édition ne contient que ses fichiers.</source>
         <extracomment>Words::impossibleInsideAnEdition() — « Impossible : une édition ne contient que ses fichiers. » — anything declared inside an edition, which the server refuses at the announcement.</extracomment>
         <translation>Impossible: an edition contains only its files.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: ses fichiers sont plus bas qu’une série et ses éditions.</source>
+        <source>Impossible : ses fichiers sont plus bas qu’une série et ses éditions.</source>
         <extracomment>Words::impossibleFilesTooDeep() — A series whose nearest archives are further down than its editions: it would hold nothing the scan reads.</extracomment>
         <translation>Impossible: its files are deeper than a series and its editions.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: rien n’est lu à cette profondeur.</source>
+        <source>Impossible : rien n’est lu à cette profondeur.</source>
         <extracomment>Words::impossibleBeyondTheModel() — Under an edition, under a folder of a series that holds no archive, or under a universe with no archive within a series and its editions: the scan stops there, and no role reaches what sits below.</extracomment>
         <translation>Impossible: nothing is read at this depth.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: ses fichiers sont plus bas qu’un univers, une série et une édition.</source>
-        <extracomment>Words::impossibleFilesTooDeepForAUniverse() — A universe whose nearest archive is deeper than its editions&apos; — `layout::MODEL_DEPTH`.</extracomment>
+        <source>Impossible : ses fichiers sont plus bas qu’un univers, une série et une édition.</source>
+        <extracomment>Words::impossibleFilesTooDeepForAUniverse() — A universe whose nearest archive is deeper than its editions' — `layout::MODEL_DEPTH`.</extracomment>
         <translation>Impossible: its files are deeper than a universe, a series and an edition.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: ce n’est pas un dossier.</source>
+        <source>Impossible : ce n’est pas un dossier.</source>
         <extracomment>Words::impossibleNotAFolder()</extracomment>
         <translation>Impossible: this isn’t a folder.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: un livre seul est une archive.</source>
+        <source>Impossible : un livre seul est une archive.</source>
         <extracomment>Words::impossibleBookIsAnArchive()</extracomment>
         <translation>Impossible: a standalone book is an archive.</translation>
     </message>
     <message>
-        <source>Impossible ici&#xa0;: ranger ce fichier dans une série, c’est le déplacer dans son dossier.</source>
-        <extracomment>Words::impossibleFilingMoves() — « Tome d’une série » on an archive at a universe&apos;s root: filing it is moving it.</extracomment>
+        <source>Impossible ici : ranger ce fichier dans une série, c’est le déplacer dans son dossier.</source>
+        <extracomment>Words::impossibleFilingMoves() — « Tome d’une série » on an archive at a universe's root: filing it is moving it.</extracomment>
         <translation>Impossible here: filing this file in a series means moving it into its folder.</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: «&#xa0;%1&#xa0;», plus bas, est dit par %2.</source>
+        <source>Impossible : « %1 », plus bas, est dit par %2.</source>
         <extracomment>Words::impossibleDeclaredBelow() — A role above a declared folder that the model cannot hold it under — the server would refuse the whole import for it.</extracomment>
         <translation>Impossible: “%1”, further down, is stated by %2.</translation>
     </message>
@@ -4935,7 +5976,7 @@ Words::arrivingSide()</extracomment>
         <translation>A book</translation>
     </message>
     <message>
-        <source>%1&#xa0;· rôle proposé</source>
+        <source>%1 · rôle proposé</source>
         <extracomment>Words::proposedApport() — The heading of the drop in the checking frame: « Apport · rôle proposé ». %1 is « Apport », the word for what was dropped.</extracomment>
         <translation>%1 · proposed role</translation>
     </message>
@@ -4946,7 +5987,7 @@ Words::arrivingSide()</extracomment>
     </message>
     <message>
         <source>Seul un livre seul peut se poser à la racine d’un univers</source>
-        <extracomment>Words::onlyABookAtTheRoot() — Beside the filters, when an archive sits at a universe&apos;s root: the one kind the scan reads there.</extracomment>
+        <extracomment>Words::onlyABookAtTheRoot() — Beside the filters, when an archive sits at a universe's root: the one kind the scan reads there.</extracomment>
         <translation>Only a standalone book can sit at the root of a universe</translation>
     </message>
     <message>
@@ -4972,14 +6013,14 @@ Words::arrivingSide()</extracomment>
     </message>
     <message numerus="yes">
         <source>%1 (%n tome(s))</source>
-        <extracomment>Words::foldersHeld() — One folder of the drop and what it holds: « Blue Period (14 tomes) ». %1 is the folder&apos;s name, %n the volumes in it.</extracomment>
+        <extracomment>Words::foldersHeld() — One folder of the drop and what it holds: « Blue Period (14 tomes) ». %1 is the folder's name, %n the volumes in it.</extracomment>
         <translation>
             <numerusform>%1 (%n volume)</numerusform>
             <numerusform>%1 (%n volumes)</numerusform>
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n dossier(s)&#xa0;: %1</source>
+        <source>%n dossier(s) : %1</source>
         <extracomment>Words::foldersHeld() — What a dropped folder holds: « 4 dossiers : A (2 tomes), B (3 tomes), C (1 tome) et 2 autres ». %n is how many folders, %1 the first of them with their volumes.</extracomment>
         <translation>
             <numerusform>%n folder: %1</numerusform>
@@ -5012,7 +6053,7 @@ Words::arrivingSide()</extracomment>
         <translation>Roles that are impossible here are grayed out, with the reason.</translation>
     </message>
     <message>
-        <source>Grisé&#xa0;: %1. %2</source>
+        <source>Grisé : %1. %2</source>
         <extracomment>Words::rolesGreyed() — Says why a role cannot be chosen at this place, one sentence per greyed role: « Grisé : Édition. Une édition se range dans une série. » %1 is the role, %2 the reason (a sentence).</extracomment>
         <translation>Grayed out: %1. %2</translation>
     </message>
@@ -5023,12 +6064,12 @@ Words::arrivingSide()</extracomment>
     </message>
     <message>
         <source>Archive</source>
-        <extracomment>Words::anArchive() — « Archive » — under the title of a file at a universe&apos;s root that no role reads: what it is, since it is no volume of anything. Its pages are not counted — no archive is opened for that.</extracomment>
+        <extracomment>Words::anArchive() — « Archive » — under the title of a file at a universe's root that no role reads: what it is, since it is no volume of anything. Its pages are not counted — no archive is opened for that.</extracomment>
         <translation>Archive</translation>
     </message>
     <message>
         <source>Ce qui sera écrit</source>
-        <extracomment>Words::whatWillBeWritten() — « Ce qui sera écrit » — over the files a reading writes, on its folder&apos;s sheet.</extracomment>
+        <extracomment>Words::whatWillBeWritten() — « Ce qui sera écrit » — over the files a reading writes, on its folder's sheet.</extracomment>
         <translation>What will be written</translation>
     </message>
     <message>
@@ -5042,13 +6083,13 @@ Words::arrivingSide()</extracomment>
         <translation>Volume of a series</translation>
     </message>
     <message>
-        <source>Impossible&#xa0;: son oneshot.json ne se lit pas, et rien n’est écrit par-dessus.</source>
+        <source>Impossible : son oneshot.json ne se lit pas, et rien n’est écrit par-dessus.</source>
         <extracomment>Words::oneShotUnreadableReason() — « Livre seul » greyed on an archive whose `oneshot.json` does not read: nothing is written over what was not read.</extracomment>
         <translation>Impossible: its oneshot.json can’t be read, and nothing is written over it.</translation>
     </message>
     <message>
         <source>Le déclarer livre seul</source>
-        <extracomment>Words::declareABook() — The two places offered to an archive at a universe&apos;s root, and what the first one does.</extracomment>
+        <extracomment>Words::declareABook() — The two places offered to an archive at a universe's root, and what the first one does.</extracomment>
         <translation>Declare it a standalone book</translation>
     </message>
     <message>
@@ -5057,13 +6098,13 @@ Words::arrivingSide()</extracomment>
         <translation>File it in a series</translation>
     </message>
     <message>
-        <source>À la racine&#xa0;· %1</source>
+        <source>À la racine · %1</source>
         <extracomment>Words::atTheRoot() — A folder at the root of the drop and how many items it holds: « À la racine · 3 ». %1 is the count.</extracomment>
         <translation>At the root · %1</translation>
     </message>
     <message>
-        <source>Dans «&#xa0;%1&#xa0;»</source>
-        <extracomment>Words::insideOf() — « Dans « BD » » — over the list of a shelf&apos;s cards.</extracomment>
+        <source>Dans « %1 »</source>
+        <extracomment>Words::insideOf() — « Dans « BD » » — over the list of a shelf's cards.</extracomment>
         <translation>In “%1”</translation>
     </message>
     <message>
@@ -5083,12 +6124,12 @@ Words::arrivingSide()</extracomment>
     </message>
     <message>
         <source>obligatoire</source>
-        <extracomment>Words::requiredLegend() — What the green asterisk after a field&apos;s name means, at the right of the sheet&apos;s bar.</extracomment>
+        <extracomment>Words::requiredLegend() — What the green asterisk after a field's name means, at the right of the sheet's bar.</extracomment>
         <translation>required</translation>
     </message>
     <message>
         <source>Auteurs de la série</source>
-        <extracomment>Words::seriesCredits() — The section of a series&apos; sheet that says whom it is credited to, and its pieces.</extracomment>
+        <extracomment>Words::seriesCredits() — The section of a series' sheet that says whom it is credited to, and its pieces.</extracomment>
         <translation>Series credits</translation>
     </message>
     <message>
@@ -5122,7 +6163,7 @@ Words::arrivingSide()</extracomment>
         <translation>Add chapters</translation>
     </message>
     <message>
-        <source>Chapitres de «&#xa0;%1&#xa0;»</source>
+        <source>Chapitres de « %1 »</source>
         <extracomment>Words::chaptersWindowTitle()</extracomment>
         <translation>Chapters of “%1”</translation>
     </message>
@@ -5153,7 +6194,7 @@ Words::arrivingSide()</extracomment>
     </message>
     <message>
         <source>Aucune saga</source>
-        <extracomment>Words::arcsNoSaga() — « Aucune saga » — the separator&apos;s name, which nobody types.</extracomment>
+        <extracomment>Words::arcsNoSaga() — « Aucune saga » — the separator's name, which nobody types.</extracomment>
         <translation>No saga</translation>
     </message>
     <message>
@@ -5163,7 +6204,7 @@ Words::arrivingSide()</extracomment>
     </message>
     <message>
         <source>Pages et tomes de</source>
-        <extracomment>Words::arcsEditionPick() — « Pages et tomes de » before the edition whose pages the window gives, and the column&apos;s head.</extracomment>
+        <extracomment>Words::arcsEditionPick() — « Pages et tomes de » before the edition whose pages the window gives, and the column's head.</extracomment>
         <translation>Pages and volumes of</translation>
     </message>
     <message>
@@ -5177,7 +6218,7 @@ Words::arrivingSide()</extracomment>
         <translation>Keep arcs</translation>
     </message>
     <message>
-        <source>Les arcs se rangent seuls par leur premier chapitre&#xa0;; on ne les déplace pas. Une saga est un séparateur&#xa0;: un arc appartient au séparateur au-dessus de lui, et la saga couvre les chapitres de ses arcs. Glisser un séparateur (ou ↑ ↓) déplace sa frontière&#xa0;; «&#xa0;Aucune saga&#xa0;» arrête la précédente. Retirer une saga rend ses arcs à celle d’avant.</source>
+        <source>Les arcs se rangent seuls par leur premier chapitre ; on ne les déplace pas. Une saga est un séparateur : un arc appartient au séparateur au-dessus de lui, et la saga couvre les chapitres de ses arcs. Glisser un séparateur (ou ↑ ↓) déplace sa frontière ; « Aucune saga » arrête la précédente. Retirer une saga rend ses arcs à celle d’avant.</source>
         <extracomment>Words::arcsNote()</extracomment>
         <translation>Arcs sort themselves by their first chapter; they aren’t moved. A saga is a separator: an arc belongs to the separator above it, and the saga covers the chapters of its arcs. Dragging a separator (or ↑ ↓) moves its boundary; “No saga” ends the previous one. Removing a saga gives its arcs back to the one before.</translation>
     </message>
@@ -5188,7 +6229,7 @@ Words::arrivingSide()</extracomment>
     </message>
     <message>
         <source>Ordres de lecture</source>
-        <extracomment>Words::readingOrders() — « Ordres de lecture » — the section of a universe&apos;s sheet listing them.</extracomment>
+        <extracomment>Words::readingOrders() — « Ordres de lecture » — the section of a universe's sheet listing them.</extracomment>
         <translation>Reading orders</translation>
     </message>
     <message>
@@ -5197,23 +6238,23 @@ Words::arrivingSide()</extracomment>
         <translation>Subset</translation>
     </message>
     <message>
-        <source>Dans «&#xa0;%1&#xa0;», inclure «&#xa0;%2&#xa0;» ramènerait à «&#xa0;%1&#xa0;».</source>
+        <source>Dans « %1 », inclure « %2 » ramènerait à « %1 ».</source>
         <extracomment>Words::includeWouldLoop() — « Dans « Terres d’Arran », inclure « Tout Aquilon » ramènerait à « Terres d’Arran ». » — why an order is greyed among those `of` may include: `through` already reads `of`.</extracomment>
         <translation>In “%1”, including “%2” would lead back to “%1”.</translation>
     </message>
     <message>
-        <source>Inclure «&#xa0;%1&#xa0;»</source>
+        <source>Inclure « %1 »</source>
         <extracomment>Words::includeStep() — « Inclure « Terres d’Arran » » — the line of a step that reads another order.</extracomment>
         <translation>Include “%1”</translation>
     </message>
     <message>
         <source>Œuvre entière</source>
-        <extracomment>Words::orderUnit() — « Œuvre entière », « Tomes », « Chapitres » — a step&apos;s unit, &quot;&quot;, &quot;VOLUME&quot; or &quot;CHAPTER&quot;.</extracomment>
+        <extracomment>Words::orderUnit() — « Œuvre entière », « Tomes », « Chapitres » — a step's unit, "", "VOLUME" or "CHAPTER".</extracomment>
         <translation>Whole work</translation>
     </message>
     <message>
         <source>Glisser une étape pour la déplacer</source>
-        <extracomment>Words::orderDragHint() — The order editor&apos;s own words, over its tabs, its table, its sheet and its rail.</extracomment>
+        <extracomment>Words::orderDragHint() — The order editor's own words, over its tabs, its table, its sheet and its rail.</extracomment>
         <translation>Drag a step to move it</translation>
     </message>
     <message>
@@ -5236,7 +6277,7 @@ Words::spliceFromLabel() — The two ends of the range, « De » and « à », a
         <translation>From</translation>
     </message>
     <message>
-        <source>Le oneshot.json de cette archive est illisible&#xa0;: il y reste, et elle n’est pas lue comme un livre seul.</source>
+        <source>Le oneshot.json de cette archive est illisible : il y reste, et elle n’est pas lue comme un livre seul.</source>
         <extracomment>Words::oneShotUnreadable() — Beside an archive whose `oneshot.json` is not a JSON object, or could not be read: it stays in the archive, and the archive is read as the server will read it — not a book.</extracomment>
         <translation>This archive’s oneshot.json is unreadable: it stays in the archive, and the archive isn’t read as a standalone book.</translation>
     </message>
@@ -5252,7 +6293,7 @@ Words::spliceFromLabel() — The two ends of the range, « De » and « à », a
         <source>Titre</source>
         <extracomment>Words::editing() — label of the title field.
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …
 ----------
 Words::chaptersColumn()</extracomment>
         <translation>Title</translation>
@@ -5261,45 +6302,45 @@ Words::chaptersColumn()</extracomment>
         <source>Genres</source>
         <extracomment>Words::editing() — label of the genres field.
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Genres</translation>
     </message>
     <message>
         <source>Étiquettes</source>
         <extracomment>Words::editing() — label of the tags field.
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Tags</translation>
     </message>
     <message>
         <source>Sens de lecture</source>
-        <extracomment>Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+        <extracomment>Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Reading direction</translation>
     </message>
     <message>
         <source>Tomes prévus</source>
-        <extracomment>Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+        <extracomment>Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Planned volumes</translation>
     </message>
     <message>
         <source>Numéro</source>
         <extracomment>Words::editing() — label of the field holding the volume number.
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Number</translation>
     </message>
     <message>
         <source>Parution</source>
         <extracomment>Words::editing() — label of the publication date field.
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Release</translation>
     </message>
     <message>
         <source>Résumé</source>
         <extracomment>Words::editing() — label of the summary field.
 ----------
-Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Summary</translation>
     </message>
     <message>
@@ -5309,28 +6350,20 @@ Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » 
     </message>
     <message>
         <source>Page %1/%2</source>
-        <extracomment>Where the reader stands in a volume, in the line under a series&apos; name: « Page 12/187 ». %1 is the page, %2 the number of pages.</extracomment>
+        <extracomment>Where the reader stands in a volume, in the line under a series' name: « Page 12/187 ». %1 is the page, %2 the number of pages.</extracomment>
         <translation>Page %1/%2</translation>
     </message>
     <message>
         <source>Lecture</source>
         <comment>filter axis</comment>
-        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract&apos;s own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …</extracomment>
+        <extracomment>Words::axis() — The eight axes a library can be narrowed by, worded for the panel that offers them. The contract's own spelling goes in — `read`, `medium`, `universe`… — because that is what the server answers with and what goes back on the wire; a word …</extracomment>
         <translation>Reading</translation>
     </message>
     <message>
         <source>En pause</source>
         <comment>publication status</comment>
-        <extracomment>Words::editionStatus() — « En parution », « Terminée » — whether the work is still being published, which is not the same question as whether *you* have read it. Worded apart from `readStatus` on purpose: « En cours » under two different headings is one word doing …
-----------
-Words::editing() — publication status option: publication is paused.</extracomment>
+        <extracomment>Words::editionStatus() — « En parution », « Terminée » — whether the work is still being published, which is not the same question as whether *you* have read it. Worded apart from `readStatus` on purpose: « En cours » under two different headings is one word doing …</extracomment>
         <translation>On hold</translation>
-    </message>
-    <message>
-        <source>En cours</source>
-        <comment>publication status</comment>
-        <extracomment>Words::editing() — publication status option: the work is still being published.</extracomment>
-        <translation>Ongoing</translation>
     </message>
     <message>
         <source>Début</source>
@@ -5376,12 +6409,17 @@ Words::reading() — « Lecture · 23/50 tomes » — the same count when no che
     </message>
     <message>
         <source>Nom des chapitres</source>
-        <extracomment>Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet&apos;s field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
+        <extracomment>Words::fieldLabel() — « Titre », « Sens de lecture », « Tomes prévus » — a sheet's field by its JSON key, on the sheet of a `level`: the authors of a volume or a book are its « Scénario » (the drawing is the « Dessin » beside it), and those of a series are the …</extracomment>
         <translation>Chapter names</translation>
     </message>
     <message>
+        <source>Chapitres prévus</source>
+        <extracomment>Words::fieldLabel() — The label of the announced count on a series that holds chapters and no volume: « Chapitres prévus ». The same field as « Tomes prévus ».</extracomment>
+        <translation>Planned chapters</translation>
+    </message>
+    <message>
         <source>Pour la série cochée</source>
-        <extracomment>Words::forTicked() — The ticks of the frame&apos;s list, and what is applied to the series ticked. « cochée » agrees with the count; « Tout » ticks the lines shown, or unticks them all.</extracomment>
+        <extracomment>Words::forTicked() — The ticks of the frame's list, and what is applied to the series ticked. « cochée » agrees with the count; « Tout » ticks the lines shown, or unticks them all.</extracomment>
         <translation>For the ticked series</translation>
     </message>
     <message>
@@ -5398,7 +6436,7 @@ Words::reading() — « Lecture · 23/50 tomes » — the same count when no che
         <translation>Apply to the %1</translation>
     </message>
     <message>
-        <source>Une valeur choisie ici est écrite dans chacune des séries cochées. Les noms et les numéros se règlent une série à la fois&#xa0;: ils ne se copient pas.</source>
+        <source>Une valeur choisie ici est écrite dans chacune des séries cochées. Les noms et les numéros se règlent une série à la fois : ils ne se copient pas.</source>
         <extracomment>Words::groupedNote()</extracomment>
         <translation>A value chosen here is written into each ticked series. Names and numbers are set one series at a time: they can’t be copied.</translation>
     </message>
@@ -5423,13 +6461,31 @@ Words::reading() — « Lecture · 23/50 tomes » — the same count when no che
         </translation>
     </message>
     <message>
+        <source>Chapitres d’%1</source>
+        <extracomment>The heading over the list of one series' chapters, « Chapitres de Blue Period » (« d’ » before a vowel). %1 is the series' name.</extracomment>
+        <translation>Chapters of %1</translation>
+    </message>
+    <message>
+        <source>Chapitres de %1</source>
+        <translation>Chapters of %1</translation>
+    </message>
+    <message>
+        <source>Éléments d’%1</source>
+        <extracomment>The heading over the list of one series' volumes and chapters, « Éléments de Blue Period » (« d’ » before a vowel). %1 is the series' name.</extracomment>
+        <translation>Items of %1</translation>
+    </message>
+    <message>
+        <source>Éléments de %1</source>
+        <translation>Items of %1</translation>
+    </message>
+    <message>
         <source>rien n’est dit</source>
-        <extracomment>Words::sheetSubtitle() — Under a sheet&apos;s title: its level, and where most of its values came from — « Série · lue dans ComicInfo.xml », « Tome · deviné d’après son nom », « Édition · rien n’est dit » when `from` is empty. The participle agrees with the level.</extracomment>
+        <extracomment>Words::sheetSubtitle() — Under a sheet's title: its level, and where most of its values came from — « Série · lue dans ComicInfo.xml », « Tome · deviné d’après son nom », « Édition · rien n’est dit » when `from` is empty. The participle agrees with the level.</extracomment>
         <translation>nothing is said</translation>
     </message>
     <message>
         <source>devinée d’après son nom</source>
-        <extracomment>Words::sheetSubtitle() — Under a sheet&apos;s title: its level, and where most of its values came from — « Série · lue dans ComicInfo.xml », « Tome · deviné d’après son nom », « Édition · rien n’est dit » when `from` is empty. The participle agrees with the level.</extracomment>
+        <extracomment>Words::sheetSubtitle() — Under a sheet's title: its level, and where most of its values came from — « Série · lue dans ComicInfo.xml », « Tome · deviné d’après son nom », « Édition · rien n’est dit » when `from` is empty. The participle agrees with the level.</extracomment>
         <translation>guessed from its name</translation>
     </message>
     <message>
@@ -5438,7 +6494,7 @@ Words::reading() — « Lecture · 23/50 tomes » — the same count when no che
     </message>
     <message>
         <source>lue dans %1</source>
-        <extracomment>Words::sheetSubtitle() — Under a sheet&apos;s title: its level, and where most of its values came from — « Série · lue dans ComicInfo.xml », « Tome · deviné d’après son nom », « Édition · rien n’est dit » when `from` is empty. The participle agrees with the level.</extracomment>
+        <extracomment>Words::sheetSubtitle() — Under a sheet's title: its level, and where most of its values came from — « Série · lue dans ComicInfo.xml », « Tome · deviné d’après son nom », « Édition · rien n’est dit » when `from` is empty. The participle agrees with the level.</extracomment>
         <translation>read from %1</translation>
     </message>
     <message>
@@ -5446,12 +6502,17 @@ Words::reading() — « Lecture · 23/50 tomes » — the same count when no che
         <translation>read from %1</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» ne se lit pas comme un nombre entier.</source>
+        <source>Aucun auteur ni dessinateur pour %1</source>
+        <extracomment>Words::creditLacking() — « Aucun auteur ni dessinateur pour 41 tomes » — on a series some of whose volumes name nobody, neither a writer nor a drawer, neither they nor the series: one of the two is enough, and a name typed here releases them all. %1 is how many, with their word.</extracomment>
+        <translation>No author or artist for %1</translation>
+    </message>
+    <message>
+        <source>« %1 » ne se lit pas comme un nombre entier.</source>
         <extracomment>Words::notANumber() — Under a number field, when what was typed does not read as a number (`whole`: as a whole number). Quoted, so that what was typed is seen as typed.</extracomment>
         <translation>“%1” doesn’t read as a whole number.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» ne se lit pas comme un nombre.</source>
+        <source>« %1 » ne se lit pas comme un nombre.</source>
         <translation>“%1” doesn’t read as a number.</translation>
     </message>
     <message>
@@ -5569,7 +6630,7 @@ Words::foldersHeld() — A list of folders cut after the first three: « A (2 to
     <message>
         <source>Non lu</source>
         <comment>folder role</comment>
-        <extracomment>Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role&apos;s chip, so it begins with its capital.
+        <extracomment>Words::role() — « Étagère », « Univers », « Série », « Édition », « Tome », « Livre », « Non lu » — the label on a role's chip, so it begins with its capital.
 ----------
 Words::withArticle() — What a folder with no role is called: it will not be read.</extracomment>
         <translation>Not read</translation>
@@ -5600,47 +6661,47 @@ Words::withArticle() — A shelf with its indefinite article, at the start of a 
         <translation>A shelf</translation>
     </message>
     <message>
-        <source>Des fichiers directement dedans&#xa0;: des tomes d’une même œuvre.</source>
-        <extracomment>Words::clueArchivesHere() — Archives sitting in the folder: the scan&apos;s own rule for a series. Without numbers when no file name gives one.</extracomment>
+        <source>Des fichiers directement dedans : des tomes d’une même œuvre.</source>
+        <extracomment>Words::clueArchivesHere() — Archives sitting in the folder: the scan's own rule for a series. Without numbers when no file name gives one.</extracomment>
         <translation>Files directly inside: volumes of the same work.</translation>
     </message>
     <message>
-        <source>Aucun sous-dossier&#xa0;: une seule édition suffit.</source>
+        <source>Aucun sous-dossier : une seule édition suffit.</source>
         <extracomment>Words::clueNoSubfolder()</extracomment>
         <translation>No subfolder: a single edition is enough.</translation>
     </message>
     <message>
-        <source>Des fichiers trop profonds&#xa0;: sous un univers, une série et une édition, il n’y a plus de dossier.</source>
+        <source>Des fichiers trop profonds : sous un univers, une série et une édition, il n’y a plus de dossier.</source>
         <extracomment>Words::clueTooDeep() — Archives further down than universe, series and edition go: no role holds them.</extracomment>
         <translation>Files too deep: below a universe, a series and an edition, there are no more folders.</translation>
     </message>
     <message>
-        <source>Pas d’univers dans un univers&#xa0;: dans un univers, un dossier est une série.</source>
+        <source>Pas d’univers dans un univers : dans un univers, un dossier est une série.</source>
         <extracomment>Words::clueNoUniverseInUniverse()</extracomment>
         <translation>No universe inside a universe: in a universe, a folder is a series.</translation>
     </message>
     <message>
-        <source>C’est le dossier déposé lui-même&#xa0;: un dossier qui range toutes ses séries ressemble aussi à un univers.</source>
+        <source>C’est le dossier déposé lui-même : un dossier qui range toutes ses séries ressemble aussi à un univers.</source>
         <extracomment>Words::clueDropped() — The reservation on a universe that would be the dropped folder itself.</extracomment>
         <translation>It is the dropped folder itself: a folder that holds all its series also looks like a universe.</translation>
     </message>
     <message>
-        <source>Tout ce qu’il contient se déclare déjà&#xa0;: un rangement, pas un univers.</source>
+        <source>Tout ce qu’il contient se déclare déjà : un rangement, pas un univers.</source>
         <extracomment>Words::clueAllDeclared() — A folder whose every subfolder declares a series or a universe: the scan walks it through.</extracomment>
         <translation>Everything it contains already declares itself: a filing level, not a universe.</translation>
     </message>
     <message>
-        <source>Ce qu’il contient se déclare édition&#xa0;: une édition se range dans une série.</source>
+        <source>Ce qu’il contient se déclare édition : une édition se range dans une série.</source>
         <extracomment>Words::clueEditionsDeclared() — A folder whose every subfolder declares an edition: it is their series.</extracomment>
         <translation>What it contains declares itself an edition: an edition is filed in a series.</translation>
     </message>
     <message>
-        <source>Hors du modèle&#xa0;: rien n’est lu à cette profondeur.</source>
+        <source>Hors du modèle : rien n’est lu à cette profondeur.</source>
         <extracomment>Words::roleBeyondTheModel() — The same fact as the line of the one role left there, Étagère, which is possible and so says no « Impossible ».</extracomment>
         <translation>Outside the model: nothing is read at this depth.</translation>
     </message>
     <message>
-        <source>Rien n’est dit&#xa0;: tout est lu d’après la forme des dossiers</source>
+        <source>Rien n’est dit : tout est lu d’après la forme des dossiers</source>
         <extracomment>Words::nothingSaid() — Beside the filters, when no file of the drop says anything and the roles come from the shape of its folders alone.</extracomment>
         <translation>Nothing is stated: everything is read from the shape of the folders</translation>
     </message>
@@ -5654,7 +6715,7 @@ Words::withArticle() — A shelf with its indefinite article, at the start of a 
     </message>
     <message>
         <source>nom à donner</source>
-        <extracomment>Words::readingChip() — « Un univers · probable », « Une série · à confirmer », « Une série · nom à donner » — a card&apos;s line, by the reading it was given. A name still to give is said before the confidence: the reading confirmed, the name is still missing. …</extracomment>
+        <extracomment>Words::readingChip() — « Un univers · probable », « Une série · à confirmer », « Une série · nom à donner » — a card's line, by the reading it was given. A name still to give is said before the confidence: the reading confirmed, the name is still missing. …</extracomment>
         <translation>name to give</translation>
     </message>
     <message numerus="yes">
@@ -5666,28 +6727,28 @@ Words::withArticle() — A shelf with its indefinite article, at the start of a 
         </translation>
     </message>
     <message>
-        <source>Une fois confirmée, la lecture est écrite dans ces fichiers&#xa0;: la forme du disque n’aura plus à être devinée.</source>
+        <source>Une fois confirmée, la lecture est écrite dans ces fichiers : la forme du disque n’aura plus à être devinée.</source>
         <extracomment>Words::writesNote() — Under « Ce qui sera écrit »: why those files, and why it matters that they are written.</extracomment>
         <translation>Once confirmed, the interpretation is written into these files: the shape of the disk will no longer have to be guessed.</translation>
     </message>
     <message>
-        <source>Pas maintenant&#xa0;: un dossier que ce choix touche est encore lu, ou déjà parti.</source>
+        <source>Pas maintenant : un dossier que ce choix touche est encore lu, ou déjà parti.</source>
         <extracomment>Words::roleWaitsForTheCards() — « Pas maintenant : un dossier que ce choix touche est encore lu, ou déjà parti. » — a role the cards it would change cannot take now (`Carrier::correctable`): offered, it was a click that did nothing.</extracomment>
         <translation>Not now: a folder this choice affects is still being read, or already gone.</translation>
     </message>
     <message>
-        <source>oneshot.json est écrit dans l’archive&#xa0;; elle reste à la racine.</source>
+        <source>oneshot.json est écrit dans l’archive ; elle reste à la racine.</source>
         <extracomment>Words::declareABookDetail()</extracomment>
         <translation>oneshot.json is written into the archive; it stays at the root.</translation>
     </message>
     <message>
-        <source>Posé à la racine d’un univers sans se déclarer livre&#xa0;: il ne sera pas lu. Il n’apparaîtra nulle part tant qu’il n’a pas de rôle.</source>
-        <extracomment>Words::unreadAtTheRoot() — Over the sheet of an archive at a universe&apos;s root that says it is no book.</extracomment>
+        <source>Posé à la racine d’un univers sans se déclarer livre : il ne sera pas lu. Il n’apparaîtra nulle part tant qu’il n’a pas de rôle.</source>
+        <extracomment>Words::unreadAtTheRoot() — Over the sheet of an archive at a universe's root that says it is no book.</extracomment>
         <translation>Placed at the root of a universe without declaring itself a book: it won’t be read. It won’t appear anywhere until it has a role.</translation>
     </message>
     <message>
-        <source>Aucun rôle&#xa0;: il ne sera pas lu</source>
-        <extracomment>Words::noRoleNotRead() — « Aucun rôle : il ne sera pas lu » — that archive&apos;s line in the list.</extracomment>
+        <source>Aucun rôle : il ne sera pas lu</source>
+        <extracomment>Words::noRoleNotRead() — « Aucun rôle : il ne sera pas lu » — that archive's line in the list.</extracomment>
         <translation>No role: it won’t be read</translation>
     </message>
     <message>
@@ -5736,18 +6797,18 @@ Words::withArticle() — A shelf with its indefinite article, at the start of a 
         <translation>%1 failed</translation>
     </message>
     <message>
-        <source>+&#xa0;Un arc</source>
+        <source>+ Un arc</source>
         <extracomment>Words::arcsAdd()</extracomment>
         <translation>+ An arc</translation>
     </message>
     <message>
-        <source>+&#xa0;Chapitre</source>
+        <source>+ Chapitre</source>
         <extracomment>Words::chaptersAdd()</extracomment>
         <translation>+ Chapter</translation>
     </message>
     <message>
         <source>commence ici</source>
-        <extracomment>Words::chaptersArcState() — « commence ici » or « se poursuit », after the arc&apos;s name.</extracomment>
+        <extracomment>Words::chaptersArcState() — « commence ici » or « se poursuit », after the arc's name.</extracomment>
         <translation>starts here</translation>
     </message>
     <message>
@@ -5755,22 +6816,22 @@ Words::withArticle() — A shelf with its indefinite article, at the start of a 
         <translation>continues</translation>
     </message>
     <message>
-        <source>Les arcs courent d’un tome à l’autre et peuvent s’arrêter au milieu de celui-ci&#xa0;: ils sont montrés ici, et se modifient dans la série.</source>
+        <source>Les arcs courent d’un tome à l’autre et peuvent s’arrêter au milieu de celui-ci : ils sont montrés ici, et se modifient dans la série.</source>
         <extracomment>Words::chaptersArcsNote() — Under the chapters: the arcs are shown there and changed on the series.</extracomment>
         <translation>Arcs run from one volume to the next and may stop in the middle of this one: they are shown here, and edited in the series.</translation>
     </message>
     <message>
-        <source>Chap.&#xa0;{n}</source>
-        <extracomment>Words::defaultChapterLabel() — « Chap. {n} » — what a series&apos; chapters are called when its `work.json` says nothing: the server&apos;s `DEFAULT_CHAPTER_LABEL`, shown greyed in the empty box.</extracomment>
+        <source>Chap. {n}</source>
+        <extracomment>Words::defaultChapterLabel() — « Chap. {n} » — what a series' chapters are called when its `work.json` says nothing: the server's `DEFAULT_CHAPTER_LABEL`, shown greyed in the empty box.</extracomment>
         <translation>Ch. {n}</translation>
     </message>
     <message>
-        <source>{n} est le numéro, {n:000} le complète de zéros (Chap.007)&#xa0;; sans {n}, le numéro suit le nom.</source>
-        <extracomment>Words::chapterLabelHint() — Under a series&apos; chapter label, in grey: how a form is written — `{n}`, its zeros, and the number that follows a form without it (the server&apos;s `compose`).</extracomment>
+        <source>{n} est le numéro, {n:000} le complète de zéros (Chap.007) ; sans {n}, le numéro suit le nom.</source>
+        <extracomment>Words::chapterLabelHint() — Under a series' chapter label, in grey: how a form is written — `{n}`, its zeros, and the number that follows a form without it (the server's `compose`).</extracomment>
         <translation>{n} is the number, {n:000} pads it with zeros (Ch.007); without {n}, the number follows the name.</translation>
     </message>
     <message>
-        <source>+&#xa0;Une saga</source>
+        <source>+ Une saga</source>
         <extracomment>Words::arcsAddSaga()</extracomment>
         <translation>+ A saga</translation>
     </message>
@@ -5781,14 +6842,14 @@ Words::withArticle() — A shelf with its indefinite article, at the start of a 
     </message>
     <message numerus="yes">
         <source>%n saga(s)</source>
-        <extracomment>Words::arcsCount() — « 3 sagas · 9 arcs » beside the window&apos;s title; the sagas left out when there are none.</extracomment>
+        <extracomment>Words::arcsCount() — « 3 sagas · 9 arcs » beside the window's title; the sagas left out when there are none.</extracomment>
         <translation>
             <numerusform>%n saga</numerusform>
             <numerusform>%n sagas</numerusform>
         </translation>
     </message>
     <message>
-        <source>Séparateur choisi&#xa0;: ↑ ↓ pour le déplacer, ou</source>
+        <source>Séparateur choisi : ↑ ↓ pour le déplacer, ou</source>
         <extracomment>Words::arcsMoveHint() — « Séparateur choisi : ↑ ↓ pour le déplacer, ou » — said while a separator is chosen.</extracomment>
         <translation>Separator selected: ↑ ↓ to move it, or</translation>
     </message>
@@ -5812,17 +6873,17 @@ Words::withArticle() — A shelf with its indefinite article, at the start of a 
         <translation>Save the order</translation>
     </message>
     <message>
-        <source>La plage va à rebours&#xa0;: son premier numéro passe le dernier.</source>
+        <source>La plage va à rebours : son premier numéro passe le dernier.</source>
         <extracomment>Words::rangeBackwards() — A range whose first number is past its last: the scan leaves such a step out.</extracomment>
         <translation>The range runs backwards: its first number is past the last.</translation>
     </message>
     <message>
-        <source>Un chapitre est le même dans chaque édition&#xa0;: une plage de chapitres n’en nomme aucune.</source>
+        <source>Un chapitre est le même dans chaque édition : une plage de chapitres n’en nomme aucune.</source>
         <extracomment>Words::chapterRangeNamesNoEdition() — A range of chapters that names an edition: the server refuses one.</extracomment>
         <translation>A chapter is the same in every edition: a range of chapters names none.</translation>
     </message>
     <message>
-        <source>Le serveur ne lirait pas cet ordre en entier&#xa0;: il dépasserait ce qu’un univers peut tenir une fois aplati.</source>
+        <source>Le serveur ne lirait pas cet ordre en entier : il dépasserait ce qu’un univers peut tenir une fois aplati.</source>
         <extracomment>Words::orderPastTheCeiling() — A change that would take the orders past what the server reads of a universe.</extracomment>
         <translation>The server wouldn’t read this order in full: it would exceed what a universe can hold once flattened.</translation>
     </message>
@@ -5869,7 +6930,7 @@ Words::aimedListUniverse() — « Séries », over the lines of an universe.</ex
         <translation>Include instead of copying.</translation>
     </message>
     <message>
-        <source>L’étape nomme un ordre du même univers&#xa0;; ses étapes sont lues à sa place, à jour.</source>
+        <source>L’étape nomme un ordre du même univers ; ses étapes sont lues à sa place, à jour.</source>
         <extracomment>Words::includeExplained() — « L’étape nomme un ordre du même univers ; … » — what an inclusion is, under the heading.</extracomment>
         <translation>The step names an order of the same universe; its steps are read in its place, up to date.</translation>
     </message>
@@ -5889,12 +6950,12 @@ Words::aimedListUniverse() — « Séries », over the lines of an universe.</ex
         <translation>Flattened order</translation>
     </message>
     <message>
-        <source>Si «&#xa0;%1&#xa0;» change, «&#xa0;%2&#xa0;» suit.</source>
+        <source>Si « %1 » change, « %2 » suit.</source>
         <extracomment>Words::followsIt() — « Si « Terres d’Arran » change, « Tout Aquilon » suit. »</extracomment>
         <translation>If “%1” changes, “%2” follows.</translation>
     </message>
     <message>
-        <source>Rien n’est recopié&#xa0;: il n’y a qu’un endroit à tenir à jour.</source>
+        <source>Rien n’est recopié : il n’y a qu’un endroit à tenir à jour.</source>
         <extracomment>Words::nothingCopied()</extracomment>
         <translation>Nothing is copied: there is only one place to keep up to date.</translation>
     </message>
@@ -5909,7 +6970,7 @@ Words::aimedListUniverse() — « Séries », over the lines of an universe.</ex
         <translation>An order can’t include itself, even through another.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» porte l’identifiant d’un ordre écrit avant lui&#xa0;: le serveur ne le lit pas, et rien ne peut l’inclure.</source>
+        <source>« %1 » porte l’identifiant d’un ordre écrit avant lui : le serveur ne le lit pas, et rien ne peut l’inclure.</source>
         <extracomment>Words::orderDisregarded() — An order bearing the id of one written before it, which the scan disregards.</extracomment>
         <translation>“%1” bears the id of an order written before it: the server doesn’t read it, and nothing can include it.</translation>
     </message>
@@ -5934,12 +6995,12 @@ Words::aimedListUniverse() — « Séries », over the lines of an universe.</ex
         <translation>Work</translation>
     </message>
     <message>
-        <source>Absente de ce dépôt&#xa0;: l’étape est gardée, l’œuvre est peut-être déjà sur le serveur.</source>
+        <source>Absente de ce dépôt : l’étape est gardée, l’œuvre est peut-être déjà sur le serveur.</source>
         <extracomment>Words::absentFromDrop() — A step whose work this drop does not hold, and why it is kept.</extracomment>
         <translation>Absent from this drop: the step is kept, and the work may already be on the server.</translation>
     </message>
     <message>
-        <source>Retirer «&#xa0;%1&#xa0;»</source>
+        <source>Retirer « %1 »</source>
         <extracomment>Words::removeStep() — « Retirer « Elfes » » — the × of a step, as a screen reader names it.</extracomment>
         <translation>Remove “%1”</translation>
     </message>
@@ -5947,6 +7008,29 @@ Words::aimedListUniverse() — « Séries », over the lines of an universe.</ex
         <source>Ctrl+Haut et Ctrl+Bas la déplacent, Suppr la retire</source>
         <extracomment>Words::stepKeys() — How a step is moved and removed from the keys, said with the step.</extracomment>
         <translation>Ctrl+Up and Ctrl+Down move it, Delete removes it</translation>
+    </message>
+    <message>
+        <source>album</source>
+        <translation>album</translation>
+    </message>
+    <message>
+        <source>élément</source>
+        <translation>item</translation>
+    </message>
+    <message>
+        <source>Réimporter le chapitre %1</source>
+        <extracomment>Words::reimportVolume() — « Réimporter le chapitre 98 » — over the frame of a reimport aimed at a chapter file. %1 is the number or the name the files gave it.</extracomment>
+        <translation>Re-import chapter %1</translation>
+    </message>
+    <message>
+        <source>Réimporter l’album %1</source>
+        <extracomment>Words::reimportVolume() — « Réimporter l’album 2 » — aimed at an album of a BD. %1 is the number or the name the files gave it.</extracomment>
+        <translation>Re-import album %1</translation>
+    </message>
+    <message>
+        <source>Réimporter l’élément %1</source>
+        <extracomment>Words::reimportVolume() — « Réimporter l’élément 2 » — aimed at a file that is neither. %1 is the number or the name the files gave it.</extracomment>
+        <translation>Re-import item %1</translation>
     </message>
     <message>
         <source>Réimporter le %1</source>
@@ -5984,7 +7068,7 @@ Words::aimedListUniverse() — « Séries », over the lines of an universe.</ex
         <translation>A name is required</translation>
     </message>
     <message>
-        <source>Ce nom est déjà celui de «&#xa0;%1&#xa0;»</source>
+        <source>Ce nom est déjà celui de « %1 »</source>
         <extracomment>Words::editionNameTaken()</extracomment>
         <translation>This name already belongs to “%1”</translation>
     </message>
@@ -5999,7 +7083,7 @@ Words::aimedListUniverse() — « Séries », over the lines of an universe.</ex
         <translation>Target</translation>
     </message>
     <message>
-        <source>La cible est tenue&#xa0;: l’arbre montre où l’on se trouve, et le reste de la bibliothèque n’est pas touché.</source>
+        <source>La cible est tenue : l’arbre montre où l’on se trouve, et le reste de la bibliothèque n’est pas touché.</source>
         <extracomment>Words::aimedRailNoteVolume() — Under that way down, for a volume and for a series.</extracomment>
         <translation>The target is held: the tree shows where you are, and the rest of the library isn’t touched.</translation>
     </message>
@@ -6009,7 +7093,7 @@ Words::aimedListUniverse() — « Séries », over the lines of an universe.</ex
         <translation>No reading progress is touched.</translation>
     </message>
     <message>
-        <source>Cible&#xa0;: le %1</source>
+        <source>Cible : le %1</source>
         <extracomment>Words::aimedVolumeNote() — « Cible : le tome 2 » — over the toolbar, for a volume aimed at.</extracomment>
         <translation>Target: the %1</translation>
     </message>
@@ -6075,16 +7159,16 @@ Words::seriesIdenticalChip()</extracomment>
     </message>
     <message>
         <source>%1 → %2 pages</source>
-        <extracomment>Words::pagesGoFromTo() — How many pages a volume had and has, when the reader&apos;s place is lost: « 180 → 192 pages ». %1 and %2 are the page counts.</extracomment>
+        <extracomment>Words::pagesGoFromTo() — How many pages a volume had and has, when the reader's place is lost: « 180 → 192 pages ». %1 and %2 are the page counts.</extracomment>
         <translation>%1 → %2 pages</translation>
     </message>
     <message>
-        <source>titre ajouté «&#xa0;%1&#xa0;»</source>
+        <source>titre ajouté « %1 »</source>
         <extracomment>Words::titleAdded()</extracomment>
         <translation>title added “%1”</translation>
     </message>
     <message>
-        <source>titre changé «&#xa0;%1&#xa0;»</source>
+        <source>titre changé « %1 »</source>
         <extracomment>Words::titleChanged()</extracomment>
         <translation>title changed “%1”</translation>
     </message>
@@ -6113,12 +7197,12 @@ Words::seriesIdenticalChip()</extracomment>
         <translation>identical to the library</translation>
     </message>
     <message>
-        <source>ComicInfo&#xa0;: %1 · %2 p.</source>
+        <source>ComicInfo : %1 · %2 p.</source>
         <extracomment>Words::comicInfoSays()</extracomment>
         <translation>ComicInfo: %1 · %2 p.</translation>
     </message>
     <message>
-        <source>dit appartenir à «&#xa0;%1&#xa0;»</source>
+        <source>dit appartenir à « %1 »</source>
         <extracomment>Words::saysItBelongsTo()</extracomment>
         <translation>says it belongs to “%1”</translation>
     </message>
@@ -6139,7 +7223,9 @@ Words::seriesIdenticalChip()</extracomment>
     </message>
     <message>
         <source>ComicInfo</source>
-        <extracomment>Words::comicInfoLabel()</extracomment>
+        <extracomment>Words::readHow() — How a whole card was read — « Complet » (its own JSON), « ComicInfo » (a ComicInfo.xml), « Nu » (nothing).
+----------
+Words::comicInfoLabel()</extracomment>
         <translation>ComicInfo</translation>
     </message>
     <message>
@@ -6158,7 +7244,7 @@ Words::seriesIdenticalChip()</extracomment>
         <translation>Its ComicInfo and its name say so. Nothing was modified.</translation>
     </message>
     <message>
-        <source>Ce fichier dit appartenir à «&#xa0;%1&#xa0;».</source>
+        <source>Ce fichier dit appartenir à « %1 ».</source>
         <extracomment>Words::fileBelongsToAnotherSeries()</extracomment>
         <translation>This file says it belongs to “%1”.</translation>
     </message>
@@ -6173,7 +7259,7 @@ Words::seriesIdenticalChip()</extracomment>
         <translation>Recommended</translation>
     </message>
     <message>
-        <source>Le %1 n’existe pas&#xa0;: il est ajouté. Le %2 reste intact.</source>
+        <source>Le %1 n’existe pas : il est ajouté. Le %2 reste intact.</source>
         <extracomment>Words::volumeIsAdded()</extracomment>
         <translation>The %1 doesn’t exist: it is added. The %2 stays intact.</translation>
     </message>
@@ -6193,7 +7279,7 @@ Words::seriesIdenticalChip()</extracomment>
         <translation>Pages go from %1 to %2.</translation>
     </message>
     <message>
-        <source>Votre progression appartient au %1&#xa0;: elle ne bouge pas.</source>
+        <source>Votre progression appartient au %1 : elle ne bouge pas.</source>
         <extracomment>Words::progressStays() — « Votre progression appartient au tome 2 : elle ne bouge pas. » and the question put when the pages change by much.</extracomment>
         <translation>Your progress belongs to the %1: it doesn’t move.</translation>
     </message>
@@ -6213,7 +7299,7 @@ Words::seriesIdenticalChip()</extracomment>
         <translation>The %1 isn’t in the drop.</translation>
     </message>
     <message>
-        <source>Il reste dans la bibliothèque&#xa0;: une série ne perd jamais un tome sans que vous le demandiez.</source>
+        <source>Il reste dans la bibliothèque : une série ne perd jamais un tome sans que vous le demandiez.</source>
         <extracomment>Words::volumeStaysInTheLibrary()</extracomment>
         <translation>It stays in the library: a series never loses a volume unless you ask.</translation>
     </message>
@@ -6270,7 +7356,7 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         <translation>Chapters of the %1</translation>
     </message>
     <message numerus="yes">
-        <source>%1 existe déjà&#xa0;: %n tome(s) sur %2</source>
+        <source>%1 existe déjà : %n tome(s) sur %2</source>
         <extracomment>Words::alreadyHeld() — « Blue Period existe déjà : 12 tomes sur 14 » — over the list of a series of which the library already holds some files.</extracomment>
         <translation>
             <numerusform>%1 already exists: %n of %2 volumes</numerusform>
@@ -6301,32 +7387,32 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         <translation>A shelf, %1</translation>
     </message>
     <message>
-        <source>Les %1 numérotent leurs tomes de %2 à %3&#xa0;: probablement la même œuvre en %1 présentations.</source>
+        <source>Les %1 numérotent leurs tomes de %2 à %3 : probablement la même œuvre en %1 présentations.</source>
         <extracomment>Words::clueSameNumbers() — « Les deux numérotent leurs tomes de 1 à 42 : probablement la même œuvre en deux présentations. » — the count of folders written out, so three editions are not « les deux ».</extracomment>
         <translation>The %1 folders number their volumes from %2 to %3: probably the same work in %1 presentations.</translation>
     </message>
     <message>
-        <source>Des numérotations différentes, %1 tomes&#xa0;: plutôt des séries distinctes.</source>
+        <source>Des numérotations différentes, %1 tomes : plutôt des séries distinctes.</source>
         <extracomment>Words::clueOtherNumbers() — « Des numérotations différentes, 6 et 2 tomes : plutôt des séries distinctes. » — 1 to 6 beside 7 to 8, which share no number.</extracomment>
         <translation>Different numberings, %1 volumes: more likely distinct series.</translation>
     </message>
     <message>
-        <source>%1 sont des noms propres, sans mot d’édition&#xa0;: plutôt des séries distinctes.</source>
+        <source>%1 sont des noms propres, sans mot d’édition : plutôt des séries distinctes.</source>
         <extracomment>Words::clueDistinctNames() — The same fact seen from the other side: proper names and no edition word, the ✓ of a reading that makes them series. Three names at most, then how many others.</extracomment>
         <translation>%1 are proper names, with no edition word: more likely distinct series.</translation>
     </message>
     <message>
-        <source>Des fichiers directement dedans, numérotés de %1 à %2&#xa0;: des tomes d’une même œuvre.</source>
-        <extracomment>Words::clueArchivesHere() — Archives sitting in the folder: the scan&apos;s own rule for a series. Without numbers when no file name gives one.</extracomment>
+        <source>Des fichiers directement dedans, numérotés de %1 à %2 : des tomes d’une même œuvre.</source>
+        <extracomment>Words::clueArchivesHere() — Archives sitting in the folder: the scan's own rule for a series. Without numbers when no file name gives one.</extracomment>
         <translation>Files directly inside, numbered %1 to %2: volumes of the same work.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» ne ressemble pas au titre d’une œuvre&#xa0;: il faut en donner un.</source>
+        <source>« %1 » ne ressemble pas au titre d’une œuvre : il faut en donner un.</source>
         <extracomment>Words::clueNameToGive() — The same fact on a series, where it is a fault to mend: « … : il faut en donner un. »</extracomment>
         <translation>“%1” doesn’t look like the title of a work: one has to be given.</translation>
     </message>
     <message numerus="yes">
-        <source>%1&#xa0;/&#xa0;%n dossier(s) lu(s)</source>
+        <source>%1 / %n dossier(s) lu(s)</source>
         <extracomment>Words::foldersRead() — How far the reading of the drop has come: « 23 / 50 dossiers lus ». %1 is the folders read, %n the folders to read in all; the spaces around the slash do not break.</extracomment>
         <translation>
             <numerusform>%1 / %n folder read</numerusform>
@@ -6334,7 +7420,7 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n séries attendent&#xa0;: %1. Elles ne retiennent pas les autres.</source>
+        <source>%n séries attendent : %1. Elles ne retiennent pas les autres.</source>
         <extracomment>Words::waitingSeries() — « 3 séries attendent : 2 à compléter, 1 encore en lecture. Elles ne retiennent pas les autres. » — said before the footer, so that what « Importer » leaves behind is not taken for what holds it back. French agrees the verb, so one series is its own sentence. %n is how many series wait, %1 why, as a list.</extracomment>
         <translation>
             <numerusform>%n series is waiting: %1. It doesn’t hold back the others.</numerusform>
@@ -6342,7 +7428,7 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         </translation>
     </message>
     <message numerus="yes">
-        <source>%n série attend&#xa0;: %1. Elle ne retient pas les autres.</source>
+        <source>%n série attend : %1. Elle ne retient pas les autres.</source>
         <extracomment>Words::waitingSeries() — The same sentence for a single series: « 1 série attend : 1 à compléter. Elle ne retient pas les autres. » %n is 1, %1 why.</extracomment>
         <translation>
             <numerusform>%n series is waiting: %1. It doesn’t hold back the others.</numerusform>
@@ -6350,8 +7436,8 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         </translation>
     </message>
     <message>
-        <source>%1&#xa0;· crédits</source>
-        <extracomment>Words::volumesCredited() — The heading over the list of one series&apos; volumes when it shows their credits: « Tomes de Blue Period · crédits ». %1 is « Tomes de Blue Period ».</extracomment>
+        <source>%1 · crédits</source>
+        <extracomment>Words::volumesCredited() — The heading over the list of one series' volumes when it shows their credits: « Tomes de Blue Period · crédits ». %1 is « Tomes de Blue Period ».</extracomment>
         <translation>%1 · credits</translation>
     </message>
     <message numerus="yes">
@@ -6371,42 +7457,42 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         </translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» recopie les étapes de «&#xa0;%2&#xa0;»&#xa0;; les inclure à la place laisserait un seul endroit à tenir à jour.</source>
+        <source>« %1 » recopie les étapes de « %2 » ; les inclure à la place laisserait un seul endroit à tenir à jour.</source>
         <extracomment>Words::ordersCopied() — « « Tout Aquilon » recopie les étapes de « Terres d’Arran » ; … » — under the orders of a universe one of which writes again every step of another: two places to keep in step.</extracomment>
         <translation>“%1” copies the steps of “%2”; including them instead would leave a single place to keep up to date.</translation>
     </message>
     <message>
-        <source>%1&#xa0;: retirer «&#xa0;%2&#xa0;»</source>
-        <extracomment>Words::removeWordFrom() — The accessible name of the button that removes one value from a list field: « Genres : retirer « Shōnen » ». %1 is the field&apos;s label, %2 the value.</extracomment>
+        <source>%1 : retirer « %2 »</source>
+        <extracomment>Words::removeWordFrom() — The accessible name of the button that removes one value from a list field: « Genres : retirer « Shōnen » ». %1 is the field's label, %2 the value.</extracomment>
         <translation>%1: remove “%2”</translation>
     </message>
     <message>
-        <source>Éditer les arcs&#xa0;· %1</source>
+        <source>Éditer les arcs · %1</source>
         <extracomment>Words::arcsEdit() — The button that opens the arcs editor when the series has some: « Éditer les arcs · 4 ». %1 is how many arcs.</extracomment>
         <translation>Edit arcs · %1</translation>
     </message>
     <message>
-        <source>%1,&#xa0;p.&#xa0;%2</source>
+        <source>%1, p. %2</source>
         <extracomment>Words::arcsFallsInChapters() — A volume and the page in it: « Tome 3, p. 12 ». %1 is the volume, %2 the page.</extracomment>
         <translation>%1, p. %2</translation>
     </message>
     <message>
-        <source>%1&#xa0;→ chapitre %2, %3</source>
+        <source>%1 → chapitre %2, %3</source>
         <extracomment>Words::arcsFallsInChapters() — Where an arc of the series falls in the chapters of a volume: « Tome 3, p. 12 → chapitre 20, Tome 4, p. 3 ». %1 and %3 are the volume, and the page in it, where the arc starts and ends; %2 is the chapter number.</extracomment>
         <translation>%1 → chapter %2, %3</translation>
     </message>
     <message>
-        <source>tome&#xa0;%1</source>
+        <source>tome %1</source>
         <extracomment>Words::arcsFallsInVolumes() — Where an arc falls when it fits in one volume: « tome 3 ». %1 is its number.</extracomment>
         <translation>volume %1</translation>
     </message>
     <message>
-        <source>tomes&#xa0;%1 à %2</source>
+        <source>tomes %1 à %2</source>
         <extracomment>Words::arcsFallsInVolumes() — Where an arc falls when it spans volumes: « tomes 3 à 5 ». %1 and %2 are the first and the last.</extracomment>
         <translation>volumes %1 to %2</translation>
     </message>
     <message>
-        <source>Éditer les chapitres&#xa0;· %1</source>
+        <source>Éditer les chapitres · %1</source>
         <extracomment>Words::chaptersEdit() — The button that opens the chapters editor when the volume has some: « Éditer les chapitres · 12 ». %1 is how many chapters.</extracomment>
         <translation>Edit chapters · %1</translation>
     </message>
@@ -6429,15 +7515,15 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         <translation>No.</translation>
     </message>
     <message numerus="yes">
-        <source>%n arc(s)&#xa0;· %1</source>
-        <extracomment>Words::arcsSagaSpan() — « 3 arcs · chapitres 2 à 194 » — a saga&apos;s line, its range that of the arcs under it.</extracomment>
+        <source>%n arc(s) · %1</source>
+        <extracomment>Words::arcsSagaSpan() — « 3 arcs · chapitres 2 à 194 » — a saga's line, its range that of the arcs under it.</extracomment>
         <translation>
             <numerusform>%n arc · %1</numerusform>
             <numerusform>%n arcs · %1</numerusform>
         </translation>
     </message>
     <message>
-        <source>%1&#xa0;· aucun arc</source>
+        <source>%1 · aucun arc</source>
         <extracomment>Words::arcsGap() — A stretch of chapters that no arc covers: « chapitres 12 à 30 · aucun arc ». %1 is the stretch.</extracomment>
         <translation>%1 · no arc</translation>
     </message>
@@ -6447,7 +7533,7 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         <translation>To</translation>
     </message>
     <message numerus="yes">
-        <source>%n étape(s) écrite(s)&#xa0;· %1 une fois aplati</source>
+        <source>%n étape(s) écrite(s) · %1 une fois aplati</source>
         <extracomment>Words::orderFooter() — « 5 étapes écrites · 7 une fois aplati » — under the steps of the order being written: what it says itself, and what the reader reads once its inclusions are read in place.</extracomment>
         <translation>
             <numerusform>%n step written · %1 once flattened</numerusform>
@@ -6455,12 +7541,12 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         </translation>
     </message>
     <message>
-        <source>Lu dans «&#xa0;%1&#xa0;»&#xa0;· se modifie là-bas</source>
+        <source>Lu dans « %1 » · se modifie là-bas</source>
         <extracomment>Words::inheritedFrom() — « Lu dans « Terres d’Arran » · se modifie là-bas » — under the steps an inclusion reads.</extracomment>
         <translation>Read in “%1” · edited there</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» a plusieurs éditions, et leurs tomes ne se comptent pas de la même façon&#xa0;: choisissez laquelle.</source>
+        <source>« %1 » a plusieurs éditions, et leurs tomes ne se comptent pas de la même façon : choisissez laquelle.</source>
         <extracomment>Words::rangeNeedsEdition() — A range of volumes on a work of several editions, which does not say which one it counts.</extracomment>
         <translation>“%1” has several editions, and their volumes aren’t counted the same way: choose which one.</translation>
     </message>
@@ -6508,7 +7594,7 @@ Words::chaptersOfVolume() — « Chapitres du tome 2 » — over the list of the
         <source>Chapitre %1</source>
         <extracomment>A chapter named by its number, « Chapitre 98 »; %1 is the number.
 ----------
-Words::chapterNamed() — A chapter named by its number, as a tile&apos;s caption: « Chapitre 98 ». %1 is the number.</extracomment>
+Words::chapterNamed() — A chapter named by its number, as a tile's caption: « Chapitre 98 ». %1 is the number.</extracomment>
         <translation>Chapter %1</translation>
     </message>
     <message>
@@ -6559,7 +7645,7 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
     </message>
     <message numerus="yes">
         <source>%n page(s) en plus</source>
-        <extracomment>Words::spliceExtra() — What replacing a chapter does to a volume&apos;s length: « 12 pages en plus ». %n is the number of pages.</extracomment>
+        <extracomment>Words::spliceExtra() — What replacing a chapter does to a volume's length: « 12 pages en plus ». %n is the number of pages.</extracomment>
         <translation>
             <numerusform>%n page more</numerusform>
             <numerusform>%n pages more</numerusform>
@@ -6567,7 +7653,7 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
     </message>
     <message numerus="yes">
         <source>%n page(s) en moins</source>
-        <extracomment>Words::spliceExtra() — What replacing a chapter does to a volume&apos;s length: « 12 pages en moins ». %n is the number of pages.</extracomment>
+        <extracomment>Words::spliceExtra() — What replacing a chapter does to a volume's length: « 12 pages en moins ». %n is the number of pages.</extracomment>
         <translation>
             <numerusform>%n page fewer</numerusform>
             <numerusform>%n pages fewer</numerusform>
@@ -6579,13 +7665,13 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
         <translation>The %1 keeps its %2 pages.</translation>
     </message>
     <message>
-        <source>Le %1 passe de %2 à %3 pages&#xa0;; les chapitres suivants sont décalés.</source>
+        <source>Le %1 passe de %2 à %3 pages ; les chapitres suivants sont décalés.</source>
         <extracomment>Words::spliceVolumeNote() — What replacing a chapter does to the volume when its page count changes: « Le tome 2 passe de 180 à 192 pages ; les chapitres suivants sont décalés. » %1 is the volume, %2 and %3 its page count before and after.</extracomment>
         <translation>The %1 goes from %2 to %3 pages; the following chapters are shifted.</translation>
     </message>
     <message>
-        <source>Votre progression, page %1, reste dans le chapitre %2&#xa0;: elle est gardée.</source>
-        <extracomment>Words::spliceProgressKept() — The reader&apos;s place survives the replacement of a chapter: « Votre progression, page 40, reste dans le chapitre 5 : elle est gardée. » %1 is the page, %2 the chapter.</extracomment>
+        <source>Votre progression, page %1, reste dans le chapitre %2 : elle est gardée.</source>
+        <extracomment>Words::spliceProgressKept() — The reader's place survives the replacement of a chapter: « Votre progression, page 40, reste dans le chapitre 5 : elle est gardée. » %1 is the page, %2 the chapter.</extracomment>
         <translation>Your progress, page %1, stays in chapter %2: it is kept.</translation>
     </message>
     <message>
@@ -6594,7 +7680,7 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
         <translation>Your progress, page %1, is brought back to page %2.</translation>
     </message>
     <message>
-        <source>Source&#xa0;: %1</source>
+        <source>Source : %1</source>
         <extracomment>Words::spliceSource() — « Source : blue_period_t02_v2.cbz ».</extracomment>
         <translation>Source: %1</translation>
     </message>
@@ -6624,8 +7710,8 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
         <translation>Source</translation>
     </message>
     <message>
-        <source>Réimporter l’univers «&#xa0;%1&#xa0;»…</source>
-        <extracomment>Words::reimportUniverse() — « Réimporter l’univers « Dragon Ball »… » — the entry of a series header&apos;s menu.</extracomment>
+        <source>Réimporter l’univers « %1 »…</source>
+        <extracomment>Words::reimportUniverse() — « Réimporter l’univers « Dragon Ball »… » — the entry of a series header's menu.</extracomment>
         <translation>Re-import the universe “%1”…</translation>
     </message>
     <message>
@@ -6634,7 +7720,7 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
         <translation>at the root</translation>
     </message>
     <message>
-        <source>dans «&#xa0;%1&#xa0;»</source>
+        <source>dans « %1 »</source>
         <translation>in “%1”</translation>
     </message>
     <message>
@@ -6697,7 +7783,7 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
         <translation>It already exists, at the root.</translation>
     </message>
     <message>
-        <source>Elle existe déjà, dans «&#xa0;%1&#xa0;».</source>
+        <source>Elle existe déjà, dans « %1 ».</source>
         <translation>It already exists, in “%1”.</translation>
     </message>
     <message>
@@ -6743,7 +7829,7 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
         </translation>
     </message>
     <message>
-        <source>%1&#xa0;; %2.</source>
+        <source>%1 ; %2.</source>
         <extracomment>Words::moveKeepsDetail() — The two halves of the sentence, joined: « 3 tomes gardent leur progression ; 1 est ajouté. » %1 is the first half, %2 the second.</extracomment>
         <translation>%1; %2.</translation>
     </message>
@@ -6758,17 +7844,17 @@ Words::chapterNamed() — A chapter named by its number, as a tile&apos;s captio
         <translation>The existing one doesn’t move.</translation>
     </message>
     <message>
-        <source>«&#xa0;%1&#xa0;» est déjà dans la bibliothèque.</source>
+        <source>« %1 » est déjà dans la bibliothèque.</source>
         <extracomment>Words::alreadyInLibrary() — « « Blue Period » est déjà dans la bibliothèque. »</extracomment>
         <translation>“%1” is already in the library.</translation>
     </message>
     <message>
-        <source>Réimporter sur «&#xa0;%1&#xa0;»</source>
+        <source>Réimporter sur « %1 »</source>
         <extracomment>Words::reimportOnto() — « Réimporter sur « Blue Period » ».</extracomment>
         <translation>Re-import onto “%1”</translation>
     </message>
     <message>
-        <source>Nouvelle édition de «&#xa0;%1&#xa0;»</source>
+        <source>Nouvelle édition de « %1 »</source>
         <extracomment>Words::newEditionOf() — « Nouvelle édition de « Blue Period » » and what it does, beside « Réimporter sur… ».</extracomment>
         <translation>New edition of “%1”</translation>
     </message>

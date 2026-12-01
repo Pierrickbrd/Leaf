@@ -42,7 +42,8 @@ int main(int argc, char *argv[])
     // environment wins over the file so that a language can be looked at without being chosen;
     // with neither, the system's — and French when Leaf has no catalogue for it, which is the
     // language the sentences are written in.
-    const QString asked = qEnvironmentVariable("LEAF_LANGUAGE", Preferences::chosenLanguage());
+    const QString imposed = Preferences::imposedLanguage();
+    const QString asked = imposed.isEmpty() ? Preferences::chosenLanguage() : imposed;
     if (!asked.isEmpty())
         Words::chooseLanguage(asked);
     else

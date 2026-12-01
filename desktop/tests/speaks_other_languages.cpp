@@ -21,6 +21,43 @@ class SpeaksOtherLanguages : public QObject
 private slots:
     void cleanup() { Words::chooseLanguage(u"fr"_s); }
 
+    /// The list is one table: the nine languages, each with the catalogue the build compiled,
+    /// and the code a file may hold is exactly what the table names.
+    void the_list_names_nine_languages_each_with_a_catalogue()
+    {
+        QStringList codes;
+        for (const Words::Language &one : Words::languages()) {
+            codes << one.code;
+            QVERIFY2(!one.name.isEmpty(), qPrintable(one.code));
+            QCOMPARE(Words::knownLanguage(one.code), one.code);
+            QCOMPARE(Words::languageNamed(one.code), one.name);
+            QVERIFY2(Words::chooseLanguage(one.code, folder()), qPrintable(one.code));
+            QCOMPARE(Words::spokenLanguage(), one.code);
+        }
+        QCOMPARE(codes, QStringList({u"fr"_s, u"en"_s, u"es"_s, u"de"_s, u"it"_s, u"nl"_s,
+                                     u"pt_BR"_s, u"pt_PT"_s, u"ja"_s}));
+        QCOMPARE(Words::knownLanguage(u"pt-br"_s), u"pt_BR"_s);
+        QCOMPARE(Words::knownLanguage(u"klingon"_s), QString());
+        QCOMPARE(Words::knownLanguage(u"pt"_s), QString());
+        QCOMPARE(Words::languageNamed(u"xx"_s), QString());
+    }
+
+    /// What « Système » stands for is the language the catalogue would be loaded for, and
+    /// French — which is what is shown — when Leaf has none.
+    void the_system_is_read_in_the_language_the_catalogue_is_loaded_for()
+    {
+        QCOMPARE(Words::systemLanguage(u"en_US"_s), u"en"_s);
+        QCOMPARE(Words::systemLanguage(u"de_AT"_s), u"de"_s);
+        QCOMPARE(Words::systemLanguage(u"pt_PT"_s), u"pt_PT"_s);
+        QCOMPARE(Words::systemLanguage(u"pt_BR"_s), u"pt_BR"_s);
+        QCOMPARE(Words::systemLanguage(u"pt_AO"_s), u"pt_BR"_s);
+        QCOMPARE(Words::systemLanguage(u"ja_JP"_s), u"ja"_s);
+        QCOMPARE(Words::systemLanguage(u"fr_CA"_s), u"fr"_s);
+        QCOMPARE(Words::systemLanguage(u"zh_CN"_s), u"fr"_s);
+        QCOMPARE(Words::systemLanguage(u"C"_s), u"fr"_s);
+        QCOMPARE(Words::systemLanguage(QString()), u"fr"_s);
+    }
+
     void a_language_the_build_did_not_compile_changes_nothing()
     {
         QVERIFY(!Words::chooseLanguage(u"xx"_s, folder()));

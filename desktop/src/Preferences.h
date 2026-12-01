@@ -36,6 +36,13 @@ class Preferences : public QObject
     Q_PROPERTY(QString readerDefaultsTitle READ readerDefaultsTitle CONSTANT)
     /// `[{ value, label, icon }]`, in the order they are offered.
     Q_PROPERTY(QVariantList appearances READ appearances CONSTANT)
+    /// The language of the sentences: the heading of its card, the list it offers (the system
+    /// first, then each language under its own name), the place of the one chosen in that list,
+    /// and what to say under it. Applied at the next start, never at once.
+    Q_PROPERTY(QString languageTitle READ languageTitle CONSTANT)
+    Q_PROPERTY(QVariantList languageOptions READ languageOptions CONSTANT)
+    Q_PROPERTY(int languageChosen READ languageChosen NOTIFY changed)
+    Q_PROPERTY(QString languageNote READ languageNote NOTIFY changed)
 
     /// Where the file and folder pickers open, which is where they were last used.
     ///
@@ -160,6 +167,24 @@ public:
     /// sentences are said the moment they are drawn and are not rewritten afterwards; a
     /// choice made while the program runs is kept for the next start.
     static QString chosenLanguage();
+    /// What `LEAF_LANGUAGE` says, trimmed, or empty when it is not set. It wins over the file,
+    /// which is why the settings say so instead of offering a choice that would not act.
+    static QString imposedLanguage();
+
+    QString languageTitle() const;
+    /// `[{ value, label }]` for `LeafSelect`: value 0 is the system, then the languages in
+    /// the order of `Words::languages()` from 1.
+    QVariantList languageOptions() const;
+    /// The code of the choice, empty for « the same as the system ».
+    QString language() const { return m_language; }
+    int languageChosen() const;
+    /// Empty until a language has been chosen that is not the one the program started in.
+    QString languageNote() const;
+    /// A code of `Words::languages()` — « pt-br » is read as « pt_BR » — or empty for the
+    /// system. A code the list does not know changes nothing.
+    Q_INVOKABLE void chooseLanguage(const QString &code);
+    /// The same, by the place in `languageOptions`, which is what the list hands back.
+    Q_INVOKABLE void chooseLanguageAt(int value);
 
     PageLayout pageLayout() const { return m_pageLayout; }
     Q_INVOKABLE void choosePageLayout(PageLayout wanted);
@@ -265,6 +290,10 @@ private:
     }
     QSettings m_file = opened();
     Appearance m_appearance = Appearance::System;
+    /// The code chosen (empty: the system), and the one the program was started with, so
+    /// that the line « prend effet au prochain démarrage » is said only when it will.
+    QString m_language;
+    QString m_languageAtStart;
     QUrl m_lastPlace;
     bool m_volumesAsGrid = false;
     PageLayout m_pageLayout = PageLayout::Auto;

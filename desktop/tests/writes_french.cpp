@@ -11,6 +11,8 @@
 #include <QSet>
 #include <QTest>
 
+#include <tuple>
+
 using Qt::Literals::StringLiterals::operator""_s;
 
 class WritesFrench : public QObject
@@ -299,6 +301,40 @@ private slots:
                  u"12 fichiers, 1,4 Gio. L’album lu sera oublié avec eux."_s);
         QCOMPARE(Words::whatAWholeEditionTakes(12, 1503238553, 3, false, 1, Noun::Item),
                  u"12 fichiers, 1,4 Gio. Les 3 éléments lus seront oubliés avec eux."_s);
+    }
+
+    /// Each noun has its own whole sentence for what a deletion forgets, and the five cases of
+    /// each (the place alone, one read, several read, and the last two with the place) read
+    /// the same in French as the assembled pieces did. The mixed kind says « élément ».
+    void what_a_deletion_forgets_is_said_whole_for_each_kind_of_entry()
+    {
+        for (const auto &[noun, one, many, place] : {
+                 std::tuple{Words::Noun::Chapter, u"Le chapitre lu"_s, u"chapitres"_s, u"La position dans le 3ᵉ"_s},
+                 std::tuple{Words::Noun::Album, u"L’album lu"_s, u"albums"_s, u"La position dans le 3ᵉ"_s},
+                 std::tuple{Words::Noun::Item, u"L’élément lu"_s, u"éléments"_s, u"La position dans le 3ᵉ"_s},
+                 std::tuple{Words::Noun::Volume, u"Le tome lu"_s, u"tomes"_s, u"La position dans le 3ᵉ"_s}}) {
+            const QString head = Words::whatAWholeEditionTakes(2, 10, 0, false, 1) + u" "_s;
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 0, true, 3, noun), head + place + u" sera oubliée avec eux."_s);
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 1, false, 3, noun), head + one + u" sera oublié avec eux."_s);
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 1, true, 3, noun),
+                     head + one + u" et la position dans le 3ᵉ seront oubliés avec eux."_s);
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 4, false, 3, noun),
+                     head + u"Les 4 "_s + many + u" lus seront oubliés avec eux."_s);
+            QCOMPARE(Words::whatAWholeEditionTakes(2, 10, 4, true, 3, noun),
+                     head + u"Les 4 "_s + many + u" lus et la position dans le 3ᵉ seront oubliés avec eux."_s);
+        }
+    }
+
+    /// What remains is one whole sentence per noun, the count inside it: a BD says albums, a
+    /// series of chapters chapters, a mixture éléments, and one left says « 1 tome ».
+    void what_would_remain_is_said_whole_for_each_kind_of_entry()
+    {
+        QCOMPARE(Words::whatWouldRemain(9, std::nullopt, 3, true, std::nullopt, Words::Entries::Mixed),
+                 u"Il restera 9 éléments, et le 3 rejoindra les manquants."_s);
+        QCOMPARE(Words::whatWouldRemain(1, std::nullopt, 3, false, std::nullopt, Words::Entries::Chapters),
+                 u"Il restera 1 chapitre."_s);
+        QCOMPARE(Words::whatWouldRemain(1, Api::Medium::Manga, 3, false, std::nullopt),
+                 u"Il restera 1 tome."_s);
     }
 
     /// Five volumes and forty chapters of their own were counted « 5 tomes », and a scan that

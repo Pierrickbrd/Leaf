@@ -245,6 +245,41 @@ Item {
                         }
                     }
 
+                    // The language, between how it looks and how it reads: one list, the system
+                    // first and each language under its own name. Chosen now, spoken at the
+                    // next start — the sentences already drawn are not rewritten — and the
+                    // line under it says so only once something was chosen.
+                    Column {
+                        objectName: "settings-language-group"
+                        width: parent.width
+                        visible: page.current === "general"
+                        spacing: Widths.space.label
+
+                        SettingsCard {
+                            objectName: "settings-language"
+                            title: Preferences.languageTitle
+
+                            LeafSelect {
+                                objectName: "language"
+                                width: parent.width
+                                name: Preferences.languageTitle
+                                captioned: false
+                                icon: "assets/icons/public.svg"
+                                options: Preferences.languageOptions
+                                chosen: Preferences.languageChosen
+                                onPicked: value => Preferences.chooseLanguageAt(value)
+                            }
+                        }
+
+                        // Under the card, not in it: it is about the choice and not one of its rows.
+                        SettingsNote {
+                            objectName: "language-note"
+                            visible: text.length > 0
+                            text: Preferences.languageNote
+                            muted: true
+                        }
+                    }
+
                     // What a volume opens with, kept where the other habits are: these four were
                     // reachable only from inside an open volume, and the motion one governs
                     // the shelf and the skeletons as well as the pages. The reader's own card

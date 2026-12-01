@@ -315,6 +315,123 @@ private slots:
         QVERIFY(!offered.appearanceTitle().isEmpty());
     }
 
+    /// The language the sentences are said in. « Système » is the absence of a key, a code is
+    /// one of the list's, and the environment — which wins over the file at the start — is
+    /// said under the list and not hidden by it.
+    void a_fresh_install_follows_the_language_of_the_system()
+    {
+        const Preferences fresh;
+        QCOMPARE(fresh.language(), QString());
+        QCOMPARE(fresh.languageChosen(), 0);
+        QCOMPARE(fresh.languageNote(), QString());
+        QCOMPARE(Preferences::chosenLanguage(), QString());
+    }
+
+    void a_language_is_written_as_its_code_and_read_back_by_the_next_run()
+    {
+        Preferences chosen;
+        QSignalSpy moved(&chosen, &Preferences::changed);
+        chosen.chooseLanguage(u"de"_s);
+        QCOMPARE(moved.size(), 1);
+        QCOMPARE(chosen.language(), u"de"_s);
+
+        const QSettings file(QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s,
+                             u"preferences"_s);
+        QCOMPARE(file.value(u"language"_s).toString(), u"de"_s);
+        // Read before any window exists, as `main` reads it, and by the next object.
+        QCOMPARE(Preferences::chosenLanguage(), u"de"_s);
+        const Preferences again;
+        QCOMPARE(again.language(), u"de"_s);
+        // Its place in the list: the system is 0, then French, English, Spanish, German.
+        QCOMPARE(again.languageChosen(), 4);
+    }
+
+    void choosing_the_system_removes_the_key_instead_of_writing_a_word()
+    {
+        Preferences chosen;
+        chosen.chooseLanguage(u"ja"_s);
+        chosen.chooseLanguageAt(0);
+        QCOMPARE(chosen.language(), QString());
+
+        const QSettings file(QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s,
+                             u"preferences"_s);
+        QVERIFY(!file.contains(u"language"_s));
+        QCOMPARE(Preferences::chosenLanguage(), QString());
+    }
+
+    void a_code_the_list_does_not_know_falls_back_to_the_system_without_a_word()
+    {
+        {
+            QSettings file(QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s,
+                           u"preferences"_s);
+            file.setValue(u"language"_s, u"klingon"_s);
+            file.sync();
+        }
+        const Preferences puzzled;
+        QCOMPARE(puzzled.language(), QString());
+        QCOMPARE(puzzled.languageChosen(), 0);
+        QCOMPARE(Preferences::chosenLanguage(), QString());
+
+        // And choosing one changes nothing: no signal, nothing written over what was there.
+        Preferences chosen;
+        QSignalSpy moved(&chosen, &Preferences::changed);
+        chosen.chooseLanguage(u"xx"_s);
+        chosen.chooseLanguageAt(42);
+        QCOMPARE(moved.size(), 0);
+    }
+
+    /// « pt-br » by hand in the file is the Brazilian catalogue, as the loader reads it.
+    void a_spelling_of_a_code_that_is_in_the_list_is_read_as_that_code()
+    {
+        QSettings file(QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s, u"preferences"_s);
+        file.setValue(u"language"_s, u"pt-br"_s);
+        file.sync();
+        QCOMPARE(Preferences::chosenLanguage(), u"pt_BR"_s);
+    }
+
+    void the_list_offers_the_system_and_the_nine_languages_under_their_own_names()
+    {
+        const QVariantList all = Preferences().languageOptions();
+        QCOMPARE(all.size(), 10);
+        QVERIFY(all.constFirst().toMap().value(u"label"_s).toString().startsWith(u"Système ("_s));
+        QStringList names;
+        for (qsizetype at = 1; at < all.size(); ++at) {
+            QCOMPARE(all.at(at).toMap().value(u"value"_s).toInt(), int(at));
+            names << all.at(at).toMap().value(u"label"_s).toString();
+        }
+        QCOMPARE(names, QStringList({u"Français"_s, u"English"_s, u"Español"_s, u"Deutsch"_s,
+                                     u"Italiano"_s, u"Nederlands"_s, u"Português (Brasil)"_s,
+                                     u"Português (Portugal)"_s, u"日本語"_s}));
+        QVERIFY(!Preferences().languageTitle().isEmpty());
+    }
+
+    /// The sentences already drawn are not rewritten: it applies at the next start, and says
+    /// so only when something was chosen that is not what the program started with.
+    void the_line_about_the_next_start_appears_only_after_a_change()
+    {
+        Preferences chosen;
+        QCOMPARE(chosen.languageNote(), QString());
+        chosen.chooseLanguage(u"es"_s);
+        QCOMPARE(chosen.languageNote(), u"Prend effet au prochain démarrage."_s);
+        chosen.chooseLanguage(QString());
+        QCOMPARE(chosen.languageNote(), QString());
+    }
+
+    void the_environment_wins_and_the_list_says_it_does_not_act()
+    {
+        const auto restore = qScopeGuard([] { qunsetenv("LEAF_LANGUAGE"); });
+        QCOMPARE(Preferences::imposedLanguage(), QString());
+        qputenv("LEAF_LANGUAGE", "nl");
+        QCOMPARE(Preferences::imposedLanguage(), u"nl"_s);
+
+        Preferences chosen;
+        chosen.chooseLanguage(u"es"_s);
+        QVERIFY(chosen.languageNote().contains(u"LEAF_LANGUAGE"_s));
+        QVERIFY(!chosen.languageNote().contains(u"prochain"_s));
+        // The choice is still kept for the day the variable is gone.
+        QCOMPARE(chosen.language(), u"es"_s);
+    }
+
     /// Auto is two pages on a landscape window; nothing in the spec defines it, so a fresh
     /// install saying anything else would be a second, silent decision.
     void a_fresh_install_reads_auto_and_fits_the_height()
