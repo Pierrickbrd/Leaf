@@ -125,7 +125,7 @@ Rectangle {
         anchors.fill: parent
         radius: row.radius
         color: "transparent"
-        border.color: Theme.emerald
+        border.color: Theme.accent
         border.width: 2
         visible: row.selected
         antialiasing: true

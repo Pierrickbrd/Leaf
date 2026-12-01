@@ -83,7 +83,7 @@ Item {
                         glyph: "edit"
                         label: Bond.renameLabel
                         side: 16
-                        tint: Theme.emerald
+                        tint: Theme.accent
                         onTriggered: {
                             renameField.text = Bond.deviceName
                             section.renaming = true
@@ -137,7 +137,7 @@ Item {
                 Glyph {
                     source: "assets/icons/add_link.svg"
                     side: 16
-                    tint: Theme.onEmerald
+                    tint: Theme.onAccent
                 }
             }
 

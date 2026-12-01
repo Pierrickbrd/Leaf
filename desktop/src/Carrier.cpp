@@ -485,7 +485,7 @@ void Carrier::announceFolder(int row, const Manifest::Folder &tree)
     if (!m_server || row < 0 || row >= m_of->m_rows.size())
         return;
 
-    // What was read, composed, and not the sidecars as the disk holds them: a Komga folder
+    // What was read, composed, and not the sidecars as the disk holds them: a ComicInfo folder
     // announced with its own bytes alone reached the server with no `work.json` and no
     // `entry.json`, and was filed under its folder's name with no numbers at all. The
     // archives are not touched here — the server rewrites them as they are installed.

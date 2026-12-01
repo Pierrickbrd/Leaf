@@ -104,7 +104,7 @@ LeafMenu {
                     text: option.text
                     textFormat: Text.PlainText
                     color: !option.enabled ? Theme.inkFaint
-                         : option.checked ? Theme.emerald : Theme.ink
+                         : option.checked ? Theme.accent : Theme.ink
                     font.family: Theme.textFamily
                     font.pixelSize: option.font.pixelSize
                     font.weight: option.checked ? Font.DemiBold : Font.Normal
@@ -121,7 +121,7 @@ LeafMenu {
                     text: option.modelData.detail ?? ""
                     textFormat: Text.PlainText
                     color: !option.enabled ? Theme.inkFaint
-                         : option.checked ? Theme.emerald : Theme.inkSoft
+                         : option.checked ? Theme.accent : Theme.inkSoft
                     font.family: Theme.textFamily
                     font.pixelSize: Widths.scale.caption(11)
                     lineHeight: 1.2

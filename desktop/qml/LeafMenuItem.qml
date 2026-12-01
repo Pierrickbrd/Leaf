@@ -36,7 +36,7 @@ MenuItem {
         // typed, not drawn as markup.
         textFormat: Text.PlainText
         color: !option.enabled ? Theme.inkFaint
-                              : (option.checked ? Theme.emerald : Theme.ink)
+                              : (option.checked ? Theme.accent : Theme.ink)
         font: option.font
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
@@ -57,7 +57,7 @@ MenuItem {
             anchors.fill: parent
             radius: width / 2
             color: "transparent"
-            border.color: option.checked ? Theme.emerald : Theme.rule
+            border.color: option.checked ? Theme.accent : Theme.rule
             border.width: option.checked ? 2 : 1
         }
 
@@ -69,7 +69,7 @@ MenuItem {
             height: width
             radius: width / 2
             visible: option.checked
-            color: Theme.emerald
+            color: Theme.accent
         }
     }
 
@@ -81,8 +81,8 @@ MenuItem {
         radius: 10
         color: option.down || option.highlighted
                ? Theme.onPaper
-               : (option.checked ? Theme.emeraldWash : "transparent")
-        border.color: option.checked ? Theme.emerald : "transparent"
+               : (option.checked ? Theme.accentWash : "transparent")
+        border.color: option.checked ? Theme.accent : "transparent"
         border.width: option.checked ? 1 : 0
 
         Behavior on color {

@@ -97,8 +97,8 @@ LeafDialog {
             text: Bond.relayLink
             readOnly: true
             selectByMouse: true
-            selectionColor: Theme.emerald
-            selectedTextColor: Theme.onEmerald
+            selectionColor: Theme.accent
+            selectedTextColor: Theme.onAccent
             color: Theme.inkSoft
             font.family: Theme.textFamily
             font.pixelSize: Widths.scale.caption(11)
@@ -131,7 +131,7 @@ LeafDialog {
             anchors.verticalCenter: parent.verticalCenter
             source: "assets/icons/check_circle.svg"
             side: Widths.scale.icon(20)
-            tint: Theme.emerald
+            tint: Theme.accent
         }
 
         Text {
@@ -189,7 +189,7 @@ LeafDialog {
             Glyph {
                 source: "assets/icons/content_copy.svg"
                 side: Widths.scale.icon(16)
-                tint: Theme.onEmerald
+                tint: Theme.onAccent
             }
         },
 

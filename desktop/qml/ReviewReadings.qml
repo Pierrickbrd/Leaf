@@ -130,7 +130,7 @@ Column {
                     textFormat: Text.PlainText
                     text: clue.said.forIt === true ? ReviewCaptions.clueForMark
                                                    : ReviewCaptions.clueAgainstMark
-                    color: clue.said.forIt === true ? Theme.emerald : Theme.inkFaint
+                    color: clue.said.forIt === true ? Theme.accent : Theme.inkFaint
                     font.family: Theme.textFamily
                     font.pixelSize: Widths.scale.caption(12)
                     font.weight: Font.Bold

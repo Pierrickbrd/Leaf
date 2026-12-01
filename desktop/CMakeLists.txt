@@ -97,6 +97,10 @@ qt_add_executable(leaf-desktop
     src/Health.cpp
     src/Profiles.h
     src/Profiles.cpp
+    src/Libraries.h
+    src/Libraries.cpp
+    src/LibraryCaptions.h
+    src/LibraryCaptions.cpp
     src/Scan.h
     src/Scan.cpp
     src/CachePurge.h
@@ -378,6 +382,11 @@ set(LEAF_QML
     qml/ReaderVolumePanel.qml
     qml/ReaderStrip.qml
     qml/ReaderStripMark.qml
+    qml/SealedPage.qml
+    qml/PersonalDialog.qml
+    qml/PaletteChoice.qml
+    qml/LeaveDialog.qml
+    qml/PersonalCard.qml
 )
 foreach(qml_file IN LISTS LEAF_QML)
     string(REGEX REPLACE "^qml/" "" alias "${qml_file}")
@@ -419,6 +428,7 @@ set(LEAF_IMAGES
     qml/assets/icons/library_add.svg
     qml/assets/icons/light_mode.svg
     qml/assets/icons/lock.svg
+    qml/assets/icons/lock_open.svg
     qml/assets/icons/more_vert.svg
     qml/assets/icons/public.svg
     qml/assets/icons/refresh.svg
@@ -505,6 +515,12 @@ qt_add_resources(leaf-desktop "leaf-fonts"
     PREFIX "/fonts"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts"
     FILES ${LEAF_FONTS})
+# The eight palettes of the personal libraries: the file `Theme` reads, and the one the guard
+# `palettes_stay_distinct.py` checks, so there is one list and not a copy of it in C++.
+qt_add_resources(leaf-desktop "leaf-palettes"
+    PREFIX "/leaf"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    FILES data/palettes.json)
 
 # The sentences are French in the source and said in other languages from a catalogue each
 # (`translations/leaf_<code>.ts`, compiled to `:/i18n/leaf_<code>.qm` and chosen by
@@ -699,7 +715,8 @@ qt_add_executable(crosses-the-seam
     src/Captions.h src/Captions.cpp src/BarCaptions.h src/BarCaptions.cpp
     src/Filters.h src/Filters.cpp
     src/Health.h src/Health.cpp
-    src/Profiles.h src/Profiles.cpp
+    src/Profiles.h src/Profiles.cpp src/Libraries.h src/Libraries.cpp
+    src/LibraryCaptions.h src/LibraryCaptions.cpp
     src/Scan.h src/Scan.cpp src/CachePurge.h src/CachePurge.cpp
     src/ReadingExport.h src/ReadingExport.cpp
     src/Preferences.h src/Preferences.cpp
@@ -733,6 +750,10 @@ qt_add_resources(crosses-the-seam "leaf-fonts-for-the-seam-test"
     PREFIX "/fonts"
     BASE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts"
     FILES ${LEAF_FONTS})
+qt_add_resources(crosses-the-seam "leaf-palettes-for-the-seam-test"
+    PREFIX "/leaf"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    FILES data/palettes.json)
 target_link_libraries(crosses-the-seam PRIVATE
     Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Qml Qt6::Concurrent
     Qt6::DBus Qt6::Test ZLIB::ZLIB qrcodegen ${QTKEYCHAIN_LIBRARIES})
@@ -1056,6 +1077,18 @@ target_link_libraries(holds-the-profiles PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
 add_test(NAME holds-the-profiles COMMAND holds-the-profiles)
 
+qt_add_executable(holds-the-libraries
+    tests/holds_the_libraries.cpp tests/Pretend.h
+    src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
+    src/Pinning.h src/Pinning.cpp
+    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
+    src/Libraries.h src/Libraries.cpp)
+target_include_directories(holds-the-libraries PRIVATE src)
+target_link_libraries(holds-the-libraries PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
+add_test(NAME holds-the-libraries COMMAND holds-the-libraries)
+
 qt_add_executable(holds-the-filters
     tests/holds_the_filters.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
@@ -1153,6 +1186,9 @@ add_test(NAME knows-the-contract
 
 add_test(NAME bytes-stay-utf8
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/bytes_stay_utf8.py)
+
+add_test(NAME palettes-stay-distinct
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/palettes_stay_distinct.py)
 
 add_test(NAME nothing-talks-to-the-console
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/nothing_talks_to_the_console.py)

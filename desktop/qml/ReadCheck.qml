@@ -21,13 +21,13 @@ Rectangle {
     height: width
     radius: width / 2
     visible: done.finished
-    color: Theme.emerald
+    color: Theme.accent
     antialiasing: true
 
     Glyph {
         anchors.centerIn: parent
         side: Math.round(done.width * 0.72)
         source: "assets/icons/check.svg"
-        tint: Theme.onEmerald
+        tint: Theme.onAccent
     }
 }

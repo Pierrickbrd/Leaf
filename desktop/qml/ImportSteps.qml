@@ -4,7 +4,7 @@
 // first to the third, and the second stays drawn as done rather than disappearing — which is
 // what tells a reader that nothing was hidden from them, only nothing asked.
 //
-// A step behind is a ring on the emerald's wash, the step in force the emerald itself, a step
+// A step behind is a ring on the accent's wash, the step in force the accent itself, a step
 // ahead a ring of the rule.
 
 pragma ComponentBehavior: Bound
@@ -46,9 +46,9 @@ Row {
                 height: width
                 radius: width / 2
                 antialiasing: true
-                color: step.on ? Theme.emerald : step.done ? Theme.emeraldWash : "transparent"
+                color: step.on ? Theme.accent : step.done ? Theme.accentWash : "transparent"
                 border.width: 1
-                border.color: step.on || step.done ? Theme.emerald : Theme.rule
+                border.color: step.on || step.done ? Theme.accent : Theme.rule
 
                 Text {
                     id: figure
@@ -56,7 +56,7 @@ Row {
                     anchors.centerIn: parent
                     textFormat: Text.PlainText
                     text: step.number
-                    color: step.on ? Theme.onEmerald : step.done ? Theme.emerald : Theme.inkSoft
+                    color: step.on ? Theme.onAccent : step.done ? Theme.accent : Theme.inkSoft
                     font.family: Theme.textFamily
                     font.pixelSize: Widths.scale.caption(12)
                     font.weight: step.on ? Font.DemiBold : Font.Normal

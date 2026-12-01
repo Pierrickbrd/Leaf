@@ -132,7 +132,7 @@ Item {
         anchors.fill: parent
         anchors.topMargin: -1
         radius: 8
-        color: row.state === 1 ? Theme.emeraldWash
+        color: row.state === 1 ? Theme.accentWash
                                : (row.hovered ? Theme.onPaper : "transparent")
     }
 
@@ -144,7 +144,7 @@ Item {
         radius: 8
         visible: row.picked
         color: "transparent"
-        border.color: Theme.emerald
+        border.color: Theme.accent
         border.width: 2
         antialiasing: true
     }

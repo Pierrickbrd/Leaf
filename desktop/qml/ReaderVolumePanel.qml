@@ -397,7 +397,7 @@ Rectangle {
                         Rectangle {
                             anchors.fill: parent
                             radius: Widths.scale.size(8)
-                            color: row.current ? Theme.emeraldWash
+                            color: row.current ? Theme.accentWash
                                                : (pointer.hovered && row.jumps ? Theme.onPaper
                                                                                : "transparent")
                         }
@@ -410,7 +410,7 @@ Rectangle {
                             anchors.verticalCenter: parent.verticalCenter
                             side: Widths.scale.icon(18)
                             source: "assets/icons/play_arrow.svg"
-                            tint: Theme.emerald
+                            tint: Theme.accent
                             visible: row.current
                         }
 
@@ -427,7 +427,7 @@ Rectangle {
                                   ? ReaderCaptions.where("", row.modelData.label,
                                                          row.modelData.title)
                                   : ""
-                            color: row.current ? Theme.emerald
+                            color: row.current ? Theme.accent
                                                : (row.jumps ? Theme.ink : Theme.inkFaint)
                             font.family: Theme.textFamily
                             font.pixelSize: Widths.scale.body(14)

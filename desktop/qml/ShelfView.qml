@@ -30,6 +30,8 @@ Item {
     // The band slides out through the top of this item. Without the clip it would go on
     // drawing over whatever the shell puts above the screen — the bar, when it exists.
     clip: true
+    /// The button of the personal library's empty home was pressed: the shell opens the import.
+    signal importRequested()
     signal navigationBoundary(Item origin, bool forward)
     signal pointerNavigationCancelled()
 
@@ -729,7 +731,7 @@ Item {
         anchors.bottomMargin: Widths.space.top
         running: !Search.active && root.sourceModel.loading && grid.count > 0
         visible: running
-        palette.highlight: Theme.emerald
+        palette.highlight: Theme.accent
     }
 
     // The paper under the band and the pills, in the page's column: the notices stand in it
@@ -761,8 +763,20 @@ Item {
             visible: !Search.active && !root.sourceModel.loading && grid.count === 0
                      && root.sourceModel.trouble.length === 0
             glyph: "collections_bookmark"
-            headline: Captions.emptyHeadline
-            said: Captions.emptySaid
+            // The personal library starts empty and is filled by its owner's own imports, so
+            // what it says is where to begin, and not that the library holds nothing.
+            headline: Libraries.inPersonal ? LibraryCaptions.emptyPersonalTitle
+                                           : Captions.emptyHeadline
+            said: Libraries.inPersonal ? LibraryCaptions.emptyPersonalBody : Captions.emptySaid
+        }
+
+        ActionButton {
+            objectName: "shelf-empty-import"
+            visible: empty.visible && Libraries.inPersonal && Profiles.canImport
+            x: Math.round((bare.measure - width) / 2)
+            y: empty.y + empty.height + Widths.space.block
+            label: LibraryCaptions.emptyPersonalAction
+            onTriggered: root.importRequested()
         }
 
         // The same words for a shelf that could not fill: a headline over the trouble while

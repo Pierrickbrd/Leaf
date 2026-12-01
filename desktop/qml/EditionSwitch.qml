@@ -284,7 +284,7 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         side: Widths.scale.icon(18)
                         source: "assets/icons/check.svg"
-                        tint: Theme.emerald
+                        tint: Theme.accent
                         visible: option.modelData.here
                     }
                 }

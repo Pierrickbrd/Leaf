@@ -154,7 +154,7 @@ Column {
         height: Widths.scale.size(34)
         radius: 6
         color: pointer.hovered && !select.opened ? Theme.onPaper : Theme.onBar
-        border.color: select.opened || activeFocus ? Theme.emerald
+        border.color: select.opened || activeFocus ? Theme.accent
                     : select.edged ? Theme.rule : "transparent"
         border.width: 1
         activeFocusOnTab: select.tabStops
@@ -399,8 +399,8 @@ Column {
                                                                   + Widths.space.tight : 0)
                                              + 2 * Widths.scale.size(8))
                             radius: 9
-                            color: here ? Theme.onPaper : (lit ? Theme.emeraldWash : "transparent")
-                            border.color: lit ? Theme.emerald : "transparent"
+                            color: here ? Theme.onPaper : (lit ? Theme.accentWash : "transparent")
+                            border.color: lit ? Theme.accent : "transparent"
                             border.width: lit ? 1 : 0
 
                             Behavior on color {
@@ -468,7 +468,7 @@ Column {
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                     color: !row.possible ? Theme.inkFaint
-                                         : row.lit ? Theme.emerald : Theme.ink
+                                         : row.lit ? Theme.accent : Theme.ink
                                     font.family: Theme.textFamily
                                     font.pixelSize: Widths.scale.body(14)
                                     font.weight: row.lit ? Font.Medium : Font.Normal

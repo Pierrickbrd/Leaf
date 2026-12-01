@@ -139,7 +139,7 @@ Item {
                                            ? Math.min(1, ImportTally.sentBytes / ImportTally.sendingBytes) : 0)
                     height: parent.height
                     radius: parent.radius
-                    color: Theme.emerald
+                    color: Theme.accent
                 }
             }
         }
@@ -384,7 +384,7 @@ Item {
                     anchors.verticalCenter: parent.verticalCenter
                     kind: line.kind
                     fraction: line.fraction
-                    tone: line.alarm ? Theme.alert : Theme.emerald
+                    tone: line.alarm ? Theme.alert : Theme.accent
                     waiting: line.stage === recap.asking
                     label: line.kind === "pause" ? RecapCaptions.lineStop
                            : line.kind === "retry" ? RecapCaptions.lineRetry

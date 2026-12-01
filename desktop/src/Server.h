@@ -36,6 +36,30 @@ public:
     /// The header the key rides on. Spelled once because two different network managers write
     /// it now: this one, and the engine's own for the covers an `Image` fetches.
     static constexpr const char *KeyHeader = "X-Leaf-Key";
+    /// Which library a request reads. Absent is the common one.
+    static constexpr const char *LibraryHeader = "X-Leaf-Library";
+
+    /// Where the common library stands, as this device last met it. A sealed one answers every
+    /// route that reads it with 423 until a key opens it, and with 503 while its index is built.
+    /// Once either has been met, nothing that reads is sent until it is `Open` again: the index
+    /// is not there, and a request for it is a request that cannot succeed.
+    enum class Gate { Open, Closed, Opening };
+
+    /// The library every request names from now on, `personal:` and a profile's id, or none for
+    /// the common one. Static, and behind a lock, because the covers an `Image` fetches are
+    /// asked by the engine's own network manager on whichever thread Qt loads pictures on, and
+    /// they must name the library the page is in or the server answers them as the common one's.
+    static void setActiveLibrary(const QString &id);
+    static QString activeLibrary();
+
+    void setCommonGate(Gate gate) { m_gate = gate; }
+    Gate commonGate() const { return m_gate; }
+
+    /// Whether a sealed common library answers this route whether or not it is open: the
+    /// server's own, the libraries, the profiles, the devices and linking. The same list as the
+    /// server's, because a route held back here that the server would have answered is a
+    /// screen that cannot ask who is reading.
+    static bool besideTheGate(const QString &path);
 
     /// What came back. `trouble` is empty when it went, and is the only thing a screen
     /// should ever show — the status is here for the few callers that treat one specially.
@@ -234,8 +258,17 @@ signals:
     /// it is the one that will; whoever listens (`Profiles`) turns it into the question.
     /// Said once per refusal, for the key still held only, like `keyUnknown`.
     void mustChoose();
+    /// A request that reads the common library was answered 423: sealed, and nothing has opened
+    /// it. Said once per refusal while the request's library is still the one on screen.
+    void commonShut();
+    /// The same, 503: its index is being built.
+    void commonOpening();
+    /// A request that named the personal library was answered 423: the server let go of its key
+    /// (thirty minutes without a request), and it is closed.
+    void personalShut();
 
 private:
+    Gate m_gate = Gate::Open;
     int m_coverStamp = 0;
 
     /// A request made before `Settings` had finished loading, kept until it can be sent.

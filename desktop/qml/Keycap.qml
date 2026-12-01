@@ -1,12 +1,12 @@
-// One key of the reader's shortcuts card: an emerald face on a deeper lip.
+// One key of the reader's shortcuts card: an accent face on a deeper lip.
 //
-// The lip is what makes a pill a key. Six pixels of `Theme.emeraldLip` showing under a face of
+// The lip is what makes a pill a key. Six pixels of `Theme.accentLip` showing under a face of
 // twenty-eight, as the mockup approved on 22/10/2026 draws it with an inset shadow; the soft
 // shadow under the whole key is `CardLift`'s, the one every lifted thing in this client has,
 // and never a second darker rectangle laid under the first.
 //
 // What it says is a word (`text`) in Inter Medium, or a Tabler glyph (`glyph`), in the tone
-// written on emerald. `wide` pads a word longer than a letter, and the backspace glyph.
+// written on accent. `wide` pads a word longer than a letter, and the backspace glyph.
 //
 // It follows the window as an icon does (`Widths.scale.icon`), at half a length's rate above
 // 1280: a key of its drawn size on a grown card read as a speck (the test of 22/10/2026),
@@ -40,7 +40,7 @@ Rectangle {
     width: implicitWidth
     height: implicitHeight
     radius: Widths.scale.icon(cap.compact ? 5 : 7)
-    color: Theme.emeraldLip
+    color: Theme.accentLip
     antialiasing: true
 
     CardLift {
@@ -53,7 +53,7 @@ Rectangle {
         anchors.top: parent.top
         height: cap.face
         radius: cap.radius
-        color: Theme.emerald
+        color: Theme.accent
         antialiasing: true
 
         Text {
@@ -64,7 +64,7 @@ Rectangle {
             visible: cap.glyph.length === 0
             textFormat: Text.PlainText
             text: cap.text
-            color: Theme.onEmerald
+            color: Theme.onAccent
             font.family: Theme.textFamily
             font.pixelSize: Widths.scale.caption(cap.compact ? 11 : 13)
             font.weight: Font.Medium
@@ -77,7 +77,7 @@ Rectangle {
             visible: cap.glyph.length > 0
             source: cap.glyph.length > 0 ? "assets/icons/" + cap.glyph + ".svg" : ""
             side: Widths.scale.icon(cap.compact ? (cap.wide ? 14 : 12) : (cap.wide ? 20 : 18))
-            tint: Theme.onEmerald
+            tint: Theme.onAccent
         }
     }
 }

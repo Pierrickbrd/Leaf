@@ -138,11 +138,11 @@ private:
     }
 
 
-    /// A folder the way a Komga library leaves one: no `work.json`, and in every archive a
+    /// A folder the way a ComicInfo library leaves one: no `work.json`, and in every archive a
     /// `ComicInfo.xml` that says the series and the number. Nothing about it is guessed, but
     /// nobody said which way it reads — the one missing field that stops the checking step here,
     /// because a series read the wrong way round is not noticed until page forty.
-    QString aKomgaFolder(const QString &name = u"Ao Haru Ride"_s, int volumes = 2)
+    QString aComicInfoFolder(const QString &name = u"Ao Haru Ride"_s, int volumes = 2)
     {
         const QString at = m_folder.filePath(name);
         [&] { QVERIFY(QDir().mkpath(at)); }();
@@ -158,7 +158,7 @@ private:
     }
 
     /// Says what a folder is held back for and nobody wrote: the reading direction, and who
-    /// wrote and drew a series (`Facts::lacks`). A Komga library says none of the three, and
+    /// wrote and drew a series (`Facts::lacks`). A ComicInfo library says none of the three, and
     /// a test that is about what happens once a card goes has to get it past them first.
     /// Typed as a reader types it, one correction each, so the card is `edited` after it.
     void sayWhatIsLacking(int row)
@@ -1429,19 +1429,19 @@ private slots:
         QCOMPARE(made.constFirst().toMap().value(u"name"_s).toString(), u"Koro Quest"_s);
     }
 
-    /// A folder read from a Komga library is announced, then stops to be checked.
+    /// A folder read from a ComicInfo library is announced, then stops to be checked.
     ///
     /// Announced first because what is identical to the library comes back in the answer and
     /// nowhere else; stopped after, because a value nobody said — here the reading direction
     /// — is a value somebody has to look at before it is written into the library for good.
-    void a_komga_folder_stops_to_be_reviewed_after_being_announced()
+    void a_comicInfo_folder_stops_to_be_reviewed_after_being_announced()
     {
         m_pretend->answerFor = [](const QByteArray &) {
             return aReply(200, R"({"id":"imp_k","root":"Ao Haru Ride","creates":[],)"
                                R"("toSend":["Tome 1.cbz","Tome 2.cbz"],"alreadyThere":[],)"
                                R"("bytesToSend":18})");
         };
-        m_offers->offer({aKomgaFolder()});
+        m_offers->offer({aComicInfoFolder()});
 
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         QVERIFY2(m_pretend->heard.contains("POST /import "), m_pretend->heard.constData());
@@ -1455,7 +1455,7 @@ private slots:
 
     /// What was read travels in the announcement: the `work.json` composed from the
     /// ComicInfo, and on each archive the rewrite that puts an `entry.json` in it and takes
-    /// the ComicInfo out. Without it the server would file a Komga folder with the folder's
+    /// the ComicInfo out. Without it the server would file a ComicInfo folder with the folder's
     /// name for a title and no numbers at all.
     void the_announcement_carries_the_composed_work_json_and_each_rewrite()
     {
@@ -1464,7 +1464,7 @@ private slots:
                                R"("toSend":["Tome 1.cbz","Tome 2.cbz"],"alreadyThere":[],)"
                                R"("bytesToSend":18})");
         };
-        m_offers->offer({aKomgaFolder()});
+        m_offers->offer({aComicInfoFolder()});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
         const QList<QJsonObject> bodies = bodiesOf("POST /import ");
@@ -1499,7 +1499,7 @@ private slots:
                                R"("toSend":[],"alreadyThere":["Tome 1.cbz","Tome 2.cbz"],)"
                                R"("bytesToSend":0})");
         };
-        m_offers->offer({aKomgaFolder()});
+        m_offers->offer({aComicInfoFolder()});
 
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
         QCOMPARE(m_imports->reviewing(), 0);
@@ -1519,7 +1519,7 @@ private slots:
                                    R"("alreadyThere":[],"bytesToSend":18})");
             return QByteArray();  // the transfer never answers: it stays in flight
         };
-        m_offers->offer({aKomgaFolder()});
+        m_offers->offer({aComicInfoFolder()});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
         m_pretend->heard.clear();
@@ -1592,7 +1592,7 @@ private slots:
                                    R"("alreadyThere":[],"bytesToSend":18})");
             return QByteArray();
         };
-        m_offers->offer({aKomgaFolder()});
+        m_offers->offer({aComicInfoFolder()});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         QVERIFY(m_imports->edit(cardAt(0).token, QString(), u"title"_s, u"Ao"_s));
         sayWhatIsLacking(0);
@@ -1651,7 +1651,7 @@ private slots:
                                R"("toSend":["Tome 1.cbz","Tome 2.cbz"],"alreadyThere":[],)"
                                R"("bytesToSend":18})");
         };
-        const QString at = aKomgaFolder();
+        const QString at = aComicInfoFolder();
         m_offers->offer({at});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         QVERIFY(m_imports->edit(cardAt(0).token, QString(), u"title"_s, u"Ao"_s));
@@ -1777,7 +1777,7 @@ private slots:
                                R"("toSend":["Tome 1.cbz","Tome 2.cbz"],"alreadyThere":[],)"
                                R"("bytesToSend":18})");
         };
-        m_offers->offer({aKomgaFolder()});
+        m_offers->offer({aComicInfoFolder()});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         QVERIFY(m_imports->edit(cardAt(0).token, QString(), u"title"_s, u"Ao"_s));
         sayWhatIsLacking(0);
@@ -1807,7 +1807,7 @@ private slots:
         m_pretend->holdBack = [](const QByteArray &request) {
             return request.startsWith("DELETE");
         };
-        m_offers->offer({aKomgaFolder()});
+        m_offers->offer({aComicInfoFolder()});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         const QString name = nameOf(0);
         QVERIFY(m_imports->edit(cardAt(0).token, QString(), u"title"_s, u"Ao"_s));
@@ -1903,7 +1903,7 @@ private slots:
         m_pretend->holdBack = [](const QByteArray &request) {
             return request.startsWith("DELETE");
         };
-        m_offers->offer({aKomgaFolder()});
+        m_offers->offer({aComicInfoFolder()});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         QVERIFY(m_imports->edit(cardAt(0).token, QString(), u"title"_s, u"Ao"_s));
         sayWhatIsLacking(0);
@@ -1990,7 +1990,7 @@ private slots:
     {
         m_pretend->answerFor = filingEach();
         m_pretend->holdBack = announcing("Ao Haru Ride");
-        m_offers->offer({aFolder(u"Un"_s), aKomgaFolder()});
+        m_offers->offer({aFolder(u"Un"_s), aComicInfoFolder()});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
         QTRY_VERIFY(cardAt(1).road.described);
 
@@ -4538,7 +4538,7 @@ private slots:
                 return aReply(400, R"({"error":"refused"})");
             return QByteArray();
         };
-        m_offers->offer({aKomgaFolder(u"Refusée"_s)});
+        m_offers->offer({aComicInfoFolder(u"Refusée"_s)});
         const quint64 drop = cardAt(0).road.drop;
         QVERIFY(m_imports->dropOf(drop));
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Failed));

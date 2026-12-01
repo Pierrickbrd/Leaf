@@ -4,9 +4,9 @@
 // stand, and the genres of a series page, which take you to the shelf narrowed to theirs.
 // They had two hovers — a chip took `rule` behind its word, a genre only darkened the word —
 // and the same pill reading two ways under the same hand is a pill nobody learns. One look,
-// written here: under the pointer the whole pill turns emerald, background and word.
+// written here: under the pointer the whole pill turns accent, background and word.
 //
-// Lit is the other state, and it keeps what tells it apart from a hover: the emerald rim and
+// Lit is the other state, and it keeps what tells it apart from a hover: the accent rim and
 // the heavier word. A hover goes when the hand does; a rim says what is in force.
 
 import QtQuick
@@ -39,8 +39,8 @@ Rectangle {
     implicitWidth: row.implicitWidth + 2 * padding
     width: implicitWidth
     radius: height / 2
-    color: warm ? Theme.emeraldWash : Theme.onPaper
-    border.color: lit ? Theme.emerald : "transparent"
+    color: warm ? Theme.accentWash : Theme.onPaper
+    border.color: lit ? Theme.accent : "transparent"
     border.width: 1
     antialiasing: true
 
@@ -68,7 +68,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             textFormat: Text.PlainText
             text: pill.word
-            color: pill.warm ? Theme.emerald : Theme.inkSoft
+            color: pill.warm ? Theme.accent : Theme.inkSoft
             font.family: Theme.textFamily
             font.pixelSize: pill.textSize
             font.weight: pill.lit ? Font.Medium : Font.Normal
@@ -94,7 +94,7 @@ Rectangle {
                 anchors.centerIn: parent
                 textFormat: Text.PlainText
                 text: pill.tally
-                color: pill.warm ? Theme.emerald : Theme.inkSoft
+                color: pill.warm ? Theme.accent : Theme.inkSoft
                 font.family: Theme.textFamily
                 font.pixelSize: Math.round(pill.textSize * 0.86)
                 font.weight: Font.Medium

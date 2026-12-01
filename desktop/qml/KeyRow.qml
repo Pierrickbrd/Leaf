@@ -61,7 +61,7 @@ Row {
                         anchors.centerIn: parent
                         source: "assets/icons/" + one.modelData.glyph + ".svg"
                         side: Widths.scale.icon(row.compact ? 24 : 32)
-                        tint: Theme.emerald
+                        tint: Theme.accent
                     }
                 }
             }

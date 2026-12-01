@@ -235,7 +235,7 @@ using Pick = std::function<QJsonValue(const ComicInfo::Fields &)>;
 /// Taken from the first file, in walk order, whose ComicInfo says it.
 ///
 /// The format copies the series into every volume, and the copies drift — one volume of a
-/// Komga series says Pika and the next Kana. The first is kept, since something has to be.
+/// ComicInfo series says Pika and the next Kana. The first is kept, since something has to be.
 /// They used to be counted, and the field said « 3 tomes disent autre chose que Pika » —
 /// a question about where a value was read, which is no longer asked: the field shows the
 /// value, and whoever imports corrects it if it is wrong.

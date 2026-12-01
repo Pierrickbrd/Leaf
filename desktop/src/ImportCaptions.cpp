@@ -38,7 +38,7 @@ QString ImportCaptions::title() const
 QString ImportCaptions::waitingLabel() const
 {
     // A card stopped to be checked waits for a person as surely as one asking for a tick:
-    // counted apart, the bar said nothing over a Komga folder dropped and the window shut.
+    // counted apart, the bar said nothing over a ComicInfo folder dropped and the window shut.
     return Words::decisionsWaiting(m_imports ? m_imports->deciding() + m_imports->reviewing()
                                              : 0);
 }

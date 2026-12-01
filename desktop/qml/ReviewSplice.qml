@@ -59,7 +59,7 @@ Column {
             anchors.bottom: parent.bottom
             textFormat: Text.PlainText
             text: splice.splice_.extra ?? ""
-            color: Theme.emerald
+            color: Theme.accent
             font.family: Theme.textFamily
             font.pixelSize: Widths.scale.body(13)
             font.weight: Font.DemiBold
@@ -83,7 +83,7 @@ Column {
                 height: 44
                 radius: 6
                 color: thumb.modelData.gap ? "transparent"
-                       : thumb.modelData.inside ? Theme.emerald : Theme.onBar
+                       : thumb.modelData.inside ? Theme.accent : Theme.onBar
                 border.color: Theme.rule
                 border.width: thumb.modelData.gap ? 0 : 1
 
@@ -93,7 +93,7 @@ Column {
                     anchors.centerIn: parent
                     textFormat: Text.PlainText
                     text: thumb.modelData.gap ? "…" : thumb.modelData.page
-                    color: thumb.modelData.inside && !thumb.modelData.gap ? Theme.onEmerald
+                    color: thumb.modelData.inside && !thumb.modelData.gap ? Theme.onAccent
                                                                            : Theme.inkSoft
                     font.family: Theme.textFamily
                     font.pixelSize: Widths.scale.caption(12)

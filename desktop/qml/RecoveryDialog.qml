@@ -62,7 +62,7 @@ LeafDialog {
         anchors.horizontalCenter: parent.horizontalCenter
         side: 36
         source: "assets/icons/lock.svg"
-        tint: Theme.emerald
+        tint: Theme.accent
     }
 
     Text {
@@ -104,8 +104,8 @@ LeafDialog {
             textFormat: Text.PlainText
             text: dialog.code
             color: Theme.ink
-            selectionColor: Theme.emerald
-            selectedTextColor: Theme.onEmerald
+            selectionColor: Theme.accent
+            selectedTextColor: Theme.onAccent
             font.family: Theme.commandFamily
             font.pixelSize: 20
             font.weight: Font.Medium

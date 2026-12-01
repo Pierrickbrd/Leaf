@@ -96,8 +96,8 @@ Item {
         // « there is nothing to answer here ». Sunk and outlined in faint ink instead, so
         // the unanswered state is as legible as the answered one.
         readonly property bool filled: box.checked || box.partly
-        color: mark.filled ? Theme.emerald : Theme.onPaper
-        border.color: mark.filled ? Theme.emerald
+        color: mark.filled ? Theme.accent : Theme.onPaper
+        border.color: mark.filled ? Theme.accent
                                   : (pointer.hovered ? Theme.ink : Theme.inkFaint)
         border.width: mark.filled ? 0 : 1
         antialiasing: true
@@ -126,7 +126,7 @@ Item {
                 height: 2
                 radius: 1
                 visible: box.partly && !box.checked
-                color: Theme.onEmerald
+                color: Theme.onAccent
                 antialiasing: true
             }
 
@@ -138,7 +138,7 @@ Item {
                 radius: 1
                 rotation: 45
                 visible: box.checked
-                color: Theme.onEmerald
+                color: Theme.onAccent
                 antialiasing: true
             }
 
@@ -150,7 +150,7 @@ Item {
                 radius: 1
                 rotation: -45
                 visible: box.checked
-                color: Theme.onEmerald
+                color: Theme.onAccent
                 antialiasing: true
             }
         }

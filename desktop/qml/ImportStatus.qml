@@ -100,7 +100,7 @@ Rectangle {
                 width: parent.width * Math.max(0, Math.min(1, status.fraction))
                 height: parent.height
                 radius: parent.radius
-                color: Theme.emerald
+                color: Theme.accent
 
                 Behavior on width {
                     NumberAnimation { duration: Preferences.motion === Preferences.Instant ? 0 : 140 }

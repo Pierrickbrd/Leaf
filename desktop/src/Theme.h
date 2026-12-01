@@ -3,7 +3,7 @@
 // The two palettes, and which one is on.
 //
 // The values below are the ones whose contrast was measured — #E9E3D6 for paper, #0A6A55 for
-// emerald. A close cousin of each circulates elsewhere as prose, #EDE7DA and #0B6B4F, close
+// accent. A close cousin of each circulates elsewhere as prose, #EDE7DA and #0B6B4F, close
 // enough to pass at a glance and never measured. Recopying that pair over the measured ones
 // is a regression that compiles.
 //
@@ -24,9 +24,11 @@
 #include "Fonts.h"
 
 #include <QColor>
+#include <QHash>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QVariantList>
 #include <QVariantMap>
 #include <QStringList>
 #include <QWindow>
@@ -47,24 +49,24 @@ class Theme : public QObject
     Q_PROPERTY(QColor ink READ ink NOTIFY changed)
     Q_PROPERTY(QColor inkSoft READ inkSoft NOTIFY changed)
     Q_PROPERTY(QColor inkFaint READ inkFaint NOTIFY changed)
-    Q_PROPERTY(QColor emerald READ emerald NOTIFY changed)
-    Q_PROPERTY(QColor emeraldWash READ emeraldWash NOTIFY changed)
-    /// What is written on an emerald pill — the resume band's button. Emerald is dark in
+    Q_PROPERTY(QColor accent READ accent NOTIFY changed)
+    Q_PROPERTY(QColor accentWash READ accentWash NOTIFY changed)
+    /// What is written on an accent pill — the resume band's button. Accent is dark in
     /// the light theme and bright in the dark one, so its label turns over with it; a
     /// single fixed tone is unreadable on one of the two.
-    Q_PROPERTY(QColor onEmerald READ onEmerald NOTIFY changed)
-    /// The deeper emerald under a key of the reader's shortcuts card: the lip that makes a
-    /// flat pill read as a key that can be pressed. Darker than `emerald` in both themes.
-    Q_PROPERTY(QColor emeraldLip READ emeraldLip NOTIFY changed)
+    Q_PROPERTY(QColor onAccent READ onAccent NOTIFY changed)
+    /// The deeper accent under a key of the reader's shortcuts card: the lip that makes a
+    /// flat pill read as a key that can be pressed. Darker than `accent` in both themes.
+    Q_PROPERTY(QColor accentLip READ accentLip NOTIFY changed)
     /// The key that carries a volume's ISBN as a barcode: its face, its bars and words, its
-    /// lip. Not `emerald` and `onEmerald`, which turn over with the theme — in the light one
+    /// lip. Not `accent` and `onAccent`, which turn over with the theme — in the light one
     /// they drew light bars on a dark ground, a code a scanner reads inverted or not at all
-    /// (ruling of 22/10/2026). Dark bars on a light emerald in both themes; the dark values are
-    /// the approved key's, the light ones a paler emerald.
-    /// How far through, along the foot of a cover: the vivid emerald in both themes. The light
-    /// theme's own emerald sank into the veil every cover now has (ruling of 24/11/2026), and
+    /// (ruling of 22/10/2026). Dark bars on a light accent in both themes; the dark values are
+    /// the approved key's, the light ones a paler accent.
+    /// How far through, along the foot of a cover: the vivid accent in both themes. The light
+    /// theme's own accent sank into the veil every cover now has (ruling of 24/11/2026), and
     /// what lies under it is an illustration, which has no theme.
-    Q_PROPERTY(QColor coverEmerald READ coverEmerald CONSTANT)
+    Q_PROPERTY(QColor coverAccent READ coverAccent NOTIFY changed)
     Q_PROPERTY(QColor barcodeFace READ barcodeFace NOTIFY changed)
     Q_PROPERTY(QColor barcodeInk READ barcodeInk NOTIFY changed)
     Q_PROPERTY(QColor barcodeLip READ barcodeLip NOTIFY changed)
@@ -102,6 +104,15 @@ class Theme : public QObject
     Q_PROPERTY(QVariantMap profileTints READ profileTints NOTIFY changed)
     Q_PROPERTY(QColor profileInk READ profileInk NOTIFY changed)
 
+    /// The palette the personal library wears, by id (`desktop/data/palettes.json`), or empty
+    /// for the commune\'s own green. Every colour token below follows it, in both themes, so a
+    /// screen that uses tokens changes colour without knowing a palette exists.
+    Q_PROPERTY(QString palette READ palette WRITE setPalette NOTIFY changed)
+
+    /// The palettes a personal library may wear, in file order: `{ id, name, accent }`, the
+    /// accent in the current theme. What the colour picker draws; the choice is the id.
+    Q_PROPERTY(QVariantList palettes READ palettes NOTIFY changed)
+
     Q_PROPERTY(QString displayFamily READ displayFamily CONSTANT)
     Q_PROPERTY(QString textFamily READ textFamily CONSTANT)
     /// The system's fixed-width family, for a command to be typed as shown: set like a
@@ -110,6 +121,10 @@ class Theme : public QObject
 
 public:
     explicit Theme(QObject *parent = nullptr);
+
+    QVariantList palettes() const;
+    QString palette() const { return m_palette; }
+    void setPalette(const QString &id);
 
     bool dark() const { return m_dark; }
     void setDark(bool dark);
@@ -147,11 +162,11 @@ public:
     QColor ink() const;
     QColor inkSoft() const;
     QColor inkFaint() const;
-    QColor emerald() const;
-    QColor emeraldWash() const;
-    QColor onEmerald() const;
-    QColor emeraldLip() const;
-    QColor coverEmerald() const;
+    QColor accent() const;
+    QColor accentWash() const;
+    QColor onAccent() const;
+    QColor accentLip() const;
+    QColor coverAccent() const;
     QColor barcodeFace() const;
     QColor barcodeInk() const;
     QColor barcodeLip() const;
@@ -175,5 +190,10 @@ signals:
     void changed();
 
 private:
+    QColor tinted(const char *token, QRgb light, QRgb night) const;
+
     bool m_dark = false;
+    QString m_palette;
+    QHash<QString, QRgb> m_light;
+    QHash<QString, QRgb> m_night;
 };

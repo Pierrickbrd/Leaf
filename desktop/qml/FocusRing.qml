@@ -2,7 +2,7 @@
 //
 // A cover is an arbitrary image, so a ring drawn on it depends on what it contains — green on
 // a green cover disappears. The gap is what puts the ring on the paper instead, where the
-// emerald has a contrast that is known: 5.12:1 light, 7.69:1 dark, whatever the illustration.
+// accent has a contrast that is known: 5.12:1 light, 7.69:1 dark, whatever the illustration.
 // Two layered tones would only make it a sticker.
 //
 // Qt Quick has no outline, so this is a rectangle drawn as a child of the cover item, expanded
@@ -33,7 +33,7 @@ Rectangle {
     radius: inside ? cornerRadius : cornerRadius + standOff + Theme.focusGap + thickness
 
     color: inside ? Theme.onPaper : "transparent"
-    border.color: Theme.emerald
+    border.color: Theme.accent
     border.width: thickness
     /// What the ring follows. A control whose focus is not its own `activeFocus` names it here
     /// rather than overriding `visible`, so the rule below still holds for it.

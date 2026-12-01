@@ -348,7 +348,7 @@ Rectangle {
             Layout.preferredWidth: Widths.scale.size(26)
             Layout.preferredHeight: Widths.scale.size(26)
             radius: height / 2
-            color: dock.autoReading ? Theme.emerald : auto.hovered ? Theme.onPaper : "transparent"
+            color: dock.autoReading ? Theme.accent : auto.hovered ? Theme.onPaper : "transparent"
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: auto.label
@@ -383,7 +383,7 @@ Rectangle {
                 anchors.centerIn: parent
                 textFormat: Text.PlainText
                 text: "A"
-                color: dock.autoReading ? Theme.onEmerald : Theme.ink
+                color: dock.autoReading ? Theme.onAccent : Theme.ink
                 font.family: Theme.textFamily
                 font.pixelSize: Widths.scale.caption(13)
                 font.weight: Font.DemiBold

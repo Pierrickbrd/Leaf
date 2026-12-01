@@ -34,6 +34,8 @@ Item {
     /// The profile window and the removal question belong to the window, which opens them
     /// the same way for « Qui lit ? »; this screen only asks.
     signal profileDialogAsked(string mode, var profile)
+    /// The personal library card wants one of the faces of its window.
+    signal personalAsked(string face)
     signal profileRemovalAsked(var profile)
 
     objectName: "settings-view"
@@ -218,6 +220,14 @@ Item {
                         objectName: "settings-already-linked"
                         visible: page.current === "library" && Linking.notice.length > 0
                         text: Linking.notice
+                    }
+
+                    // Where the profile finds its own library: the principal's tab for the library,
+                    // and the general one for a profile that has no such tab.
+                    PersonalCard {
+                        visible: Libraries.available
+                                 && page.current === (Profiles.isPrincipal ? "library" : "general")
+                        onAsked: face => page.personalAsked(face)
                     }
 
                     SettingsCard {

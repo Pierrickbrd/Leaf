@@ -2,7 +2,7 @@
 //
 // Tried by hand on 22/10/2026, half the keys a reader reaches for did nothing, and the other
 // half were nowhere written down: what the reader answers to was learned by pressing things.
-// This card is the design approved that day — a keyboard in emerald and « Raccourcis », four
+// This card is the design approved that day — a keyboard in accent and « Raccourcis », four
 // groups in two columns (Naviguer and Affichage on the left, Zoom and Quitter on the right),
 // each line its keys then what they do.
 //
@@ -94,7 +94,7 @@ Item {
         color: Qt.rgba(Theme.readerPaper.r, Theme.readerPaper.g, Theme.readerPaper.b, 0.62)
     }
 
-    /// A group's heading: emerald, in capitals, with its rule under it.
+    /// A group's heading: accent, in capitals, with its rule under it.
     component Heading: Item {
         id: heading
 
@@ -108,7 +108,7 @@ Item {
 
             textFormat: Text.PlainText
             text: heading.text
-            color: Theme.emerald
+            color: Theme.accent
             font.family: Theme.textFamily
             font.pixelSize: Widths.scale.caption(12)
             font.weight: Font.Medium
@@ -235,7 +235,7 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 source: "assets/icons/tabler-keyboard.svg"
                 side: Widths.scale.icon(28)
-                tint: Theme.emerald
+                tint: Theme.accent
             }
 
             Text {
@@ -261,7 +261,7 @@ Item {
                 width: Widths.scale.size(26)
                 height: width
                 side: Widths.scale.icon(22)
-                tint: Theme.emerald
+                tint: Theme.accent
                 label: ReaderCaptions.closeCard
                 onTriggered: shortcuts.closeRequested()
             }

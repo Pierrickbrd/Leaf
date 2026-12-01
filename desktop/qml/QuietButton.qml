@@ -1,8 +1,8 @@
 // The outlined pill that stands beside `ActionButton`: the second way in, never the first.
 //
-// Two doors in the drop zone — a folder, files — are two buttons of one size, one emerald and
+// Two doors in the drop zone — a folder, files — are two buttons of one size, one accent and
 // one quiet, and not a button and a link: `LeafTextAction` is a bare word, and beside the
-// emerald pill it read as a caption rather than as something that opens a picker. `CardAction`
+// accent pill it read as a caption rather than as something that opens a picker. `CardAction`
 // is the same outline at a card's size; this one takes the pill's own, so that the two line up.
 
 import QtQuick

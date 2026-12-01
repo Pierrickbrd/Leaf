@@ -27,7 +27,7 @@ Item {
         anchors.topMargin: 2
         side: 22
         source: "assets/icons/" + state.icon + ".svg"
-        tint: state.alarming ? Theme.alert : Theme.emerald
+        tint: state.alarming ? Theme.alert : Theme.accent
     }
 
     Column {

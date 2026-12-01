@@ -244,14 +244,14 @@ private slots:
             QVERIFY2(!Facts::needsReview(sheet), qPrintable(sheet.at));
     }
 
-    /// A Komga library is all ComicInfo and no sidecar. What every volume copies from its
+    /// A ComicInfo library is all ComicInfo and no sidecar. What every volume copies from its
     /// series is the series' — and the one thing ComicInfo never says reliably, the reading
     /// direction, is the one thing that stops it, because a manga read backwards is not
     /// noticed until page forty. The writer is not the series': it is the first volume's own,
     /// and copying it up froze a series on one name.
-    void a_komga_series_is_taken_from_its_first_volume_and_its_author_goes_to_the_volume()
+    void a_comicInfo_series_is_taken_from_its_first_volume_and_its_author_goes_to_the_volume()
     {
-        const QString at = folder(u"Komga"_s);
+        const QString at = folder(u"ComicInfo"_s);
         write(at + u"/v01.cbz"_s,
               Zip::volume({}, comicInfo({{"Series", "Blame!"}, {"Number", "1"},
                                          {"Writer", "Tsutomu Nihei"},
@@ -344,10 +344,10 @@ private slots:
     }
 
     /// `Series` of a ComicInfo is the series' title when the archive's own `entry.json` says
-    /// none: a Komga library names its series only there.
+    /// none: a ComicInfo library names its series only there.
     void the_series_a_comic_info_names_travels_with_the_file()
     {
-        const QString at = folder(u"Komga"_s);
+        const QString at = folder(u"ComicInfo"_s);
         write(at + u"/Tome 1.cbz"_s,
               Zip::volume({}, comicInfo({{"Series", "Blue Period"}, {"Number", "1"}})));
 
@@ -678,12 +678,12 @@ private slots:
                      .contains(u"authors"_s));
     }
 
-    /// A Komga series is only ComicInfo: it leaves with a `work.json` made of it — the writer
+    /// A ComicInfo series is only ComicInfo: it leaves with a `work.json` made of it — the writer
     /// its volumes agree on included — and each volume with the order to convert, or it would
     /// reach the library as it came.
-    void a_komga_series_gets_a_work_json_with_its_writer_and_each_volume_a_rewrite()
+    void a_comicInfo_series_gets_a_work_json_with_its_writer_and_each_volume_a_rewrite()
     {
-        const QString at = folder(u"KomgaOut"_s);
+        const QString at = folder(u"ComicInfoOut"_s);
         for (const int number : {1, 2}) {
             write(at + u"/v0"_s + QString::number(number) + u".cbz"_s,
                   Zip::volume({}, comicInfo({{"Series", "Blame!"}, {"Number", QByteArray::number(number)},
@@ -1985,11 +1985,11 @@ private slots:
         QCOMPARE(objectOf(work->json).value(u"artists"_s).toArray(), QJsonArray{u"Nesmo"_s});
     }
 
-    /// A Komga volume's writer and penciller are kept when its ComicInfo goes: by the series,
+    /// A ComicInfo volume's writer and penciller are kept when its ComicInfo goes: by the series,
     /// since its one volume is the majority, and not in an `entry.json` saying it again.
-    void komga_credits_go_to_the_series_its_volumes_agree_on()
+    void comicInfo_credits_go_to_the_series_its_volumes_agree_on()
     {
-        const QString at = folder(u"Komga Credits"_s);
+        const QString at = folder(u"ComicInfo Credits"_s);
         write(at + u"/v01.cbz"_s,
               Zip::volume({}, comicInfo({{"Series", "Blame!"}, {"Number", "1"},
                                          {"Writer", "Nihei"}, {"Penciller", "Nihei, Autre"}})));
@@ -2209,13 +2209,13 @@ private slots:
         write(complete + u"/work.json"_s,
               R"({"title":"Blame!","readingDirection":"RIGHT_TO_LEFT","authors":["Tsutomu Nihei"],"artists":["Tsutomu Nihei"]})");
         write(complete + u"/Tome 1.cbz"_s, Zip::volume(R"({"number":1})"));
-        const QString komga = folder(u"Komga Roles"_s);
+        const QString bare = folder(u"ComicInfo Roles"_s);
         for (const int number : {1, 2})
-            write(komga + u"/v0"_s + QString::number(number) + u".cbz"_s,
+            write(bare + u"/v0"_s + QString::number(number) + u".cbz"_s,
                   Zip::volume({}, comicInfo({{"Series", "Blame!"},
                                              {"Number", QByteArray::number(number)}})));
 
-        for (const QString &at : {complete, komga}) {
+        for (const QString &at : {complete, bare}) {
             const QList<Manifest::Node> cards = Manifest::found(at);
             QCOMPARE(cards.size(), 1);
             const Manifest::Folder tree = Manifest::of(at, false);

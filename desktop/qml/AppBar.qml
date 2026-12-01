@@ -24,6 +24,8 @@ Item {
     signal importRequested()
     /// The square was pressed: the page opens « Qui lit ? », over the whole window.
     signal whoReadsRequested()
+    /// The padlock was pressed: the page opens, enters or leaves the personal library.
+    signal personalRequested()
 
     readonly property bool searchTakesBar: Widths.band === Widths.Narrow
                                             && searchField.activeFocus
@@ -49,7 +51,7 @@ Item {
     /// the bar drops its commands when a narrow window gives the search the whole width.
     function stops() {
         const all = []
-        for (const one of [searchField, importButton, sortButton, settingsButton, profileButton]) {
+        for (const one of [searchField, importButton, sortButton, personalButton, settingsButton, profileButton]) {
             if (one && one.visible)
                 all.push(one)
         }
@@ -121,6 +123,18 @@ Item {
         opacity: Theme.dark ? 0.7 : 0.45
     }
 
+    // In a personal library the bar says so by its foot: a line in the library's own colour,
+    // under the rule, which is the one thing that stays when the covers are not on screen.
+    Rectangle {
+        objectName: "personal-line"
+        visible: Libraries.inPersonal
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: 2
+        color: Theme.accent
+    }
+
     RowLayout {
         anchors.fill: parent
         anchors.leftMargin: Widths.shelfMargin
@@ -163,8 +177,8 @@ Item {
                              ? BarCaptions.placeholder : BarCaptions.shortPlaceholder
             color: Theme.ink
             placeholderTextColor: Theme.inkFaint
-            selectionColor: Theme.emerald
-            selectedTextColor: Theme.onEmerald
+            selectionColor: Theme.accent
+            selectedTextColor: Theme.onAccent
             font.family: Theme.textFamily
             font.pixelSize: Widths.scale.body(15)
             // The glyph a `card` in from the pill's end, its words a `label` after it; the
@@ -178,7 +192,7 @@ Item {
             background: Rectangle {
                 color: Theme.onBar
                 radius: searchField.height / 2
-                border.color: searchField.activeFocus ? Theme.emerald : "transparent"
+                border.color: searchField.activeFocus ? Theme.accent : "transparent"
                 border.width: 1
             }
 
@@ -354,6 +368,20 @@ Item {
             visible: !bar.searchTakesBar
             Layout.fillWidth: true
             Layout.minimumWidth: Widths.space.label
+        }
+
+        // The way into the personal library, shown to the profiles that may have one. Shut
+        // while an import is out: a library is not left under a transfer.
+        BarButton {
+            id: personalButton
+
+            objectName: "personal-button"
+            visible: Libraries.available && !bar.searchTakesBar
+            enabled: !Libraries.held
+            source: Libraries.inPersonal ? "assets/icons/lock_open.svg" : "assets/icons/lock.svg"
+            label: LibraryCaptions.personalTip
+            onTriggered: bar.personalRequested()
+            onPointerEntered: bar.pointerLeftTheShelf()
         }
 
         BarButton {

@@ -99,7 +99,7 @@ Rectangle {
         elide: Text.ElideRight
         textFormat: Text.PlainText
         text: link.label
-        color: Theme.emerald
+        color: Theme.accent
         font.family: Theme.textFamily
         font.pixelSize: 14
         font.weight: Font.Medium
@@ -112,7 +112,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         textFormat: Text.PlainText
         text: "›"
-        color: Theme.emerald
+        color: Theme.accent
         font.family: Theme.textFamily
         font.pixelSize: 21
     }

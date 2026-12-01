@@ -1,5 +1,5 @@
 // One choice on a sheet of the checking frame, as a box with its radio mark: a reading of a
-// folder, or where an archive at a universe's root goes. The one in force wears the emerald
+// folder, or where an archive at a universe's root goes. The one in force wears the accent
 // on its wash; one that cannot be chosen here is greyed and says why on its second line.
 //
 // Its own file because the sheet draws two lists of them, the readings and the places, and the
@@ -31,8 +31,8 @@ Rectangle {
 
     implicitHeight: Math.max(Widths.scale.fit(48), words.implicitHeight + 2 * Widths.space.row)
     radius: Widths.scale.size(12)
-    color: choice.chosen ? Theme.emeraldWash : Theme.onPaper
-    border.color: choice.chosen ? Theme.emerald : Theme.rule
+    color: choice.chosen ? Theme.accentWash : Theme.onPaper
+    border.color: choice.chosen ? Theme.accent : Theme.rule
     border.width: choice.chosen ? 2 : 1
     activeFocusOnTab: choice.takes
 
@@ -82,7 +82,7 @@ Rectangle {
         radius: width / 2
         color: "transparent"
         border.width: choice.chosen ? Math.round(width * 5 / 16) : 2
-        border.color: choice.chosen ? Theme.emerald
+        border.color: choice.chosen ? Theme.accent
                     : pointer.hovered ? Theme.inkSoft : Theme.inkFaint
     }
 

@@ -713,7 +713,7 @@ private slots:
                  u"Blue Period existe déjà dans la bibliothèque\u00A0: 12 tomes sur 14. "
                  u"Cet apport sera traité comme un réimport."_s);
         QCOMPARE(Words::readHow(0), u"Complet"_s);
-        QCOMPARE(Words::readHow(1), u"Komga"_s);
+        QCOMPARE(Words::readHow(1), u"ComicInfo"_s);
         QCOMPARE(Words::readHow(3), u"Nu"_s);
     }
 

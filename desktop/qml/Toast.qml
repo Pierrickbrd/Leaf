@@ -75,7 +75,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         side: Widths.scale.icon(20)
         source: bubble.failed ? "assets/icons/error.svg" : "assets/icons/check_circle.svg"
-        tint: bubble.failed ? Theme.alert : Theme.emerald
+        tint: bubble.failed ? Theme.alert : Theme.accent
     }
 
     // One row, everything on its middle: the icon, what happened, the one thing offered and

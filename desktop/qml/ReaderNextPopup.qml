@@ -97,7 +97,7 @@ Item {
                     Glyph {
                         side: Widths.scale.icon(18)
                         source: "assets/icons/play_arrow.svg"
-                        tint: Theme.onEmerald
+                        tint: Theme.onAccent
                     }
                 }
             }

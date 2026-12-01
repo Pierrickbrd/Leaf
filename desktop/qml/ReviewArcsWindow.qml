@@ -456,7 +456,7 @@ LeafDialog {
                 radius: 8
                 color: separator.saga ? Theme.onPaper : "transparent"
                 border.width: separator.isChosen ? 1 : 0
-                border.color: Theme.emerald
+                border.color: Theme.accent
 
                 // « Aucune saga » is edged in dashes: a line that ends a saga and holds nothing
                 // of its own. Qt Quick draws no dashed border, so the edge is painted.
@@ -520,7 +520,7 @@ LeafDialog {
                         width: Widths.scale.size(8)
                         height: width
                         radius: width / 2
-                        color: separator.saga ? Theme.emerald : "transparent"
+                        color: separator.saga ? Theme.accent : "transparent"
                         border.width: separator.saga ? 0 : 1
                         border.color: Theme.inkFaint
                     }

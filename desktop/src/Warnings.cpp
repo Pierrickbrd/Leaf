@@ -72,6 +72,20 @@ void Warnings::exported(const QString &name, const QString &path, const QStringL
         Words::exportDoneDetail(name, missing), Toasts::Offer::OpenFolder, path);
 }
 
+void Warnings::personalCreated()
+{
+    say(Preferences::Warns::Imports, Toasts::Tone::Done, Words::personalCreated(),
+        Words::personalCreatedDetail());
+}
+
+void Warnings::personalLocked()
+{
+    // Under « Failures », which a reader does not silence by silencing their imports: a library
+    // that closed under their hands is not news they asked not to hear.
+    say(Preferences::Warns::Failures, Toasts::Tone::Done, Words::personalLockedIdle(),
+        Words::personalLockedIdleDetail(), Toasts::Offer::Reopen);
+}
+
 void Warnings::exportFailed(const QString &why)
 {
     say(Preferences::Warns::Failures, Toasts::Tone::Failed, Words::exportStopped(), why);

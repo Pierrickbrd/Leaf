@@ -232,7 +232,7 @@ Item {
                     width: Math.round(parent.width * band.sourceModel.progress)
                     height: parent.height
                     radius: parent.radius
-                    color: Theme.emerald
+                    color: Theme.accent
                 }
             }
         }
@@ -278,7 +278,7 @@ Item {
                 onPaint: {
                     const ink = getContext("2d")
                     ink.reset()
-                    ink.fillStyle = Theme.onEmerald
+                    ink.fillStyle = Theme.onAccent
                     ink.beginPath()
                     ink.moveTo(0, 0)
                     ink.lineTo(width, height / 2)

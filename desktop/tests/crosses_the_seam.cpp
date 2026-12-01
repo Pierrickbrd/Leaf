@@ -1696,8 +1696,8 @@ bool ringed(QQuickItem *item)
 ///
 /// Two folders, the two the checking frame was drawn for. **Complete** says everything in Leaf's
 /// own files — a `work.json` with its title and its reading direction, an `entry.json` with its
-/// number in each archive — and stops nowhere. **Komga** says everything in a `ComicInfo.xml` and
-/// its reading direction nowhere, which is what a Komga library leaves and what stops the step.
+/// number in each archive — and stops nowhere. **ComicInfo** says everything in a `ComicInfo.xml` and
+/// its reading direction nowhere, which is what a ComicInfo library leaves and what stops the step.
 ///
 /// And two that say nothing of their roles, read from the shape of their folders. **Shelf** is a
 /// folder of three: a universe of two series, a series in two editions, and a folder of scans
@@ -1789,12 +1789,12 @@ struct ADroppedFolder {
     /// orders. `Credited`: a series of nine volumes each credited in its own `entry.json`,
     /// twelve people in all, volume 3 drawn by nobody.
     /// `Fifty`: a shelf of fifty series — three universes of eight, eight and seven series that
-    /// say everything, and twenty-seven series without universe, twenty of them as a Komga
+    /// say everything, and twenty-seven series without universe, twenty of them as a ComicInfo
     /// library leaves them (« Monster », « Demon Slayer » and « Mon voisin » among them) and
     /// seven that say everything. Thirty cards.
     /// `Edited`: a series that says its reading direction, holding one edition that says its
     /// status and nothing more.
-    enum class Kind { Complete, Komga, Shelf, Universe, Arrivage, Tagged, Credited, Fifty, Edited };
+    enum class Kind { Complete, ComicInfo, Shelf, Universe, Arrivage, Tagged, Credited, Fifty, Edited };
 
     QTemporaryDir library;
     Pretend pretend;
@@ -1804,7 +1804,7 @@ struct ADroppedFolder {
     ImportOffers *offers = nullptr;
     ImportTally *tally = nullptr;
     QObject *dialog = nullptr;
-    /// Whether a Komga library's ComicInfo says the direction but not the name: the card still
+    /// Whether a ComicInfo library's ComicInfo says the direction but not the name: the card still
     /// stops to be looked at, for a first volume whose `entry.json` is no object, which holds
     /// nothing back, so that « Importer » goes on without a word typed on the sheet. Its title
     /// read off its folder stopped it once; a value read off a name is no longer a question.
@@ -1833,12 +1833,12 @@ struct ADroppedFolder {
             || kind == Kind::Tagged || kind == Kind::Credited || kind == Kind::Fifty
             || kind == Kind::Edited)
             return dropShaped(kind);
-        const bool komga = kind == Kind::Komga;
-        const QString name = komga ? u"Blue Period"_s : u"Koro"_s;
+        const bool comicInfo = kind == Kind::ComicInfo;
+        const QString name = comicInfo ? u"Blue Period"_s : u"Koro"_s;
         const QString at = library.filePath(name);
         if (!library.isValid() || !QDir().mkpath(at))
             return false;
-        if (!komga) {
+        if (!comicInfo) {
             QFile declaration(at + u"/work.json"_s);
             if (!declaration.open(QIODevice::WriteOnly))
                 return false;
@@ -1847,14 +1847,14 @@ struct ADroppedFolder {
         }
         QStringList files;
         for (int number = 1; number <= 3; ++number) {
-            const QString file = komga ? u"blue_period_%1.cbz"_s.arg(number)
+            const QString file = comicInfo ? u"blue_period_%1.cbz"_s.arg(number)
                                        : u"Tome %1.cbz"_s.arg(number);
             files << file;
             QFile volume(at + u'/' + file);
             if (!volume.open(QIODevice::WriteOnly))
                 return false;
             const QByteArray number_ = QByteArray::number(number);
-            volume.write(komga ? Zip::volume(directed && number == 1 ? QByteArray("[]")
+            volume.write(comicInfo ? Zip::volume(directed && number == 1 ? QByteArray("[]")
                                                                       : QByteArray(),
                                              "<ComicInfo>" + QByteArray(directed ? "" : "<Series>Blue Period</Series>") + "<Number>"
                                                      + number_
@@ -1924,7 +1924,7 @@ struct ADroppedFolder {
         const QByteArray opening = aReply(
             200, QByteArrayLiteral("application/json"),
             "{\"id\":\"imp_d\",\"root\":\"" + name.toUtf8() + "\",\"creates\":"
-                + (komga || held ? QByteArray("[]")
+                + (comicInfo || held ? QByteArray("[]")
                                  : QByteArray(R"([{"kind":"WORK","name":"Koro Quest","at":""}])"))
                 + ",\"toSend\":" + (held ? QByteArray("[]") : listed) + ",\"alreadyThere\":"
                 + (held ? listed : QByteArray("[]")) + ",\"bytesToSend\":9" + extra + '}');
@@ -1967,7 +1967,7 @@ struct ADroppedFolder {
         if (!QMetaObject::invokeMethod(dialog, "take", Q_ARG(QVariant, QVariant(dropped))))
             return false;
         // A volume that is no archive leaves the proposal weaker, and the card asks to be looked at.
-        const int stopsAt = int((komga && !held) || alsoUnhashable ? Imports::Stage::Reviewing
+        const int stopsAt = int((comicInfo && !held) || alsoUnhashable ? Imports::Stage::Reviewing
                                                                    : Imports::Stage::Ready);
         const auto stageOf = [this](int row) {
             return imports->data(imports->index(row), int(Imports::Role::Stage_)).toInt();
@@ -1985,7 +1985,7 @@ struct ADroppedFolder {
     int phase() const { return dialog->property("phase").toInt(); }
     int phaseNamed(const char *name) const { return dialog->property(name).toInt(); }
 
-    /// The reading direction a Komga library never says, given on the series' own sheet: a
+    /// The reading direction a ComicInfo library never says, given on the series' own sheet: a
     /// series without one is held back, and the tests that go on to the send need it said.
     bool saysTheDirection()
     {
@@ -2104,9 +2104,9 @@ struct ADroppedFolder {
         return true;
     }
 
-    /// A series as a Komga library leaves it: a ComicInfo saying its name and each number,
+    /// A series as a ComicInfo library leaves it: a ComicInfo saying its name and each number,
     /// nothing of the direction it reads in.
-    static bool aKomgaSeries(const QString &folder, const QString &name, int volumes)
+    static bool aComicInfoSeries(const QString &folder, const QString &name, int volumes)
     {
         for (int number = 1; number <= volumes; ++number) {
             if (!written(folder + u"/scan_%1.cbz"_s.arg(number),
@@ -2134,11 +2134,11 @@ struct ADroppedFolder {
                     return false;
             }
         }
-        QStringList komga{u"Monster"_s, u"Demon Slayer"_s, u"Mon voisin"_s};
+        QStringList comicInfo{u"Monster"_s, u"Demon Slayer"_s, u"Mon voisin"_s};
         for (int one = 4; one <= 20; ++one)
-            komga << u"Komga %1"_s.arg(one, 2, 10, QChar(u'0'));
-        for (const QString &name : std::as_const(komga)) {
-            if (!aKomgaSeries(at + u'/' + name, name, 2))
+            comicInfo << u"ComicInfo %1"_s.arg(one, 2, 10, QChar(u'0'));
+        for (const QString &name : std::as_const(comicInfo)) {
+            if (!aComicInfoSeries(at + u'/' + name, name, 2))
                 return false;
         }
         for (int one = 1; one <= 7; ++one) {
@@ -2498,10 +2498,10 @@ struct AReimport {
     }
 
     /// `files` laid in a folder, or alone when `kind` is a volume, then dropped on the
-    /// target and read until the card stops. `komga` gives the files a publisher to keep.
+    /// target and read until the card stops. `comicInfo` gives the files a publisher to keep.
     bool drop(const QByteArray &kind, const QByteArray &id, const QString &name,
               const QStringList &files, const QByteArray &volumes, const QByteArray &absent,
-              const QByteArray &extra = {}, bool komga = false)
+              const QByteArray &extra = {}, bool comicInfo = false)
     {
         if (!library.isValid() || !QDir().mkpath(library.filePath(u"Rayon"_s)))
             return false;
@@ -2511,14 +2511,14 @@ struct AReimport {
                 return false;
             // Every file says its writer, its drawer and its direction: a series that says
             // none of them waits on a name, and a reimport is not what is under test here.
-            volume.write(Zip::volume({}, komga ? "<ComicInfo><Series>Blue Period</Series>"
+            volume.write(Zip::volume({}, comicInfo ? "<ComicInfo><Series>Blue Period</Series>"
                                                  "<Writer>Q</Writer><Penciller>Q</Penciller>"
                                                  "<Manga>YesAndRightToLeft</Manga>"
                                                  "<Publisher>Pika</Publisher></ComicInfo>"
                                                : "<ComicInfo><Writer>Q</Writer><Penciller>Q</Penciller>"
                                                  "<Manga>YesAndRightToLeft</Manga></ComicInfo>"));
         }
-        if (komga) {
+        if (comicInfo) {
             QFile declaration(library.filePath(u"Rayon/work.json"_s));
             if (!declaration.open(QIODevice::WriteOnly))
                 return false;
@@ -2648,6 +2648,154 @@ struct AReimport {
     {
         const QByteArray line = "POST /import ";
         return bodySent(pretend.heard.mid(pretend.heard.lastIndexOf(line)), line);
+    }
+};
+
+/// A server whose common library is sealed: it answers the seat and the list of libraries, says
+/// 423 to everything else the way the gate does, and takes the recovery key according to
+/// `unlock`. The window starts on whichever profile `kind` names.
+QByteArray aReply503()
+{
+    const QByteArray body = "{\"error\":\"opening\"}";
+    return "HTTP/1.1 503 .\r\nContent-Type: application/json\r\nRetry-After: 1\r\n"
+           "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+}
+
+struct SealedCommon
+{
+    Pretend pretend;
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    QString state = u"locked"_s;
+    int unlockStatus = 401;
+    QByteArray unlockExtra;
+
+    bool open(bool principal)
+    {
+        if (!pretend.listen(QHostAddress::LocalHost))
+            return false;
+        const QByteArray seat =
+            principal
+                ? aSeating({aProfile(u"p"_s, u"Principal"_s, u"emeraude"_s, u"principal"_s, true)},
+                           u"p"_s, false)
+                : aRestrictedSeat();
+        pretend.answerFor = [this, seat](const QByteArray &request) {
+            if (request.startsWith("GET /profiles "))
+                return seat;
+            if (request.startsWith("GET /libraries ")) {
+                const QJsonObject common{{u"id"_s, u"common"_s}, {u"kind"_s, u"common"_s},
+                                         {u"state"_s, state}};
+                return aReply(200, "application/json",
+                              QJsonDocument(QJsonObject{{u"libraries"_s, QJsonArray{common}}})
+                                  .toJson(QJsonDocument::Compact));
+            }
+            if (request.startsWith("POST /libraries/common/unlock ")) {
+                const QByteArray body = unlockStatus == 401 ? "{\"error\":\"no\"}" : "{}";
+                return "HTTP/1.1 " + QByteArray::number(unlockStatus) + " .\r\n"
+                       "Content-Type: application/json\r\n" + unlockExtra
+                       + "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+            }
+            // What the gate says: shut while sealed, busy while it is being opened.
+            if (state == u"opening"_s)
+                return aReply503();
+            return aReply(423, "application/json", "{\"error\":\"closed\"}");
+        };
+        qputenv("LEAF_ADDRESS", u"http://127.0.0.1:%1"_s.arg(pretend.serverPort()).toUtf8());
+        window = shown(engine);
+        return window != nullptr;
+    }
+
+    QQuickItem *named(const QString &name) const { return itemNamed(window->contentItem(), name); }
+    bool showsSealed() const
+    {
+        QQuickItem *page = named(u"sealed-page"_s);
+        return page && page->isVisible();
+    }
+};
+
+/// A server with a personal library for the principal, in the state `personalState` says, that
+/// takes its password, its creation and its locking, and answers the shelf the way the other
+/// fixtures do.
+struct PersonalLibrary
+{
+    Pretend pretend;
+    QQmlApplicationEngine engine;
+    QQuickWindow *window = nullptr;
+    QString personalState = u"locked"_s;
+    bool listed = true;
+
+    bool open()
+    {
+        if (!pretend.listen(QHostAddress::LocalHost))
+            return false;
+        const QByteArray seat = aSeating(
+            {aProfile(u"p"_s, u"Principal"_s, u"emeraude"_s, u"principal"_s, true, 0, true, true)},
+            u"p"_s, false);
+        const auto rest = anElfesPage(false);
+        pretend.answerFor = [this, seat, rest](const QByteArray &request) {
+            const QByteArray none = "HTTP/1.1 204 .\r\nContent-Length: 0\r\n\r\n";
+            if (request.startsWith("GET /profiles "))
+                return seat;
+            if (request.startsWith("GET /libraries ")) {
+                QJsonArray all{QJsonObject{{u"id"_s, u"common"_s}, {u"kind"_s, u"common"_s},
+                                           {u"state"_s, u"open"_s}}};
+                if (listed)
+                    all.append(QJsonObject{{u"id"_s, u"personal:p"_s}, {u"kind"_s, u"personal"_s},
+                                           {u"state"_s, personalState}, {u"color"_s, u"prune"_s}});
+                return aReply(200, "application/json",
+                              QJsonDocument(QJsonObject{{u"libraries"_s, all}})
+                                  .toJson(QJsonDocument::Compact));
+            }
+            if (request.startsWith("POST /libraries/personal/unlock ")) {
+                personalState = u"open"_s;
+                return none;
+            }
+            if (request.startsWith("POST /libraries/personal/lock ")) {
+                personalState = u"locked"_s;
+                return none;
+            }
+            if (request.startsWith("POST /libraries/personal ")) {
+                personalState = u"open"_s;
+                listed = true;
+                return aReply(201, "application/json",
+                              "{\"recoveryKey\":\"7KM2Q9X4TW6Z3DNC7KM2Q9X4TW6Z3DNC7KM2Q9X4TW6Z3DNC7KM0\"}");
+            }
+            return rest(request);
+        };
+        qputenv("LEAF_ADDRESS", u"http://127.0.0.1:%1"_s.arg(pretend.serverPort()).toUtf8());
+        window = shown(engine);
+        return window != nullptr;
+    }
+
+    QQuickItem *named(const QString &name) const { return itemNamed(window->contentItem(), name); }
+    QObject *singleton(const char *name)
+    {
+        return engine.singletonInstance<QObject *>(qmlTypeId("Leaf", 1, 0, name));
+    }
+    bool padlockShown()
+    {
+        return QTest::qWaitFor([&] {
+            QQuickItem *button = named(u"personal-button"_s);
+            return button && button->isVisible();
+        }, 5000);
+    }
+    /// The padlock pressed, and the window it opens — or null.
+    QQuickItem *pressPadlock()
+    {
+        if (!padlockShown())
+            return nullptr;
+        clickOn(window, named(u"personal-button"_s));
+        QQuickItem *dialog = nullptr;
+        return QTest::qWaitFor([&] {
+            return (dialog = named(u"personal-dialog-body"_s)) && dialog->isVisible();
+        }, 5000) ? dialog : nullptr;
+    }
+    /// The password typed into the first field, and the confirm button pressed.
+    void typePassword(const QString &password)
+    {
+        named(u"personal-field-1"_s)->forceActiveFocus();
+        typeInto(window, password);
+        QMetaObject::invokeMethod(named(u"personal-confirm"_s), "triggered");
     }
 };
 
@@ -5292,7 +5440,7 @@ private slots:
     }
 
     /// Hover and focus say different things, so they cannot look the same. The pill is filled
-    /// with emerald already and cannot take a background the way an icon button will: it grows.
+    /// with accent already and cannot take a background the way an icon button will: it grows.
     void the_button_grows_under_the_pointer_and_shrinks_back()
     {
         Pretend pretend;
@@ -5347,7 +5495,7 @@ private slots:
     }
 
     /// The bar must not fall back to Basic's white overlays: its hover help and sort choices
-    /// are Leaf surfaces, and the selected sort is the application's emerald radio mark.
+    /// are Leaf surfaces, and the selected sort is the application's accent radio mark.
     /// The mark itself is deliberately large enough to remain a brand, not a toolbar glyph.
     void the_bar_overlays_and_brand_belong_to_leaf()
     {
@@ -5427,7 +5575,7 @@ private slots:
         auto *dot = itemNamed(selected, u"sort-option-name-dot"_s);
         QVERIFY(dot);
         QVERIFY(dot->isVisible());
-        QCOMPARE(dot->property("color").value<QColor>(), theme->emerald());
+        QCOMPARE(dot->property("color").value<QColor>(), theme->accent());
 
         QVERIFY(QMetaObject::invokeMethod(menu, "close"));
         QTRY_VERIFY(!menu->property("opened").toBool());
@@ -6175,7 +6323,7 @@ private slots:
         QTest::mouseMove(window, filesTabCentre, 20);
         QTRY_VERIFY(field->hasActiveFocus());
 
-        // A keyboard arrival owns the emerald ring. A mouse click may focus the command so
+        // A keyboard arrival owns the accent ring. A mouse click may focus the command so
         // keys keep working from there, but it must not leave a second outline around an
         // already selected pill.
         auto *overviewFocus = itemNamed(overviewTab, u"search-tab-overview-focus"_s);
@@ -7761,7 +7909,7 @@ private slots:
     /// A folder that says everything is not stopped, and is checked all the same: the cards
     /// have no button that sends, only « Suivant », and the import starts two steps on — the
     /// way around the frame that « Importer » was let a reader send what they had not looked
-    /// at. The frame is the same one a Komga folder stops on, its four zones drawn and
+    /// at. The frame is the same one a ComicInfo folder stops on, its four zones drawn and
     /// nothing in « À revoir ».
     void a_complete_folder_is_verified_before_it_is_imported()
     {
@@ -8098,15 +8246,15 @@ private slots:
                 == u"UNIVERSE"_s);
     }
 
-    /// A Komga folder stops, and the frame opens on what it lacks: the series, whose reading
+    /// A ComicInfo folder stops, and the frame opens on what it lacks: the series, whose reading
     /// direction nobody said. That is the one thing on the sheet in red — its chip on the
     /// alert's wash, and the sentence under the fields in the alert's ink. The bar counts the
     /// card while the window is shut, and opening it again goes back to the question rather
     /// than to a transfer that never began.
-    void a_komga_folder_opens_on_what_it_lacks_and_says_it_in_red()
+    void a_comicInfo_folder_opens_on_what_it_lacks_and_says_it_in_red()
     {
         ADroppedFolder drop;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         auto *theme = drop.engine.singletonInstance<Theme *>(qmlTypeId("Leaf", 1, 0, "Theme"));
         QVERIFY(theme);
 
@@ -8174,7 +8322,7 @@ private slots:
     void a_value_typed_in_the_sheet_is_what_the_library_receives()
     {
         ADroppedFolder drop;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         QVERIFY(drop.saysTheDirection());
         QVERIFY(drop.framed());
         QQuickItem *title = drop.named(u"review-field-title"_s);
@@ -8509,7 +8657,7 @@ private slots:
         drop.extra = R"(,"moves":[{"workId":"w-1","matched":"IDENTITY","name":"Blue Period",)"
                      R"("from":"/srv/leaf/library/Mangas/Blue Period","at":""}])";
         drop.directed = true;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         QVERIFY(drop.framed());
         QQuickItem *go = drop.named(u"review-import"_s);
         QTRY_VERIFY(go->property("ready").toBool());
@@ -8556,7 +8704,7 @@ private slots:
     {
         ADroppedFolder drop;
         drop.slow = 20;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         QQuickItem *start = drop.named(u"import-start"_s);
         QVERIFY(start);
         QVERIFY(drop.imports->foldersToRead() > 0);
@@ -8686,7 +8834,7 @@ private slots:
 
         const qsizetype before = drop.review()->rows().size();
         const QString late = drop.library.filePath(u"Zz Tardive"_s);
-        QVERIFY(ADroppedFolder::aKomgaSeries(late, u"Zz Tardive"_s, 1));
+        QVERIFY(ADroppedFolder::aComicInfoSeries(late, u"Zz Tardive"_s, 1));
         drop.offers->offer({late});
         QTRY_VERIFY_WITH_TIMEOUT(drop.review()->rows().size() > before, 20000);
         QVERIFY(laidOut(drop.window));
@@ -8699,7 +8847,7 @@ private slots:
         QTRY_VERIFY(!heldId().isEmpty() && heldId() != held);
     }
 
-    /// « Tout » under « À revoir » ticks the twenty Komga series, one direction chosen in the
+    /// « Tout » under « À revoir » ticks the twenty ComicInfo series, one direction chosen in the
     /// panel that takes the sheet's place and « Appliquer aux 20 » write it in each, and
     /// « Importer » announces each again carrying it — twenty sheets, one press.
     void ticking_all_then_applying_a_direction_reaches_each_announcement()
@@ -9135,7 +9283,7 @@ private slots:
     {
         ADroppedFolder drop;
         drop.alsoMisnested = true;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         QVERIFY(drop.framed());
         drop.review()->view()->select(drop.nodeId(u"Monde"_s));
         QTRY_COMPARE(textNamed(drop.window->contentItem(), u"review-sheet-title"_s),
@@ -9159,7 +9307,7 @@ private slots:
     void the_frame_builds_its_list_once_per_change_and_not_while_shut()
     {
         ADroppedFolder drop;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         auto *review = drop.engine.singletonInstance<Review *>(qmlTypeId("Leaf", 1, 0, "Review"));
         QVERIFY(review);
         QVERIFY(drop.framed());
@@ -9188,7 +9336,7 @@ private slots:
     void what_is_being_typed_survives_a_change_of_the_frame()
     {
         ADroppedFolder drop;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         auto *review = drop.engine.singletonInstance<Review *>(qmlTypeId("Leaf", 1, 0, "Review"));
         QVERIFY(review);
         QVERIFY(drop.framed());
@@ -9218,7 +9366,7 @@ private slots:
     {
         ADroppedFolder drop;
         drop.held = true;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         QQuickItem *start = drop.named(u"import-start"_s);
         QVERIFY(start);
         QTRY_COMPARE(textNamed(drop.window->contentItem(), u"import-start-text"_s), Words::next());
@@ -9236,7 +9384,7 @@ private slots:
     void going_back_from_the_frame_gives_nothing_up()
     {
         ADroppedFolder drop;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         QVERIFY(drop.framed());
         QQuickItem *title = drop.named(u"review-field-title"_s);
         QVERIFY(title);
@@ -9265,7 +9413,7 @@ private slots:
         // Before the window, so that it outlives the engine that follows it.
         SomeText desktop(1.0);
         ADroppedFolder drop;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         auto *widths = drop.engine.singletonInstance<Widths *>(qmlTypeId("Leaf", 1, 0, "Widths"));
         QVERIFY(widths);
         widths->follow(&desktop);
@@ -9852,7 +10000,7 @@ private slots:
             const int at = int(zone - zones.begin());
             QVERIFY2(at >= reached, qPrintable(walked.join(u" → "_s)));
             reached = at;
-            // A box to type in draws its own edge in emerald; every other stop wears the ring.
+            // A box to type in draws its own edge in accent; every other stop wears the ring.
             if (!here.endsWith(u"-from"_s) && !here.endsWith(u"-to"_s))
                 QVERIFY2(ringed(drop.window->activeFocusItem()), qPrintable(here));
             QTest::keyClick(drop.window, Qt::Key_Tab);
@@ -10003,7 +10151,7 @@ private slots:
     void the_frame_is_walked_with_the_keys_alone()
     {
         ADroppedFolder drop;
-        QVERIFY(drop.drop(ADroppedFolder::Kind::Komga));
+        QVERIFY(drop.drop(ADroppedFolder::Kind::ComicInfo));
         QVERIFY(drop.framed());
         keysInCharge(drop.window);
         QTRY_COMPARE(focusedName(drop.window), u"review-filter-0"_s);
@@ -10030,7 +10178,7 @@ private slots:
             const int at = int(zone - zones.begin());
             QVERIFY2(at >= reached, qPrintable(walked.join(u" → "_s)));
             reached = at;
-            // A field draws its own edge in emerald; every other stop wears the ring.
+            // A field draws its own edge in accent; every other stop wears the ring.
             if (!as.startsWith(u"review-field-"_s) || here.endsWith(u"-remove"_s))
                 QVERIFY2(ringed(drop.window->activeFocusItem()), qPrintable(here));
             QTest::keyClick(drop.window, Qt::Key_Tab);
@@ -13677,7 +13825,7 @@ private slots:
         QTRY_VERIFY(strip->property("autoRead").toBool());
         auto *theme = engine.singletonInstance<Theme *>(qmlTypeId("Leaf", 1, 0, "Theme"));
         QVERIFY(theme);
-        QTRY_COMPARE(a->property("color").value<QColor>(), theme->emerald());
+        QTRY_COMPARE(a->property("color").value<QColor>(), theme->accent());
         QTRY_VERIFY(strip->property("contentY").toReal() > from + 20);
         QTRY_VERIFY(!view->property("barsShown").toBool());
 
@@ -20827,6 +20975,212 @@ private slots:
         QTRY_COMPARE(navigation->destination(), Navigation::Destination::Series);
         QCOMPARE(navigation->parameters().value(u"series"_s).toString(), u"pd"_s);
     }
+
+    /// The principal who opens the application on a sealed common library found a shelf that
+
+    /// The principal who opens the application on a sealed common library found a shelf that
+
+    /// said nothing; the page now says it is closed and offers the one field that can open it.
+    void a_sealed_common_library_shows_its_page_with_the_field_to_the_principal()
+    {
+        SealedCommon sealed;
+        QVERIFY(sealed.open(true));
+        QVERIFY(QTest::qWaitFor([&] { return sealed.showsSealed(); }, 5000));
+        QVERIFY(QTest::qWaitFor(
+            [&] { return sealed.named(u"sealed-key-field"_s) && sealed.named(u"sealed-key-field"_s)->isVisible(); },
+            5000));
+        QVERIFY(sealed.named(u"sealed-open"_s)->isVisible());
+        QVERIFY(!sealed.named(u"sealed-progress"_s)->isVisible());
+        QVERIFY(!textNamed(sealed.window->contentItem(), u"sealed-title"_s).isEmpty());
+    }
+
+    /// A reader profile cannot open the library: a field it cannot use is an invitation to try,
+    /// so the page tells it who can, and has neither field nor button.
+    void a_reader_profile_is_told_who_opens_the_library_and_has_no_field()
+    {
+        SealedCommon sealed;
+        QVERIFY(sealed.open(false));
+        QVERIFY(QTest::qWaitFor([&] { return sealed.showsSealed(); }, 5000));
+        QVERIFY(!sealed.named(u"sealed-key-field"_s)->isVisible());
+        QVERIFY(!sealed.named(u"sealed-open"_s)->isVisible());
+        QVERIFY(textNamed(sealed.window->contentItem(), u"sealed-body"_s).contains(u"principal"_s));
+    }
+
+    /// A key the server refuses left the page as it was; it now marks the field and says so,
+    /// and typing again takes the mark off.
+    void a_refused_key_marks_the_field_and_typing_clears_it()
+    {
+        SealedCommon sealed;
+        QVERIFY(sealed.open(true));
+        QVERIFY(QTest::qWaitFor([&] { return sealed.showsSealed(); }, 5000));
+        auto *field = sealed.named(u"sealed-key-field"_s);
+        QVERIFY(field);
+        field->forceActiveFocus();
+        typeInto(sealed.window, u"7KM2-Q9X4-TW6Z-3DNC-7KM2-Q9X4-TW6Z-3DNC-7KM2-Q9X4-TW6Z-3DNC-7KM0"_s);
+        QVERIFY(QMetaObject::invokeMethod(sealed.named(u"sealed-open"_s), "triggered"));
+        QVERIFY(QTest::qWaitFor([&] { return sealed.named(u"sealed-trouble"_s)->isVisible(); }, 5000));
+        QVERIFY(!textNamed(sealed.window->contentItem(), u"sealed-trouble"_s).isEmpty());
+        QTest::keyClick(sealed.window, Qt::Key_A);
+        QVERIFY(QTest::qWaitFor([&] { return !sealed.named(u"sealed-trouble"_s)->isVisible(); }, 5000));
+    }
+
+    /// Accepted for opening, the page swaps the field for the bar and the sentence about the
+    /// wait, and goes away when the server says the library is open.
+    void an_opening_library_shows_the_bar_then_the_shelf()
+    {
+        SealedCommon sealed;
+        sealed.unlockStatus = 202;
+        QVERIFY(sealed.open(true));
+        QVERIFY(QTest::qWaitFor([&] { return sealed.showsSealed(); }, 5000));
+        auto *field = sealed.named(u"sealed-key-field"_s);
+        field->forceActiveFocus();
+        typeInto(sealed.window, u"7KM2-Q9X4-TW6Z-3DNC-7KM2-Q9X4-TW6Z-3DNC-7KM2-Q9X4-TW6Z-3DNC-7KM0"_s);
+        sealed.state = u"opening"_s;
+        QVERIFY(QMetaObject::invokeMethod(sealed.named(u"sealed-open"_s), "triggered"));
+        QVERIFY(QTest::qWaitFor([&] { return sealed.named(u"sealed-progress"_s)->isVisible(); }, 5000));
+        QVERIFY(!sealed.named(u"sealed-key-field"_s)->isVisible());
+        sealed.state = u"open"_s;
+        QVERIFY(QTest::qWaitFor([&] { return !sealed.showsSealed(); }, 8000));
+    }
+
+    /// After a wrong guess the server's brake says how long to wait; the page counts it in
+    /// words and shuts the button, so the key is not retyped into a wall.
+    void the_brake_shuts_the_button_and_says_how_long()
+    {
+        SealedCommon sealed;
+        sealed.unlockStatus = 429;
+        sealed.unlockExtra = "Retry-After: 30\r\n";
+        QVERIFY(sealed.open(true));
+        QVERIFY(QTest::qWaitFor([&] { return sealed.showsSealed(); }, 5000));
+        sealed.named(u"sealed-key-field"_s)->forceActiveFocus();
+        typeInto(sealed.window, u"7KM2-Q9X4-TW6Z-3DNC-7KM2-Q9X4-TW6Z-3DNC-7KM2-Q9X4-TW6Z-3DNC-7KM0"_s);
+        QVERIFY(QMetaObject::invokeMethod(sealed.named(u"sealed-open"_s), "triggered"));
+        QVERIFY(QTest::qWaitFor([&] { return sealed.named(u"sealed-trouble"_s)->isVisible(); }, 5000));
+        const QString said = textNamed(sealed.window->contentItem(), u"sealed-trouble"_s);
+        QVERIFY2(said.contains(u"Réessayez"_s), qPrintable(said));
+        QVERIFY(!sealed.named(u"sealed-key-field"_s)->isEnabled());
+    }
+
+    /// The padlock is for the profiles the server lists a personal library for: a shelf that
+
+    /// showed it to everybody sent a reader to a window that could only refuse.
+    void the_padlock_is_shown_only_when_the_server_lists_a_personal_library()
+    {
+        PersonalLibrary yes;
+        QVERIFY(yes.open());
+        QVERIFY(yes.padlockShown());
+
+        PersonalLibrary no;
+        no.listed = false;
+        QVERIFY(no.open());
+        QVERIFY(QTest::qWaitFor([&] { return no.named(u"profile-square"_s)->isVisible(); }, 5000));
+        QTest::qWait(500);
+        QVERIFY(!no.named(u"personal-button"_s)->isVisible());
+    }
+
+    /// A library that does not exist is made, one that does is opened with its password: the same
+    /// padlock, the window that fits where it stands.
+    void the_padlock_asks_for_a_creation_or_for_the_password()
+    {
+        PersonalLibrary locked;
+        QVERIFY(locked.open());
+        QVERIFY(locked.pressPadlock());
+        QVERIFY(!locked.named(u"personal-field-2"_s)->isVisible());
+        QVERIFY(locked.named(u"personal-forgot"_s)->isVisible());
+
+        PersonalLibrary absent;
+        absent.personalState = u"absent"_s;
+        QVERIFY(absent.open());
+        QVERIFY(absent.pressPadlock());
+        QVERIFY(absent.named(u"personal-field-2"_s)->isVisible());
+        QVERIFY(absent.named(u"personal-colours"_s)->isVisible());
+    }
+
+    /// Opened, the library wears its colour from the bar to the paper, and leaving gives the
+    /// application's own back.
+    void entering_the_personal_library_dresses_the_application_in_its_palette()
+    {
+        PersonalLibrary lib;
+        QVERIFY(lib.open());
+        QObject *theme = lib.singleton("Theme");
+        QObject *libraries = lib.singleton("Libraries");
+        QVERIFY(theme && libraries);
+        const QColor commune = theme->property("accent").value<QColor>();
+        QVERIFY(lib.pressPadlock());
+        lib.typePassword(u"un mot de passe"_s);
+        QVERIFY(QTest::qWaitFor([&] { return libraries->property("inPersonal").toBool(); }, 5000));
+        QCOMPARE(theme->property("palette").toString(), u"prune"_s);
+        QVERIFY(theme->property("accent").value<QColor>() != commune);
+        QVERIFY(QTest::qWaitFor([&] { return lib.named(u"personal-line"_s)->isVisible(); }, 5000));
+
+        clickOn(lib.window, lib.named(u"personal-button"_s));
+        QVERIFY(QTest::qWaitFor([&] { return !libraries->property("inPersonal").toBool(); }, 5000));
+        QVERIFY(theme->property("palette").toString().isEmpty());
+        QCOMPARE(theme->property("accent").value<QColor>(), commune);
+    }
+
+    /// The key is drawn once, in groups of four, and the window will not close on anything but the
+    /// box that says it was noted.
+    void a_created_library_shows_its_key_once_and_closes_only_on_the_noted_box()
+    {
+        PersonalLibrary lib;
+        lib.personalState = u"absent"_s;
+        QVERIFY(lib.open());
+        QObject *libraries = lib.singleton("Libraries");
+        QVERIFY(lib.pressPadlock());
+        QVERIFY(lib.named(u"personal-field-1"_s));
+        lib.named(u"personal-field-1"_s)->forceActiveFocus();
+        typeInto(lib.window, u"un mot de passe"_s);
+        QVERIFY(lib.named(u"personal-field-2"_s));
+        lib.named(u"personal-field-2"_s)->forceActiveFocus();
+        typeInto(lib.window, u"un mot de passe"_s);
+        QVERIFY(QMetaObject::invokeMethod(lib.named(u"personal-confirm"_s), "triggered"));
+        QVERIFY(QTest::qWaitFor([&] {
+            QQuickItem *box = lib.named(u"personal-key-box"_s);
+            return box && box->isVisible();
+        }, 5000));
+        QCOMPARE(lib.named(u"personal-key"_s)->property("text").toString(),
+                 u"7KM2-Q9X4-TW6Z-3DNC\n7KM2-Q9X4-TW6Z-3DNC\n7KM2-Q9X4-TW6Z-3DNC\n7KM0"_s);
+        QVERIFY(lib.named(u"personal-confirm"_s));
+        QVERIFY(!lib.named(u"personal-confirm"_s)->property("ready").toBool());
+        QVERIFY(lib.named(u"personal-dialog-body"_s));
+        QVERIFY(lib.named(u"personal-dialog-body"_s)->isVisible());
+        QMetaObject::invokeMethod(lib.named(u"personal-key-noted"_s), "toggled", Q_ARG(bool, true));
+        QVERIFY(QTest::qWaitFor([&] { return lib.named(u"personal-confirm"_s)->property("ready").toBool(); }, 5000));
+        QVERIFY(QMetaObject::invokeMethod(lib.named(u"personal-confirm"_s), "triggered"));
+        QVERIFY(QTest::qWaitFor([&] {
+            QQuickItem *body = lib.named(u"personal-dialog-body"_s);
+            return !body || !body->isVisible();
+        }, 5000));
+        QVERIFY(libraries->property("recoveryKey").toString().isEmpty());
+    }
+
+    /// « Qui lit ? » from inside the personal library asks first, and « Rester » keeps the
+    /// library: another profile reading is another person at the screen.
+    void asking_who_reads_inside_the_personal_library_asks_before_locking_it()
+    {
+        PersonalLibrary lib;
+        QVERIFY(lib.open());
+        QObject *libraries = lib.singleton("Libraries");
+        QVERIFY(lib.pressPadlock());
+        lib.typePassword(u"un mot de passe"_s);
+        QVERIFY(QTest::qWaitFor([&] { return libraries->property("inPersonal").toBool(); }, 5000));
+
+        clickOn(lib.window, lib.named(u"profile-square"_s));
+        QQuickItem *ask = nullptr;
+        QVERIFY(QTest::qWaitFor([&] {
+            return (ask = lib.named(u"leave-dialog-body"_s)) && ask->isVisible();
+        }, 5000));
+        QVERIFY(QMetaObject::invokeMethod(lib.named(u"leave-stay"_s), "triggered"));
+        QVERIFY(QTest::qWaitFor([&] { return !ask->isVisible(); }, 5000));
+        QVERIFY(libraries->property("inPersonal").toBool());
+
+        clickOn(lib.window, lib.named(u"profile-square"_s));
+        QVERIFY(QTest::qWaitFor([&] { return ask->isVisible(); }, 5000));
+        QVERIFY(QMetaObject::invokeMethod(lib.named(u"leave-go"_s), "triggered"));
+        QVERIFY(QTest::qWaitFor([&] { return !libraries->property("inPersonal").toBool(); }, 5000));
+    }
+
 };
 
 namespace {

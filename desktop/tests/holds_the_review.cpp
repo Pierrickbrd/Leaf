@@ -89,16 +89,16 @@ private:
     Review *m_review = nullptr;
     int m_opened = 0;
 
-    static QString komgaName(int number)
+    static QString comicInfoName(int number)
     {
         return u"blue_period_%1.cbz"_s.arg(number, 2, 10, QChar(u'0'));
     }
 
-    /// A series the way a Komga library leaves one: no `work.json`, and in every archive a
+    /// A series the way a ComicInfo library leaves one: no `work.json`, and in every archive a
     /// ComicInfo.xml that says the series, its author, its publisher, its genres and the
     /// volume's number — except volume `unnumbered`, whose ComicInfo says no number, so that
     /// its number can only be guessed from its name.
-    QString aKomgaSeries(int volumes = 14, int unnumbered = 0)
+    QString aComicInfoSeries(int volumes = 14, int unnumbered = 0)
     {
         const QString at = m_folder.filePath(u"Blue Period"_s);
         [&] { QVERIFY(QDir().mkpath(at)); }();
@@ -106,7 +106,7 @@ private:
             const QByteArray said = number == unnumbered
                 ? QByteArray()
                 : "<Number>" + QByteArray::number(number) + "</Number>";
-            QFile file(at + u'/' + komgaName(number));
+            QFile file(at + u'/' + comicInfoName(number));
             [&] { QVERIFY(file.open(QIODevice::WriteOnly)); }();
             file.write(Zip::volume({}, "<ComicInfo><Series>Blue Period</Series>" + said
                                            + "<Writer>Tsubasa Yamaguchi</Writer>"
@@ -119,11 +119,11 @@ private:
     }
 
     /// The names of volumes `from` to `to` of that series.
-    static QStringList komgaNames(int from, int to)
+    static QStringList comicInfoNames(int from, int to)
     {
         QStringList out;
         for (int number = from; number <= to; ++number)
-            out << komgaName(number);
+            out << comicInfoName(number);
         return out;
     }
 
@@ -188,15 +188,15 @@ private:
         return at;
     }
 
-    /// The Komga series announced to a server that already holds its first `held` volumes.
-    void aKomgaSeriesAnnounced(int held = 12, int unnumbered = 0)
+    /// The ComicInfo series announced to a server that already holds its first `held` volumes.
+    void aComicInfoSeriesAnnounced(int held = 12, int unnumbered = 0)
     {
         m_pretend->answerFor = [held](const QByteArray &request) {
             if (request.startsWith("POST /import "))
-                return anOpening("Blue Period", komgaNames(held + 1, 14), komgaNames(1, held));
+                return anOpening("Blue Period", comicInfoNames(held + 1, 14), comicInfoNames(1, held));
             return QByteArray();
         };
-        m_offers->offer({aKomgaSeries(14, unnumbered)});
+        m_offers->offer({aComicInfoSeries(14, unnumbered)});
         QTRY_VERIFY(stageOf(0) == int(Imports::Stage::Reviewing)
                     || stageOf(0) == int(Imports::Stage::Ready));
     }
@@ -600,7 +600,7 @@ private slots:
         m_review = new Review(m_imports);
     }
 
-    /// A Komga series every file of which the library holds, announced with whatever
+    /// A ComicInfo series every file of which the library holds, announced with whatever
     /// `extra` adds to the server's answer — a declaration that differs, a creation.
     void aHeldSeriesAnnounced(const QByteArray &extra)
     {
@@ -608,10 +608,10 @@ private slots:
             if (!request.startsWith("POST /import "))
                 return QByteArray();
             return aReply(200, R"({"id":"imp_h","root":"Blue Period","toSend":[],)"
-                               R"("alreadyThere":)" + listed(komgaNames(1, 14))
+                               R"("alreadyThere":)" + listed(comicInfoNames(1, 14))
                                    + R"(,"bytesToSend":0,)" + extra + '}');
         };
-        m_offers->offer({aKomgaSeries()});
+        m_offers->offer({aComicInfoSeries()});
         QTRY_VERIFY(stageOf(0) == int(Imports::Stage::Ready)
                     || stageOf(0) == int(Imports::Stage::Reviewing));
     }
@@ -704,7 +704,7 @@ private slots:
             return request.startsWith("POST /import ") ? aReply(200, body) : QByteArray();
         };
         m_offers->reimport(u"CHAPTER"_s, u"c6"_s, u"Couleurs froides"_s,
-                            {aKomgaSeries(1) + u"/"_s + komgaName(1)});
+                            {aComicInfoSeries(1) + u"/"_s + comicInfoName(1)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
     }
 
@@ -784,7 +784,7 @@ private slots:
             return request.startsWith("POST /import ") ? aReply(200, body) : QByteArray();
         };
         m_offers->reimport(u"UNIVERSE"_s, u"u1"_s, u"Dragon Ball"_s,
-                            {aKomgaSeries(1)});
+                            {aComicInfoSeries(1)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
     }
 
@@ -877,7 +877,7 @@ private slots:
         m_pretend->answerFor = [body](const QByteArray &request) {
             return request.startsWith("POST /import ") ? aReply(200, body) : QByteArray();
         };
-        m_offers->offer({aKomgaSeries(1)});
+        m_offers->offer({aComicInfoSeries(1)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
         QString id;
@@ -917,7 +917,7 @@ private slots:
                 return aReply(204, {});
             return request.startsWith("POST /import ") ? aReply(200, body) : QByteArray();
         };
-        m_offers->offer({aKomgaSeries(1)});
+        m_offers->offer({aComicInfoSeries(1)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         QString id;
         for (const QVariant &one : m_review->rows()) {
@@ -947,7 +947,7 @@ private slots:
         m_pretend->answerFor = [body](const QByteArray &request) {
             return request.startsWith("POST /import ") ? aReply(200, body) : QByteArray();
         };
-        m_offers->offer({aKomgaSeries(1)});
+        m_offers->offer({aComicInfoSeries(1)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
         // The series is one of the rows; the others (its volumes) say what they are.
@@ -970,8 +970,8 @@ private slots:
     /// same, two replaced, two new, and the eleventh not brought.
     void aSeriesReimport()
     {
-        const QString one = komgaName(1), two = komgaName(2), three = komgaName(3),
-                      four = komgaName(4), five = komgaName(5), six = komgaName(6);
+        const QString one = comicInfoName(1), two = comicInfoName(2), three = comicInfoName(3),
+                      four = comicInfoName(4), five = comicInfoName(5), six = comicInfoName(6);
         aimedAnswering(
             "SERIES", "ed-1", "Édition française",
             match(one, "SAME") + "," + match(two, "SAME") + ","
@@ -984,7 +984,7 @@ private slots:
                 + "," + match(five, "ADD", R"("number":5)") + "," + match(six, "ADD"),
             held("e11", 11, 180));
         m_offers->reimport(u"SERIES"_s, u"ed-1"_s, u"Édition française"_s,
-                            {aKomgaSeries(6)});
+                            {aComicInfoSeries(6)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
     }
 
@@ -1014,13 +1014,13 @@ private slots:
         QCOMPARE(counts.at(2).toMap().value(u"count"_s).toInt(), 2);
         QCOMPARE(counts.at(3).toMap().value(u"count"_s).toInt(), 2);
 
-        const QVariantMap replaced = lineWith(komgaName(3));
+        const QVariantMap replaced = lineWith(comicInfoName(3));
         QCOMPARE(replaced.value(u"chip"_s).toString(), u"Remplacer"_s);
         QCOMPARE(replaced.value(u"detail"_s).toString(),
                  u"196 → 200 pages · progression gardée"_s);
         QVERIFY(replaced.value(u"switchable"_s).toBool());
         QVERIFY(replaced.value(u"on"_s).toBool());
-        QCOMPARE(lineWith(komgaName(5)).value(u"chip"_s).toString(), u"Ajouter"_s);
+        QCOMPARE(lineWith(comicInfoName(5)).value(u"chip"_s).toString(), u"Ajouter"_s);
         // Ticked: two replacements and two additions.
         QCOMPARE(m_review->importLabel(), Words::applyChanges(4));
         QCOMPARE(m_review->footer(), u"Les interrupteurs choisissent ce qui est appliqué."_s);
@@ -1045,17 +1045,17 @@ private slots:
     /// the volume aimed at stays intact.
     void the_file_of_another_volume_offers_its_own_place_first()
     {
-        aimedAnswering("ENTRY", "e2", "Tome 2", match(komgaName(5), "OTHER_NUMBER", R"("number":5)"),
+        aimedAnswering("ENTRY", "e2", "Tome 2", match(comicInfoName(5), "OTHER_NUMBER", R"("number":5)"),
                        held("e2", 2, 188));
         m_offers->reimport(u"ENTRY"_s, u"e2"_s, u"Tome 2"_s,
-                            {aKomgaSeries(5) + u"/"_s + komgaName(5)});
+                            {aComicInfoSeries(5) + u"/"_s + comicInfoName(5)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
         QCOMPARE(m_review->title(), u"Réimporter le tome 2"_s);
         QCOMPARE(m_review->note(), u"Cible : le tome 2"_s);
         QCOMPARE(m_review->railNote(), Words::aimedRailNoteVolume());
         QCOMPARE(m_review->listTitle(), u"Ce que vous apportez"_s);
-        m_review->view()->select(komgaName(5));
+        m_review->view()->select(comicInfoName(5));
         const QVariantMap sheet = m_review->sheet();
         QCOMPARE(sheet.value(u"alarming"_s).toMap().value(u"title"_s).toString(),
                  u"Ce fichier est le tome 5, pas le tome 2."_s);
@@ -1082,10 +1082,10 @@ private slots:
 
     void the_frame_of_a_volume_reimport_names_the_volume_and_its_series()
     {
-        aimedAnswering("ENTRY", "e2", "Tome 2", match(komgaName(5), "OTHER_NUMBER", R"("number":5)"),
+        aimedAnswering("ENTRY", "e2", "Tome 2", match(comicInfoName(5), "OTHER_NUMBER", R"("number":5)"),
                        held("e2", 2, 188));
         m_offers->reimport(u"ENTRY"_s, u"e2"_s, u"Tome 2"_s,
-                            {aKomgaSeries(5) + u"/"_s + komgaName(5)});
+                            {aComicInfoSeries(5) + u"/"_s + comicInfoName(5)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         const QVariantMap sheet = m_review->sheet();
         QCOMPARE(sheet.value(u"editEntryId"_s).toString(), u"e2"_s);
@@ -1094,7 +1094,7 @@ private slots:
 
     void a_classic_drop_names_nothing_to_correct()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->open();
         QVERIFY(!m_review->sheet().contains(u"editSeriesId"_s));
     }
@@ -1103,17 +1103,17 @@ private slots:
     /// one; putting it at its own place gives it back the number it reads.
     void choosing_to_replace_the_aimed_volume_corrects_its_number()
     {
-        aimedAnswering("ENTRY", "e2", "Tome 2", match(komgaName(5), "OTHER_NUMBER", R"("number":5)"),
+        aimedAnswering("ENTRY", "e2", "Tome 2", match(comicInfoName(5), "OTHER_NUMBER", R"("number":5)"),
                        held("e2", 2, 188));
         m_offers->reimport(u"ENTRY"_s, u"e2"_s, u"Tome 2"_s,
-                            {aKomgaSeries(5) + u"/"_s + komgaName(5)});
+                            {aComicInfoSeries(5) + u"/"_s + comicInfoName(5)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
-        QVERIFY(m_review->edits()->choose(komgaName(5), u"aimed"_s));
-        QCOMPARE(numberOf(komgaName(5)), 2.0);
-        QVERIFY(m_review->edits()->choose(komgaName(5), u"own"_s));
-        QCOMPARE(numberOf(komgaName(5)), 5.0);
-        QVERIFY(!m_review->edits()->choose(komgaName(5), u"nowhere"_s));
+        QVERIFY(m_review->edits()->choose(comicInfoName(5), u"aimed"_s));
+        QCOMPARE(numberOf(comicInfoName(5)), 2.0);
+        QVERIFY(m_review->edits()->choose(comicInfoName(5), u"own"_s));
+        QCOMPARE(numberOf(comicInfoName(5)), 5.0);
+        QVERIFY(!m_review->edits()->choose(comicInfoName(5), u"nowhere"_s));
     }
 
     /// Four pages more is a corrected scan and the place is kept without a word; thirty-eight
@@ -1124,25 +1124,25 @@ private slots:
         const QByteArray longer = R"("arriving":{"pages":200})";
         aimedAnswering(
             "SERIES", "ed-1", "Édition française",
-            R"({"path":")" + komgaName(1).toUtf8() + R"(","outcome":"REPLACE","number":1,)"
+            R"({"path":")" + comicInfoName(1).toUtf8() + R"(","outcome":"REPLACE","number":1,)"
                 + shorter + R"(,"differs":["pages"],"present":)" + held("e1", 1, 188, 100) + "},"
-                + R"({"path":")" + komgaName(2).toUtf8() + R"(","outcome":"REPLACE","number":2,)"
+                + R"({"path":")" + comicInfoName(2).toUtf8() + R"(","outcome":"REPLACE","number":2,)"
                 + longer + R"(,"differs":["pages"],"present":)" + held("e2", 2, 196, 100) + "}",
             "");
-        m_offers->reimport(u"SERIES"_s, u"ed-1"_s, u"Édition française"_s, {aKomgaSeries(2)});
+        m_offers->reimport(u"SERIES"_s, u"ed-1"_s, u"Édition française"_s, {aComicInfoSeries(2)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
-        m_review->view()->select(komgaName(1));
+        m_review->view()->select(comicInfoName(1));
         const QVariantMap far = m_review->sheet().value(u"progress"_s).toMap();
         QVERIFY(far.value(u"ask"_s).toBool());
         QCOMPARE(far.value(u"text"_s).toString(),
                  u"Votre progression appartient au tome 1 : elle ne bouge pas."_s);
         QVERIFY(!far.value(u"reset"_s).toBool());
-        QVERIFY(m_review->edits()->setReset(komgaName(1), true));
+        QVERIFY(m_review->edits()->setReset(comicInfoName(1), true));
         QVERIFY(m_review->sheet().value(u"progress"_s).toMap().value(u"reset"_s).toBool());
-        QVERIFY(m_imports->cards().at(0).road.resetting.contains(komgaName(1)));
+        QVERIFY(m_imports->cards().at(0).road.resetting.contains(comicInfoName(1)));
 
-        m_review->view()->select(komgaName(2));
+        m_review->view()->select(comicInfoName(2));
         QVERIFY(!m_review->sheet().value(u"progress"_s).toMap().value(u"ask"_s).toBool());
     }
 
@@ -1150,10 +1150,10 @@ private slots:
     /// both go down by one.
     void keeping_the_library_value_counts_one_change_less()
     {
-        aimedAnswering("SERIES", "ed-1", "Édition française", match(komgaName(1), "ADD"), "",
+        aimedAnswering("SERIES", "ed-1", "Édition française", match(comicInfoName(1), "ADD"), "",
                        R"("declarations":[{"path":"work.json","differs":["publisher","title"],)"
                        R"("present":{"publisher":"Pika"}}])");
-        m_offers->reimport(u"SERIES"_s, u"ed-1"_s, u"Édition française"_s, {aKomgaSeries(1)});
+        m_offers->reimport(u"SERIES"_s, u"ed-1"_s, u"Édition française"_s, {aComicInfoSeries(1)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
         // The addition and two values of the declaration.
@@ -1174,17 +1174,17 @@ private slots:
     void another_series_is_said_and_starts_unticked()
     {
         aimedAnswering("SERIES", "ed-1", "Édition française",
-                       match(komgaName(1), "OTHER_SERIES", R"("number":1)"), "");
-        m_offers->reimport(u"SERIES"_s, u"ed-1"_s, u"Édition française"_s, {aKomgaSeries(1)});
+                       match(comicInfoName(1), "OTHER_SERIES", R"("number":1)"), "");
+        m_offers->reimport(u"SERIES"_s, u"ed-1"_s, u"Édition française"_s, {aComicInfoSeries(1)});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
-        const QVariantMap line = lineWith(komgaName(1));
+        const QVariantMap line = lineWith(comicInfoName(1));
         QCOMPARE(line.value(u"chip"_s).toString(), u"Autre série"_s);
         QCOMPARE(line.value(u"detail"_s).toString(),
                  u"dit appartenir à « Blue Period »"_s);
         QVERIFY(line.value(u"switchable"_s).toBool());
         QVERIFY(!line.value(u"on"_s).toBool());
-        m_review->view()->select(komgaName(1));
+        m_review->view()->select(comicInfoName(1));
         QCOMPARE(m_review->sheet().value(u"alarming"_s).toMap().value(u"title"_s).toString(),
                  u"Ce fichier dit appartenir à « Blue Period »."_s);
         QVERIFY(!m_review->importable());
@@ -1221,7 +1221,7 @@ private slots:
     {
         // Volume 14 is to review too — its number only guessed — so a frame that looked at
         // files first would open on « Tome 14 ».
-        aKomgaSeriesAnnounced(12, 14);
+        aComicInfoSeriesAnnounced(12, 14);
         m_review->view()->open();
 
         QCOMPARE(m_review->sheet().value(u"title"_s).toString(), u"Blue Period"_s);
@@ -1277,7 +1277,7 @@ private slots:
     /// name included, which asked for a look when « Deviné » was a question.
     void the_counters_count_what_the_list_holds()
     {
-        aKomgaSeriesAnnounced(12, 14);
+        aComicInfoSeriesAnnounced(12, 14);
         m_review->view()->open();
         m_review->view()->select(idOf(0, {}));
 
@@ -1295,10 +1295,10 @@ private slots:
     /// unfolded, they are all there, and their header says how to fold them again.
     void identical_volumes_are_folded_with_the_bytes_they_spare()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->open();
         qint64 spared = 0;
-        for (const QString &name : komgaNames(1, 12))
+        for (const QString &name : comicInfoNames(1, 12))
             spared += QFileInfo(m_folder.filePath(u"Blue Period/"_s + name)).size();
 
         QVERIFY2(headers().contains(Words::identicalGroup(12, spared)),
@@ -1319,7 +1319,7 @@ private slots:
     /// filter on « Identiques » shows even though the group is folded.
     void a_filter_keeps_only_its_rows()
     {
-        aKomgaSeriesAnnounced(12, 14);
+        aComicInfoSeriesAnnounced(12, 14);
         m_review->view()->open();
 
         m_review->view()->setFilter(int(Review::Filter::Ready));
@@ -1351,11 +1351,11 @@ private slots:
                 return QByteArray();
             if (request.contains("\"root\":\"Terres\""))
                 return anOpening("Terres", {u"Elfes/Tome 1.cbz"_s, u"Mages/Tome 1.cbz"_s}, {});
-            return anOpening("Blue Period", komgaNames(13, 14), komgaNames(1, 12));
+            return anOpening("Blue Period", comicInfoNames(13, 14), comicInfoNames(1, 12));
         };
         m_offers->offer({aUniverse()});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
-        m_offers->offer({aKomgaSeries()});
+        m_offers->offer({aComicInfoSeries()});
         QTRY_COMPARE(stageOf(1), int(Imports::Stage::Reviewing));
 
         QCOMPARE(railIds(), (QStringList{u"all"_s, idOf(0, {}), idOf(0, u"Elfes"_s),
@@ -1386,7 +1386,7 @@ private slots:
     /// of the card, and a correction kept in the view alone would never be announced.
     void an_edit_from_the_sheet_reaches_the_card()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->open();
 
         QVERIFY(m_review->edits()->edit(idOf(0, {}), u"title"_s, u"Ao"_s));
@@ -1411,7 +1411,7 @@ private slots:
     /// « Arleston » made a second pill and a second author of one person.
     void a_word_given_twice_is_kept_once()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->open();
 
         QVERIFY(m_review->edits()->editWords(idOf(0, {}), u"genres"_s,
@@ -1424,13 +1424,13 @@ private slots:
     /// written as it was typed, « douze » would leave the volume without a place.
     void a_number_that_does_not_read_changes_nothing_and_says_why()
     {
-        aKomgaSeriesAnnounced();
-        const QString thirteen = idOf(0, komgaName(13));
+        aComicInfoSeriesAnnounced();
+        const QString thirteen = idOf(0, comicInfoName(13));
         m_review->view()->select(thirteen);
 
         QVERIFY(!m_review->edits()->edit(thirteen, u"number"_s, u"douze"_s));
-        QCOMPARE(fieldOnCard(0, komgaName(13), u"number"_s).value.toDouble(), 13.0);
-        QCOMPARE(fieldOnCard(0, komgaName(13), u"number"_s).origin, Facts::Origin::Taken);
+        QCOMPARE(fieldOnCard(0, comicInfoName(13), u"number"_s).value.toDouble(), 13.0);
+        QCOMPARE(fieldOnCard(0, comicInfoName(13), u"number"_s).origin, Facts::Origin::Taken);
         QCOMPARE(fieldOnSheet(u"number"_s).value(u"doubt"_s).toString(),
                  Words::notANumber(u"douze"_s, false));
 
@@ -1439,7 +1439,7 @@ private slots:
 
         // A comma is how a French reader writes a half: it reads, and the doubt goes.
         QVERIFY(m_review->edits()->edit(thirteen, u"number"_s, u"12,5"_s));
-        QCOMPARE(fieldOnCard(0, komgaName(13), u"number"_s).value.toDouble(), 12.5);
+        QCOMPARE(fieldOnCard(0, comicInfoName(13), u"number"_s).value.toDouble(), 12.5);
         QCOMPARE(fieldOnSheet(u"number"_s).value(u"doubt"_s).toString(), QString());
     }
 
@@ -1447,7 +1447,7 @@ private slots:
     /// counts the twelve volumes that will not travel.
     void the_footer_counts_what_is_missing_and_what_will_be_rewritten()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->open();
 
         // The direction nobody said holds the series back, and is counted as what is missing.
@@ -1469,7 +1469,7 @@ private slots:
     /// closes by itself, and a button that sent nothing would say it did something.
     void everything_identical_says_there_is_nothing_to_import()
     {
-        aKomgaSeriesAnnounced(14);
+        aComicInfoSeriesAnnounced(14);
         m_review->view()->open();
 
         QVERIFY(m_review->nothingToImport());
@@ -1484,7 +1484,7 @@ private slots:
     /// looked at, of which the library holds nothing, has nothing spared.
     void a_drop_the_library_already_holds_says_it_spares_something()
     {
-        aKomgaSeriesAnnounced(14);
+        aComicInfoSeriesAnnounced(14);
         m_review->view()->open();
         QVERIFY(m_review->nothingToImport());
         QVERIFY(m_review->sparesSomething());
@@ -1492,7 +1492,7 @@ private slots:
 
     void a_drop_of_which_the_library_holds_nothing_spares_nothing()
     {
-        aKomgaSeriesAnnounced(0);
+        aComicInfoSeriesAnnounced(0);
         m_review->view()->open();
         QVERIFY(!m_review->nothingToImport());
         QVERIFY(!m_review->sparesSomething());
@@ -1552,12 +1552,12 @@ private slots:
             if (!request.startsWith("POST /import "))
                 return QByteArray();
             return aReply(200, R"({"id":"imp_h","root":"Blue Period","toSend":[],)"
-                               R"("alreadyThere":)" + listed(komgaNames(1, 14))
+                               R"("alreadyThere":)" + listed(comicInfoNames(1, 14))
                                    + R"(,"bytesToSend":0})");
         };
         const QString loose = m_folder.filePath(u"Tome 9.cbz"_s);
         aVolume(loose, 9);
-        m_offers->offer({aKomgaSeries(), loose});
+        m_offers->offer({aComicInfoSeries(), loose});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
         QTRY_COMPARE(stageOf(1), int(Imports::Stage::Ready));
         m_review->view()->open();
@@ -1592,7 +1592,7 @@ private slots:
     /// countdown changes nothing it shows, and must not cost that rebuild each time.
     void what_the_frame_does_not_read_does_not_rebuild_it()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         QSignalSpy rebuilt(m_review, &Review::changed);
         const QModelIndex row = m_imports->index(0);
         for (const Imports::Role role :
@@ -1658,13 +1658,13 @@ private slots:
     /// into — the sheet around it can.
     void a_field_that_cannot_be_edited_says_so_on_an_editable_sheet()
     {
-        aKomgaSeriesAnnounced();
-        m_review->view()->select(idOf(0, komgaName(13)));
+        aComicInfoSeriesAnnounced();
+        m_review->view()->select(idOf(0, comicInfoName(13)));
 
         QVERIFY(m_review->sheet().value(u"editable"_s).toBool());
         QVERIFY(fieldOnSheet(u"title"_s).value(u"editable"_s).toBool());
         QVERIFY(!fieldOnSheet(u"chapters"_s).value(u"editable"_s).toBool());
-        QVERIFY(!m_review->edits()->edit(idOf(0, komgaName(13)), u"chapters"_s, u"Un, Deux"_s));
+        QVERIFY(!m_review->edits()->edit(idOf(0, comicInfoName(13)), u"chapters"_s, u"Un, Deux"_s));
     }
 
     /// Each value is drawn as what it is: a summary as a paragraph, a date as a date, a number
@@ -1673,8 +1673,8 @@ private slots:
     /// object that has a title.
     void each_field_says_what_kind_of_value_it_is()
     {
-        aKomgaSeriesAnnounced();
-        m_review->view()->select(idOf(0, komgaName(13)));
+        aComicInfoSeriesAnnounced();
+        m_review->view()->select(idOf(0, comicInfoName(13)));
 
         QCOMPARE(fieldOnSheet(u"title"_s).value(u"kind"_s).toString(), u"line"_s);
         QCOMPARE(fieldOnSheet(u"summary"_s).value(u"kind"_s).toString(), u"long"_s);
@@ -1695,9 +1695,9 @@ private slots:
     /// place and the ones between slide by one, they are not swapped.
     void typing_a_number_another_volume_holds_moves_the_volume_there()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         const auto numberOf = [&](int tome) {
-            m_review->view()->select(idOf(0, komgaName(tome)));
+            m_review->view()->select(idOf(0, comicInfoName(tome)));
             return fieldOnSheet(u"number"_s).value(u"text"_s).toString();
         };
         const QString was13 = numberOf(13);
@@ -1705,7 +1705,7 @@ private slots:
         QVERIFY(!was13.isEmpty() && !was14.isEmpty());
         // The first onto the place of the last: two volumes, so it is also a swap — the
         // one-step case the arrows make.
-        QVERIFY(m_review->edits()->edit(idOf(0, komgaName(13)), u"number"_s, was14));
+        QVERIFY(m_review->edits()->edit(idOf(0, comicInfoName(13)), u"number"_s, was14));
         QCOMPARE(numberOf(13), was14);
         QCOMPARE(numberOf(14), was13);
         QVERIFY(fieldOnSheet(u"number"_s).value(u"doubt"_s).toString().isEmpty());
@@ -1716,9 +1716,9 @@ private slots:
     /// numbers with a volume that has none is left alone.
     void dragging_a_volume_past_another_swaps_their_numbers()
     {
-        aKomgaSeriesAnnounced();
-        const QString first = idOf(0, komgaName(13));
-        const QString second = idOf(0, komgaName(14));
+        aComicInfoSeriesAnnounced();
+        const QString first = idOf(0, comicInfoName(13));
+        const QString second = idOf(0, comicInfoName(14));
         const auto numberOf = [&](const QString &id) {
             m_review->view()->select(id);
             return fieldOnSheet(u"number"_s).value(u"text"_s).toString();
@@ -1741,7 +1741,7 @@ private slots:
     /// reading direction the server does not read, so it changes nothing and says why.
     void a_choice_takes_only_one_of_its_values()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->open();
 
         QVERIFY(!m_review->edits()->edit(idOf(0, {}), u"readingDirection"_s, u"droite"_s));
@@ -1963,7 +1963,7 @@ private slots:
         const Card &card = m_imports->cards().at(0);
         const qint64 before = Carrier::looked();
         QVERIFY(Carrier::travels(card, card.road.sheets.constFirst()));
-        const auto volume = std::ranges::find(card.road.sheets, komgaName(1), &Facts::Sheet::at);
+        const auto volume = std::ranges::find(card.road.sheets, comicInfoName(1), &Facts::Sheet::at);
         QVERIFY(volume != card.road.sheets.cend());
         QVERIFY(!Carrier::travels(card, *volume));
         QCOMPARE(Carrier::looked() - before, 0);
@@ -2074,11 +2074,11 @@ private slots:
             if (request.startsWith("POST /import ")
                 && request.contains("\"root\":\"Blue Period\""))
                 return aReply(200, R"({"id":"imp_h","root":"Blue Period","toSend":[],)"
-                                   R"("alreadyThere":)" + listed(komgaNames(1, 14))
+                                   R"("alreadyThere":)" + listed(comicInfoNames(1, 14))
                                        + R"(,"bytesToSend":0,"creates":[]})");
             return aReply(400, R"({"error":"refused"})");
         };
-        m_offers->offer({aKomgaSeries(), aCompleteSeries()});
+        m_offers->offer({aComicInfoSeries(), aCompleteSeries()});
         QTRY_COMPARE(stageOf(1), int(Imports::Stage::Failed));
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
         m_review->view()->select(u"all"_s);
@@ -2134,7 +2134,7 @@ private slots:
     void the_frame_opens_on_a_failure_first()
     {
         m_pretend->answerFor = refusing("Koro");
-        m_offers->offer({aKomgaSeries(), aCompleteSeries()});
+        m_offers->offer({aComicInfoSeries(), aCompleteSeries()});
         QTRY_COMPARE(stageOf(1), int(Imports::Stage::Failed));
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
 
@@ -2327,9 +2327,9 @@ private slots:
                                 .arg(sheets)));
     }
 
-    /// A series as a Komga library leaves it, under its own name: a ComicInfo saying the
+    /// A series as a ComicInfo library leaves it, under its own name: a ComicInfo saying the
     /// series and the number, and nothing of the direction it reads in.
-    QString aKomgaSeriesNamed(const QString &name, int volumes = 2)
+    QString aComicInfoSeriesNamed(const QString &name, int volumes = 2)
     {
         const QString at = m_folder.filePath(name);
         [&] { QVERIFY(QDir().mkpath(at)); }();
@@ -2362,13 +2362,13 @@ private slots:
         return at;
     }
 
-    /// `count` Komga series announced to a server holding nothing, each stopped on its
+    /// `count` ComicInfo series announced to a server holding nothing, each stopped on its
     /// direction, listed in the whole drop.
-    void komgaSeriesListed(int count)
+    void comicInfoSeriesListed(int count)
     {
         QStringList paths;
         for (int one = 0; one < count; ++one)
-            paths << aKomgaSeriesNamed(u"Komga %1"_s.arg(one));
+            paths << aComicInfoSeriesNamed(u"ComicInfo %1"_s.arg(one));
         m_pretend->answerFor = sessions();
         m_offers->offer(paths);
         QTRY_COMPARE_WITH_TIMEOUT(m_imports->reviewing(), count, 60000);
@@ -2386,7 +2386,7 @@ private slots:
     /// frame is built again once for the whole run rather than once per line.
     void a_range_ticks_every_line_between_in_the_order_drawn_and_says_it_once()
     {
-        komgaSeriesListed(5);
+        comicInfoSeriesListed(5);
         const QList<QVariantMap> shown = lines();
         QCOMPARE(shown.size(), 5);
         const QString from = shown.at(3).value(u"id"_s).toString();
@@ -2410,7 +2410,7 @@ private slots:
     void every_line_ticked_under_a_filter_is_said_all_ticked()
     {
         m_pretend->answerFor = sessions();
-        m_offers->offer({aKomgaSeriesNamed(u"Komga A"_s), aKomgaSeriesNamed(u"Komga B"_s),
+        m_offers->offer({aComicInfoSeriesNamed(u"ComicInfo A"_s), aComicInfoSeriesNamed(u"ComicInfo B"_s),
                           aCompleteSeries(u"Prête C"_s)});
         QTRY_COMPARE(m_imports->reviewing(), 2);
         QTRY_COMPARE(readyCards(), 1);
@@ -2427,7 +2427,7 @@ private slots:
     void opening_fifty_series_costs_a_bounded_amount_of_work()
     {
         constexpr int Series = 50;
-        komgaSeriesListed(Series);
+        comicInfoSeriesListed(Series);
         emit m_imports->changed();
 
         const Review::Cost before = Review::cost();
@@ -2451,7 +2451,7 @@ private slots:
     /// announcement « Importer » makes again for each.
     void ticking_four_series_and_applying_a_direction_writes_it_in_each()
     {
-        komgaSeriesListed(4);
+        comicInfoSeriesListed(4);
         for (int row = 0; row < 4; ++row)
             m_review->ticks()->tick(idOf(row, {}), true);
         QCOMPARE(m_review->ticks()->ticked(), 4);
@@ -2560,7 +2560,7 @@ private slots:
     void applying_to_twenty_four_series_rebuilds_the_frame_once()
     {
         constexpr int Series = 24;
-        komgaSeriesListed(Series);
+        comicInfoSeriesListed(Series);
         m_review->ticks()->tickShown(true);
         QCOMPARE(m_review->ticks()->ticked(), Series);
         qint64 sheets = 0;
@@ -2590,7 +2590,7 @@ private slots:
     /// already gone has no box.
     void a_tick_never_acts_out_of_sight()
     {
-        QStringList paths{aKomgaSeriesNamed(u"Komga A"_s), aKomgaSeriesNamed(u"Komga B"_s),
+        QStringList paths{aComicInfoSeriesNamed(u"ComicInfo A"_s), aComicInfoSeriesNamed(u"ComicInfo B"_s),
                           aCompleteSeries(u"Gardée"_s), aCompleteSeries(u"Refusée"_s),
                           aCompleteSeries(u"Partie"_s)};
         m_pretend->answerFor = [this](const QByteArray &request) {
@@ -2629,11 +2629,11 @@ private slots:
         }
         QCOMPARE(m_review->ticks()->ticked(), 0);
 
-        m_review->ticks()->tick(idNamed(u"Komga A"_s), true);
-        m_review->ticks()->tick(idNamed(u"Komga B"_s), true);
+        m_review->ticks()->tick(idNamed(u"ComicInfo A"_s), true);
+        m_review->ticks()->tick(idNamed(u"ComicInfo B"_s), true);
         QCOMPARE(m_review->ticks()->ticked(), 2);
         QCOMPARE(m_review->ticks()->tickState(), 2);
-        QVERIFY(lineOfCard(m_imports->cards().at(rowNamed(u"Komga A"_s)))
+        QVERIFY(lineOfCard(m_imports->cards().at(rowNamed(u"ComicInfo A"_s)))
                     .value(u"checked"_s)
                     .toBool());
         m_review->view()->setFilter(int(Review::Filter::ToReview));
@@ -2641,12 +2641,12 @@ private slots:
         QCOMPARE(m_review->ticks()->tickState(), 0);
 
         m_review->view()->setFilter(int(Review::Filter::All));
-        m_review->view()->setSearch(u"komga a"_s);
+        m_review->view()->setSearch(u"comicInfo a"_s);
         m_review->ticks()->tickShown(true);
         QCOMPARE(m_review->ticks()->ticked(), 1);
         m_review->view()->setSearch(QString());
         QCOMPARE(m_review->ticks()->ticked(), 0);
-        m_review->ticks()->tick(idNamed(u"Komga A"_s), true);
+        m_review->ticks()->tick(idNamed(u"ComicInfo A"_s), true);
         QCOMPARE(m_review->ticks()->tickState(), 1);
         m_review->ticks()->tickShown(false);
         QCOMPARE(m_review->ticks()->ticked(), 0);
@@ -2656,7 +2656,7 @@ private slots:
     /// or a number given to twenty series at once is twenty series of one name.
     void names_and_numbers_are_never_offered_together()
     {
-        komgaSeriesListed(2);
+        comicInfoSeriesListed(2);
         m_review->ticks()->tick(idOf(0, {}), true);
         const QVariantMap grouped = m_review->ticks()->grouped();
         QStringList keys;
@@ -2690,7 +2690,7 @@ private slots:
         declaration.close();
         aVolume(at + u"/Tome 1.cbz"_s, 1);
         m_pretend->answerFor = sessions();
-        m_offers->offer({at, aKomgaSeriesNamed(u"Komga"_s)});
+        m_offers->offer({at, aComicInfoSeriesNamed(u"ComicInfo"_s)});
         QTRY_COMPARE(m_imports->reviewing(), 2);
         m_review->view()->select(u"all"_s);
         m_review->ticks()->tick(idOf(0, {}), true);
@@ -2729,9 +2729,9 @@ private slots:
     void reviewing_the_next_walks_every_series_to_review_once_then_comes_back()
     {
         m_pretend->answerFor = sessions();
-        m_offers->offer({aKomgaSeriesNamed(u"Komga A"_s), aCompleteSeries(u"Prête B"_s),
-                          aKomgaSeriesNamed(u"Komga C"_s), aCompleteSeries(u"Prête D"_s),
-                          aKomgaSeriesNamed(u"Komga E"_s)});
+        m_offers->offer({aComicInfoSeriesNamed(u"ComicInfo A"_s), aCompleteSeries(u"Prête B"_s),
+                          aComicInfoSeriesNamed(u"ComicInfo C"_s), aCompleteSeries(u"Prête D"_s),
+                          aComicInfoSeriesNamed(u"ComicInfo E"_s)});
         QTRY_COMPARE(m_imports->reviewing(), 3);
         QTRY_COMPARE(readyCards(), 2);
         m_review->view()->select(u"all"_s);
@@ -2742,8 +2742,8 @@ private slots:
             QVERIFY(m_review->view()->reviewNext());
             walked << cardShown();
         }
-        QCOMPARE(walked, (QStringList{idNamed(u"Komga A"_s), idNamed(u"Komga C"_s),
-                                      idNamed(u"Komga E"_s), idNamed(u"Komga A"_s)}));
+        QCOMPARE(walked, (QStringList{idNamed(u"ComicInfo A"_s), idNamed(u"ComicInfo C"_s),
+                                      idNamed(u"ComicInfo E"_s), idNamed(u"ComicInfo A"_s)}));
     }
 
     /// What is ready or identical asks nothing, and the walk does not stop there.
@@ -2760,37 +2760,37 @@ private slots:
                                    + (held ? three : QByteArray("[]")) + R"(,"bytesToSend":9})");
         };
         m_offers->offer({aCompleteSeries(u"Prête"_s), aCompleteSeries(u"Gardée"_s),
-                          aKomgaSeriesNamed(u"Komga"_s)});
+                          aComicInfoSeriesNamed(u"ComicInfo"_s)});
         QTRY_COMPARE(m_imports->reviewing(), 1);
         QTRY_COMPARE(readyCards(), 2);
         m_review->view()->select(u"all"_s);
         QCOMPARE(m_review->toReview(), 1);
 
         QVERIFY(m_review->view()->reviewNext());
-        QCOMPARE(cardShown(), idNamed(u"Komga"_s));
+        QCOMPARE(cardShown(), idNamed(u"ComicInfo"_s));
         QVERIFY(m_review->view()->reviewNext());
-        QCOMPARE(cardShown(), idNamed(u"Komga"_s));
+        QCOMPARE(cardShown(), idNamed(u"ComicInfo"_s));
     }
 
     /// The walk goes to the next one without undoing what the reader narrowed the list to.
     void the_next_one_keeps_the_filter_and_the_search()
     {
         m_pretend->answerFor = sessions();
-        m_offers->offer({aKomgaSeriesNamed(u"Komga A"_s), aKomgaSeriesNamed(u"Komga B"_s),
+        m_offers->offer({aComicInfoSeriesNamed(u"ComicInfo A"_s), aComicInfoSeriesNamed(u"ComicInfo B"_s),
                           aCompleteSeries()});
         QTRY_COMPARE(m_imports->reviewing(), 2);
         m_review->view()->select(u"all"_s);
         m_review->view()->setFilter(int(Review::Filter::ToReview));
-        m_review->view()->setSearch(u"komga"_s);
+        m_review->view()->setSearch(u"comicInfo"_s);
 
         QVERIFY(m_review->view()->reviewNext());
-        QCOMPARE(cardShown(), idNamed(u"Komga A"_s));
+        QCOMPARE(cardShown(), idNamed(u"ComicInfo A"_s));
         QCOMPARE(m_review->view()->filter(), int(Review::Filter::ToReview));
-        QCOMPARE(m_review->view()->search(), u"komga"_s);
+        QCOMPARE(m_review->view()->search(), u"comicInfo"_s);
         QVERIFY(m_review->view()->reviewNext());
-        QCOMPARE(cardShown(), idNamed(u"Komga B"_s));
+        QCOMPARE(cardShown(), idNamed(u"ComicInfo B"_s));
         QCOMPARE(m_review->view()->filter(), int(Review::Filter::ToReview));
-        QCOMPARE(m_review->view()->search(), u"komga"_s);
+        QCOMPARE(m_review->view()->search(), u"comicInfo"_s);
     }
 
     /// With nothing left to review, the walk is off and moves nothing.
@@ -2887,7 +2887,7 @@ private slots:
         series.close();
         aVolume(universe + u"/Elfes/Tome 1.cbz"_s, 1);
         m_pretend->answerFor = sessions();
-        m_offers->offer({aKomgaSeriesNamed(u"Komga"_s), universe});
+        m_offers->offer({aComicInfoSeriesNamed(u"ComicInfo"_s), universe});
         QTRY_COMPARE(m_imports->reviewing(), 2);
 
         m_review->view()->open();
@@ -3076,8 +3076,8 @@ private slots:
     /// window does not show, and what the format would refuse is refused with nothing changed.
     void a_volume_sheet_replaces_its_chapters()
     {
-        aKomgaSeriesAnnounced();
-        const QString id = idOf(0, komgaName(13));
+        aComicInfoSeriesAnnounced();
+        const QString id = idOf(0, comicInfoName(13));
         m_review->view()->select(id);
         QVERIFY(m_review->sheet().contains(u"chaptersHeld"_s));
         QVERIFY(m_review->sheet().value(u"chaptersEditable"_s).toBool());
@@ -3652,7 +3652,7 @@ private slots:
     {
         QStringList paths;
         for (int one = 0; one < 7; ++one)
-            paths << aGuessedSeriesNamed(u"Komga %1"_s.arg(one));
+            paths << aGuessedSeriesNamed(u"ComicInfo %1"_s.arg(one));
         for (const QString &name : {u"Doublons A"_s, u"Doublons B"_s, u"Doublons C"_s})
             paths << aDoubledSeries(name);
         m_pretend->answerFor = sending();
@@ -3862,7 +3862,7 @@ private slots:
     /// One series dropped alone opens whole, under « Sans univers ».
     void a_lone_series_opens_unfolded()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->toggle(u"loose"_s);
         m_review->view()->open();
         QCOMPARE(railLine(u"loose"_s).value(u"expanded"_s).toBool(), true);
@@ -3873,7 +3873,7 @@ private slots:
     /// moving into the series instead forgot every tick for a look at one.
     void a_click_on_a_line_shows_its_sheet_and_keeps_the_ticks()
     {
-        komgaSeriesListed(3);
+        comicInfoSeriesListed(3);
         m_review->ticks()->tick(idOf(0, {}), true);
         m_review->ticks()->tick(idOf(1, {}), true);
         QVERIFY(m_review->ticks()->groupedShown());
@@ -4033,7 +4033,7 @@ private slots:
     /// « nothing to import » for it while « Importer » let it go.
     void a_held_series_whose_declaration_is_unreadable_is_held_back_everywhere()
     {
-        const QString at = aKomgaSeries();
+        const QString at = aComicInfoSeries();
         QFile declaration(at + u"/work.json"_s);
         QVERIFY(declaration.open(QIODevice::WriteOnly));
         declaration.write("[1, 2]");
@@ -4042,7 +4042,7 @@ private slots:
             if (!request.startsWith("POST /import "))
                 return QByteArray();
             return aReply(200, R"({"id":"imp_h","root":"Blue Period","toSend":[],)"
-                               R"("alreadyThere":)" + listed(komgaNames(1, 14))
+                               R"("alreadyThere":)" + listed(comicInfoNames(1, 14))
                                    + R"(,"bytesToSend":0,"creates":)"
                                      R"([{"kind":"WORK","name":"Blue Period","at":""}]})");
         };
@@ -4058,7 +4058,7 @@ private slots:
     /// no new announcement, no archive rewritten for nothing.
     void typing_the_value_already_there_corrects_nothing()
     {
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->open();
 
         QVERIFY(!m_review->edits()->edit(idOf(0, {}), u"title"_s, u"Blue Period"_s));
@@ -5086,15 +5086,15 @@ private slots:
 
         cleanup();
         init();
-        aKomgaSeriesAnnounced();
+        aComicInfoSeriesAnnounced();
         m_review->view()->open();
         QCOMPARE(m_review->listTitle(), Words::volumesOf(u"Blue Period"_s));
         QCOMPARE(m_review->footer(),
                  Words::waitingSeries(1, 0, 0) + u' '
                      + u"1 valeur manque encore · 2 archives seront réécrites"_s);
         QCOMPARE(lineNamed(u"Tome 13"_s).value(u"detail"_s).toString(),
-                 Words::fileDetail(komgaName(13),
-                                   QFileInfo(m_folder.filePath(u"Blue Period/"_s + komgaName(13)))
+                 Words::fileDetail(comicInfoName(13),
+                                   QFileInfo(m_folder.filePath(u"Blue Period/"_s + comicInfoName(13)))
                                        .size()));
         const QVariantMap credits = m_review->sheet().value(u"credits"_s).toMap();
         QCOMPARE(credits.value(u"all"_s).toStringList(), QStringList{u"Tsubasa Yamaguchi"_s});

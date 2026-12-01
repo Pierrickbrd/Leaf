@@ -23,7 +23,7 @@ Rectangle {
     height: width
     radius: squareRadius + room
     color: "transparent"
-    border.color: Theme.emerald
+    border.color: Theme.accent
     border.width: 3
     antialiasing: true
 }

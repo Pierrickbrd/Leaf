@@ -5,7 +5,7 @@
 // in full ink, three lines rather than two — because these are read one after another to
 // choose where to go next, where the shelf's are glanced at across a wall.
 //
-// The one being read carries a thin emerald outline held two pixels off the cover, and not
+// The one being read carries a thin accent outline held two pixels off the cover, and not
 // the ring a keyboard leaves: that ring means « the focus is here », and this means « you are
 // here ». Two facts, two marks.
 
@@ -95,7 +95,7 @@ Item {
             anchors.margins: -3
             radius: 9
             color: "transparent"
-            border.color: Theme.emerald
+            border.color: Theme.accent
             border.width: 2
             visible: tile.here
             antialiasing: true

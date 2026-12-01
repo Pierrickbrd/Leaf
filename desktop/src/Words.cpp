@@ -2570,10 +2570,10 @@ QString heldNotResent(int files)
 QString readHow(int origin)
 {
     if (origin == 0)
-        //: Words::readHow() — How a whole card was read — « Complet » (its own JSON), « Komga » (a ComicInfo), « Nu » (nothing).
+        //: Words::readHow() — How a whole card was read — « Complet » (its own JSON), « ComicInfo » (a ComicInfo.xml), « Nu » (nothing).
         return say("Complet");
-    //: Words::readHow() — How a whole card was read — « Complet » (its own JSON), « Komga » (a ComicInfo), « Nu » (nothing).
-    return origin == 1 ? say("Komga") : say("Nu");
+    //: Words::readHow() — How a whole card was read — « Complet » (its own JSON), « ComicInfo » (a ComicInfo.xml), « Nu » (nothing).
+    return origin == 1 ? say("ComicInfo") : say("Nu");
 }
 
 QString heldNamed(const QString &name, int held, int whole)
@@ -2665,7 +2665,7 @@ QString startWaitsHint()
 QString dropWhat()
 {
     //: Words::dropWhat() — The drop zone's one sentence under its title: what may be dropped, and what is read of it.
-    return say("Plusieurs univers, séries ou tomes à la fois. Leaf lit ce qu’ils disent déjà, que ce soit du JSON Leaf ou un ComicInfo de Komga.");
+    return say("Plusieurs univers, séries ou tomes à la fois. Leaf lit ce qu’ils disent déjà, que ce soit du JSON Leaf ou un fichier ComicInfo.");
 }
 
 QString readSoFar(int cards)
@@ -4016,6 +4016,8 @@ QString bubbleOffer(Toasts::Offer what)
     case OpenFolder:
         //: Words::bubbleOffer() — « Voir », « Réessayer », « Ouvrir le dossier » — the one thing a bubble may offer besides its cross. Nothing for the ones with nothing to propose: a button that only closes is the cross with a word written on it.
         return say("Ouvrir le dossier");
+    case Reopen:
+        return reopen();
     case Nothing:
         break;
     }
@@ -7831,6 +7833,393 @@ bool chooseLanguage(const QString &code, const QString &folder)
 QString spokenLanguage()
 {
     return spoken;
+}
+
+// ---------------------------------------------------------------------------------------
+// The libraries: the common one sealed or opening, and the personal one.
+
+QString libraryClosed()
+{
+    //: Words::libraryClosed() — Said in place of an answer when a request that reads a library is not sent because the library is closed (sealed and not yet opened).
+    return say("La bibliothèque est fermée.");
+}
+
+QString libraryOpening()
+{
+    //: Words::libraryOpening() — Said in place of an answer when a request that reads the common library is not sent because the server is still building its index.
+    return say("La bibliothèque s’ouvre. Un instant.");
+}
+
+QString wrongPassword()
+{
+    //: Words::wrongPassword() — Under the password field of the personal library when the server refused it.
+    return say("Ce mot de passe n’est pas le bon.");
+}
+
+QString notARecoveryKey()
+{
+    //: Words::notARecoveryKey() — Under a recovery key field when what was typed cannot be a key at all: nothing is sent to the server.
+    return say("Ce n’est pas une clé de secours : elle compte treize groupes de quatre caractères.");
+}
+
+QString recoveryKeyRefused()
+{
+    //: Words::recoveryKeyRefused() — Under a recovery key field when the server did not accept it for this library.
+    return say("Cette clé n’ouvre pas cette bibliothèque.");
+}
+
+QString alreadyHasAPersonalLibrary()
+{
+    //: Words::alreadyHasAPersonalLibrary() — The server refused to make a second personal library for the same profile.
+    return say("Vous avez déjà une bibliothèque perso.");
+}
+
+QString tryAgainIn(int seconds)
+{
+    //: Words::tryAgainIn() — Under a field the server has put a brake on after wrong guesses. %n is the seconds left, counted down.
+    return say("Trop d’essais ratés. Réessayez dans %n seconde(s).", nullptr, seconds);
+}
+
+QString sealedTitle()
+{
+    //: Words::sealedTitle() — The title of the page that stands in place of the common library while it is sealed and closed.
+    return say("La bibliothèque commune est fermée");
+}
+
+QString sealedForThePrincipal()
+{
+    //: Words::sealedForThePrincipal() — Under the title, to the principal, who can open the common library with its recovery key.
+    return say("Saisissez la clé de secours pour l’ouvrir. Ensuite, cet appareil l’ouvrira seul.");
+}
+
+QString sealedForAReader()
+{
+    //: Words::sealedForAReader() — Under the title, to a profile that cannot open the common library: nothing to type, only to wait for the principal.
+    return say("Le principal doit l’ouvrir avec la clé de secours. Elle apparaîtra ici dès qu’elle sera ouverte.");
+}
+
+QString recoveryKeyField()
+{
+    //: Words::recoveryKeyField() — The label of the field where the recovery key is typed.
+    return say("Clé de secours");
+}
+
+QString recoveryKeyHint()
+{
+    //: Words::recoveryKeyHint() — The example shown in the empty recovery key field: groups of four letters and digits.
+    return say("7KM2-Q9X4-TW6Z-3DNC-…");
+}
+
+QString openTheLibrary()
+{
+    //: Words::openTheLibrary() — The button that sends the recovery key and opens the common library.
+    return say("Ouvrir");
+}
+
+QString openingTitle()
+{
+    //: Words::openingTitle() — The title of the page shown while the server builds the index of the common library.
+    return say("Ouverture…");
+}
+
+QString openingBody()
+{
+    //: Words::openingBody() — Under « Ouverture… »: what is happening and how long it may take.
+    return say("La bibliothèque commune se prépare. Cela peut prendre une quinzaine de secondes pour une grande bibliothèque.");
+}
+
+QString personalLabel()
+{
+    //: Words::personalLabel() — The name of the personal library: the settings card, the lock button's accessible name.
+    return say("Ma bibliothèque perso");
+}
+
+QString personalTip()
+{
+    //: Words::personalTip() — The tooltip of the bar's padlock: the personal library and the keys that open or leave it.
+    return say("Ma bibliothèque perso (Ctrl+Maj+L)");
+}
+
+QString personalPasswordTitle()
+{
+    //: Words::personalPasswordTitle() — Title of the window that asks the password of the personal library.
+    return say("Ouvrir votre bibliothèque perso");
+}
+
+QString personalPasswordBody()
+{
+    //: Words::personalPasswordBody() — What the password window says under its title.
+    return say("Saisissez votre mot de passe. La bibliothèque se verrouille seule après 30 minutes d’inactivité.");
+}
+
+QString passwordField()
+{
+    //: Words::passwordField() — Label of a password field.
+    return say("Mot de passe");
+}
+
+QString passwordAgainField()
+{
+    //: Words::passwordAgainField() — Label of the field where the new password is typed a second time.
+    return say("Confirmer le mot de passe");
+}
+
+QString passwordsDiffer()
+{
+    //: Words::passwordsDiffer() — Said under the fields when the two passwords typed differ.
+    return say("Les deux mots de passe ne sont pas identiques.");
+}
+
+QString forgotPassword()
+{
+    //: Words::forgotPassword() — The link to the recovery window, under the password field.
+    return say("Mot de passe oublié ?");
+}
+
+QString createTitle()
+{
+    //: Words::createTitle() — Title of the window that creates the personal library.
+    return say("Créer votre bibliothèque perso");
+}
+
+QString createBody()
+{
+    //: Words::createBody() — What the creation window says under its title.
+    return say("Elle est chiffrée et reste invisible des autres profils. Choisissez un mot de passe et une couleur.");
+}
+
+QString colourHeading()
+{
+    //: Words::colourHeading() — Heading of the row of colours the personal library may wear.
+    return say("Couleur");
+}
+
+QString createAction()
+{
+    //: Words::createAction() — The button that creates the personal library.
+    return say("Créer");
+}
+
+QString keyTitle()
+{
+    //: Words::keyTitle() — Title of the window that shows the recovery key, once.
+    return say("Votre clé de secours");
+}
+
+QString keyBody()
+{
+    //: Words::keyBody() — What the recovery key window says: shown once, and the only way back from a forgotten password.
+    return say("Notez-la maintenant : elle ne sera plus affichée. Sans elle, un mot de passe oublié ne peut pas être remplacé.");
+}
+
+QString keyNoted()
+{
+    //: Words::keyNoted() — The box that must be ticked before the recovery key window can be closed.
+    return say("Je l’ai notée");
+}
+
+QString keyCopy()
+{
+    //: Words::keyCopy() — The button that copies the recovery key.
+    return say("Copier");
+}
+
+QString keyDone()
+{
+    //: Words::keyDone() — The button that closes the recovery key window.
+    return say("Terminer");
+}
+
+QString recoverTitle()
+{
+    //: Words::recoverTitle() — Title of the window that replaces a forgotten password with the recovery key.
+    return say("Retrouver l’accès");
+}
+
+QString recoverBody()
+{
+    //: Words::recoverBody() — What the recovery window says under its title.
+    return say("Saisissez la clé de secours de votre bibliothèque perso, puis choisissez un nouveau mot de passe.");
+}
+
+QString newPasswordField()
+{
+    //: Words::newPasswordField() — Label of the field for the password that replaces the old one.
+    return say("Nouveau mot de passe");
+}
+
+QString currentPasswordField()
+{
+    //: Words::currentPasswordField() — Label of the field for the password in force.
+    return say("Mot de passe actuel");
+}
+
+QString changePasswordTitle()
+{
+    //: Words::changePasswordTitle() — Title of the window and the command that change the password of the personal library.
+    return say("Changer le mot de passe");
+}
+
+QString changeAction()
+{
+    //: Words::changeAction() — The button that changes the password.
+    return say("Changer");
+}
+
+QString deleteTitle()
+{
+    //: Words::deleteTitle() — Title of the confirmation before the personal library is erased.
+    return say("Supprimer votre bibliothèque perso ?");
+}
+
+QString deleteBody()
+{
+    //: Words::deleteBody() — What erasing the personal library does.
+    return say("Tout ce qu’elle contient sera effacé, sans retour possible.");
+}
+
+QString deleteAction()
+{
+    //: Words::deleteAction() — The button that erases the personal library.
+    return say("Supprimer");
+}
+
+QString deletePersonal()
+{
+    //: Words::deletePersonal() — The settings command that asks to erase the personal library.
+    return say("Supprimer ma bibliothèque perso");
+}
+
+QString createPersonal()
+{
+    //: Words::createPersonal() — The settings command that creates the personal library.
+    return say("Créer ma bibliothèque perso");
+}
+
+QString cancelAction()
+{
+    //: Words::cancelAction() — The button that closes a window without doing what it asked.
+    return say("Annuler");
+}
+
+QString stateOpen()
+{
+    //: Words::stateOpen() — The personal library is open.
+    return say("Ouverte");
+}
+
+QString stateLocked()
+{
+    //: Words::stateLocked() — The personal library is locked.
+    return say("Verrouillée");
+}
+
+QString stateAbsent()
+{
+    //: Words::stateAbsent() — The personal library does not exist yet.
+    return say("Pas encore créée");
+}
+
+QString lockAfterIdle()
+{
+    //: Words::lockAfterIdle() — What the settings say about the idle lock of the personal library.
+    return say("Se verrouille seule après 30 minutes d’inactivité.");
+}
+
+QString lockNow()
+{
+    //: Words::lockNow() — The settings command that locks the personal library.
+    return say("Verrouiller maintenant");
+}
+
+QString leaveTitle()
+{
+    //: Words::leaveTitle() — Title of the confirmation asked in the personal library before another profile reads.
+    return say("Changer de profil ?");
+}
+
+QString leaveBody()
+{
+    //: Words::leaveBody() — What changing profile does to an open personal library.
+    return say("Votre bibliothèque perso va être verrouillée avant de changer de profil.");
+}
+
+QString leaveStay()
+{
+    //: Words::leaveStay() — The button that stays in the personal library.
+    return say("Rester");
+}
+
+QString leaveGo()
+{
+    //: Words::leaveGo() — The button that locks the personal library and asks who reads.
+    return say("Changer de profil");
+}
+
+QString importIntoCommon()
+{
+    //: Words::importIntoCommon() — The pill of the import window when it files into the common library.
+    return say("Bibliothèque commune");
+}
+
+QString importIntoPersonal()
+{
+    //: Words::importIntoPersonal() — The pill of the import window when it files into the personal library.
+    return say("Bibliothèque perso");
+}
+
+QString emptyPersonalTitle()
+{
+    //: Words::emptyPersonalTitle() — Title of the home of a personal library with nothing in it.
+    return say("Votre bibliothèque perso est vide");
+}
+
+QString emptyPersonalBody()
+{
+    //: Words::emptyPersonalBody() — What the empty personal home says under its title.
+    return say("Importez vos premiers tomes pour les retrouver ici.");
+}
+
+QString emptyPersonalAction()
+{
+    //: Words::emptyPersonalAction() — The button of the empty personal home.
+    return say("Importer des fichiers");
+}
+
+QString personalCreated()
+{
+    //: Words::personalCreated() — Headline of the bubble that follows the creation of the personal library.
+    return say("Bibliothèque perso créée");
+}
+
+QString personalCreatedDetail()
+{
+    //: Words::personalCreatedDetail() — Detail of the bubble that follows the creation of the personal library.
+    return say("Elle est ouverte et se verrouillera seule après 30 minutes d’inactivité.");
+}
+
+QString personalLockedIdle()
+{
+    //: Words::personalLockedIdle() — Headline of the bubble said when the server locked the personal library for inactivity.
+    return say("Bibliothèque perso verrouillée");
+}
+
+QString personalLockedIdleDetail()
+{
+    //: Words::personalLockedIdleDetail() — Detail of the idle-lock bubble.
+    return say("Après 30 minutes d’inactivité.");
+}
+
+QString reopen()
+{
+    //: Words::reopen() — The one thing the idle-lock bubble offers: ask the password again.
+    return say("Rouvrir");
+}
+
+QString personalShortcut()
+{
+    //: Words::personalShortcut() — What the shortcut Ctrl+Maj+L does, in the guide of commands.
+    return say("Ouvrir ou quitter la bibliothèque perso");
 }
 
 } // namespace Words

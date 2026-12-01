@@ -1,0 +1,62 @@
+#include "LibraryCaptions.h"
+
+#include "Words.h"
+
+QString LibraryCaptions::sealedTitle() const { return Words::sealedTitle(); }
+QString LibraryCaptions::sealedForThePrincipal() const { return Words::sealedForThePrincipal(); }
+QString LibraryCaptions::sealedForAReader() const { return Words::sealedForAReader(); }
+QString LibraryCaptions::recoveryKeyField() const { return Words::recoveryKeyField(); }
+QString LibraryCaptions::recoveryKeyHint() const { return Words::recoveryKeyHint(); }
+QString LibraryCaptions::openTheLibrary() const { return Words::openTheLibrary(); }
+QString LibraryCaptions::openingTitle() const { return Words::openingTitle(); }
+QString LibraryCaptions::openingBody() const { return Words::openingBody(); }
+QString LibraryCaptions::tryAgainIn(int seconds) const { return Words::tryAgainIn(seconds); }
+QString LibraryCaptions::personalLabel() const { return Words::personalLabel(); }
+QString LibraryCaptions::personalTip() const { return Words::personalTip(); }
+QString LibraryCaptions::personalPasswordTitle() const { return Words::personalPasswordTitle(); }
+QString LibraryCaptions::personalPasswordBody() const { return Words::personalPasswordBody(); }
+QString LibraryCaptions::passwordField() const { return Words::passwordField(); }
+QString LibraryCaptions::passwordAgainField() const { return Words::passwordAgainField(); }
+QString LibraryCaptions::passwordsDiffer() const { return Words::passwordsDiffer(); }
+QString LibraryCaptions::forgotPassword() const { return Words::forgotPassword(); }
+QString LibraryCaptions::createTitle() const { return Words::createTitle(); }
+QString LibraryCaptions::createBody() const { return Words::createBody(); }
+QString LibraryCaptions::colourHeading() const { return Words::colourHeading(); }
+QString LibraryCaptions::createAction() const { return Words::createAction(); }
+QString LibraryCaptions::keyTitle() const { return Words::keyTitle(); }
+QString LibraryCaptions::keyBody() const { return Words::keyBody(); }
+QString LibraryCaptions::keyNoted() const { return Words::keyNoted(); }
+QString LibraryCaptions::keyCopy() const { return Words::keyCopy(); }
+QString LibraryCaptions::keyDone() const { return Words::keyDone(); }
+QString LibraryCaptions::recoverTitle() const { return Words::recoverTitle(); }
+QString LibraryCaptions::recoverBody() const { return Words::recoverBody(); }
+QString LibraryCaptions::newPasswordField() const { return Words::newPasswordField(); }
+QString LibraryCaptions::currentPasswordField() const { return Words::currentPasswordField(); }
+QString LibraryCaptions::changePasswordTitle() const { return Words::changePasswordTitle(); }
+QString LibraryCaptions::changeAction() const { return Words::changeAction(); }
+QString LibraryCaptions::deleteTitle() const { return Words::deleteTitle(); }
+QString LibraryCaptions::deleteBody() const { return Words::deleteBody(); }
+QString LibraryCaptions::deleteAction() const { return Words::deleteAction(); }
+QString LibraryCaptions::deletePersonal() const { return Words::deletePersonal(); }
+QString LibraryCaptions::createPersonal() const { return Words::createPersonal(); }
+QString LibraryCaptions::cancelAction() const { return Words::cancelAction(); }
+QString LibraryCaptions::stateOpen() const { return Words::stateOpen(); }
+QString LibraryCaptions::stateLocked() const { return Words::stateLocked(); }
+QString LibraryCaptions::stateAbsent() const { return Words::stateAbsent(); }
+QString LibraryCaptions::lockAfterIdle() const { return Words::lockAfterIdle(); }
+QString LibraryCaptions::lockNow() const { return Words::lockNow(); }
+QString LibraryCaptions::leaveTitle() const { return Words::leaveTitle(); }
+QString LibraryCaptions::leaveBody() const { return Words::leaveBody(); }
+QString LibraryCaptions::leaveStay() const { return Words::leaveStay(); }
+QString LibraryCaptions::leaveGo() const { return Words::leaveGo(); }
+QString LibraryCaptions::importIntoCommon() const { return Words::importIntoCommon(); }
+QString LibraryCaptions::importIntoPersonal() const { return Words::importIntoPersonal(); }
+QString LibraryCaptions::emptyPersonalTitle() const { return Words::emptyPersonalTitle(); }
+QString LibraryCaptions::emptyPersonalBody() const { return Words::emptyPersonalBody(); }
+QString LibraryCaptions::emptyPersonalAction() const { return Words::emptyPersonalAction(); }
+QString LibraryCaptions::personalCreated() const { return Words::personalCreated(); }
+QString LibraryCaptions::personalCreatedDetail() const { return Words::personalCreatedDetail(); }
+QString LibraryCaptions::personalLockedIdle() const { return Words::personalLockedIdle(); }
+QString LibraryCaptions::personalLockedIdleDetail() const { return Words::personalLockedIdleDetail(); }
+QString LibraryCaptions::reopen() const { return Words::reopen(); }
+QString LibraryCaptions::personalShortcut() const { return Words::personalShortcut(); }

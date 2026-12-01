@@ -54,7 +54,7 @@ Column {
                 textFormat: parent.modelData.linked !== undefined ? Text.StyledText
                                                                   : Text.PlainText
                 text: parent.modelData.linked ?? parent.modelData.value
-                linkColor: Theme.emerald
+                linkColor: Theme.accent
                 onLinkActivated: link => column.linkActivated(link)
 
                 HoverHandler {

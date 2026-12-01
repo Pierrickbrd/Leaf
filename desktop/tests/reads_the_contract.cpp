@@ -1656,6 +1656,42 @@ private slots:
         QCOMPARE(Api::libraryState(u"suspended"_s), Api::LibraryState::Suspended);
     }
 
+    /// A sealed library being opened is a state of its own, and read as one: taken for `Other` it
+    /// was the narrowest reading, a closed door, over a library that was a few seconds from open.
+    void a_common_library_being_opened_says_so()
+    {
+        QCOMPARE(Api::libraryState(u"opening"_s), Api::LibraryState::Opening);
+    }
+
+    /// The server writes a key in groups of four and reads one in any case, with or without the
+    /// dashes, `O` for 0 and `I` or `L` for 1. A client that insisted on the written form would
+    /// refuse a key somebody copied into a message and had mangled; one that accepted anything
+    /// would spend a guess of the brake on a slip of the hand.
+    void a_recovery_key_typed_any_how_is_the_key_the_server_shows()
+    {
+        const QString shown = u"7KM2-Q9X4-TW6Z-3DNC-F5JV-218B-Q4RG-TX9M-3KE7-HNP2-WCVD-6SZQ-F000"_s;
+        QCOMPARE(*Api::typedKey(shown), shown);
+        QCOMPARE(*Api::typedKey(shown.toLower()), shown);
+        QCOMPARE(*Api::typedKey(QString(shown).remove(u'-')), shown);
+        QCOMPARE(*Api::typedKey(QString(shown).replace(u'-', u' ')), shown);
+        QCOMPARE(*Api::typedKey(QString(shown).replace(u'0', u'O').replace(u'1', u'l')), shown);
+        QCOMPARE(Api::groupedKey(QString(shown).remove(u'-').toLower()), shown);
+    }
+
+    void a_text_that_cannot_be_a_recovery_key_is_not_one()
+    {
+        const QString shown = u"7KM2-Q9X4-TW6Z-3DNC-F5JV-218B-Q4RG-TX9M-3KE7-HNP2-WCVD-6SZQ-F000"_s;
+        QVERIFY(!Api::typedKey({}).has_value());
+        QVERIFY(!Api::typedKey(shown.left(shown.size() - 1)).has_value());
+        QVERIFY(!Api::typedKey(shown + u"0"_s).has_value());
+        // U is in no symbol of the alphabet.
+        QVERIFY(!Api::typedKey(QString(shown).replace(0, 1, u'U')).has_value());
+        // 260 bits for a key of 256: a last symbol with bits in the four that are zeros is a
+        // key the server would refuse as not one.
+        QVERIFY(!Api::typedKey(shown.left(shown.size() - 1) + u"1"_s).has_value());
+        QVERIFY(Api::typedKey(shown.left(shown.size() - 1) + u"G"_s).has_value());
+    }
+
     void a_library_without_its_state_is_refused_by_name_and_names_its_place()
     {
         const auto one = QJsonDocument::fromJson(R"({"id":"common","kind":"common"})");

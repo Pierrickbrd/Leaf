@@ -117,9 +117,9 @@ Item {
                                    : swatched ? swatch.width + choice.sized(5) : 0)
                 height: choice.sized(36)
                 radius: height / 2
-                color: lit ? Theme.emeraldWash
+                color: lit ? Theme.accentWash
                            : (hovered || activeFocus ? Theme.onPaper : "transparent")
-                border.color: lit ? Theme.emerald : Theme.rule
+                border.color: lit ? Theme.accent : Theme.rule
                 border.width: 1
                 antialiasing: true
                 // One stop for the group when the arrows walk it: the pill lit, or the first
@@ -171,7 +171,7 @@ Item {
                     side: choice.sized(18)
                     visible: pill.pictured
                     source: pill.pictured ? "assets/icons/" + pill.modelData.icon + ".svg" : ""
-                    tint: pill.lit ? Theme.emerald : Theme.inkSoft
+                    tint: pill.lit ? Theme.accent : Theme.inkSoft
                 }
 
                 // The paper itself, small, with an edge: black on a dark card and white on a
@@ -204,7 +204,7 @@ Item {
                     // Plain, never rich: a name typed on another device — « <b>x</b> » — is shown as
                     // typed, not drawn as markup.
                     textFormat: Text.PlainText
-                    color: pill.lit ? Theme.emerald : Theme.inkSoft
+                    color: pill.lit ? Theme.accent : Theme.inkSoft
                     font.family: Theme.textFamily
                     font.pixelSize: choice.scaled ? Widths.scale.body(14) : 14
                     font.weight: pill.lit ? Font.Medium : Font.Normal

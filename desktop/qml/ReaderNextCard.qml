@@ -107,14 +107,14 @@ Item {
                         anchors.topMargin: 1
                         side: Widths.scale.icon(18)
                         source: "assets/icons/check_circle.svg"
-                        tint: Theme.emerald
+                        tint: Theme.accent
                     }
 
                     Text {
                         objectName: "reader-end-done"
                         width: parent.width - tick.width - parent.spacing
                         text: Reader.ending
-                        color: Theme.emerald
+                        color: Theme.accent
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.body(14)
                         font.weight: Font.Medium
@@ -174,7 +174,7 @@ Item {
                     Glyph {
                         side: Widths.scale.icon(18)
                         source: "assets/icons/play_arrow.svg"
-                        tint: Theme.onEmerald
+                        tint: Theme.onAccent
                     }
                 }
 

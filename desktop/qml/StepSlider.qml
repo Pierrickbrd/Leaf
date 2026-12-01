@@ -83,7 +83,7 @@ Item {
         width: slider.xOf(slider.value) - track.x
         height: track.height
         radius: track.radius
-        color: Theme.emerald
+        color: Theme.accent
     }
 
     Repeater {
@@ -96,7 +96,7 @@ Item {
             y: track.y + track.height + Widths.scale.size(3)
             width: Math.max(1, Widths.scale.size(2))
             height: Widths.scale.size(5)
-            color: index <= slider.value ? Theme.emerald : Theme.rule
+            color: index <= slider.value ? Theme.accent : Theme.rule
         }
     }
 
@@ -108,7 +108,7 @@ Item {
         width: slider.knob
         height: slider.knob
         radius: width / 2
-        color: Theme.emerald
+        color: Theme.accent
         border.color: Theme.surface
         border.width: Math.max(1, Widths.scale.size(2))
 

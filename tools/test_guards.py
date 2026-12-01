@@ -20,6 +20,7 @@ import client_knows_the_contract as contract
 import covers_stay_round
 import nothing_talks_to_the_console as console
 import one_file_owns_it as owns
+import palettes_stay_distinct as palettes
 import requests_stay_on_http1 as http1
 import taps_stay_where_they_land as taps
 import tests_stay_off_the_bus as bus
@@ -884,3 +885,52 @@ class TapsStayWhereTheyLand(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PalettesStayDistinct(unittest.TestCase):
+    def one(self, **accent):
+        """A palette whose light and dark accents are the given ones, everything else fine."""
+        def mode(a, on):
+            return dict(paper="#111111", surface="#222222", onPaper="#333333", rule="#444444",
+                        ink="#EEEEEE", inkSoft="#AAAAAA", inkFaint="#888888", accent=a,
+                        wash="#202020", lip="#303030", on=on, cover=a)
+        return [dict(id="x", name="X", light=mode(accent["light"], "#FFFFFF"),
+                     dark=mode(accent["dark"], "#0C100E"))]
+
+    def test_a_colour_that_is_nearly_black_is_refused(self):
+        found = palettes.problems(self.one(light="#B0644F", dark="#101010"))
+        self.assertTrue(any("close to black or white" in f for f in found), found)
+
+    def test_a_colour_that_is_nearly_white_is_refused(self):
+        found = palettes.problems(self.one(light="#B0644F", dark="#F4F0F0"))
+        self.assertTrue(any("close to black or white" in f for f in found), found)
+
+    def test_a_green_that_is_the_communes_cousin_is_refused(self):
+        found = palettes.problems(self.one(light="#1F7A4A", dark="#40C080"))
+        self.assertTrue(any("commune's green" in f for f in found), found)
+
+    def test_a_word_that_cannot_be_read_on_its_accent_is_refused(self):
+        found = palettes.problems(self.one(light="#C9A050", dark="#C9806F"))
+        self.assertTrue(any("word on the accent" in f for f in found), found)
+
+    def test_a_palette_missing_a_token_is_refused(self):
+        p = self.one(light="#B0644F", dark="#C9806F")
+        del p[0]["dark"]["lip"]
+        self.assertTrue(any("must say exactly" in f for f in palettes.problems(p)))
+
+    def test_an_id_the_server_would_refuse_is_refused(self):
+        p = self.one(light="#B0644F", dark="#C9806F")
+        p[0]["id"] = "Terre cuite"
+        self.assertTrue(any("lowercase" in f for f in palettes.problems(p)))
+
+    def test_it_refuses_to_see_nothing(self):
+        self.assertTrue(palettes.problems([]))
+
+    def test_the_palettes_as_they_stand_pass(self):
+        found = palettes.problems(json.loads(palettes.PALETTES.read_text(encoding="utf-8")))
+        self.assertEqual(found, [])
+
+    def test_the_client_no_longer_names_its_colour_where_it_means_its_role(self):
+        found, read = palettes.uses_the_old_word()
+        self.assertGreater(read, 100)
+        self.assertEqual(found, [])

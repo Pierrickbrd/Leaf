@@ -291,7 +291,7 @@ FocusScope {
                                 width: 8
                                 height: 8
                                 radius: 4
-                                color: Theme.emerald
+                                color: Theme.accent
                             }
 
                             Text {

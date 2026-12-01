@@ -156,7 +156,7 @@ ListView {
             height: 30
             running: parent.height > 0
             visible: running
-            palette.highlight: Theme.emerald
+            palette.highlight: Theme.accent
         }
     }
 }

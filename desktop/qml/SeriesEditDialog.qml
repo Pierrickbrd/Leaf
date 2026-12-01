@@ -203,7 +203,7 @@ LeafDialog {
             height: Widths.scale.size(110)
             radius: 6
             color: Theme.onBar
-            border.color: summary.activeFocus ? Theme.emerald : "transparent"
+            border.color: summary.activeFocus ? Theme.accent : "transparent"
 
             Flickable {
                 anchors.fill: parent
@@ -219,8 +219,8 @@ LeafDialog {
                     activeFocusOnTab: true
                     wrapMode: TextEdit.Wrap
                     color: Theme.ink
-                    selectionColor: Theme.emerald
-                    selectedTextColor: Theme.onEmerald
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.onAccent
                     font.family: Theme.textFamily
                     font.pixelSize: 14
                     background: null

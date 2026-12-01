@@ -1180,7 +1180,7 @@ QString lineRetry();
 QString lineCancel();
 /// « 12 fichiers déjà dans la bibliothèque, non renvoyés » — empty when none is.
 QString heldNotResent(int files);
-/// How a whole card was read — « Complet » (its own JSON), « Komga » (a ComicInfo), « Nu » (nothing).
+/// How a whole card was read — « Complet » (its own JSON), « ComicInfo » (a ComicInfo.xml), « Nu » (nothing).
 QString readHow(int origin);
 /// « Blue Period existe déjà dans la bibliothèque : 12 tomes sur 14. Cet apport sera traité
 /// comme un réimport. » — the drop held in part, by name.
@@ -2693,5 +2693,74 @@ QString reshelved(int count, const QString &edition);
 QString renamedExample(const QString &was, const QString &now);
 /// « Deux fichiers prendraient le même nom : a.cbz et b.cbz. »
 QString namesMeet(const QString &first, const QString &second);
+
+/// « La bibliothèque est fermée. » — said in place of an answer that was not asked for.
+QString libraryClosed();
+/// « La bibliothèque s’ouvre. Un instant. »
+QString libraryOpening();
+QString wrongPassword();
+QString notARecoveryKey();
+QString recoveryKeyRefused();
+QString alreadyHasAPersonalLibrary();
+/// « Trop d’essais ratés. Réessayez dans 12 secondes. » — the seconds left of the server's brake.
+QString tryAgainIn(int seconds);
+QString sealedTitle();
+QString sealedForThePrincipal();
+QString sealedForAReader();
+QString recoveryKeyField();
+QString recoveryKeyHint();
+QString openTheLibrary();
+QString openingTitle();
+QString openingBody();
+
+QString personalLabel();
+QString personalTip();
+QString personalPasswordTitle();
+QString personalPasswordBody();
+QString passwordField();
+QString passwordAgainField();
+QString passwordsDiffer();
+QString forgotPassword();
+QString createTitle();
+QString createBody();
+QString colourHeading();
+QString createAction();
+QString keyTitle();
+QString keyBody();
+QString keyNoted();
+QString keyCopy();
+QString keyDone();
+QString recoverTitle();
+QString recoverBody();
+QString newPasswordField();
+QString currentPasswordField();
+QString changePasswordTitle();
+QString changeAction();
+QString deleteTitle();
+QString deleteBody();
+QString deleteAction();
+QString deletePersonal();
+QString createPersonal();
+QString cancelAction();
+QString stateOpen();
+QString stateLocked();
+QString stateAbsent();
+QString lockAfterIdle();
+QString lockNow();
+QString leaveTitle();
+QString leaveBody();
+QString leaveStay();
+QString leaveGo();
+QString importIntoCommon();
+QString importIntoPersonal();
+QString emptyPersonalTitle();
+QString emptyPersonalBody();
+QString emptyPersonalAction();
+QString personalCreated();
+QString personalCreatedDetail();
+QString personalLockedIdle();
+QString personalLockedIdleDetail();
+QString reopen();
+QString personalShortcut();
 
 } // namespace Words

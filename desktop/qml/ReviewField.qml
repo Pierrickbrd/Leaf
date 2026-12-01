@@ -145,7 +145,7 @@ Item {
         // whole name, « Sens de lecture » put it at the far edge of the column, a word away.
         text: line.field.label.replace(/&/g, "&amp;").replace(/</g, "&lt;")
               + (line.field.required === true
-                 ? "\u00A0<b><font color=\"" + Theme.emerald + "\">*</font></b>" : "")
+                 ? "\u00A0<b><font color=\"" + Theme.accent + "\">*</font></b>" : "")
         textFormat: Text.RichText
         color: Theme.inkSoft
         font.family: Theme.textFamily
@@ -253,7 +253,7 @@ Item {
             background: Rectangle {
                 radius: Widths.scale.size(6)
                 color: line.editable && !line.inherited ? Theme.onBar : "transparent"
-                border.color: input.activeFocus ? Theme.emerald
+                border.color: input.activeFocus ? Theme.accent
                               : line.inherited ? "transparent"
                               : line.lacking ? Theme.alert : Theme.rule
                 border.width: 1
@@ -321,7 +321,7 @@ Item {
             visible: line.kind === "long"
             radius: Widths.scale.size(6)
             color: line.editable ? Theme.onBar : "transparent"
-            border.color: area.activeFocus ? Theme.emerald : Theme.rule
+            border.color: area.activeFocus ? Theme.accent : Theme.rule
             border.width: 1
 
             Flickable {
@@ -339,8 +339,8 @@ Item {
                     readOnly: !line.editable
                     wrapMode: TextEdit.Wrap
                     color: Theme.ink
-                    selectionColor: Theme.emerald
-                    selectedTextColor: Theme.onEmerald
+                    selectionColor: Theme.accent
+                    selectedTextColor: Theme.onAccent
                     font.family: Theme.textFamily
                     font.pixelSize: Widths.scale.body(13)
                     placeholderText: line.field.placeholder
@@ -463,7 +463,7 @@ Item {
             visible: line.choosing
             radius: Widths.scale.size(6)
             color: line.editable && !line.inherited ? Theme.onBar : "transparent"
-            border.color: chooser.activeFocus ? Theme.emerald
+            border.color: chooser.activeFocus ? Theme.accent
                           : line.inherited ? "transparent"
                           : line.lacking ? Theme.alert : Theme.rule
             border.width: 1
