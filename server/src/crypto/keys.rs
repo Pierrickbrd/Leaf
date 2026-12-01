@@ -39,6 +39,12 @@ pub struct Argon {
     pub p: u32,
 }
 
+/// What a stored Argon2 cost may ask for: 1 GiB, ten passes, eight lanes. The default is
+/// 64 MiB, three passes, one lane.
+const MAX_MEMORY_KIB: u32 = 1 << 20;
+const MAX_PASSES: u32 = 10;
+const MAX_LANES: u32 = 8;
+
 impl Argon {
     pub fn text(&self) -> String {
         format!("m={},t={},p={}", self.m, self.t, self.p)
@@ -56,11 +62,14 @@ impl Argon {
             };
             found[slot] = Some(value.parse().ok()?);
         }
-        Some(Argon {
-            m: found[0]?,
-            t: found[1]?,
-            p: found[2]?,
-        })
+        let (m, t, p) = (found[0]?, found[1]?, found[2]?);
+        // The cost is read from a column or from `keys.leaf`, a file that can be put back from
+        // anywhere: a figure past what a server could pay is a file made to exhaust it, and is
+        // refused here as a text that is not an envelope's.
+        if m > MAX_MEMORY_KIB || t > MAX_PASSES || p > MAX_LANES {
+            return None;
+        }
+        Some(Argon { m, t, p })
     }
 }
 

@@ -3,9 +3,11 @@
 
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Arc;
 
 use leaf_server::crypto::keys::MasterKey;
-use leaf_server::crypto::objects::{RenameRefusal, Store};
+use leaf_server::crypto::objects::{Anchor, Busy, RenameRefusal, Store};
 use sha2::{Digest, Sha256};
 
 const NOW: i64 = 1_790_000_000_000;
@@ -191,7 +193,7 @@ fn a_lost_directory_is_a_refusal_and_not_an_empty_library_swept_clean() {
 }
 
 #[test]
-fn a_file_put_again_replaces_it_and_leaves_one_object() {
+fn a_file_put_again_replaces_it_under_a_new_name_and_leaves_one_object() {
     let dir = tempfile::tempdir().unwrap();
     let store = Store::open(dir.path(), &master(1)).unwrap();
     let first = store
@@ -200,9 +202,9 @@ fn a_file_put_again_replaces_it_and_leaves_one_object() {
     let second = store
         .put("a.cbz", &mut Cursor::new(noise(300, 2)), NOW + 1)
         .unwrap();
-    assert_eq!(
+    assert_ne!(
         first.object, second.object,
-        "the same path, the same object"
+        "the old object is never written over"
     );
     assert_eq!(objects(dir.path()), 1);
     let mut out = Vec::new();
@@ -212,6 +214,132 @@ fn a_file_put_again_replaces_it_and_leaves_one_object() {
         .read_to_end(&mut out)
         .unwrap();
     assert_eq!(out, noise(300, 2));
+}
+
+#[test]
+fn a_replacement_the_directory_could_not_record_leaves_the_old_file_readable() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path(), &master(1)).unwrap();
+    store
+        .put("a.cbz", &mut Cursor::new(noise(100, 1)), NOW)
+        .unwrap();
+    // A folder where the directory file is: the directory can no longer be put in place, which
+    // is what a cut between the object and the directory looks like from here.
+    let manifest = dir.path().join("manifest.leaf");
+    let sealed_directory = std::fs::read(&manifest).unwrap();
+    std::fs::remove_file(&manifest).unwrap();
+    std::fs::create_dir(&manifest).unwrap();
+    assert!(store
+        .put("a.cbz", &mut Cursor::new(noise(300, 2)), NOW + 1)
+        .is_err());
+    std::fs::remove_dir(&manifest).unwrap();
+    std::fs::write(&manifest, sealed_directory).unwrap();
+
+    let mut out = Vec::new();
+    store
+        .open_read("a.cbz")
+        .unwrap()
+        .read_to_end(&mut out)
+        .unwrap();
+    assert_eq!(out, noise(100, 1), "the old file is the one still there");
+    assert_eq!(objects(dir.path()), 1, "and the new object was taken back");
+    drop(store);
+    assert!(Store::open(dir.path(), &master(1)).is_ok());
+}
+
+#[test]
+fn a_folder_open_in_one_store_is_refused_to_a_second_and_nothing_is_swept() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path(), &master(1)).unwrap();
+    store
+        .put("a.cbz", &mut Cursor::new(noise(100, 1)), NOW)
+        .unwrap();
+    // What a write in progress leaves in `tmp/`, which opening would empty.
+    let in_progress = dir.path().join("tmp/work.part");
+    std::fs::write(&in_progress, b"half a volume").unwrap();
+
+    let refused = Store::open(dir.path(), &master(1)).err().expect("refused");
+    assert!(refused.is::<Busy>(), "{refused:#}");
+    assert!(in_progress.exists(), "the first store's work is untouched");
+    assert_eq!(objects(dir.path()), 1);
+
+    drop(store);
+    assert!(Store::open(dir.path(), &master(1)).is_ok());
+}
+
+/// What an index would remember, without one.
+#[derive(Default)]
+struct Remembered(AtomicU64);
+
+impl Anchor for Remembered {
+    fn seen(&self) -> anyhow::Result<u64> {
+        Ok(self.0.load(Ordering::SeqCst))
+    }
+    fn keep(&self, generation: u64) {
+        self.0.fetch_max(generation, Ordering::SeqCst);
+    }
+}
+
+fn copy_tree(from: &Path, to: &Path) {
+    std::fs::create_dir_all(to).unwrap();
+    for entry in std::fs::read_dir(from).unwrap().flatten() {
+        let target = to.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_tree(&entry.path(), &target);
+        } else {
+            std::fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+#[test]
+fn a_folder_put_back_from_an_older_copy_is_refused_where_an_anchor_has_seen_further() {
+    let dir = tempfile::tempdir().unwrap();
+    let copy = tempfile::tempdir().unwrap();
+    let anchor = Arc::new(Remembered::default());
+    let store = Store::open_anchored(dir.path(), &master(1), Some(anchor.clone())).unwrap();
+    store
+        .put("a.cbz", &mut Cursor::new(noise(100, 1)), NOW)
+        .unwrap();
+    copy_tree(dir.path(), copy.path());
+    store
+        .put("b.cbz", &mut Cursor::new(noise(100, 2)), NOW)
+        .unwrap();
+    drop(store);
+
+    std::fs::remove_dir_all(dir.path()).unwrap();
+    copy_tree(copy.path(), dir.path());
+    let refused = Store::open_anchored(dir.path(), &master(1), Some(anchor.clone()))
+        .err()
+        .expect("refused");
+    assert!(
+        format!("{refused:#}").contains("put back from an older copy"),
+        "{refused:#}"
+    );
+    assert_eq!(
+        objects(dir.path()),
+        1,
+        "and nothing was removed to find out"
+    );
+
+    // Nothing has been seen: the copy is the library, and is anchored from here.
+    let fresh = Arc::new(Remembered::default());
+    let again = Store::open_anchored(dir.path(), &master(1), Some(fresh.clone())).unwrap();
+    assert!(again.get("a.cbz").is_some());
+    assert!(fresh.seen().unwrap() > 0);
+}
+
+#[test]
+fn a_directory_written_before_generations_existed_opens_and_is_counted_from_there() {
+    let dir = tempfile::tempdir().unwrap();
+    drop(Store::open(dir.path(), &master(1)).unwrap());
+    let anchor = Arc::new(Remembered::default());
+    let store = Store::open_anchored(dir.path(), &master(1), Some(anchor.clone())).unwrap();
+    let before = anchor.seen().unwrap();
+    store
+        .put("a.cbz", &mut Cursor::new(noise(10, 1)), NOW)
+        .unwrap();
+    assert_eq!(anchor.seen().unwrap(), before + 1, "one write, one step");
 }
 
 #[test]
@@ -364,10 +492,10 @@ fn an_object_moved_under_another_name_or_put_back_from_an_older_copy_does_not_op
     );
 
     // An older copy of the same file, put back after it was replaced.
-    store
+    let replaced = store
         .put("a.cbz", &mut Cursor::new(noise(1000, 3)), NOW + 1)
         .unwrap();
-    std::fs::write(object(&a), &first).unwrap();
+    std::fs::write(object(&replaced), &first).unwrap();
     assert!(
         store.open_read("a.cbz").is_err(),
         "the replaced version is not the listed one"

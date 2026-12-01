@@ -28,13 +28,14 @@ use axum::response::{IntoResponse, Response};
 
 use super::linking::{say, Answer};
 use super::pages::Pages;
-use super::routes::{blocking, door, now_in_millis, AppState, Who};
+use super::routes::{blocking, door, now_in_millis, AppState, Failure, Who};
 use crate::api::bulk_import::BulkImport;
 use crate::crypto::keys::MasterKey;
-use crate::crypto::objects::Store;
+use crate::crypto::objects::{Anchor, Store};
 use crate::crypto::vault::Vault;
+use crate::scan::runner::ScanRunner;
 use crate::scan::scanner::Scanner;
-use crate::store::personal::{personal_id, COMMON};
+use crate::store::personal::{may_have, personal_id, COMMON};
 use crate::store::vfs::{self, Mount};
 use crate::store::Db;
 use std::path::PathBuf;
@@ -103,6 +104,9 @@ pub struct Personal {
     /// The folder import: its staging is a second sealed store beside the library's, so that
     /// what is received is never on a disk in the clear and never inside what the scanner reads.
     pub bulk: Arc<BulkImport>,
+    /// Its own, so that the report of a scan of this library is never the one `GET /scan`
+    /// gives every household, and its pending scan never replaces the common library's.
+    pub runner: Arc<ScanRunner>,
     owner: String,
     /// The second sealed store of the library, beside its files: the staging of an import, and
     /// where its owner's places are written down.
@@ -159,27 +163,82 @@ impl Drop for Personal {
     }
 }
 
-/// Where the rendered pages of an open personal library are kept: in memory where the system has
-/// a place that is (`/dev/shm`), and failing that in the temporary folder, which is the best a
-/// system without one can do and is said so.
-fn cache_parent() -> PathBuf {
-    let shm = PathBuf::from("/dev/shm");
-    if shm.is_dir() {
-        shm
-    } else {
-        std::env::temp_dir()
+/// Where the rendered pages of a sealed library may be kept. They are the library's images in the
+/// clear, so the place is memory (`/dev/shm`); a system without one writes them to the disk only
+/// where the operator has said so (`LEAF_SEALED_CACHE_ON_DISK`), because a fallback nobody chose
+/// leaves the one thing sealing was done to hide on the disk, with nothing to say so.
+#[derive(Clone)]
+pub struct CacheParent {
+    memory: PathBuf,
+    on_disk: bool,
+}
+
+/// There is no memory-backed folder and the disk was not allowed.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "no memory-backed folder for the rendered pages: set LEAF_SEALED_CACHE_ON_DISK=1 to keep \
+     them on the disk"
+)]
+pub struct NoMemoryFolder;
+
+impl CacheParent {
+    pub fn new(on_disk: bool) -> Self {
+        CacheParent::at(PathBuf::from("/dev/shm"), on_disk)
+    }
+
+    /// With `memory` in the place of `/dev/shm`.
+    pub fn at(memory: PathBuf, on_disk: bool) -> Self {
+        CacheParent { memory, on_disk }
+    }
+
+    pub fn folder(&self) -> Result<PathBuf, NoMemoryFolder> {
+        if self.memory.is_dir() {
+            Ok(self.memory.clone())
+        } else if self.on_disk {
+            Ok(std::env::temp_dir())
+        } else {
+            Err(NoMemoryFolder)
+        }
+    }
+}
+
+/// What a request is answered when a library could not be brought up: the folder it lacks is
+/// said, anything else is the server's fault and says nothing.
+pub(super) fn unavailable(failure: Failure) -> Answer {
+    match failure {
+        Failure::Unhandled(e) if e.is::<NoMemoryFolder>() => {
+            say(StatusCode::SERVICE_UNAVAILABLE, &e.to_string())
+        }
+        other => other.into(),
     }
 }
 
 /// The open personal libraries.
-#[derive(Default)]
 pub struct Runtimes {
     open: Mutex<HashMap<String, Arc<Personal>>>,
+    /// One turn per library at a time: a library is a folder only one store may hold, so two
+    /// sessions opening it together queue, and the second finds it open.
+    opening: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    cache: CacheParent,
+}
+
+impl Default for Runtimes {
+    fn default() -> Self {
+        Runtimes::with_cache(CacheParent::new(false))
+    }
 }
 
 impl Runtimes {
     pub fn new() -> Self {
         Runtimes::default()
+    }
+
+    pub fn with_cache(cache: CacheParent) -> Self {
+        Runtimes {
+            open: Mutex::default(),
+            opening: Mutex::default(),
+            cache,
+        }
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Personal>>> {
@@ -189,19 +248,32 @@ impl Runtimes {
     }
 
     /// The open library `id`, opened now if it was not: its sealed files read with `master`, its
-    /// index rebuilt from them. `folder` is where its objects are.
+    /// index rebuilt from them. `folder` is where its objects are, and `anchor` is what its
+    /// directory is checked against.
     pub fn open(
         &self,
         id: &str,
         master: &MasterKey,
         folder: &std::path::Path,
+        anchor: Arc<dyn Anchor>,
     ) -> anyhow::Result<Arc<Personal>> {
+        let turn = Arc::clone(
+            self.opening
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .entry(id.to_string())
+                .or_default(),
+        );
+        let _turn = turn
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some(there) = self.lock().get(id) {
             return Ok(Arc::clone(there));
         }
-        let store = Arc::new(Store::open(folder, master)?);
+        let parent = self.cache.folder()?;
+        let store = Arc::new(Store::open_anchored(folder, master, Some(anchor))?);
         let mount = vfs::mount(Arc::clone(&store))?;
-        let aside = Arc::new(Store::open(&folder.join("inbox"), master)?);
+        let aside = Arc::new(Store::open_anchored(&folder.join("inbox"), master, None)?);
         let inbox = vfs::mount(Arc::clone(&aside))?;
         let db = Arc::new(Db::open_memory()?);
         // The owner is the one profile that reads here, and what they read is kept against it.
@@ -219,7 +291,7 @@ impl Runtimes {
 
         let mut random = [0u8; 8];
         getrandom::fill(&mut random).map_err(|e| anyhow::anyhow!("no randomness: {e}"))?;
-        let cache = cache_parent().join(format!(
+        let cache = parent.join(format!(
             "leaf-personal-{}",
             random
                 .iter()
@@ -233,7 +305,7 @@ impl Runtimes {
             std::fs::DirBuilder::new()
                 .recursive(true)
                 .mode(0o700)
-                .create(cache_parent())?;
+                .create(&parent)?;
             std::fs::DirBuilder::new().mode(0o700).create(&cache)?;
         }
         // A modest budget: this is memory.
@@ -243,6 +315,7 @@ impl Runtimes {
         let made = Arc::new(Personal {
             db,
             bulk,
+            runner: Arc::new(ScanRunner::default()),
             owner,
             aside,
             _inbox: inbox,
@@ -255,13 +328,8 @@ impl Runtimes {
         // What the scan has just set aside carries the time it was set aside: written now, or
         // the ninety days would start over at every opening and never end.
         made.save_state()?;
-        let mut open = self.lock();
-        // Two sessions opening at once: the first to arrive is the library, the other's work is
-        // dropped with its mount.
-        Ok(Arc::clone(
-            open.entry(id.to_string())
-                .or_insert_with(|| Arc::clone(&made)),
-        ))
+        self.lock().insert(id.to_string(), Arc::clone(&made));
+        Ok(made)
     }
 
     pub fn get(&self, id: &str) -> Option<Arc<Personal>> {
@@ -336,6 +404,11 @@ impl FromRequestParts<AppState> for Scoped {
         if named != personal_id(&profile.id) {
             return Err(not_yours());
         }
+        // A library left open by a right that has since been taken away is not read on: the
+        // vault holds the key until the session goes quiet, so the right is asked at each request.
+        if !may_have(profile) {
+            return Err(not_yours());
+        }
         let (device_id, profile_id) = (device.id.clone(), profile.id.clone());
         if state
             .vault
@@ -354,19 +427,22 @@ impl FromRequestParts<AppState> for Scoped {
         };
         let folder = root.join(&profile.id);
         let id = named.clone();
+        let anchor = state.libraries.anchor(&id);
         let personal = blocking(move || {
             runtimes.keep_only_open(&vault);
             let key = vault
                 .key_for(&id, &device_id, &profile_id, now_in_millis())
                 .ok_or_else(|| anyhow::anyhow!("closed while it was being opened"))?;
-            runtimes.open(&id, &key, &folder)
+            runtimes.open(&id, &key, &folder, anchor)
         })
-        .await?;
+        .await
+        .map_err(unavailable)?;
         let mut scoped = state.clone();
         scoped.db = Arc::clone(&personal.db);
         scoped.scanner = Arc::clone(&personal.scanner);
         scoped.pages = Arc::clone(&personal.pages);
         scoped.bulk = Arc::clone(&personal.bulk);
+        scoped.runner = Arc::clone(&personal.runner);
         scoped.personal = Some(Arc::clone(&personal));
         // The folder its files are mounted at, and nothing of the common library's.
         scoped.roots = Arc::new(vec![personal.root().to_path_buf()]);

@@ -512,8 +512,11 @@ pub fn open_index(config: &Config) -> Result<(Arc<Db>, Commune)> {
             }
             drop(probe);
             let db = Arc::new(Db::open_sealed(&config.db).context("opening the index")?);
-            let commune =
-                Commune::sealed(&config.sealed).context("reserving the sealed library")?;
+            let commune = Commune::sealed(
+                &config.sealed,
+                &crate::api::scope::CacheParent::new(config.sealed_cache_on_disk),
+            )
+            .context("reserving the sealed library")?;
             Ok((db, commune))
         }
     }

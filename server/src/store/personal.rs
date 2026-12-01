@@ -19,6 +19,7 @@ use rusqlite::{params, Row};
 use super::db::Db;
 use super::profiles::{Kind as ProfileKind, Profile};
 use crate::crypto::keys::{Envelope, Kind};
+use crate::crypto::objects::Anchor;
 
 pub const COMMON: &str = "common";
 
@@ -107,6 +108,31 @@ pub struct Libraries {
     db: Arc<Db>,
 }
 
+/// The row of a library, as the anchor of its sealed directory.
+struct Held {
+    libraries: Libraries,
+    id: String,
+}
+
+impl Anchor for Held {
+    fn seen(&self) -> Result<u64> {
+        self.libraries.generation(&self.id)
+    }
+
+    /// On a thread of its own: a directory is written from wherever a file is, a scan's
+    /// transaction included, and the index has one writer. Waiting for it there would wait for
+    /// the very transaction that is writing. The value only goes up, so the order the threads
+    /// finish in does not matter.
+    fn keep(&self, generation: u64) {
+        let (libraries, id) = (self.libraries.clone(), self.id.clone());
+        std::thread::spawn(move || {
+            if let Err(error) = libraries.raise_generation(&id, generation) {
+                tracing::warn!("the generation of a sealed library could not be kept: {error:#}");
+            }
+        });
+    }
+}
+
 fn library_row(r: &Row) -> rusqlite::Result<Library> {
     Ok(Library {
         id: r.get(0)?,
@@ -182,6 +208,44 @@ impl Libraries {
             )
         })?;
         Ok(())
+    }
+
+    /// The highest generation of the library's sealed directory ever written: `0` until one is.
+    pub fn generation(&self, id: &str) -> Result<u64> {
+        let seen: Option<i64> = self.db.read(|cx| {
+            cx.query_one("SELECT generation FROM library WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })
+        })?;
+        Ok(seen.map_or(0, |g| u64::try_from(g).unwrap_or(0)))
+    }
+
+    /// Remembers `generation` if it is higher than the one held.
+    fn raise_generation(&self, id: &str, generation: u64) -> Result<()> {
+        let generation = i64::try_from(generation)?;
+        self.db.write(|cx| {
+            cx.execute(
+                "UPDATE library SET generation = ?2 WHERE id = ?1 AND generation < ?2",
+                params![id, generation],
+            )
+        })?;
+        Ok(())
+    }
+
+    /// Forgets what was seen of a library's directory, for the one case where a new tree takes
+    /// the place of the old one on purpose: the key rotated, every file sealed again.
+    pub fn forget_generation(&self, id: &str) -> Result<()> {
+        self.db
+            .write(|cx| cx.execute("UPDATE library SET generation = 0 WHERE id = ?1", [id]))?;
+        Ok(())
+    }
+
+    /// What the sealed directory of library `id` is compared with when its folder is opened.
+    pub fn anchor(&self, id: &str) -> Arc<dyn Anchor> {
+        Arc::new(Held {
+            libraries: self.clone(),
+            id: id.to_string(),
+        })
     }
 
     pub fn personal_of(&self, profile_id: &str) -> Result<Option<Library>> {

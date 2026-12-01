@@ -365,6 +365,7 @@ in, so there is no runtime and no system library to install.
 | `LEAF_CACHE` | `../cache` | resized pages, disposable |
 | `LEAF_PERSONAL` | `../personal` | where each personal library keeps its sealed files, one folder per profile; copying it is a backup that opens with the password or the recovery key and with nothing else |
 | `LEAF_SEALED` | `../sealed` | where the common library's sealed objects are once `library encrypt` has been run: the objects, `keys.leaf` beside them, and in `inbox/` what an import has received and the journals; copying it is a backup that opens with the recovery key |
+| `LEAF_SEALED_CACHE_ON_DISK` | off | `1`, `true` or `yes`: where the system has no memory-backed folder (`/dev/shm`), keep a sealed library's rendered pages (its images, in the clear) in the temporary folder on the disk. Off, the common library is not started sealed and a personal library is not opened (503) |
 | `LEAF_DB` | `data/leaf.sqlite` | the index **and** the devices and reading progress — back it up |
 | `LEAF_KEYS` | none | `desktop:secret:read,import  phone:secret:read` — 16 characters minimum; optional now that devices link themselves, and the keys already there keep working |
 | `LEAF_HOST` · `LEAF_PORT` | `127.0.0.1` · `8081` | anywhere but the loopback, Leaf speaks https |

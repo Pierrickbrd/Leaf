@@ -613,3 +613,22 @@ fn a_rotation_does_not_begin_over_the_tree_a_previous_one_left() {
     assert!(refused.contains("existe déjà"), "{refused}");
     assert!(!rotate::pending(sealed), "nothing was written");
 }
+
+#[test]
+fn a_rotated_tree_is_counted_from_nothing_where_the_old_one_was_counted() {
+    let (home, _) = Home::clear();
+    let first = home.encrypt();
+    let libraries = Libraries::new(home.db());
+    libraries.anchor(COMMON).keep(1_000_000);
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    while libraries.generation(COMMON).unwrap() < 1_000_000 {
+        assert!(std::time::Instant::now() < until, "never kept");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    home.rotate(&first);
+    assert_eq!(
+        libraries.generation(COMMON).unwrap(),
+        0,
+        "the new tree is the old one sealed again, and would be refused as older"
+    );
+}

@@ -182,3 +182,10 @@ fn the_environment_is_the_only_place_it_looks() {
     assert!(!it.host.is_empty());
     assert!(it.port > 0);
 }
+
+#[test]
+fn a_sealed_library_keeps_its_pages_in_memory_unless_the_disk_is_allowed() {
+    assert!(!nothing_set().sealed_cache_on_disk);
+    assert!(given(&[("LEAF_SEALED_CACHE_ON_DISK", "1")]).sealed_cache_on_disk);
+    assert!(!given(&[("LEAF_SEALED_CACHE_ON_DISK", "0")]).sealed_cache_on_disk);
+}

@@ -13,7 +13,7 @@ use axum::http::{Request, StatusCode};
 use common::{json_body, request, Server};
 use http_body_util::BodyExt;
 use leaf_server::api::routes::{router, AppState};
-use leaf_server::store::profiles::{NewProfile, Profiles, Rights};
+use leaf_server::store::profiles::{NewProfile, ProfilePatch, Profiles, Rights};
 use serde_json::{json, Value};
 use tower::ServiceExt;
 
@@ -498,6 +498,84 @@ async fn only_the_principal_deletes_a_personal_library_and_it_goes_for_good() {
     assert_eq!(status, StatusCode::NOT_FOUND);
     assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NOT_FOUND);
     let _ = &h.server;
+}
+
+#[tokio::test]
+async fn an_id_that_climbs_out_of_the_personal_root_deletes_nothing() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    // What sits beside the personal root is what `..` would have taken with it.
+    let neighbour = h.server.dir.path().join("neighbour.txt");
+    std::fs::write(&neighbour, b"not a library").unwrap();
+    for id in ["%2E%2E", "%2e%2e%2Fpersonal", ".", "a%2Fb", "a%5Cb"] {
+        let (status, _) = h
+            .call(
+                "DELETE",
+                &format!("/libraries/personal/{id}"),
+                &h.principal,
+                None,
+            )
+            .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{id} names no library");
+        assert!(neighbour.exists(), "{id} reached outside the personal root");
+        assert!(
+            h.server
+                .dir
+                .path()
+                .join("personal")
+                .join(&h.camille)
+                .exists(),
+            "{id} took a library with it"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_library_left_open_stops_answering_when_the_right_to_import_is_taken_away() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    let (status, _) = call_with(&h, "GET", "/series", &library, None).await;
+    assert_eq!(status, StatusCode::OK, "open, and read");
+
+    // The principal takes the right away while the session is still alive in the vault.
+    let profiles = Profiles::new(Arc::clone(&h.server.db));
+    profiles
+        .update(
+            &h.camille,
+            ProfilePatch {
+                name: None,
+                color: None,
+                restricted: None,
+                max_age: None,
+                rights: Some(Rights {
+                    import: false,
+                    edit: false,
+                    delete: false,
+                }),
+            },
+        )
+        .unwrap()
+        .unwrap();
+    let (status, _) = call_with(&h, "GET", "/series", &library, None).await;
+    assert_eq!(
+        status,
+        StatusCode::FORBIDDEN,
+        "the key is still in memory, and is not used"
+    );
+}
+
+#[tokio::test]
+async fn the_envelopes_are_readable_by_their_owner_alone() {
+    use std::os::unix::fs::PermissionsExt;
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let folder = h.server.dir.path().join("personal").join(&h.camille);
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    assert_eq!(mode(&folder.join("keys.leaf")), 0o600, "keys.leaf");
+    for inside in ["objects", "tmp"] {
+        assert_eq!(mode(&folder.join(inside)), 0o700, "{inside}");
+    }
 }
 
 fn camille_library(h: &Household) -> String {
@@ -1287,4 +1365,197 @@ async fn what_a_personal_library_calls_things_does_not_change_when_it_is_locked_
         .await;
     assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
     assert_eq!(first_entry_of(&h, &library).await, before);
+}
+
+/// Wrong passwords at the library, from each device of the profile in turn.
+async fn wrong_from(h: &Household, key: &str, times: usize) {
+    for _ in 0..times {
+        assert_eq!(h.unlock(key, "pas le bon").await, StatusCode::UNAUTHORIZED);
+    }
+}
+
+#[tokio::test]
+async fn the_devices_of_a_profile_share_the_tries_at_its_password() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    // Five from each of two devices: neither has reached ten, the library has.
+    wrong_from(&h, &h.liseuse, 5).await;
+    wrong_from(&h, &h.seconde, 5).await;
+    assert_eq!(
+        h.unlock(&h.seconde, PASSWORD).await,
+        StatusCode::TOO_MANY_REQUESTS,
+        "the right one is not tried while the library's brake holds"
+    );
+    assert_eq!(
+        h.unlock(&h.liseuse, PASSWORD).await,
+        StatusCode::TOO_MANY_REQUESTS
+    );
+}
+
+#[tokio::test]
+async fn changing_the_password_closes_the_library_on_the_other_devices_and_keeps_this_one() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    assert_eq!(h.unlock(&h.seconde, PASSWORD).await, StatusCode::NO_CONTENT);
+    assert_eq!(h.personal_state(&h.seconde).await.as_deref(), Some("open"));
+    let (status, _) = h
+        .call(
+            "PUT",
+            "/libraries/personal/password",
+            &h.liseuse,
+            Some(json!({"current": PASSWORD, "next": "un autre mot de passe"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(h.personal_state(&h.liseuse).await.as_deref(), Some("open"));
+    assert_eq!(
+        h.personal_state(&h.seconde).await.as_deref(),
+        Some("locked"),
+        "it opened with a password that is gone"
+    );
+    let camille = camille_library(&h);
+    assert_eq!(
+        h.call_in("/series", &h.seconde, &camille).await.0,
+        StatusCode::LOCKED
+    );
+    assert_eq!(
+        h.call_in("/series", &h.liseuse, &camille).await.0,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn recovering_the_library_closes_it_on_the_other_devices_and_keeps_this_one() {
+    let h = Household::new();
+    let key = h.make(&h.liseuse).await;
+    assert_eq!(h.unlock(&h.seconde, PASSWORD).await, StatusCode::NO_CONTENT);
+    let (status, said) = h
+        .call(
+            "POST",
+            "/libraries/personal/recover",
+            &h.liseuse,
+            Some(json!({"recoveryKey": key, "password": "le nouveau mot de passe"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert_eq!(h.personal_state(&h.liseuse).await.as_deref(), Some("open"));
+    assert_eq!(
+        h.personal_state(&h.seconde).await.as_deref(),
+        Some("locked")
+    );
+}
+
+#[tokio::test]
+async fn a_library_that_was_made_and_could_not_be_opened_still_gives_its_recovery_key() {
+    let h = Household::new();
+    // Something that is not a folder where the library's folder goes: the files cannot be opened,
+    // and the library is in the index all the same.
+    let root = h.server.dir.path().join("personal");
+    std::fs::create_dir_all(&root).unwrap();
+    std::fs::write(root.join(&h.camille), b"not a folder").unwrap();
+
+    let key = h.make(&h.liseuse).await;
+    assert_eq!(key.len(), 52 + 12);
+    assert_eq!(
+        h.personal_state(&h.liseuse).await.as_deref(),
+        Some("locked"),
+        "made, and not open"
+    );
+    let (status, _) = h
+        .call(
+            "POST",
+            "/libraries/personal",
+            &h.liseuse,
+            Some(json!({"password": PASSWORD, "color": "bleu"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT, "it exists, and says so");
+
+    std::fs::remove_file(root.join(&h.camille)).unwrap();
+    assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+    assert_eq!(h.personal_state(&h.liseuse).await.as_deref(), Some("open"));
+}
+
+#[tokio::test]
+async fn a_server_with_nowhere_to_keep_personal_libraries_makes_none() {
+    let mut h = Household::new();
+    h.state = AppState::new(Arc::clone(&h.server.db), common::keys())
+        .with_library(vec![h.server.library()], true);
+    let (status, _) = h
+        .call(
+            "POST",
+            "/libraries/personal",
+            &h.liseuse,
+            Some(json!({"password": PASSWORD, "color": "corail"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_IMPLEMENTED);
+    assert_eq!(
+        h.personal_state(&h.liseuse).await.as_deref(),
+        Some("absent"),
+        "nothing was made before it was refused"
+    );
+}
+
+async fn make_again(h: &Household, key: String) -> (StatusCode, Value) {
+    h.call(
+        "POST",
+        "/libraries/personal",
+        &key,
+        Some(json!({"password": PASSWORD, "color": "bleu"})),
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_profile_that_has_one_is_refused_before_any_seal_and_the_seals_are_bounded() {
+    use std::time::Duration;
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    // Every seal permit is taken: a call that had to seal would wait for one.
+    let all = h
+        .state
+        .sealing
+        .clone()
+        .acquire_many_owned(leaf_server::api::libraries::SEALS_AT_ONCE as u32)
+        .await
+        .unwrap();
+    let made = |key: String| make_again(&h, key);
+    let (status, _) = tokio::time::timeout(Duration::from_secs(5), made(h.liseuse.clone()))
+        .await
+        .expect("refused without waiting for a seal");
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), made(h.principal.clone()))
+            .await
+            .is_err(),
+        "one that has to seal waits its turn"
+    );
+    drop(all);
+    assert_eq!(made(h.principal.clone()).await.0, StatusCode::CREATED);
+}
+
+#[tokio::test]
+async fn a_server_with_no_memory_for_the_pages_does_not_open_a_personal_library() {
+    use leaf_server::api::scope::{CacheParent, Runtimes};
+    let mut h = Household::new();
+    let nowhere = h.server.dir.path().join("no-shm");
+    h.state.runtimes = Arc::new(Runtimes::with_cache(CacheParent::at(
+        nowhere.clone(),
+        false,
+    )));
+    h.make(&h.liseuse).await;
+    assert_eq!(
+        h.unlock(&h.liseuse, PASSWORD).await,
+        StatusCode::SERVICE_UNAVAILABLE
+    );
+    assert_eq!(
+        h.personal_state(&h.liseuse).await.as_deref(),
+        Some("locked")
+    );
+    // Said by the operator, it opens.
+    h.state.runtimes = Arc::new(Runtimes::with_cache(CacheParent::at(nowhere, true)));
+    assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
 }

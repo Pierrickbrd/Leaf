@@ -35,7 +35,6 @@ use super::profile::read_without_echo;
 use super::{become_owner, Settings};
 use crate::config::Config;
 use crate::crypto::keys::{Envelope, Kind, MasterKey, RecoveryKey, Secret, DEFAULT_ARGON};
-use crate::crypto::objects::Store;
 use crate::store::personal::{Libraries, Phase, COMMON};
 use crate::store::Db;
 
@@ -182,7 +181,7 @@ pub fn seal_files(master: &MasterKey, library: &Path, sealed: &Path) -> Result<S
              {free} : rien n'a été écrit."
         );
     }
-    let store = Store::open(sealed, master)?;
+    let store = super::open_store(sealed, master)?;
     let mut done = Sealed {
         files: 0,
         bytes: 0,

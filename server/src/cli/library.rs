@@ -136,7 +136,7 @@ pub fn export_personal(
             .ok_or_else(|| anyhow!("ce n'est ni le mot de passe ni la clé de secours."))?
         }
     };
-    let store = Store::open(&personal_root.join(profile), &master)?;
+    let store = super::open_store(&personal_root.join(profile), &master)?;
 
     // Written beside, renamed at the end: a failure leaves no folder that looks like an export.
     let partial = partial_name(dest);
