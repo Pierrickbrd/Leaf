@@ -202,8 +202,6 @@ private:
     void tookProgress(const Server::Answer &answer);
     /// The same answer read a second time, into a list that already exists.
     void tookProgressAgain(const Server::Answer &answer);
-    /// The states of one answer, by the entry they belong to.
-    static QHash<QString, Api::Progress> statesIn(const Server::Answer &answer);
     void tookArcs(const Server::Answer &answer);
     /// Draws the list once the states and the separators it waits for have answered.
     void settle();

@@ -269,6 +269,20 @@ QList<Line> woven(const QList<Line> &files, const QList<Api::Arc> &arcs)
     return all;
 }
 
+/// The states of one answer, by the entry they belong to.
+QHash<QString, Api::Progress> statesIn(const Server::Answer &answer)
+{
+    QHash<QString, Api::Progress> where;
+    for (const QJsonValue &one : answer.body.array()) {
+        if (!one.isObject())
+            continue;
+        const Api::Read<Api::Progress> read = Api::progress(one.toObject());
+        if (read.ok())
+            where.insert(read.value->entryId, *read.value);
+    }
+    return where;
+}
+
 } // namespace
 
 Entries *Entries::create(QQmlEngine *engine, QJSEngine *)
@@ -561,19 +575,6 @@ void Entries::settle()
     m_loading = false;
     m_all = woven(m_files, m_arcs);
     rebuild();
-}
-
-QHash<QString, Api::Progress> Entries::statesIn(const Server::Answer &answer)
-{
-    QHash<QString, Api::Progress> where;
-    for (const QJsonValue &one : answer.body.array()) {
-        if (!one.isObject())
-            continue;
-        const Api::Read<Api::Progress> read = Api::progress(one.toObject());
-        if (read.ok())
-            where.insert(read.value->entryId, *read.value);
-    }
-    return where;
 }
 
 QVariantMap Entries::describe(const QString &entryId) const

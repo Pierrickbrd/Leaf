@@ -47,21 +47,6 @@ QString Erasure::eraseLabel() const
     return Words::eraseButton();
 }
 
-const Api::Entry *Erasure::theEntry() const
-{
-    const auto found = std::ranges::find(m_files, m_entryId, &Api::Entry::id);
-    return found == m_files.cend() ? nullptr : std::to_address(found);
-}
-
-QVariantMap Erasure::said() const
-{
-    if (m_many)
-        return saidOfMany();
-    if (!m_one.has_value())
-        return {};
-    return whole() ? saidOfEdition() : saidOfFile();
-}
-
 namespace {
 
 /// What a list of files is: all volumes, all chapters, or a mixture — see `Words::entriesOf`.
@@ -77,47 +62,74 @@ Words::Entries kindOf(const QList<Api::Entry> &files, const QString &without = {
     return Words::entriesOf(volumes, chapters);
 }
 
-} // namespace
+/// An edition read out of an answer, or nothing and the reason in `trouble`.
+std::optional<Api::Series> seriesIn(const Server::Answer &answer, QString &trouble)
+{
+    if (!answer.went()) {
+        trouble = answer.trouble;
+        return std::nullopt;
+    }
+    if (!answer.body.isObject()) {
+        trouble = Words::unreadableAnswer();
+        return std::nullopt;
+    }
+    const Api::Read<Api::Series> read = Api::series(answer.body.object());
+    if (!read.ok()) {
+        trouble = read.trouble;
+        return std::nullopt;
+    }
+    return read.value;
+}
 
-QVariantMap Erasure::saidOfEdition() const
+/// The file this is about, and nothing when the list does not hold it.
+const Api::Entry *theEntry(const QList<Api::Entry> &files, const QString &entryId)
+{
+    const auto found = std::ranges::find(files, entryId, &Api::Entry::id);
+    return found == files.cend() ? nullptr : std::to_address(found);
+}
+
+/// The two shapes of the same question, kept apart: a whole edition and one file of it say
+/// different things, and one function saying both was one nobody could read.
+QVariantMap saidOfEdition(const Api::Series &one, const QList<Api::Entry> &files,
+                          const QList<Api::Series> &siblings, const QString &seriesId)
 {
     QVariantMap lines;
-    const QString name = m_one->edition.value_or(m_one->work);
     qint64 bytes = 0;
-    for (const Api::Entry &one : m_files)
-        bytes += one.size;
-    lines.insert(u"question"_s, Words::eraseSeriesQuestion(m_one->name));
+    for (const Api::Entry &file : files)
+        bytes += file.size;
+    lines.insert(u"question"_s, Words::eraseSeriesQuestion(one.name));
     lines.insert(u"what"_s,
-                 Words::whatAWholeEditionTakes(int(m_files.size()), bytes,
-                                               m_one->holding.readEntries,
-                                               m_one->holding.partRead > 0,
-                                               m_one->holding.readEntries + 1,
-                                               Words::nounOf(kindOf(m_files), m_one->medium)));
+                 Words::whatAWholeEditionTakes(int(files.size()), bytes, one.holding.readEntries,
+                                               one.holding.partRead > 0,
+                                               one.holding.readEntries + 1,
+                                               Words::nounOf(kindOf(files), one.medium)));
     lines.insert(u"warning"_s, Words::noTrash(true));
     lines.insert(u"confirm"_s, Words::typeToConfirm(Words::eraseButton()));
 
     // Named only when there is one. « Supprimer Elfes » is ambiguous the day two editions
     // carry that name, and that is exactly the day nobody may be wrong.
-    if (const auto other = std::ranges::find_if(m_siblings,
-                                                [this](const Api::Series &one) {
-                                                    return one.id != m_seriesId;
+    if (const auto other = std::ranges::find_if(siblings,
+                                                [&seriesId](const Api::Series &sibling) {
+                                                    return sibling.id != seriesId;
                                                 });
-        other != m_siblings.cend()) {
+        other != siblings.cend()) {
         lines.insert(u"untouched"_s,
                      Words::otherEditionUntouched(other->edition.value_or(other->work)));
     }
     return lines;
 }
 
-QVariantMap Erasure::saidOfFile() const
+QVariantMap saidOfFile(const Api::Series &edition, const QList<Api::Entry> &files,
+                       const QString &entryId)
 {
     QVariantMap lines;
-    const Api::Entry *one = theEntry();
+    const Api::Entry *one = theEntry(files, entryId);
     if (one == nullptr)
         return lines;
 
     const double number = one->number.value_or(0);
-    lines.insert(u"question"_s, Words::eraseEntryQuestion(number, Words::nounOf(one->kind, m_one->medium)));
+    lines.insert(u"question"_s,
+                 Words::eraseEntryQuestion(number, Words::nounOf(one->kind, edition.medium)));
     lines.insert(u"what"_s,
                  Words::whatGoes(one->title.value_or(QString()), one->pageCount, one->size));
     lines.insert(u"file"_s, Words::whichFile(one->file));
@@ -129,8 +141,8 @@ QVariantMap Erasure::saidOfFile() const
     bool below = false;
     bool above = false;
     std::optional<double> nextHeld;
-    for (const Api::Entry &file : m_files) {
-        if (file.id == m_entryId || !file.number.has_value())
+    for (const Api::Entry &file : files) {
+        if (file.id == entryId || !file.number.has_value())
             continue;
         below = below || *file.number < number;
         if (*file.number > number) {
@@ -140,10 +152,49 @@ QVariantMap Erasure::saidOfFile() const
         }
     }
     lines.insert(u"leaves"_s,
-                 Words::whatWouldRemain(int(m_files.size()) - 1, m_one->medium, number,
-                                        below && above, nextHeld,
-                                        kindOf(m_files, m_entryId)));
+                 Words::whatWouldRemain(int(files.size()) - 1, edition.medium, number,
+                                        below && above, nextHeld, kindOf(files, entryId)));
     return lines;
+}
+
+/// A selection: what it holds and what that weighs. Only an edition is waited for, so the
+/// noun of a shelf's question is a series, and of an edition's the kind of its files.
+QVariantMap saidOfMany(const QList<ErasureTarget> &targets, bool editions, Words::Entries kind,
+                       const std::optional<Api::Series> &edition)
+{
+    QVariantMap lines;
+    if (targets.isEmpty())
+        return lines;
+    int files = 0;
+    qint64 bytes = 0;
+    for (const auto &one : targets) {
+        files += one.files;
+        bytes += one.bytes;
+    }
+    const auto count = int(targets.size());
+    if (editions) {
+        lines.insert(u"question"_s, Words::eraseSeveralSeriesQuestion(count));
+    } else {
+        const std::optional<Api::Medium> medium = edition ? edition->medium : std::nullopt;
+        lines.insert(u"question"_s,
+                     Words::eraseSeveralEntriesQuestion(count, Words::nounOf(kind, medium)));
+    }
+    lines.insert(u"what"_s, Words::whatSeveralTake(files, bytes));
+    lines.insert(u"warning"_s, Words::noTrash(true));
+    lines.insert(u"confirm"_s, Words::typeToConfirm(Words::eraseButton()));
+    return lines;
+}
+
+} // namespace
+
+QVariantMap Erasure::said() const
+{
+    if (m_many)
+        return saidOfMany(m_targets, m_seriesId.isEmpty(), m_kind, m_one);
+    if (!m_one.has_value())
+        return {};
+    return whole() ? saidOfEdition(*m_one, m_files, m_siblings, m_seriesId)
+                   : saidOfFile(*m_one, m_files, m_entryId);
 }
 
 bool Erasure::ready() const
@@ -154,7 +205,7 @@ bool Erasure::ready() const
     if (loading() || m_going || !m_one.has_value())
         return false;
     if (!whole())
-        return theEntry() != nullptr;
+        return theEntry(m_files, m_entryId) != nullptr;
     // The word, typed. The only protection that works against a gesture made by reflex, and
     // it is compared as it was written. It is « Supprimer » and not the edition's name: a
     // name of forty characters is typed once and then pasted, which protects nothing.
@@ -211,8 +262,18 @@ void Erasure::ask(const QString &seriesId)
     });
     m_server->get(u"/series/"_s + seriesId + u"/entries"_s, this,
                   [this, mine](const Server::Answer &answer) {
-        if (mine == m_generation)
-            tookEntries(answer);
+        if (mine != m_generation)
+            return;
+        --m_pending;
+        if (!answer.went() || !answer.body.isArray()) {
+            m_trouble = answer.went() ? Words::unreadableAnswer() : answer.trouble;
+        } else {
+            for (const QJsonValue &one : answer.body.array()) {
+                if (const Api::Read<Api::Entry> read = Api::entry(one.toObject()); read.ok())
+                    m_files.append(*read.value);
+            }
+        }
+        emit changed();
     });
 }
 
@@ -241,7 +302,7 @@ void Erasure::aboutMany(const QStringList &ids, const QString &seriesId)
         m_pending = 2;
         m_server->get(u"/series/"_s + seriesId, this, [this, mine](const Server::Answer &answer) {
             if (mine == m_generation)
-                tookManyEdition(answer);
+                tookManySeries(answer, QString());
         });
         m_server->get(u"/series/"_s + seriesId + u"/entries"_s, this,
                       [this, mine, ids](const Server::Answer &answer) {
@@ -255,31 +316,12 @@ void Erasure::aboutMany(const QStringList &ids, const QString &seriesId)
 void Erasure::tookManySeries(const Server::Answer &answer, const QString &id)
 {
     --m_pending;
-    const Api::Read<Api::Series> read = answer.went() && answer.body.isObject()
-                                            ? Api::series(answer.body.object())
-                                            : Api::Read<Api::Series>{};
-    if (!read.ok()) {
-        m_trouble = answer.went() ? (answer.body.isObject() ? read.trouble : Words::unreadableAnswer())
-                                  : answer.trouble;
-    } else {
+    if (const auto read = seriesIn(answer, m_trouble); read && id.isEmpty()) {
+        m_one = read;
+    } else if (read) {
         // The files an edition holds are its entries; its chapters are inside them, and
         // counting them too said 270 files for thirty volumes (seen on the real shelf).
-        m_targets.append({id, QString(), read.value->counts.entries, 0});
-    }
-    emit changed();
-}
-
-void Erasure::tookManyEdition(const Server::Answer &answer)
-{
-    --m_pending;
-    const Api::Read<Api::Series> read = answer.went() && answer.body.isObject()
-                                            ? Api::series(answer.body.object())
-                                            : Api::Read<Api::Series>{};
-    if (!read.ok()) {
-        m_trouble = answer.went() ? (answer.body.isObject() ? read.trouble : Words::unreadableAnswer())
-                                  : answer.trouble;
-    } else {
-        m_one = read.value;
+        m_targets.append({id, QString(), read->counts.entries, 0});
     }
     emit changed();
 }
@@ -309,46 +351,13 @@ void Erasure::tookManyEntries(const Server::Answer &answer, const QStringList &i
     emit changed();
 }
 
-QVariantMap Erasure::saidOfMany() const
-{
-    QVariantMap lines;
-    if (m_targets.isEmpty())
-        return lines;
-    int files = 0;
-    qint64 bytes = 0;
-    for (const Target &one : m_targets) {
-        files += one.files;
-        bytes += one.bytes;
-    }
-    // Only an edition is waited for: the noun of a series' question is a series.
-    const bool editions = m_seriesId.isEmpty();
-    lines.insert(u"question"_s,
-                 editions ? Words::eraseSeveralSeriesQuestion(int(m_targets.size()))
-                          : Words::eraseSeveralEntriesQuestion(
-                                int(m_targets.size()),
-                                Words::nounOf(m_kind, m_one ? m_one->medium : std::nullopt)));
-    lines.insert(u"what"_s, Words::whatSeveralTake(files, bytes));
-    lines.insert(u"warning"_s, Words::noTrash(true));
-    lines.insert(u"confirm"_s, Words::typeToConfirm(Words::eraseButton()));
-    return lines;
-}
-
 void Erasure::tookSeries(const Server::Answer &answer)
 {
     --m_pending;
-    if (!answer.went() || !answer.body.isObject()) {
-        m_trouble = answer.went() ? Words::unreadableAnswer() : answer.trouble;
-        emit changed();
-        return;
-    }
-    const Api::Read<Api::Series> read = Api::series(answer.body.object());
-    if (!read.ok()) {
-        m_trouble = read.trouble;
-        emit changed();
-        return;
-    }
-    m_one = read.value;
+    m_one = seriesIn(answer, m_trouble);
     emit changed();
+    if (!m_one)
+        return;
 
     // The other editions of the same *work*, which is a question that cannot be asked before
     // this answer: the work is what the two editions share and the series is what tells them
@@ -362,36 +371,17 @@ void Erasure::tookSeries(const Server::Answer &answer)
     query.addQueryItem(u"work"_s, m_one->workId);
     query.addQueryItem(u"size"_s, QString::fromUtf8(Everything));
     m_server->get(u"/series"_s, query, this, [this, mine](const Server::Answer &siblings) {
-        if (mine == m_generation)
-            tookSiblings(siblings);
-    });
-}
-
-void Erasure::tookEntries(const Server::Answer &answer)
-{
-    --m_pending;
-    if (!answer.went() || !answer.body.isArray()) {
-        m_trouble = answer.went() ? Words::unreadableAnswer() : answer.trouble;
+        if (mine != m_generation)
+            return;
+        --m_pending;
+        // A refusal here costs one sentence and not the confirmation: what it names is what is
+        // *not* being deleted, and its absence hides nothing about what is.
+        if (siblings.went() && siblings.body.isObject()) {
+            if (const Api::Read<Api::Page> read = Api::page(siblings.body.object()); read.ok())
+                m_siblings = read.value->items;
+        }
         emit changed();
-        return;
-    }
-    for (const QJsonValue &one : answer.body.array()) {
-        if (const Api::Read<Api::Entry> read = Api::entry(one.toObject()); read.ok())
-            m_files.append(*read.value);
-    }
-    emit changed();
-}
-
-void Erasure::tookSiblings(const Server::Answer &answer)
-{
-    --m_pending;
-    // A refusal here costs one sentence and not the confirmation: what it names is what is
-    // *not* being deleted, and its absence hides nothing about what is.
-    if (answer.went() && answer.body.isObject()) {
-        if (const Api::Read<Api::Page> read = Api::page(answer.body.object()); read.ok())
-            m_siblings = read.value->items;
-    }
-    emit changed();
+    });
 }
 
 void Erasure::typed(const QString &what)
@@ -409,43 +399,34 @@ void Erasure::go()
     if (!ready())
         return;
 
+    m_going = true;
+    m_trouble.clear();
+    const int mine = m_generation;
+
     if (m_many) {
-        goMany();
+        m_refused.clear();
+        m_answers = int(m_targets.size());
+        emit changed();
+        // A copy: the answers remove from the list as they come.
+        const QList<Target> all = m_targets;
+        for (const Target &one : all) {
+            const QString path = one.entry.isEmpty() ? u"/series/"_s + one.series
+                                                     : u"/entries/"_s + one.entry;
+            m_server->remove(path, this, [this, mine, one](const Server::Answer &answer) {
+                if (mine == m_generation)
+                    tookManyErasure(answer, one.series, one.entry);
+            });
+        }
         return;
     }
 
-    m_going = true;
-    m_trouble.clear();
     emit changed();
-
-    const int mine = m_generation;
     const QString path = whole() ? u"/series/"_s + m_seriesId
                                  : u"/entries/"_s + m_entryId;
     m_server->remove(path, this, [this, mine](const Server::Answer &answer) {
         if (mine == m_generation)
             tookErasure(answer);
     });
-}
-
-void Erasure::goMany()
-{
-    m_going = true;
-    m_trouble.clear();
-    m_refused.clear();
-    m_answers = int(m_targets.size());
-    emit changed();
-
-    const int mine = m_generation;
-    // A copy: the answers remove from the list as they come.
-    const QList<Target> all = m_targets;
-    for (const Target &one : all) {
-        const QString path = one.entry.isEmpty() ? u"/series/"_s + one.series
-                                                 : u"/entries/"_s + one.entry;
-        m_server->remove(path, this, [this, mine, one](const Server::Answer &answer) {
-            if (mine == m_generation)
-                tookManyErasure(answer, one.series, one.entry);
-        });
-    }
 }
 
 void Erasure::tookManyErasure(const Server::Answer &answer, const QString &series,
@@ -468,7 +449,7 @@ void Erasure::tookManyErasure(const Server::Answer &answer, const QString &serie
     // What went is forgotten now, so that a second « Supprimer » after a refusal asks only
     // about what is still there — and is said to the shelf with the rest, below.
     if (trouble.isEmpty() && gone.ok() && gone.value->refused.isEmpty()) {
-        m_targets.removeIf([&](const Target &one) {
+        m_targets.removeIf([&series, &entry](const Target &one) {
             return one.series == series && one.entry == entry;
         });
         m_toSay.append({series, entry});

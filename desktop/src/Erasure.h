@@ -28,6 +28,15 @@
 #include <QString>
 #include <QVariantMap>
 
+/// A selection asked about: what each of its members is and what it weighs, kept per
+/// member so that what is left after a refusal is said again by what is left.
+struct ErasureTarget {
+    QString series;
+    QString entry;
+    int files = 0;
+    qint64 bytes = 0;
+};
+
 class Erasure : public QObject
 {
     Q_OBJECT
@@ -112,22 +121,10 @@ private:
     void begin(const QString &seriesId);
     void ask(const QString &seriesId);
     void tookManySeries(const Server::Answer &answer, const QString &id);
-    void tookManyEdition(const Server::Answer &answer);
     void tookManyEntries(const Server::Answer &answer, const QStringList &ids);
-    void goMany();
     void tookManyErasure(const Server::Answer &answer, const QString &series, const QString &entry);
-    QVariantMap saidOfMany() const;
     void tookSeries(const Server::Answer &answer);
-    void tookEntries(const Server::Answer &answer);
-    void tookSiblings(const Server::Answer &answer);
     void tookErasure(const Server::Answer &answer);
-    /// The file this is about, and nothing when the list does not hold it.
-    const Api::Entry *theEntry() const;
-    /// The two shapes of the same question, kept apart: a whole edition and one file of it
-    /// say different things, and one function saying both was one nobody could read.
-    QVariantMap saidOfEdition() const;
-    QVariantMap saidOfFile() const;
-
     Server *m_server;
     QString m_seriesId;
     QString m_entryId;
@@ -144,14 +141,7 @@ private:
         QString entry;
     };
     QList<Gone> m_toSay;
-    /// A selection asked about: what each of its members is and what it weighs, kept per
-    /// member so that what is left after a refusal is said again by what is left.
-    struct Target {
-        QString series;
-        QString entry;
-        int files = 0;
-        qint64 bytes = 0;
-    };
+    using Target = ErasureTarget;
     bool m_many = false;
     QList<Target> m_targets;
     /// What the picked files are called, for the noun of the question.
