@@ -248,6 +248,15 @@ The client command asks for nothing: the client opens on its own screen, from wh
 linked to a library, and opens `leaf://` links. `--address` and `--key-file` still write
 `~/.config/Leaf/leaf.conf` (mode `0600`) for the scripts that pass them.
 
+**On Windows**, the client alone is an installer, `Leaf-<version>-windows-x64.exe`, built by
+CI and attached to the run. It installs for the current user, without administrator rights,
+registers `leaf://` links, and keeps its settings in `%LOCALAPPDATA%\Leaf\leaf.conf`, which
+is refused when the file's access list names any account but yours, the system and the
+administrators — the Windows form of the mode `0600` above. The installer is not signed:
+Windows SmartScreen warns on the first run (« Informations complémentaires », then « Exécuter
+quand même »). The server is Linux's alone. Notifications are the icon of the notification
+area, and the light or dark theme follows the one Windows has chosen.
+
 **A client and a server on one machine link themselves**, with no code, in whichever order
 they are installed: `all`, `client` where the server already is, or `server` (and `update
 server`) where the client already is. The installer knows what it installed by what it
