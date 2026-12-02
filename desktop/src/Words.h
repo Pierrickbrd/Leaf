@@ -600,6 +600,22 @@ QString eraseEntryQuestion(double number, Noun noun = Noun::Volume);
 /// « Supprimer Elfes ? » reads as a sentence about elves.
 QString eraseSeriesQuestion(const QString &name);
 
+/// « Supprimer 3 séries ? » — the question of a selection of editions, with its count in it
+/// because a selection is the one place a deletion is asked about what nobody has read twice.
+QString eraseSeveralSeriesQuestion(int count);
+
+/// « Supprimer 3 tomes ? » — the same for the files of one edition, in the noun they are
+/// called by (`nounOf`), so that twenty chapters are not asked about as twenty volumes.
+QString eraseSeveralEntriesQuestion(int count, Noun noun);
+
+/// « 61 fichiers, 1,4 Gio. » — what a selection takes, the weight left out when it is not
+/// known: a selection of editions is read from their counts, and a size nobody asked the
+/// server for is not guessed.
+QString whatSeveralTake(int files, qint64 bytes);
+
+/// « Supprimer… » — the bar's button, ending in dots like « Exporter… » because it asks again.
+QString eraseSelection();
+
 /// « La Dryade — 54 pages, 48,0 Mio » — what goes, and what it weighs. The title stands alone
 /// when a volume has none, rather than a dash leading nowhere.
 QString whatGoes(const QString &title, int pages, qint64 bytes);

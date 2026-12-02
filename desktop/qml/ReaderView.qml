@@ -1211,6 +1211,18 @@ FocusScope {
         color: view.backdrop
     }
 
+    // Where the first page will be, while the volume gives it. Not in a webtoon: its strip is
+    // its own page and says its own wait.
+    ReaderSkeleton {
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.margins: view.margin
+        width: view.width - 2 * view.margin
+        backdrop: view.backdrop
+        loading: Reader.loading && !Reader.webtoon && Reader.trouble.length === 0
+    }
+
     // The pages, centred, alone or in a pair. In a pair the page read first is on the side
     // reading starts from — the right in a manga — so the row is mirrored rather than its
     // pages swapped, and a pair always meets at the spine.

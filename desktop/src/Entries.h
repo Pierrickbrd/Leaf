@@ -75,6 +75,11 @@ class Entries final : public QAbstractListModel
     /// Counted off the whole list and not the shown one, because a search narrows what is
     /// drawn here and has no business moving a mark on another block.
     Q_PROPERTY(double reading READ reading NOTIFY changed)
+    /// The identifier of the entry the reader stands in, empty when none is open. Beside
+    /// `reading` and not instead of it: a webtoon's chapters carry no number, so the number
+    /// cannot say which line is the one being read — a list washed none of its two open
+    /// chapters for that reason.
+    Q_PROPERTY(QString readingEntry READ readingEntry NOTIFY changed)
 
 public:
     /// What a line shows. `State` and not three booleans: a line draws one mark, and three
@@ -146,6 +151,7 @@ public:
     QString pointedAt() const { return m_id; }
     bool narrowedToNothing() const { return m_shown.isEmpty() && !m_query.isEmpty(); }
     double reading() const;
+    QString readingEntry() const;
 
     /// Points the list at an edition, with the gaps the page already knows about and how many
     /// arcs it declares. Keeps what it holds until the answer arrives, like everything else on

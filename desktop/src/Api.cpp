@@ -856,17 +856,18 @@ LibraryKind libraryKind(const QString &word)
 
 LibraryState libraryState(const QString &word)
 {
+    using enum LibraryState;
     if (word == u"open"_s)
-        return LibraryState::Open;
+        return Open;
     if (word == u"locked"_s)
-        return LibraryState::Locked;
+        return Locked;
     if (word == u"opening"_s)
-        return LibraryState::Opening;
+        return Opening;
     if (word == u"absent"_s)
-        return LibraryState::Absent;
+        return Absent;
     if (word == u"suspended"_s)
-        return LibraryState::Suspended;
-    return LibraryState::Other;
+        return Suspended;
+    return Other;
 }
 
 Read<Library> library(const QJsonObject &from)

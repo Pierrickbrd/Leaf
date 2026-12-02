@@ -302,6 +302,106 @@ private slots:
         QVERIFY(m_asking->trouble().contains(u"Elfes - Tome 23.cbz"_s));
     }
 
+    /// A selection of editions is one question, with its count in it and the word to be typed:
+    /// twenty editions at one click is the gesture that needs the most standing in front of it.
+    void several_editions_are_one_question_and_each_goes_by_its_own_route()
+    {
+        // Three files, with forty chapters inside them: the chapters are not files, and a
+        // count that added them said 270 files for thirty volumes on the real shelf.
+        m_pretend->answerFor = [](const QByteArray &request) {
+            if (request.startsWith("DELETE "))
+                return answering(QByteArrayLiteral(R"({"files":1,"bytes":48000000})"));
+            QJsonObject one = anEdition(u"albums"_s, u"Albums"_s, 3);
+            one.insert(u"chapterCount"_s, 40);
+            return answering(compact(one));
+        };
+        m_asking->aboutMany({u"albums"_s, u"integrale"_s});
+        settle();
+
+        QVERIFY(m_asking->asking());
+        const QVariantMap said = m_asking->said();
+        QCOMPARE(said.value(u"question"_s).toString(), u"Supprimer 2 séries\u00A0?"_s);
+        // Counted from what each edition holds: three files each, nothing asked for a weight.
+        QCOMPARE(said.value(u"what"_s).toString(), u"6 fichiers."_s);
+        QCOMPARE(said.value(u"confirm"_s).toString(),
+                 u"Tapez «\u00A0Supprimer\u00A0» pour confirmer"_s);
+
+        // Not before the word is typed, and not by calling it.
+        QVERIFY(!m_asking->ready());
+        m_pretend->heard.clear();
+        m_asking->go();
+        QVERIFY(!m_pretend->heard.contains("DELETE"));
+
+        m_asking->typed(u"Supprimer"_s);
+        QVERIFY(m_asking->ready());
+        QSignalSpy gone(m_asking, &Erasure::erased);
+        m_asking->go();
+        QTRY_COMPARE_WITH_TIMEOUT(gone.size(), 2, 3000);
+
+        QVERIFY(m_pretend->heard.contains("DELETE /series/albums "));
+        QVERIFY(m_pretend->heard.contains("DELETE /series/integrale "));
+        QVERIFY(!m_asking->asking());
+    }
+
+    /// The files of one edition are weighed from its list, and called by their own noun.
+    void several_files_say_what_they_weigh_and_go_one_by_one()
+    {
+        m_asking->aboutMany({u"v22"_s, u"v24"_s}, u"albums"_s);
+        settle();
+
+        const QVariantMap said = m_asking->said();
+        QCOMPARE(said.value(u"question"_s).toString(), u"Supprimer 2 albums\u00A0?"_s);
+        QCOMPARE(said.value(u"what"_s).toString(), u"2 fichiers, 91,6 Mio."_s);
+
+        m_asking->typed(u"Supprimer"_s);
+        QSignalSpy gone(m_asking, &Erasure::erased);
+        m_asking->go();
+        QTRY_COMPARE_WITH_TIMEOUT(gone.size(), 2, 3000);
+
+        QVERIFY(m_pretend->heard.contains("DELETE /entries/v22 "));
+        QVERIFY(m_pretend->heard.contains("DELETE /entries/v24 "));
+        // The one that was not picked is untouched.
+        QVERIFY(!m_pretend->heard.contains("DELETE /entries/v23 "));
+        QCOMPARE(gone.at(0).at(0).toString(), u"albums"_s);
+    }
+
+    /// A refusal on one leaves the question up about what is still there, and the others go.
+    void a_file_that_would_not_go_stays_in_the_question_the_others_leave()
+    {
+        m_pretend->answerFor = [](const QByteArray &request) {
+            if (request.startsWith("DELETE /entries/v23 "))
+                return answering(QByteArrayLiteral(
+                    R"({"files":0,"bytes":0,"refused":["Elfes - Tome 23.cbz"]})"));
+            if (request.startsWith("DELETE "))
+                return answering(QByteArrayLiteral(R"({"files":1,"bytes":48000000})"));
+            if (request.contains("/entries "))
+                return answering(compact(QJsonArray{aVolume(22, u"A"_s), aVolume(23, u"B"_s)}));
+            return answering(compact(anEdition(u"albums"_s, u"Albums"_s, 2)));
+        };
+        m_asking->aboutMany({u"v22"_s, u"v23"_s}, u"albums"_s);
+        settle();
+        m_asking->typed(u"Supprimer"_s);
+        QSignalSpy gone(m_asking, &Erasure::erased);
+        m_asking->go();
+        QTRY_COMPARE_WITH_TIMEOUT(gone.size(), 1, 3000);
+
+        QCOMPARE(gone.first().at(1).toString(), u"v22"_s);
+        QVERIFY(m_asking->asking());
+        QVERIFY(m_asking->trouble().contains(u"Elfes - Tome 23.cbz"_s));
+        // What is asked about now is the one that stayed.
+        QCOMPARE(m_asking->said().value(u"question"_s).toString(), u"Supprimer 1 album\u00A0?"_s);
+    }
+
+    /// A pick of nothing is not asked about.
+    void a_pick_of_nothing_leaves_nothing_to_confirm()
+    {
+        m_asking->aboutMany({}, QString());
+
+        QVERIFY(m_asking->asking());
+        QVERIFY(!m_asking->ready());
+        QVERIFY(!m_asking->trouble().isEmpty());
+    }
+
     /// A refusal of the edition costs the question: nothing is deleted from a screen that
     /// could not say what it was about to delete.
     void a_refusal_leaves_nothing_to_confirm()

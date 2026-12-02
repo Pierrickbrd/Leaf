@@ -20,6 +20,7 @@
 
 #include "Api.h"
 #include "Server.h"
+#include "Words.h"
 
 #include <QObject>
 #include <optional>
@@ -81,6 +82,11 @@ public:
     Q_INVOKABLE void aboutEntry(const QString &entryId, const QString &seriesId);
     /// Asks about a whole edition.
     Q_INVOKABLE void aboutSeries(const QString &seriesId);
+    /// Asks about everything a selection holds, in one question: the editions of a shelf when
+    /// `seriesId` is empty, or the files of that one edition when it is not. Always asks for
+    /// the word to be typed — twenty files at one click is exactly the gesture the bar was
+    /// kept from for as long as it had no confirmation to stand behind.
+    Q_INVOKABLE void aboutMany(const QStringList &ids, const QString &seriesId = QString());
     /// What has been typed into the field, when one is asked for.
     Q_INVOKABLE void typed(const QString &what);
     /// Does it. Refuses to be called twice, and refuses while `ready` is false — a button
@@ -102,7 +108,15 @@ signals:
     void erased(const QString &seriesId, const QString &entryId);
 
 private:
+    /// Forgets the last question and opens the next one, answered or not yet.
+    void begin(const QString &seriesId);
     void ask(const QString &seriesId);
+    void tookManySeries(const Server::Answer &answer, const QString &id);
+    void tookManyEdition(const Server::Answer &answer);
+    void tookManyEntries(const Server::Answer &answer, const QStringList &ids);
+    void goMany();
+    void tookManyErasure(const Server::Answer &answer, const QString &series, const QString &entry);
+    QVariantMap saidOfMany() const;
     void tookSeries(const Server::Answer &answer);
     void tookEntries(const Server::Answer &answer);
     void tookSiblings(const Server::Answer &answer);
@@ -129,7 +143,21 @@ private:
         QString series;
         QString entry;
     };
-    std::optional<Gone> m_toSay;
+    QList<Gone> m_toSay;
+    /// A selection asked about: what each of its members is and what it weighs, kept per
+    /// member so that what is left after a refusal is said again by what is left.
+    struct Target {
+        QString series;
+        QString entry;
+        int files = 0;
+        qint64 bytes = 0;
+    };
+    bool m_many = false;
+    QList<Target> m_targets;
+    /// What the picked files are called, for the noun of the question.
+    Words::Entries m_kind = Words::Entries::Volumes;
+    QStringList m_refused;
+    int m_answers = 0;
     bool m_going = false;
     int m_pending = 0;
     int m_generation = 0;

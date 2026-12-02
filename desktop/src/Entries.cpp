@@ -297,6 +297,16 @@ int Entries::rowCount(const QModelIndex &parent) const
     return parent.isValid() ? 0 : int(m_shown.size());
 }
 
+QString Entries::readingEntry() const
+{
+    // The same rule as `reading`, over every file — numbered or not.
+    for (const Line &line : m_files) {
+        if (line.read.has_value() && !line.read->finished)
+            return line.file.id;
+    }
+    return {};
+}
+
 double Entries::reading() const
 {
     // A record exists only for a file somebody opened, so an unfinished record *is* the

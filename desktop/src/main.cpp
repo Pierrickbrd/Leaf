@@ -31,6 +31,17 @@ int main(int argc, char *argv[])
     const bool checkStartup = argc == 2
         && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--check-startup");
 
+    // Qt draws at the exact fractional scale the compositor announces (1.3333 on a laptop
+    // screen) and GNOME stretches that buffer onto the monitor. On a 2560×1507 window the
+    // sampling phase then differs from one line of text to the next, and the whole line loses
+    // the top row of its ink — the bar of a T, the dot of an i, on the tabs and on every volume
+    // title. The same window drawn at scale 2 and reduced by the compositor shows nothing of
+    // it, under XWayland and under Wayland alike. So Qt is not told about fractional scales:
+    // it draws at the next whole one and the compositor reduces, at the price of a slightly
+    // softer text and 2.25 times the pixels. Left alone when the caller has set it.
+    if (!qEnvironmentVariableIsSet("QT_WAYLAND_DISABLED_INTERFACES"))
+        qputenv("QT_WAYLAND_DISABLED_INTERFACES", "wp_fractional_scale_manager_v1");
+
     QGuiApplication application(argc, argv);
     QGuiApplication::setOrganizationName(QStringLiteral("Leaf"));
     QGuiApplication::setApplicationName(QStringLiteral("Leaf"));

@@ -88,10 +88,31 @@ Rectangle {
             color: Qt.alpha(figure.color, 0.16)
             antialiasing: true
 
+            // A figure sits between the baseline and the height of a capital, and the box a
+            // `Text` is drawn in also holds the room for the descenders — so centring the box
+            // centred the figure's *line* and left the figure itself a pixel too high in its
+            // circle. The figure is placed by the middle of its own ink instead; « 0 » for its
+            // height, since all the figures of a face stand as tall and a count that changes
+            // must not make its badge twitch.
+            FontMetrics {
+                id: figureMetrics
+
+                font: figure.font
+            }
+
+            TextMetrics {
+                id: figureInk
+
+                font: figure.font
+                text: "0"
+            }
+
             Text {
                 id: figure
 
-                anchors.centerIn: parent
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: badge.height / 2 - (figureMetrics.ascent + figureInk.tightBoundingRect.y
+                                       + figureInk.tightBoundingRect.height / 2)
                 textFormat: Text.PlainText
                 text: pill.tally
                 color: pill.warm ? Theme.accent : Theme.inkSoft

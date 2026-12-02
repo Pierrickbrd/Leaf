@@ -78,11 +78,11 @@ void ImportQueue::confirm()
     send();
 }
 
-void ImportQueue::prepare()
+void ImportQueue::prepare() const
 {
     using enum Stage;
     const QList<Card> &rows = m_imports->m_rows;
-    Carrier &carrier = *m_imports->m_carrier;
+    const Carrier &carrier = *m_imports->m_carrier;
     for (int row = 0; row < rows.size(); ++row) {
         const Card &card = rows.at(row);
         if (card.stage != Reviewing || card.road.edited || Carrier::heldBack(card))

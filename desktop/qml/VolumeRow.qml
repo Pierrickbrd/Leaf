@@ -36,6 +36,11 @@ Item {
     /// bottom edge, and this is a list that ends.
     required property bool last
 
+    /// Whether this is the one the reader stands in. Several files can be open at once — a
+    /// webtoon read two chapters deep — and a wash on each said « here » twice, which looked
+    /// like a hover that never left. The ring still says « started » on every one of them.
+    property bool current: state === 1
+
     readonly property bool missing: state === 3
     readonly property bool hovered: pointer.hovered || commands.opened
 
@@ -138,7 +143,7 @@ Item {
         anchors.fill: parent
         anchors.topMargin: -1
         radius: 8
-        color: row.state === 1 ? Theme.accentWash
+        color: row.state === 1 && row.current ? Theme.accentWash
                                : (row.hovered ? Theme.onPaper : "transparent")
     }
 
@@ -191,7 +196,7 @@ Item {
         anchors.rightMargin: wash.radius
         anchors.bottom: parent.bottom
         height: 1
-        visible: !row.last && row.state !== 1 && !row.hovered
+        visible: !row.last && !(row.state === 1 && row.current) && !row.hovered
         color: Theme.rule
         opacity: 0.55
     }
