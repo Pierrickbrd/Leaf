@@ -289,12 +289,13 @@ Entries entriesOf(const Api::Series &one)
 Noun nounOf(Entries kind, std::optional<Api::Medium> medium)
 {
     using enum Noun;
+    using enum Entries;
     switch (kind) {
-    case Entries::Chapters:
+    case Chapters:
         return Chapter;
-    case Entries::Volumes:
+    case Volumes:
         return medium == Api::Medium::Bd ? Album : Volume;
-    case Entries::Mixed:
+    case Mixed:
         break;
     }
     return Item;
@@ -4360,6 +4361,47 @@ QString eraseSeriesQuestion(const QString &name)
 {
     //: Words::eraseSeriesQuestion() — « Supprimer « Elfes » ? » — with its guillemets, because an edition's name is a name and « Supprimer Elfes ? » reads as a sentence about elves.
     return say("Supprimer « %1 » ?").arg(name);
+}
+
+QString eraseSeveralSeriesQuestion(int count)
+{
+    //: Words::eraseSeveralSeriesQuestion() — « Supprimer 3 séries ? » — the question a deletion asks of a selection of editions: %n is how many are picked.
+    return say("Supprimer %n série(s) ?", nullptr, count);
+}
+
+QString eraseSeveralEntriesQuestion(int count, Noun noun)
+{
+    using enum Noun;
+    switch (noun) {
+    case Chapter:
+        //: Words::eraseSeveralEntriesQuestion() — « Supprimer 3 chapitres ? » — the question a deletion asks of several chapters picked together: %n is how many.
+        return say("Supprimer %n chapitre(s) ?", nullptr, count);
+    case Album:
+        //: Words::eraseSeveralEntriesQuestion() — « Supprimer 3 albums ? » — the question a deletion asks of several albums of a BD picked together: %n is how many.
+        return say("Supprimer %n album(s) ?", nullptr, count);
+    case Item:
+        //: Words::eraseSeveralEntriesQuestion() — « Supprimer 3 éléments ? » — the question a deletion asks of several files that are neither volumes nor chapters: %n is how many.
+        return say("Supprimer %n élément(s) ?", nullptr, count);
+    case Volume:
+        break;
+    }
+    //: Words::eraseSeveralEntriesQuestion() — « Supprimer 3 tomes ? » — the question a deletion asks of several volumes picked together: %n is how many.
+    return say("Supprimer %n tome(s) ?", nullptr, count);
+}
+
+QString whatSeveralTake(int files, qint64 bytes)
+{
+    return bytes > 0
+        //: Words::whatSeveralTake() — « 61 fichiers, 1,4 Gio. » — what a selection takes with it: %n is how many files, %1 what they weigh.
+        ? say("%n fichier(s), %1.", nullptr, files).arg(size(bytes))
+        //: Words::whatSeveralTake() — « 61 fichiers. » — the same when the weight is not known: %n is how many files.
+        : say("%n fichier(s).", nullptr, files);
+}
+
+QString eraseSelection()
+{
+    //: Words::eraseSelection() — « Supprimer… » — the word of the selection bar's button that asks to delete what is picked.
+    return say("Supprimer…");
 }
 
 QString whatGoes(const QString &title, int pages, qint64 bytes)

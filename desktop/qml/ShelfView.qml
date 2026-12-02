@@ -716,7 +716,7 @@ Item {
         // Only when there is nothing to keep. Changing a filter or an order leaves the shelf
         // that is already drawn in place until its replacement lands, so this is the first
         // load and nothing else.
-        visible: !Search.active && root.sourceModel.loading && grid.count === 0
+        loading: !Search.active && root.sourceModel.loading && grid.count === 0
         cellWidth: grid.cellWidth
         cellHeight: grid.cellHeight
         coverWidth: grid.coverWidth

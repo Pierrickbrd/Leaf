@@ -55,6 +55,8 @@ const Api::Entry *Erasure::theEntry() const
 
 QVariantMap Erasure::said() const
 {
+    if (m_many)
+        return saidOfMany();
     if (!m_one.has_value())
         return {};
     return whole() ? saidOfEdition() : saidOfFile();
@@ -146,6 +148,9 @@ QVariantMap Erasure::saidOfFile() const
 
 bool Erasure::ready() const
 {
+    if (m_many)
+        return !loading() && !m_going && !m_targets.isEmpty() && m_trouble.isEmpty()
+               && m_written == Words::eraseButton();
     if (loading() || m_going || !m_one.has_value())
         return false;
     if (!whole())
@@ -169,9 +174,14 @@ void Erasure::aboutSeries(const QString &seriesId)
     emit changed();
 }
 
-void Erasure::ask(const QString &seriesId)
+void Erasure::begin(const QString &seriesId)
 {
     ++m_generation;
+    m_many = false;
+    m_targets.clear();
+    m_refused.clear();
+    m_answers = 0;
+    m_kind = Words::Entries::Volumes;
     m_seriesId = seriesId;
     m_entryId.clear();
     m_one.reset();
@@ -182,6 +192,11 @@ void Erasure::ask(const QString &seriesId)
     m_going = false;
     m_pending = 0;
     m_asking = true;
+}
+
+void Erasure::ask(const QString &seriesId)
+{
+    begin(seriesId);
 
     if (seriesId.isEmpty() || m_server == nullptr) {
         m_trouble = Words::nothingToErase();
@@ -199,6 +214,123 @@ void Erasure::ask(const QString &seriesId)
         if (mine == m_generation)
             tookEntries(answer);
     });
+}
+
+void Erasure::aboutMany(const QStringList &ids, const QString &seriesId)
+{
+    begin(seriesId);
+    m_many = true;
+    if (ids.isEmpty() || m_server == nullptr) {
+        m_trouble = Words::nothingToErase();
+        emit changed();
+        return;
+    }
+
+    const int mine = m_generation;
+    if (seriesId.isEmpty()) {
+        // Editions: each is read for its name and how many files it holds.
+        m_pending = int(ids.size());
+        for (const QString &id : ids) {
+            m_server->get(u"/series/"_s + id, this, [this, mine, id](const Server::Answer &answer) {
+                if (mine == m_generation)
+                    tookManySeries(answer, id);
+            });
+        }
+    } else {
+        // Files of one edition: the edition for the noun, the list for what each weighs.
+        m_pending = 2;
+        m_server->get(u"/series/"_s + seriesId, this, [this, mine](const Server::Answer &answer) {
+            if (mine == m_generation)
+                tookManyEdition(answer);
+        });
+        m_server->get(u"/series/"_s + seriesId + u"/entries"_s, this,
+                      [this, mine, ids](const Server::Answer &answer) {
+            if (mine == m_generation)
+                tookManyEntries(answer, ids);
+        });
+    }
+    emit changed();
+}
+
+void Erasure::tookManySeries(const Server::Answer &answer, const QString &id)
+{
+    --m_pending;
+    const Api::Read<Api::Series> read = answer.went() && answer.body.isObject()
+                                            ? Api::series(answer.body.object())
+                                            : Api::Read<Api::Series>{};
+    if (!read.ok()) {
+        m_trouble = answer.went() ? (answer.body.isObject() ? read.trouble : Words::unreadableAnswer())
+                                  : answer.trouble;
+    } else {
+        // The files an edition holds are its entries; its chapters are inside them, and
+        // counting them too said 270 files for thirty volumes (seen on the real shelf).
+        m_targets.append({id, QString(), read.value->counts.entries, 0});
+    }
+    emit changed();
+}
+
+void Erasure::tookManyEdition(const Server::Answer &answer)
+{
+    --m_pending;
+    const Api::Read<Api::Series> read = answer.went() && answer.body.isObject()
+                                            ? Api::series(answer.body.object())
+                                            : Api::Read<Api::Series>{};
+    if (!read.ok()) {
+        m_trouble = answer.went() ? (answer.body.isObject() ? read.trouble : Words::unreadableAnswer())
+                                  : answer.trouble;
+    } else {
+        m_one = read.value;
+    }
+    emit changed();
+}
+
+void Erasure::tookManyEntries(const Server::Answer &answer, const QStringList &ids)
+{
+    --m_pending;
+    if (!answer.went() || !answer.body.isArray()) {
+        m_trouble = answer.went() ? Words::unreadableAnswer() : answer.trouble;
+        emit changed();
+        return;
+    }
+    qint64 volumes = 0;
+    qint64 chapters = 0;
+    for (const QJsonValue &one : answer.body.array()) {
+        const Api::Read<Api::Entry> read = Api::entry(one.toObject());
+        if (!read.ok() || !ids.contains(read.value->id))
+            continue;
+        m_targets.append({m_seriesId, read.value->id, 1, read.value->size});
+        ++(read.value->kind == Api::Entry::Kind::Chapter ? chapters : volumes);
+    }
+    m_kind = Words::entriesOf(volumes, chapters);
+    // A pick the edition no longer holds is a question about nothing, and said so rather
+    // than asked as « Supprimer 0 tome ? ».
+    if (m_targets.isEmpty())
+        m_trouble = Words::nothingToErase();
+    emit changed();
+}
+
+QVariantMap Erasure::saidOfMany() const
+{
+    QVariantMap lines;
+    if (m_targets.isEmpty())
+        return lines;
+    int files = 0;
+    qint64 bytes = 0;
+    for (const Target &one : m_targets) {
+        files += one.files;
+        bytes += one.bytes;
+    }
+    // Only an edition is waited for: the noun of a series' question is a series.
+    const bool editions = m_seriesId.isEmpty();
+    lines.insert(u"question"_s,
+                 editions ? Words::eraseSeveralSeriesQuestion(int(m_targets.size()))
+                          : Words::eraseSeveralEntriesQuestion(
+                                int(m_targets.size()),
+                                Words::nounOf(m_kind, m_one ? m_one->medium : std::nullopt)));
+    lines.insert(u"what"_s, Words::whatSeveralTake(files, bytes));
+    lines.insert(u"warning"_s, Words::noTrash(true));
+    lines.insert(u"confirm"_s, Words::typeToConfirm(Words::eraseButton()));
+    return lines;
 }
 
 void Erasure::tookSeries(const Server::Answer &answer)
@@ -277,6 +409,11 @@ void Erasure::go()
     if (!ready())
         return;
 
+    if (m_many) {
+        goMany();
+        return;
+    }
+
     m_going = true;
     m_trouble.clear();
     emit changed();
@@ -288,6 +425,79 @@ void Erasure::go()
         if (mine == m_generation)
             tookErasure(answer);
     });
+}
+
+void Erasure::goMany()
+{
+    m_going = true;
+    m_trouble.clear();
+    m_refused.clear();
+    m_answers = int(m_targets.size());
+    emit changed();
+
+    const int mine = m_generation;
+    // A copy: the answers remove from the list as they come.
+    const QList<Target> all = m_targets;
+    for (const Target &one : all) {
+        const QString path = one.entry.isEmpty() ? u"/series/"_s + one.series
+                                                 : u"/entries/"_s + one.entry;
+        m_server->remove(path, this, [this, mine, one](const Server::Answer &answer) {
+            if (mine == m_generation)
+                tookManyErasure(answer, one.series, one.entry);
+        });
+    }
+}
+
+void Erasure::tookManyErasure(const Server::Answer &answer, const QString &series,
+                              const QString &entry)
+{
+    --m_answers;
+    QString trouble;
+    const Api::Read<Api::Erased> gone = answer.went() && answer.body.isObject()
+                                            ? Api::erased(answer.body.object())
+                                            : Api::Read<Api::Erased>{};
+    if (!answer.went())
+        trouble = answer.trouble;
+    else if (!answer.body.isObject())
+        trouble = Words::unreadableAnswer();
+    else if (!gone.ok())
+        trouble = gone.trouble;
+    else if (!gone.value->refused.isEmpty())
+        m_refused.append(gone.value->refused);
+
+    // What went is forgotten now, so that a second « Supprimer » after a refusal asks only
+    // about what is still there — and is said to the shelf with the rest, below.
+    if (trouble.isEmpty() && gone.ok() && gone.value->refused.isEmpty()) {
+        m_targets.removeIf([&](const Target &one) {
+            return one.series == series && one.entry == entry;
+        });
+        m_toSay.append({series, entry});
+    } else if (m_trouble.isEmpty()) {
+        m_trouble = trouble.isEmpty() ? Words::wouldNotGo(m_refused) : trouble;
+    }
+    if (m_answers > 0) {
+        emit changed();
+        return;
+    }
+
+    m_going = false;
+    if (!m_targets.isEmpty()) {
+        // Some did not go: the question stays, and names them.
+        if (!m_refused.isEmpty())
+            m_trouble = Words::wouldNotGo(m_refused);
+        emit changed();
+        // What did go is told once the modal has gone, or now when none is drawn.
+        if (!m_onScreen) {
+            for (const Gone &one : std::exchange(m_toSay, {}))
+                emit erased(one.series, one.entry);
+        }
+        return;
+    }
+    dismiss();
+    if (!m_onScreen) {
+        for (const Gone &one : std::exchange(m_toSay, {}))
+            emit erased(one.series, one.entry);
+    }
 }
 
 void Erasure::tookErasure(const Server::Answer &answer)
@@ -320,7 +530,7 @@ void Erasure::tookErasure(const Server::Answer &answer)
     // reader, and one that started under the window that had just closed was a tile nobody
     // saw start. Said at once when no modal is drawn — a deletion made without one.
     if (m_onScreen)
-        m_toSay = Gone{series, entry};
+        m_toSay.append({series, entry});
     else
         emit erased(series, entry);
 }
@@ -331,11 +541,13 @@ void Erasure::drawn(bool now)
         return;
     m_onScreen = now;
     emit onScreenChanged();
-    if (now || !m_toSay)
+    if (now || m_toSay.isEmpty())
         return;
-    const Gone gone = *std::exchange(m_toSay, std::nullopt);
-    QTimer::singleShot(Erasure::BeatAfterTheModal,
-                       this, [this, gone] { emit erased(gone.series, gone.entry); });
+    const QList<Gone> gone = std::exchange(m_toSay, {});
+    QTimer::singleShot(Erasure::BeatAfterTheModal, this, [this, gone] {
+        for (const Gone &one : gone)
+            emit erased(one.series, one.entry);
+    });
 }
 
 void Erasure::dismiss()
@@ -350,5 +562,8 @@ void Erasure::dismiss()
     m_siblings.clear();
     m_written.clear();
     m_trouble.clear();
+    m_many = false;
+    m_targets.clear();
+    m_refused.clear();
     emit changed();
 }

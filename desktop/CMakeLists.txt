@@ -284,6 +284,9 @@ set(LEAF_QML
     qml/FoldChevron.qml
     qml/SeriesTile.qml
     qml/ShelfSkeleton.qml
+    qml/SearchSkeleton.qml
+    qml/SkeletonBlock.qml
+    qml/SkeletonField.qml
     qml/SettingsView.qml
     qml/ProfilesSection.qml
     qml/DevicesSection.qml
@@ -375,6 +378,7 @@ set(LEAF_QML
     qml/ReaderPage.qml
     qml/ReaderSettings.qml
     qml/ReaderShortcuts.qml
+    qml/ReaderSkeleton.qml
     qml/Keycap.qml
     qml/KeyRow.qml
     qml/RecoveryDialog.qml

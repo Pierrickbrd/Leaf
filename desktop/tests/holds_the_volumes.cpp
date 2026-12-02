@@ -595,6 +595,29 @@ private slots:
         QVERIFY(std::isnan(m_list->reading()));
     }
 
+    /// A webtoon's chapters carry no number, so the number cannot name the one being read:
+    /// with two chapters open the list washed neither. The entry says it, and it is the first
+    /// one left unfinished, as for a numbered volume.
+    void the_list_says_which_entry_is_open_even_without_a_number()
+    {
+        QJsonObject first = volume(1, u"Chapitre 1"_s);
+        QJsonObject second = volume(2, u"Chapitre 2"_s);
+        first.remove(u"number"_s);
+        second.remove(u"number"_s);
+        serve(rows({first, second}),
+              rows({standing(u"v1"_s, 12, false), standing(u"v2"_s, 3, false)}));
+        m_list->point(u"colorist"_s);
+        settle();
+
+        QVERIFY(std::isnan(m_list->reading()));
+        QCOMPARE(m_list->readingEntry(), u"v1"_s);
+
+        serve(rows({volume(1, u"Le Crystal"_s)}), rows({standing(u"v1"_s, 54, true)}));
+        m_list->point(u"albums"_s);
+        settle();
+        QVERIFY(m_list->readingEntry().isEmpty());
+    }
+
     /// refreshed by the change that refreshed what it quotes.
     void the_screen_says_why_a_list_is_empty_only_when_a_search_emptied_it()
     {

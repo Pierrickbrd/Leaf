@@ -40,6 +40,7 @@ class Selection : public QObject
     Q_PROPERTY(QString unreadWord READ unreadWord CONSTANT)
     Q_PROPERTY(QString clearWord READ clearWord CONSTANT)
     Q_PROPERTY(QString exportWord READ exportWord CONSTANT)
+    Q_PROPERTY(QString eraseWord READ eraseWord CONSTANT)
 
 public:
     using QObject::QObject;
@@ -59,6 +60,7 @@ public:
     QString unreadWord() const;
     QString clearWord() const;
     QString exportWord() const;
+    QString eraseWord() const;
 
     /// Picks `id` if it was not, puts it back if it was. `seriesId` is empty for an edition.
     /// `noun` is what a picked file is called (`Series.entryNoun`), so that the bar counts

@@ -37,6 +37,11 @@ QString Selection::exportWord() const
     return Words::command(Words::Command::Export);
 }
 
+QString Selection::eraseWord() const
+{
+    return Words::eraseSelection();
+}
+
 void Selection::toggle(const QString &id, const QString &seriesId, int noun)
 {
     if (id.isEmpty())

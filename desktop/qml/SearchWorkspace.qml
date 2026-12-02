@@ -265,6 +265,9 @@ Item {
                         objectName: "search-files-heading"
                         width: parent.width
                         visible: !workspace.nothingFound
+                        // « Fichiers · 0 » over rows that are still on their way says that
+                        // there are none: its room is kept and its words wait for the count.
+                        opacity: Search.loading && Search.count === 0 ? 0 : 1
                         text: Captions.filesHeading
                     }
 
@@ -354,14 +357,9 @@ Item {
                         wrapMode: Text.Wrap
                     }
 
-                    BusyIndicator {
-                        objectName: "search-loading"
-                        x: Math.round((parent.width - width) / 2)
-                        width: 30
-                        height: visible ? 30 : 0
-                        running: Search.loading && Search.count === 0
-                        visible: running
-                        palette.highlight: Theme.accent
+                    SearchSkeleton {
+                        width: parent.width
+                        loading: Search.loading && Search.count === 0
                     }
                 }
             }

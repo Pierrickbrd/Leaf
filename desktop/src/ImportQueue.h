@@ -37,7 +37,7 @@ public:
     /// correctable`) and the checking step is still one « Précédent » away. A card corrected
     /// stays `Reviewing`: its re-announcement is the only thing that starts by itself, and
     /// it waits for « Importer » as well.
-    Q_INVOKABLE void prepare();
+    Q_INVOKABLE void prepare() const;
 
     /// Throws away everything still being set up, and leaves alone whatever is moving.
     ///

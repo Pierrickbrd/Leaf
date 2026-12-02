@@ -131,7 +131,7 @@ public:
     /// Says yes to what a folder announced it would create. The other half of `decide`,
     /// and a different word because it answers a different question — "which series" for a
     /// file, "make these" for a folder.
-    Q_INVOKABLE void accept(int row);
+    Q_INVOKABLE void accept(int row) const;
 
     /// Says whether one of those is to be filed here after all.
     ///

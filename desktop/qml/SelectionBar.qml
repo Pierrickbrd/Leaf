@@ -4,9 +4,10 @@
 // the shelf as it was, and the bar goes with the last one put back. Laid over the screen and
 // taking no room from it, like the bubbles.
 //
-// Only what is the same for every member and cannot be regretted: read and unread. Erasing is
-// deliberately not here — a bar one click from deleting twenty files is a bar that will, one
-// day, and the menu of a picked item offers no erasure either.
+// What is the same for every member: read and unread, export, and erasing for a profile that
+// has the right to. Erasing is one click from twenty files, so the button only *asks*: the
+// confirmation says the count and the weight and wants the word typed, as it does for a
+// whole edition. The menu of a picked item still offers no erasure of its own.
 //
 // The keys reach the same two commands from the menu of any picked item (the Menu key), and
 // Escape empties the selection; these buttons are for the pointer, and are stops all the same.
@@ -83,6 +84,16 @@ Item {
                 onTriggered: exportInto.open()
             }
 
+            // A right of its own, like the menu's: the server refuses it without, and a bar
+            // that offers what is refused is a bar that lies.
+            LeafTextAction {
+                objectName: "selection-erase"
+                visible: Profiles.canErase
+                label: Selection.eraseWord
+                alarming: true
+                onTriggered: Erasure.aboutMany(Selection.ids, Selection.seriesId)
+            }
+
             LeafTextAction {
                 objectName: "selection-clear"
                 label: Selection.clearWord
@@ -97,6 +108,16 @@ Item {
     function mark(read) {
         Commands.markMany(Selection.ids, Selection.seriesId, read)
         Selection.clear()
+    }
+
+    // What went is no longer there to be picked: the selection ends with the deletion that
+    // took it, and a selection kept would be twenty ids of files that do not exist.
+    Connections {
+        target: Erasure
+
+        function onErased() {
+            Selection.clear()
+        }
     }
 
     FolderDialog {

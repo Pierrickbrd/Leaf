@@ -648,7 +648,7 @@ void Imports::toggle(int row, const QString &at)
     m_carrier->announce(row);
 }
 
-void Imports::accept(int row)
+void Imports::accept(int row) const
 {
     if (row < 0 || row >= m_rows.size() || !m_rows.at(row).folder)
         return;

@@ -96,27 +96,9 @@ Item {
         Navigation.open(Navigation.Shelf, {})
     }
 
-    // Started when there is nothing to draw, stopped the moment there is. Its `triggered`
-    // is what the skeleton waits on, so a fast answer draws no skeleton at all.
-    Timer {
-        id: waited
-
-        property bool triggered: false
-
-        interval: 200
-        onTriggered: waited.triggered = true
-    }
-
+    /// Nothing to draw yet and an answer on its way: the page's skeleton is for this, and it
+    /// waits its own two hundred milliseconds (`SkeletonField`) so that a fast answer draws none.
     readonly property bool bare: !view.page.available && view.page.loading
-    onBareChanged: {
-        if (view.bare) {
-            waited.triggered = false
-            waited.restart()
-            return
-        }
-        waited.stop()
-        waited.triggered = false
-    }
 
     // A tab that goes away under the reader takes the page with it rather than leaving it on
     // nothing: a series whose universe answered late is the ordinary way this happens.
@@ -166,11 +148,6 @@ Item {
         scroll.contentY = 0
     }
 
-    Component.onCompleted: {
-        if (view.bare)
-            waited.restart()
-    }
-
     // The way out, the page's own: the first thing under the bar, at the gutter, where the
     // settings' strip begins with the same button. Outside the flick: a control that leaves
     // the page cannot be one a reader has to scroll back up to find.
@@ -212,13 +189,13 @@ Item {
 
             SeriesSkeleton {
                 width: parent.width
-                height: 208
-                // The one screen with nothing to keep — and only once the wait is long
-                // enough to be one. On a server on this machine an answer lands in a few
-                // milliseconds, and a shape that flashes for four of them says something
-                // heavy happened where nothing did. Two hundred milliseconds is the floor
-                // the shelf's own skeleton is held to.
-                visible: !view.page.available && view.page.loading && waited.triggered
+                // From the header down to the bottom of the screen: the list is announced
+                // too, and a page that fills its height does not change it when it answers.
+                height: Math.max(header.implicitHeight, scroll.height - stack.y)
+                headerHeight: header.implicitHeight
+                tabsHeight: tabs.implicitHeight
+                gap: stack.spacing
+                loading: view.bare
             }
 
             SeriesHeader {
@@ -276,6 +253,8 @@ Item {
             }
 
             SeriesTabs {
+                id: tabs
+
                 width: parent.width
                 visible: view.page.available
                 current: view.current
@@ -285,6 +264,19 @@ Item {
                 onChosen: which => view.chooseTab(which)
                 onViewToggled: Preferences.volumesAsGrid = !Preferences.volumesAsGrid
                 onSearched: text => view.volumes.searchFor(text)
+            }
+
+            // The page has come and its volumes have not: the rows are announced alone, the
+            // header and the tabs being there already.
+            SeriesSkeleton {
+                whole: false
+                width: parent.width
+                height: Math.max(0, scroll.height - y)
+                headerHeight: header.implicitHeight
+                tabsHeight: tabs.implicitHeight
+                gap: stack.spacing
+                loading: view.page.available && view.listShown && view.volumes.loading
+                         && view.volumes.count === 0
             }
 
             // The list. The page scrolls, not a box inside it — one scroll, like the shelf,
@@ -345,6 +337,8 @@ Item {
                                 title: line.title
                                 pages: line.pages
                                 state: line.state
+                                current: line.state === 1
+                                         && line.entryId === view.volumes.readingEntry
                                 howFarRead: line.howFarRead
                                 timesFinished: line.timesFinished
                                 neverReadWord: SeriesCaptions.neverRead

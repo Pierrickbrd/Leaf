@@ -7340,6 +7340,46 @@ private slots:
                  grid->property("coverHeight").toReal());
     }
 
+    /// A placeholder is for an answer that is late: one that lands in a few milliseconds draws
+    /// none, one that is slow draws it and breathes, and it goes the moment the answer is there.
+    /// Written once, in the field every screen's placeholder is made of.
+    void a_placeholder_waits_before_it_shows_and_goes_with_the_answer()
+    {
+        QQmlApplicationEngine engine;
+        QQuickWindow *window = shown(engine);
+        QVERIFY(window);
+        QQmlComponent component(&engine);
+        component.setData("import QtQuick\nimport Leaf\n"
+                          "SkeletonField { objectName: \"field\"; width: 100; height: 100 }\n",
+                          QUrl());
+        std::unique_ptr<QQuickItem> field(qobject_cast<QQuickItem *>(component.create()));
+        QVERIFY2(field, qPrintable(component.errorString()));
+        field->setParentItem(window->contentItem());
+
+        // Nothing on its way: nothing drawn.
+        QVERIFY(!field->isVisible());
+
+        // An answer that lands at once never shows it.
+        field->setProperty("loading", true);
+        QVERIFY(!field->isVisible());
+        QTest::qWait(60);
+        field->setProperty("loading", false);
+        QTest::qWait(400);
+        QVERIFY2(!field->isVisible(), "an answer that came at once was announced anyway");
+
+        // One that is slow does, after the delay and not before, and it breathes.
+        field->setProperty("loading", true);
+        QTest::qWait(60);
+        QVERIFY(!field->isVisible());
+        QTRY_VERIFY(field->isVisible());
+        QTRY_VERIFY2(field->property("pulse").toReal() < 0.99,
+                     "the placeholder is on screen and does not breathe");
+
+        // And goes with the answer, without waiting for anything.
+        field->setProperty("loading", false);
+        QVERIFY(!field->isVisible());
+    }
+
     void a_first_page_that_fails_is_said_in_the_empty_grid()
     {
         QQmlApplicationEngine engine;

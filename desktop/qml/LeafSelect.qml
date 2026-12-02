@@ -156,14 +156,29 @@ Column {
         width: parent.width
         height: Widths.scale.size(34)
         radius: 6
-        color: pointer.hovered && !select.opened ? Theme.onPaper : Theme.onBar
+        color: Theme.onBar
         border.color: select.opened || activeFocus ? Theme.accent
                     : select.edged ? Theme.rule : "transparent"
         border.width: 1
         activeFocusOnTab: select.tabStops
 
-        Behavior on color {
-            ColorAnimation { duration: 90 }
+        // The hover is a layer fading in over the field and not an animation of the field's own
+        // colour: a colour that animates also animates when the theme turns, and this field then
+        // slid from the old palette to the new over four frames while its text, which is not
+        // animated, had already turned — pale letters on a pale ground, for a moment, as the
+        // frames of the recording show. Both colours are opaque, so the fade lands on the same
+        // shade the animation did.
+        Rectangle {
+            anchors.fill: parent
+            // Inside the border, which is the field's and which a hovered field keeps.
+            anchors.margins: field.border.width
+            radius: Math.max(0, field.radius - field.border.width)
+            color: Theme.onPaper
+            opacity: pointer.hovered && !select.opened ? 1 : 0
+
+            Behavior on opacity {
+                NumberAnimation { duration: 90 }
+            }
         }
 
         Accessible.role: Accessible.ComboBox
