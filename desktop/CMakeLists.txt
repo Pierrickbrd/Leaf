@@ -9,6 +9,11 @@ cmake_minimum_required(VERSION 3.21)
 file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION" LEAF_VERSION LIMIT_COUNT 1)
 project(leaf-desktop VERSION ${LEAF_VERSION} LANGUAGES CXX)
 
+# The icon is a resource of the executable on Windows, compiled by `windres`.
+if(WIN32)
+    enable_language(RC)
+endif()
+
 include(GNUInstallDirs)
 
 set(CMAKE_CXX_STANDARD 23)
@@ -29,7 +34,26 @@ endif()
 
 # DBus is asked for by name although qtkeychain already pulls it in for the keyring: a
 # link that happens to work through somebody else's dependency breaks the day they drop it.
-find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Concurrent DBus Test LinguistTools)
+#
+# Windows has no D-Bus: the desktop's notifications, text size and palette are asked of the
+# session bus on Linux, and of the system's own services there (see `Boot.h`). What is
+# Linux's alone is listed once here, so that every target takes the same answer.
+if(WIN32)
+    set(LEAF_DBUS_COMPONENT "")
+    set(LEAF_DBUS_LIB "")
+    set(LEAF_NOTIFIER_SOURCES src/WindowsNotifier.h src/WindowsNotifier.cpp)
+    set(LEAF_DESKTOP_TEXT_SOURCES "")
+    set(LEAF_WIDGETS_COMPONENT Widgets)
+    set(LEAF_WIDGETS_LIB Qt6::Widgets)
+else()
+    set(LEAF_DBUS_COMPONENT DBus)
+    set(LEAF_DBUS_LIB Qt6::DBus)
+    set(LEAF_NOTIFIER_SOURCES src/Notifier.h src/Notifier.cpp)
+    set(LEAF_DESKTOP_TEXT_SOURCES src/DesktopText.h src/DesktopText.cpp)
+    set(LEAF_WIDGETS_COMPONENT "")
+    set(LEAF_WIDGETS_LIB "")
+endif()
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Quick QuickControls2 Network Concurrent ${LEAF_DBUS_COMPONENT} ${LEAF_WIDGETS_COMPONENT} Test LinguistTools)
 # The session keyring — GNOME's or KDE's, and the code never learns which.
 find_package(Qt6Keychain REQUIRED)
 # The archive reader unpacks one small member of a CBZ and never a page — see Cbz.h.
@@ -50,7 +74,9 @@ add_library(qrcodegen STATIC third_party/qrcodegen/qrcodegen.cpp)
 target_compile_options(qrcodegen PRIVATE -Wno-error)
 target_include_directories(qrcodegen SYSTEM INTERFACE third_party/qrcodegen)
 
-qt_add_executable(leaf-desktop
+# `WIN32` is the graphical subsystem on Windows — no console window behind the application —
+# and is ignored everywhere else.
+qt_add_executable(leaf-desktop WIN32
     src/main.cpp
     src/Boot.h
     src/Boot.cpp
@@ -82,8 +108,7 @@ qt_add_executable(leaf-desktop
     src/Fonts.cpp
     src/Widths.h
     src/Widths.cpp
-    src/DesktopText.h
-    src/DesktopText.cpp
+    ${LEAF_DESKTOP_TEXT_SOURCES}
     src/Isbn.h
     src/Isbn.cpp
     src/Navigation.h
@@ -201,8 +226,7 @@ qt_add_executable(leaf-desktop
     src/Toasts.cpp
     src/Warnings.h
     src/Warnings.cpp
-    src/Notifier.h
-    src/Notifier.cpp
+    ${LEAF_NOTIFIER_SOURCES}
     src/Covers.h
     src/Covers.cpp
     src/CoverTone.h
@@ -545,9 +569,14 @@ qt_add_translations(leaf-desktop
     LUPDATE_OPTIONS -tr-function-alias tr+=say -source-language fr -locations none -no-obsolete
 )
 
+if(WIN32)
+    target_sources(leaf-desktop PRIVATE windows/leaf.rc)
+endif()
+
 target_link_libraries(leaf-desktop PRIVATE
     Qt6::Core
-    Qt6::DBus
+    ${LEAF_DBUS_LIB}
+    ${LEAF_WIDGETS_LIB}
     Qt6::Gui
     Qt6::Quick
     Qt6::QuickControls2
@@ -709,7 +738,7 @@ qt_add_executable(crosses-the-seam
     src/Fonts.h src/Fonts.cpp
     src/Theme.h src/Theme.cpp
     src/Words.h src/Words.cpp
-    src/Widths.h src/Widths.cpp src/DesktopText.h src/DesktopText.cpp
+    src/Widths.h src/Widths.cpp ${LEAF_DESKTOP_TEXT_SOURCES}
     src/Isbn.h src/Isbn.cpp
     src/Navigation.h src/Navigation.cpp
     src/Api.h src/Api.cpp
@@ -735,7 +764,7 @@ qt_add_executable(crosses-the-seam
     src/Commands.h src/Commands.cpp src/Editing.h src/Editing.cpp src/Fold.h src/Fold.cpp
     src/Selection.h src/Selection.cpp
     src/Toasts.h src/Toasts.cpp src/Warnings.h src/Warnings.cpp
-    src/Notifier.h src/Notifier.cpp
+    ${LEAF_NOTIFIER_SOURCES}
 )
 target_include_directories(crosses-the-seam PRIVATE src)
 qt_add_qml_module(crosses-the-seam
@@ -760,7 +789,7 @@ qt_add_resources(crosses-the-seam "leaf-palettes-for-the-seam-test"
     FILES data/palettes.json)
 target_link_libraries(crosses-the-seam PRIVATE
     Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Qml Qt6::Concurrent
-    Qt6::DBus Qt6::Test ZLIB::ZLIB qrcodegen ${QTKEYCHAIN_LIBRARIES})
+    ${LEAF_DBUS_LIB} ${LEAF_WIDGETS_LIB} Qt6::Test ZLIB::ZLIB qrcodegen ${QTKEYCHAIN_LIBRARIES})
 # The test opens a real window, so it must never be registered bare: see the comment at the
 # bottom of this file, where its display is settled.
 
@@ -891,10 +920,10 @@ qt_add_executable(warns-once
     src/Preferences.h src/Preferences.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Api.h src/Api.cpp src/Navigation.h src/Navigation.cpp
     src/Widths.h src/Widths.cpp src/Toasts.h src/Toasts.cpp src/Warnings.h src/Warnings.cpp
-    src/Notifier.h src/Notifier.cpp)
+    ${LEAF_NOTIFIER_SOURCES})
 target_include_directories(warns-once PRIVATE src)
 target_link_libraries(warns-once PRIVATE
-    Qt6::Core Qt6::DBus Qt6::Gui Qt6::Qml Qt6::Test)
+    Qt6::Core ${LEAF_DBUS_LIB} ${LEAF_WIDGETS_LIB} Qt6::Gui Qt6::Qml Qt6::Test)
 add_test(NAME warns-once COMMAND warns-once)
 
 qt_add_executable(holds-the-search
@@ -1278,9 +1307,11 @@ install(TARGETS leaf-desktop
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
 )
 
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../assets/logos/leaf-dark.svg
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
-    RENAME leaf.svg
-)
-install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../packaging/leaf.desktop
-    DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+if(NOT WIN32)
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../assets/logos/leaf-dark.svg
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps
+        RENAME leaf.svg
+    )
+    install(FILES ${CMAKE_CURRENT_SOURCE_DIR}/../packaging/leaf.desktop
+        DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+endif()

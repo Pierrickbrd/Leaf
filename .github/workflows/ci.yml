@@ -187,6 +187,121 @@ jobs:
       # a build that links perfectly can still exit at once with nothing on screen.
       - run: tests/opens.sh build/leaf-desktop
 
+  windows:
+    # The client built for Windows, and packaged. Qt comes from MSYS2's UCRT64 packages — the
+    # set `qtkeychain` is built for — so the compiler is GCC, as in the Linux jobs, and the
+    # warnings stay errors. Qt there is newer than the 6.4 Ubuntu ships, which is what the dark
+    # theme of Windows asks for (`QStyleHints::colorScheme`, 6.5).
+    #
+    # Only what needs no window runs here: the parser, the keyring and the key file, whose
+    # permissions on Windows are an access list and not mode bits. The rest of the tests are the
+    # Linux jobs' and drive a window under `xvfb`.
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-qt6-base
+            mingw-w64-ucrt-x86_64-qt6-declarative
+            mingw-w64-ucrt-x86_64-qt6-5compat
+            mingw-w64-ucrt-x86_64-qt6-shadertools
+            mingw-w64-ucrt-x86_64-qt6-svg
+            mingw-w64-ucrt-x86_64-qt6-tools
+            mingw-w64-ucrt-x86_64-qt6-imageformats
+            mingw-w64-ucrt-x86_64-qt6-translations
+            mingw-w64-ucrt-x86_64-qtkeychain
+            mingw-w64-ucrt-x86_64-zlib
+
+      - run: cmake -S . -B build -G Ninja
+      # `-k 0`: every error of one run, and not the first of each.
+      - run: cmake --build build --target leaf-desktop keeps-the-key reads-the-contract -- -k 0
+
+      # Run from the folder `windeployqt` fills, which is also what ships: a build that links
+      # perfectly can still exit at once for want of one DLL beside it.
+      - name: gather what the program needs
+        run: |
+          mkdir dist
+          cp build/leaf-desktop.exe dist/
+          windeployqt6 --release --qmldir qml --no-translations dist/leaf-desktop.exe
+          # The libraries MSYS2 hands over that Qt's own tool does not know about.
+          ldd dist/leaf-desktop.exe | awk '/\/ucrt64\// {print $3}' | sort -u | xargs -I{} cp -n {} dist/
+          ls dist | head -50
+          # The window's icon and the one in the notification area are drawn from an SVG, which
+          # Qt reads through two plugins; a build without them has the icon on the file and
+          # none on the screen.
+          test -f dist/iconengines/qsvgicon.dll
+          test -f dist/imageformats/qsvg.dll
+          test -f dist/imageformats/qwebp.dll
+          # MSYS2's Qt looks for its QML modules in `share/qt6/qml` under its prefix, and
+          # `windeployqt` puts them in `qml/` beside the program: said here, or the interface
+          # cannot load a single module and the window stays empty.
+          printf '[Paths]\nPrefix = .\nPlugins = .\nQmlImports = qml\n' > dist/qt.conf
+
+      # On the platform plugin the installer ships — `windows` — and not `offscreen`, which
+      # `windeployqt` leaves out because no user runs it: a smoke test on a plugin that is not
+      # in the package would pass or fail for a reason that is not the package's.
+      - name: it opens
+        env:
+          QT_FORCE_STDERR_LOGGING: "1"
+        run: |
+          # What the program asks for and the folder does not hold: the usual reason it does not
+          # start, and one Windows reports in a dialog nobody on a runner will click.
+          objdump -p dist/leaf-desktop.exe | awk '/DLL Name/ {print $3}' | grep -vi '^api-ms-' | while read -r dll; do
+            if [ ! -f "dist/$dll" ] && [ ! -f "/c/Windows/System32/$dll" ]; then echo "missing: $dll"; fi
+          done
+          # Bounded, and its words kept: the program is a graphical one, so it writes to the
+          # files it is handed and not to a console.
+          for argument in --version --check-startup; do
+            echo "== $argument"
+            set +e
+            timeout 60 ./dist/leaf-desktop.exe "$argument" > "out.txt" 2>&1
+            code=$?
+            set -e
+            cat out.txt
+            echo "exit $code"
+            if [ "$code" -ne 0 ]; then exit 1; fi
+            # The program ends well even when its window could not be made, and says so on the
+            # way: the same phrases `tests/opens.sh` looks for on Linux.
+            if grep -Eqi "failed to load|not found|error resolving" out.txt; then exit 1; fi
+          done
+
+      - name: the key file and the contract
+        env:
+          QT_QPA_PLATFORM: offscreen
+          QT_FORCE_STDERR_LOGGING: "1"
+        run: |
+          timeout 120 ./build/reads-the-contract.exe -o -,txt
+          # The key file's rule, on its own: the other tests of this file are written for the
+          # permission bits of a POSIX system, and are told apart here by being run by name.
+          timeout 300 ./build/keeps-the-key.exe -o -,txt \
+            a_file_in_the_users_own_folder_is_read a_file_granted_to_everyone_is_not_read_at_all
+
+      - name: installer
+        shell: pwsh
+        working-directory: desktop
+        run: |
+          $version = (Get-Content ../VERSION -TotalCount 1).Trim()
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" } else { $iscc = $iscc.Source }
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\dist" "/O$PWD\installer" windows\leaf.iss
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leaf-windows
+          path: desktop/installer/*.exe
+          if-no-files-found: error
+
   desktop-coverage:
     # The client's tests, run once, on an instrumented build. `--coverage` changes the object
     # files and a coverage build is not what anybody should be shipping, which is why `desktop`

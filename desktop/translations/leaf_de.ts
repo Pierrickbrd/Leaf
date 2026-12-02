@@ -7,6 +7,11 @@
         <source>Leaf</source>
         <translation>Leaf</translation>
     </message>
+    <message>
+        <source>%1 est accessible à d’autres que vous, il n’a donc pas été lu du tout. Retirez les autres comptes de l’onglet Sécurité des propriétés du fichier.</source>
+        <extracomment>Words::readableByOthersWindows() — Windows: « … est accessible à d’autres que vous, il n’a donc pas été lu du tout. » The key file's access list names other accounts; Leaf refuses it rather than use it, and says where to remove them.</extracomment>
+        <translation>%1 ist für andere Konten als Ihres zugänglich und wurde deshalb gar nicht gelesen. Entfernen Sie die anderen Konten auf der Registerkarte „Sicherheit“ in den Eigenschaften der Datei.</translation>
+    </message>
 </context>
 <context>
     <name>Words</name>

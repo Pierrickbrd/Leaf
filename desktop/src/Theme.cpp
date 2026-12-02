@@ -6,6 +6,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QGuiApplication>
+#include <QStyleHints>
 #include <QPalette>
 
 #include <array>
@@ -157,6 +158,16 @@ void Theme::followSystem()
     // Qt 6.5 answers the question directly with QStyleHints::colorScheme, which reads the
     // XDG appearance portal and needs no plugin. When this moves past 6.4, prefer it — that
     // is the fix, not a D-Bus reader written here for a case this machine does not have.
+#if defined(Q_OS_WIN) && QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    // Windows says it directly, from the setting of its own personalisation page; Qt 6.5 is
+    // the first to hand it over. Unknown is a palette Qt could not read, and falls through
+    // to the lightness below like every other platform.
+    if (const Qt::ColorScheme scheme = QGuiApplication::styleHints()->colorScheme();
+        scheme != Qt::ColorScheme::Unknown) {
+        setDark(scheme == Qt::ColorScheme::Dark);
+        return;
+    }
+#endif
     setDark(QGuiApplication::palette().color(QPalette::Window).lightness() < 128);
 }
 

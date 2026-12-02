@@ -1,11 +1,15 @@
 #include "Boot.h"
 
 #include "Covers.h"
-#include "DesktopText.h"
 #include "Doorbell.h"
 #include "Fonts.h"
 #include "Linking.h"
+#ifdef Q_OS_WIN
+#include "WindowsNotifier.h"
+#else
+#include "DesktopText.h"
 #include "Notifier.h"
+#endif
 #include "Preferences.h"
 #include "Profiles.h"
 #include "Theme.h"
@@ -252,7 +256,7 @@ void openLinks(QQmlApplicationEngine &engine, Doorbell *doorbell, const QString 
                      });
 }
 
-void escalateToasts(QQmlApplicationEngine &engine, QDBusConnection notifications)
+void escalateToasts(QQmlApplicationEngine &engine, [[maybe_unused]] Boot::Bus notifications)
 {
     // What escalates to the desktop, put on the bus it was handed. The notifier is owned by
     // the engine so it lives exactly as long as what raises the events, and it is connected
@@ -260,8 +264,22 @@ void escalateToasts(QQmlApplicationEngine &engine, QDBusConnection notifications
     // is, and a model that opened a session bus could not be built in a test.
     if (auto *toasts =
             engine.singletonInstance<Toasts *>(qmlTypeId("Leaf", 1, 0, "Toasts"))) {
+#ifdef Q_OS_WIN
+        // The icon in the notification area, owned by the engine like the notifier it replaces.
+        // « Ouvrir » brings the window forward, which is what a click on a bubble would have.
+        auto *notifier = new WindowsNotifier(&engine);
+        QObject::connect(toasts, &Toasts::escalated, notifier, &WindowsNotifier::show);
+        QObject::connect(notifier, &WindowsNotifier::openRequested, &engine, [&engine] {
+            if (auto *window = firstWindow(engine)) {
+                window->show();
+                window->raise();
+                window->requestActivate();
+            }
+        });
+#else
         QObject::connect(toasts, &Toasts::escalated,
                          new Notifier(std::move(notifications), &engine), &Notifier::show);
+#endif
         // Whenever the profile read as differs from the last one seen, announced or not: a
         // reseat that does not announce still seats someone else.
         if (auto *reading =
@@ -283,7 +301,7 @@ void escalateToasts(QQmlApplicationEngine &engine, QDBusConnection notifications
 namespace Boot {
 
 void run(QQmlApplicationEngine &engine, const QGuiApplication &application,
-         QDBusConnection notifications, Doorbell *doorbell, const QString &link)
+         [[maybe_unused]] Bus notifications, Doorbell *doorbell, const QString &link)
 {
     // Before any QML: a family the database does not know resolves to a fallback, and the
     // window would come up in Noto Sans with nothing said about it.
@@ -335,12 +353,16 @@ void run(QQmlApplicationEngine &engine, const QGuiApplication &application,
     // then on. Resolved after the load for the reason the `Theme` is, and before the event
     // loop paints anything, so the first frame is already laid out at the size asked for.
     // Owned by the engine: it is read for as long as anything that draws words exists.
+#ifndef Q_OS_WIN
+    // Windows has no such setting to read: its text size is the display scale, which Qt
+    // already applies to everything drawn.
     if (auto *widths = engine.singletonInstance<Widths *>(qmlTypeId("Leaf", 1, 0, "Widths")))
         widths->follow(new DesktopText(notifications, qgetenv("XDG_CURRENT_DESKTOP"), &engine));
     else
         qWarning().noquote()
             << u"error resolving the Widths singleton — words will not follow the desktop's "
                u"text size"_s;
+#endif
 
     openLinks(engine, doorbell, link);
 

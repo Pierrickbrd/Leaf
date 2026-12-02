@@ -11,7 +11,16 @@
 
 #include <qt6keychain/keychain.h>
 
+#include <algorithm>
+#include <array>
+
 #include <memory>
+
+#ifdef Q_OS_WIN
+#include <windows.h>
+#include <aclapi.h>
+#include <sddl.h>
+#endif
 
 namespace {
 const QString Entry = QStringLiteral("server-key");
@@ -23,6 +32,61 @@ const QString KeyName = QStringLiteral("key");
 const QString FingerprintName = QStringLiteral("fingerprint");
 const QString DeviceName = QStringLiteral("name");
 const QString LinkedName = QStringLiteral("linked");
+
+/// Whether somebody other than the owner can read or change the file.
+///
+/// On a POSIX system that is the group and other bits. Windows has no such bits — Qt reports
+/// them from the file's attributes and not from its ACL, so the rule above would refuse every
+/// file or accept every one — and its answer is the DACL: who is granted what. The owner, the
+/// system account and the administrators may hold the file, since the first is the user and
+/// the other two can read it whatever is written here; any other principal named by an
+/// allowing entry that grants read or write is somebody else on the machine.
+bool reachableByOthers(const QString &path)
+{
+#ifdef Q_OS_WIN
+    const std::wstring wide = QDir::toNativeSeparators(path).toStdWString();
+    PSID owner = nullptr;
+    PACL dacl = nullptr;
+    PSECURITY_DESCRIPTOR descriptor = nullptr;
+    if (GetNamedSecurityInfoW(wide.c_str(), SE_FILE_OBJECT,
+                              OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION, &owner,
+                              nullptr, &dacl, nullptr, &descriptor) != ERROR_SUCCESS) {
+        // What cannot be read is not vouched for.
+        return true;
+    }
+    bool others = false;
+    // No DACL at all grants everything to everybody.
+    if (dacl == nullptr) {
+        others = true;
+    } else {
+        constexpr DWORD reads = FILE_READ_DATA | FILE_WRITE_DATA | FILE_APPEND_DATA | GENERIC_READ
+                                | GENERIC_WRITE | GENERIC_ALL;
+        for (DWORD i = 0; i < dacl->AceCount && !others; ++i) {
+            void *entry = nullptr;
+            if (!GetAce(dacl, i, &entry))
+                continue;
+            const auto *ace = static_cast<ACCESS_ALLOWED_ACE *>(entry);
+            if (ace->Header.AceType != ACCESS_ALLOWED_ACE_TYPE || !(ace->Mask & reads))
+                continue;
+            PSID who = reinterpret_cast<PSID>(const_cast<DWORD *>(&ace->SidStart));
+            if (EqualSid(who, owner) || IsWellKnownSid(who, WinLocalSystemSid)
+                || IsWellKnownSid(who, WinBuiltinAdministratorsSid)
+                || IsWellKnownSid(who, WinCreatorOwnerSid)) {
+                continue;
+            }
+            others = true;
+        }
+    }
+    LocalFree(descriptor);
+    return others;
+#else
+    const auto permissions = QFileInfo(path).permissions();
+    constexpr std::array reaching{QFileDevice::ReadGroup, QFileDevice::WriteGroup,
+                                  QFileDevice::ReadOther, QFileDevice::WriteOther};
+    return std::ranges::any_of(
+        reaching, [&](QFileDevice::Permission one) { return permissions.testFlag(one); });
+#endif
+}
 
 /// Lowercase and trimmed, whether handed in or read back: `Pinning` compares the whole
 /// string, and a pin typed in capitals is the same pin.
@@ -484,13 +548,13 @@ void Settings::fromFile()
     // Refused rather than read. The server will not start open on the network without a key;
     // this is the same rule from the other end, and a key that anybody on the machine can
     // read is a key that has already left.
-    const auto permissions = QFileInfo(path).permissions();
-    for (auto reachable : {QFileDevice::ReadGroup, QFileDevice::WriteGroup,
-                           QFileDevice::ReadOther, QFileDevice::WriteOther}) {
-        if (permissions.testFlag(reachable)) {
-            emit trouble(Words::readableByOthers(path));
-            return;
-        }
+    if (reachableByOthers(path)) {
+#ifdef Q_OS_WIN
+        emit trouble(Words::readableByOthersWindows(path));
+#else
+        emit trouble(Words::readableByOthers(path));
+#endif
+        return;
     }
 
     QSettings file(path, QSettings::IniFormat);

@@ -1149,6 +1149,9 @@ QString noKey(const QString &file);
 /// anyone can read is a key already given away; Leaf refuses it rather than use it, and
 /// says the one command that fixes it.
 QString readableByOthers(const QString &path);
+/// The same refusal on Windows, where the file's access list is what names other accounts and
+/// `chmod` is no command a reader has.
+QString readableByOthersWindows(const QString &path);
 
 /// Said when the client is asked to write its settings while `LEAF_ADDRESS` or `LEAF_KEY` is
 /// set. The environment wins for the run; a link written underneath it would stay invisible
@@ -1364,6 +1367,10 @@ QString startWaits();
 QString startWaitsHint();
 /// The commands along the bottom, in the order they appear and change.
 QString cancel();
+/// The two entries of the menu of the application's icon in the notification area (Windows).
+/// Worded as the words they already are: « Ouvrir », « Quitter ».
+QString trayOpen();
+QString trayQuit();
 QString goBack();
 /// « Suivant » — the way on from the first step and from the second.
 QString next();

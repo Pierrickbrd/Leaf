@@ -13,6 +13,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QProcess>
 #include <QFile>
 #include <QFileInfo>
 #include <QSettings>
@@ -594,6 +595,41 @@ private slots:
                                  .arg(taken.last());
         QVERIFY(!taken.isEmpty());
     }
+
+#ifdef Q_OS_WIN
+    /// Windows has no group and other bits to look at: what says who may read the file is its
+    /// access list. A file in the user's own folder holds only the user, the system and the
+    /// administrators, and is read; one that is also granted to Everyone is not.
+    void a_file_in_the_users_own_folder_is_read()
+    {
+        writeConfiguration(QStringLiteral("https://leaf.local:8081"),
+                           QStringLiteral("8f3a92c1d4e5b6a7"),
+                           QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        Settings settings;
+        QSignalSpy said(&settings, &Settings::trouble);
+        waitFor(settings);
+
+        QCOMPARE(settings.key(), QStringLiteral("8f3a92c1d4e5b6a7"));
+        QCOMPARE(said.count(), 0);
+    }
+
+    void a_file_granted_to_everyone_is_not_read_at_all()
+    {
+        writeConfiguration(QStringLiteral("https://leaf.local:8081"),
+                           QStringLiteral("8f3a92c1d4e5b6a7"),
+                           QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        QCOMPARE(QProcess::execute(QStringLiteral("icacls"),
+                                   {QDir::toNativeSeparators(Settings::configurationFile()),
+                                    QStringLiteral("/grant"), QStringLiteral("*S-1-1-0:R")}),
+                 0);
+        Settings settings;
+        QSignalSpy said(&settings, &Settings::trouble);
+        waitFor(settings);
+
+        QVERIFY(settings.key().isEmpty());
+        QCOMPARE(said.count(), 1);
+    }
+#endif
 };
 
 QTEST_MAIN(KeepsTheKey)

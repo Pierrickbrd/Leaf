@@ -2291,6 +2291,12 @@ QString readableByOthers(const QString &path)
     return say("%1 est lisible par d’autres que vous, il n’a donc pas été lu du tout. Faites-en un chmod 600.").arg(path);
 }
 
+QString readableByOthersWindows(const QString &path)
+{
+    //: Words::readableByOthersWindows() — Windows: « … est accessible à d’autres que vous, il n’a donc pas été lu du tout. » The key file's access list names other accounts; Leaf refuses it rather than use it, and says where to remove them.
+    return say("%1 est accessible à d’autres que vous, il n’a donc pas été lu du tout. Retirez les autres comptes de l’onglet Sécurité des propriétés du fichier.").arg(path);
+}
+
 QString settingsFromEnvironment()
 {
     //: Words::settingsFromEnvironment() — Said when the client is asked to write its settings while `LEAF_ADDRESS` or `LEAF_KEY` is set. The environment wins for the run; a link written underneath it would stay invisible until the day the environment went away, so nothing is …
@@ -2927,6 +2933,18 @@ QString cancel()
 {
     //: Words::cancel() — The commands along the bottom, in the order they appear and change.
     return say("Annuler");
+}
+
+QString trayOpen()
+{
+    //: Words::trayOpen() — The menu of the icon in the notification area (Windows): bring the window to the front.
+    return say("Ouvrir");
+}
+
+QString trayQuit()
+{
+    //: Words::trayQuit() — The menu of the icon in the notification area (Windows): close the application.
+    return say("Quitter");
 }
 
 QString goBack()

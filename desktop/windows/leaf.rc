@@ -1,0 +1,2 @@
+// The icon of leaf-desktop.exe, which Explorer and the taskbar read from the file itself.
+IDI_LEAF ICON "leaf.ico"
