@@ -219,6 +219,13 @@ private slots:
     /// Nine entries and two lists: a series is not a file, and « enregistrer une copie » of
     /// thirty volumes is not a thing. Each names what it acts on, because the menu is opened
     /// from a tile among fifty and the pointer has moved by the time it is read.
+    void the_tray_and_the_refused_key_file_are_worded_whole()
+    {
+        QCOMPARE(Words::trayOpen(), u"Ouvrir"_s);
+        QCOMPARE(Words::trayQuit(), u"Quitter"_s);
+        QVERIFY(Words::readableByOthersWindows(u"C:\\clé"_s).startsWith(u"C:\\clé est accessible"_s));
+    }
+
     void the_menu_names_what_each_entry_acts_on()
     {
         using enum Words::Command;

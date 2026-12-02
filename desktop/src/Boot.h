@@ -21,13 +21,35 @@
 // decisions here is the same repair — see `server/src/boot.rs` — so that `crosses-the-seam`
 // can call `run()` the way `main` does and observe what happened.
 
-#include <QDBusConnection>
 #include <QQmlApplicationEngine>
+
+#ifdef Q_OS_WIN
+// Windows has no session bus. What the desktop half speaks on there is nothing at all, and a
+// `Bus` is the empty thing a caller passes so that one signature serves both systems.
+#else
+#include <QDBusConnection>
+#endif
 
 class Doorbell;
 class QGuiApplication;
 
 namespace Boot {
+
+#ifdef Q_OS_WIN
+struct Bus
+{
+};
+inline Bus sessionBus()
+{
+    return {};
+}
+#else
+using Bus = QDBusConnection;
+inline Bus sessionBus()
+{
+    return QDBusConnection::sessionBus();
+}
+#endif
 
 /// Loads the four fonts, loads `Main.qml` into `engine`, and — once that load has made "Leaf"
 /// a real, resolvable module — resolves the `Theme` singleton and tells it to follow the
@@ -49,7 +71,7 @@ namespace Boot {
 /// once the window exists, and the window comes to the front for the second kind — somebody
 /// clicked, and has to see what the click did. Either may be absent.
 void run(QQmlApplicationEngine &engine, const QGuiApplication &application,
-         QDBusConnection notifications = QDBusConnection::sessionBus(),
+         Bus notifications = sessionBus(),
          Doorbell *doorbell = nullptr, const QString &link = {});
 
 } // namespace Boot

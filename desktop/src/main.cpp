@@ -12,11 +12,15 @@
 #include "Preferences.h"
 #include "Words.h"
 
-#include <QDBusConnection>
 #include <QIcon>
 #include <QLocale>
 #include <iostream>
 #include <QGuiApplication>
+#ifdef Q_OS_WIN
+// The icon in the notification area and its menu are widgets, and a widget cannot be made
+// without a `QApplication`; the rest of the client draws in QML and cannot tell the two apart.
+#include <QApplication>
+#endif
 #include <QQmlApplicationEngine>
 #include <QQuickStyle>
 #include <QQuickWindow>
@@ -39,10 +43,16 @@ int main(int argc, char *argv[])
     // it, under XWayland and under Wayland alike. So Qt is not told about fractional scales:
     // it draws at the next whole one and the compositor reduces, at the price of a slightly
     // softer text and 2.25 times the pixels. Left alone when the caller has set it.
+#ifdef Q_OS_LINUX
     if (!qEnvironmentVariableIsSet("QT_WAYLAND_DISABLED_INTERFACES"))
         qputenv("QT_WAYLAND_DISABLED_INTERFACES", "wp_fractional_scale_manager_v1");
+#endif
 
+#ifdef Q_OS_WIN
+    QApplication application(argc, argv);
+#else
     QGuiApplication application(argc, argv);
+#endif
     QGuiApplication::setOrganizationName(QStringLiteral("Leaf"));
     QGuiApplication::setApplicationName(QStringLiteral("Leaf"));
     QGuiApplication::setApplicationVersion(QStringLiteral(LEAF_VERSION));
@@ -93,7 +103,7 @@ int main(int argc, char *argv[])
     const bool listening = !checkStartup && doorbell.listen();
 
     QQmlApplicationEngine engine;
-    Boot::run(engine, application, QDBusConnection::sessionBus(),
+    Boot::run(engine, application, Boot::sessionBus(),
               listening ? &doorbell : nullptr, link);
 
     if (checkStartup) {
