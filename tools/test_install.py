@@ -70,11 +70,11 @@ class SourcingTheInstaller(unittest.TestCase):
 
     def test_an_empty_root_is_not_a_checkout(self):
         # With no root, the checks would otherwise look for /VERSION, /server and /desktop.
-        result = run('is_checkout "" && echo checkout || echo download')
+        result = run('is_leaf_tree "" && echo checkout || echo download')
         self.assertEqual(result.stdout.strip(), "download")
 
     def test_this_repository_is_a_checkout(self):
-        result = run('is_checkout "$LEAF_ROOT" && echo checkout || echo download')
+        result = run('is_leaf_tree "$LEAF_ROOT" && echo checkout || echo download')
         self.assertEqual(result.stdout.strip(), "checkout")
 
     def test_an_unknown_command_is_refused(self):
@@ -763,7 +763,7 @@ class ReportsALink(unittest.TestCase):
 
 
 CLIENT = (
-    "LEAF_TMP=\"$folder\"; LEAF_VERSION=0.1.0; LEAF_ROOT=/src; human_user=alice; "
+    f"LEAF_TMP=\"$folder\"; LEAF_VERSION=0.1.0; LEAF_ROOT='{ROOT}'; human_user=alice; "
     "human_group=alice; human_home=/home/alice; "
     "install_apt() { :; }; cmake() { :; }; xdg-mime() { :; }; "
     "update-desktop-database() { :; }; gtk-update-icon-cache() { :; }; "
@@ -1186,3 +1186,173 @@ class ChecksHealthWhereItListens(ServerHarness, unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def a_bundle(folder):
+    """A release bundle as tools/bundle_linux.sh lays it out, with programs that only say
+    their version."""
+    root = pathlib.Path(folder, "bundle")
+    (root / "bin").mkdir(parents=True)
+    (root / "client" / "bin").mkdir(parents=True)
+    (root / "packaging" / "ubuntu").mkdir(parents=True)
+    (root / "VERSION").write_text("9.9.9\n")
+    server = root / "bin" / "leaf-server"
+    server.write_text("#!/bin/sh\necho 'leaf-server 9.9.9'\n")
+    server.chmod(0o755)
+    (root / "packaging" / "ubuntu" / "client-runtime.txt").write_text(
+        "# what the client runs on\nqml6-module-qtquick\n\n  \nqtkeychain-qt6-dev\n"
+    )
+    return root
+
+
+class InstallsFromAReleaseBundle(ServerHarness, unittest.TestCase):
+    """A bundle carries both programs built: the machine receives no toolchain."""
+
+    def test_a_bundle_is_a_tree_to_install_from(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = run(f"is_leaf_tree '{a_bundle(folder)}' && echo tree || echo download")
+        self.assertEqual(result.stdout.strip(), "tree")
+
+    def test_a_version_beside_nothing_built_is_not(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = a_bundle(folder)
+            (root / "bin" / "leaf-server").unlink()
+            result = run(f"is_leaf_tree '{root}' && echo tree || echo download")
+        self.assertEqual(result.stdout.strip(), "download")
+
+    def test_the_bundled_server_is_installed_as_a_given_binary(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = a_bundle(folder)
+            result = self.install(
+                folder, f"binary=''; LEAF_ROOT='{root}'; ensure_rust() {{ echo TOOLCHAIN; }}; cargo() {{ echo TOOLCHAIN; }}"
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("TOOLCHAIN", result.stdout)
+        self.assertIn(f"ROOT install -m 0755 {root}/bin/leaf-server /usr/local/bin/leaf-server", self.changes(result))
+
+    def test_the_bundled_client_is_copied_with_what_it_runs_on(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = a_bundle(folder)
+            result = run(
+                f"folder='{folder}'; " + CLIENT + f"LEAF_ROOT='{root}'; "
+                'install_apt() { echo "APT $*"; }; cmake() { echo CMAKE; }; '
+                'as_root() { printf "ROOT %s\\n" "$*"; }; address=; client_key=; install_client'
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("APT qml6-module-qtquick qtkeychain-qt6-dev", result.stdout.splitlines())
+        self.assertIn(f"ROOT cp -R --no-preserve=ownership -- {root}/client/. /usr/local/", result.stdout.splitlines())
+        self.assertNotIn("CMAKE", result.stdout)
+
+    def test_a_checkout_installs_the_list_the_client_builds_with(self):
+        expected = [
+            line for line in (ROOT / "packaging/ubuntu/client-build.txt").read_text().splitlines()
+            if line and not line.startswith("#")
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            result = run(
+                f"folder='{folder}'; " + CLIENT
+                + 'install_apt() { echo "APT $*"; }; as_root() { :; }; address=; client_key=; install_client'
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("APT " + " ".join(expected), result.stdout.splitlines())
+
+    def test_a_missing_package_list_stops_before_anything_is_installed(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = a_bundle(folder)
+            (root / "packaging" / "ubuntu" / "client-runtime.txt").unlink()
+            result = run(
+                f"folder='{folder}'; " + CLIENT + f"LEAF_ROOT='{root}'; "
+                'install_apt() { echo APT; }; as_root() { echo ROOT; }; install_client'
+            )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("APT", result.stdout)
+        self.assertNotIn("ROOT", result.stdout)
+
+
+# curl as the installer calls it: `-w` asks where /releases/latest leads, `-o` saves a file
+# that FILES holds under the URL's last segment.
+FAKE_CURL = (
+    "curl() { local out='' url='' write=''; "
+    "while (($#)); do case $1 in -o) out=$2; shift 2 ;; -w) write=$2; shift 2 ;; "
+    "--proto) shift 2 ;; -*) shift ;; *) url=$1; shift ;; esac; done; "
+    'if [[ -n $write ]]; then printf "%s" "$LATEST"; return 0; fi; '
+    'cp "$FILES/${url##*/}" "$out"; }; '
+)
+
+
+class DownloadsTheLatestRelease(unittest.TestCase):
+    """The release an installation without a checkout fetches, and what it refuses."""
+
+    def publish(self, folder, sums=None):
+        files = pathlib.Path(folder, "files")
+        files.mkdir()
+        tree = pathlib.Path(folder, "tree", "leaf-9.9.9-linux-x86_64")
+        tree.mkdir(parents=True)
+        (tree / "VERSION").write_text("9.9.9\n")
+        bundle = files / "leaf-9.9.9-linux-x86_64.tar.gz"
+        subprocess.run(["tar", "-czf", str(bundle), "-C", str(tree.parent), tree.name], check=True)
+        digest = subprocess.run(["sha256sum", str(bundle)], capture_output=True, text=True, check=True).stdout.split()[0]
+        if sums is None:
+            sums = f"{'0' * 64}  Leaf-9.9.9-windows-x64.exe\n{digest}  {bundle.name}\n"
+        (files / "SHA256SUMS").write_text(sums)
+        return files
+
+    def fetch(self, folder, files, latest="https://github.com/Pierrickbrd/Leaf/releases/tag/v9.9.9", arch="x86_64"):
+        into = pathlib.Path(folder, "into")
+        into.mkdir()
+        result = run(
+            f"FILES='{files}'; LATEST='{latest}'; uname() {{ echo {arch}; }}; " + FAKE_CURL
+            + f"download_release '{into}'"
+        )
+        return result, into
+
+    def test_the_bundle_is_extracted_when_its_sum_matches(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result, into = self.fetch(folder, self.publish(folder))
+            version = (into / "VERSION").read_text() if (into / "VERSION").exists() else ""
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(version, "9.9.9\n")
+
+    def test_a_bundle_whose_sum_differs_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = self.publish(folder, sums=f"{'1' * 64}  leaf-9.9.9-linux-x86_64.tar.gz\n")
+            result, into = self.fetch(folder, files)
+            extracted = (into / "VERSION").exists()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("somme de contrôle", result.stderr)
+        self.assertFalse(extracted)
+
+    def test_sums_that_do_not_name_the_bundle_are_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            files = self.publish(folder, sums=f"{'0' * 64}  Leaf-9.9.9-windows-x64.exe\n")
+            result, into = self.fetch(folder, files)
+            extracted = (into / "VERSION").exists()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(extracted)
+
+    def test_with_no_release_yet_it_says_how_to_build_instead(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result, _ = self.fetch(folder, self.publish(folder), latest="https://github.com/Pierrickbrd/Leaf/releases")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("LEAF_INSTALL_REF=main", result.stderr)
+
+    def test_another_architecture_is_sent_to_the_sources(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result, _ = self.fetch(folder, self.publish(folder), arch="aarch64")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("aarch64", result.stderr)
+
+    def test_an_update_in_a_bundle_fetches_the_latest_release(self):
+        # A bundle has no git to pull from: updating from it fetches, as leaf-install does.
+        with tempfile.TemporaryDirectory() as folder:
+            root = a_bundle(folder)
+            result = run(
+                f"LEAF_ROOT='{root}'; download_release() {{ echo FETCHED; exit 0; }}; "
+                "bootstrap_from_github update server; echo STAYED"
+            )
+        self.assertIn("FETCHED", result.stdout)
+        self.assertNotIn("STAYED", result.stdout)
+
+    def test_an_update_in_a_checkout_pulls_instead(self):
+        result = run("download_release() { echo FETCHED; }; bootstrap_from_github update server; echo STAYED")
+        self.assertEqual(result.stdout.strip(), "STAYED")
