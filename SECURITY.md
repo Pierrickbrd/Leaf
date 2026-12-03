@@ -2,8 +2,10 @@
 
 ## Supported versions
 
-Fixes are made to the latest release only. Update with `leaf-install update all` on Ubuntu,
-or the installer of the latest release on Windows.
+Fixes are made to the latest release only. Installed with `install.sh`, Flatpak or Docker, the
+system's own updates bring it; on Windows, Settings › About installs the application's, and
+the latest release's installer the server's. [docs/install.md](docs/install.md#updates) has
+each.
 
 ## Reporting a vulnerability
 

@@ -1,9 +1,18 @@
 # Installing
 
-Every option of `install.sh`, for the server and the application.
+Every way Leaf is installed, and every option of `install.sh`.
 
-On Ubuntu 24.04 or later, install the server, the client, or both with one command. No
-checkout is required:
+- [Debian, Ubuntu, Fedora, openSUSE: `install.sh`](#debian-ubuntu-fedora-opensuse-installsh)
+- [The application with Flatpak](#the-application-with-flatpak)
+- [The server with Docker](#the-server-with-docker)
+- [The server as one static binary](#the-server-as-one-static-binary)
+- [Windows](#windows)
+- [Updates](#updates)
+
+## Debian, Ubuntu, Fedora, openSUSE: `install.sh`
+
+On Debian 12, Ubuntu 22.04, Fedora, openSUSE or later, x86-64 or ARM64, install the server,
+the client, or both with one command. No checkout is required:
 
 ```bash
 bash <(curl -fsSL https://github.com/Pierrickbrd/Leaf/releases/latest/download/install.sh) server
@@ -12,12 +21,13 @@ bash <(curl -fsSL https://github.com/Pierrickbrd/Leaf/releases/latest/download/i
 ```
 
 The command downloads the latest published release into a temporary directory — the
-packages `leaf-server_<version>_amd64.deb` and `leaf-desktop_<version>_amd64.deb`, and the
-installer that goes with them — checks each file against the release's `SHA256SUMS` and
-refuses it on any difference, installs the selected component's package with `apt`, and
-removes the download afterwards. Nothing is compiled: what the programs need comes from
-Ubuntu's own archive, named in each package's dependencies (for the client, the libraries it
-links and the Qt plugins and QML modules of
+packages `leaf-server_<version>_<arch>.deb` or `leaf-server-<version>-1.<arch>.rpm`,
+`leaf-desktop_<version>_amd64.deb`, the public key `leaf.asc` and the installer that goes
+with them — checks each file against the release's `SHA256SUMS` and refuses it on any
+difference, installs the selected component's package with `apt`, `dnf` or `zypper`, and
+removes the download afterwards. Nothing is compiled: the server is one static binary that
+needs nothing, and what the application needs comes from Ubuntu's own archive, named in its
+package's dependencies (the libraries it links and the Qt plugins and QML modules of
 [`packaging/ubuntu/client-runtime.txt`](../packaging/ubuntu/client-runtime.txt)). The
 programs go where packages put them, `/usr/bin/leaf-server` and `/usr/bin/leaf-desktop`; the
 installer itself is kept as `/usr/local/bin/leaf-install`. An installation made before the
@@ -33,18 +43,20 @@ link, or type its code there. It is valid ten minutes, once; run
 address there is no link to give, and the command says so. No key is written into
 `LEAF_KEYS` any more; the keys already there keep working.
 
+**The repository.** The key that came with the release, checked against its sums, is
+installed as `/etc/apt/keyrings/leaf.asc` with the source
+`/etc/apt/sources.list.d/leaf.sources`, or as `/etc/pki/rpm-gpg/RPM-GPG-KEY-leaf` with
+`/etc/yum.repos.d/leaf.repo` (dnf) or `/etc/zypp/repos.d/leaf.repo` (zypper). The repository,
+<https://pierrickbrd.github.io/Leaf>, signs its lists and its packages with that key; `apt
+upgrade`, `dnf upgrade` and `zypper update` bring each later release from it. Packages handed
+over with `--packages` or built from a checkout register nothing: nothing says they are the
+release's.
+
 The client command asks for nothing: the client opens on its own screen, from which it is
 linked to a library, and opens `leaf://` links. `--address` and `--key-file` still write
-`~/.config/Leaf/leaf.conf` (mode `0600`) for the scripts that pass them.
-
-**On Windows**, the client alone is an installer, `Leaf-<version>-windows-x64.exe`, attached
-to each release. It installs for the current user, without administrator rights,
-registers `leaf://` links, and keeps its settings in `%LOCALAPPDATA%\Leaf\leaf.conf`, which
-is refused when the file's access list names any account but yours, the system and the
-administrators — the Windows form of the mode `0600` above. The installer is not signed:
-Windows SmartScreen warns on the first run (« Informations complémentaires », then « Exécuter
-quand même »). The server is Linux's alone. Notifications are the icon of the notification
-area, and the light or dark theme follows the one Windows has chosen.
+`~/.config/Leaf/leaf.conf` (mode `0600`) for the scripts that pass them. Its package is built
+for Ubuntu 24.04 and later on x86-64; on Fedora and openSUSE the command refuses and gives
+the Flatpak one.
 
 **A client and a server on one machine link themselves**, with no code, in whichever order
 they are installed: `all`, `client` where the server already is, or `server` (and `update
@@ -114,12 +126,12 @@ it, and so does the package manager:
 ```bash
 leaf-server --version
 leaf-desktop --version
-dpkg-query --show leaf-server leaf-desktop
+dpkg-query --show leaf-server leaf-desktop     # or: rpm -q leaf-server
 ```
 
-Each installation also provides `leaf-install`. An update downloads the latest published
-release, checks it the same way, and replaces only the component installed on that
-machine:
+Each installation also provides `leaf-install`. Beside the system's own updates, it
+downloads the latest published release, checks it the same way, and replaces only the
+component installed on that machine:
 
 ```bash
 leaf-install update server
@@ -134,3 +146,114 @@ needs Rust for the server, the packages of
 and `dpkg-dev`. `LEAF_INSTALL_REF=<branch or tag>` makes the one-command install fetch and build
 the sources of that revision rather than the release. Release notes are kept in
 [`CHANGELOG.md`](../CHANGELOG.md).
+
+## The application with Flatpak
+
+On any Linux with Flatpak — and on ARM64, where there is no Debian package of the
+application — install it from Leaf's own repository:
+
+```bash
+flatpak install --from https://pierrickbrd.github.io/Leaf/flatpak/io.github.pierrickbrd.Leaf.flatpakref
+```
+
+The reference adds Leaf's repository as a remote, signed with the same key as the packages,
+and the KDE runtime the application needs comes from Flathub. `flatpak update` brings each later release. Each release
+also carries the bundles `leaf-<version>-x86_64.flatpak` and `leaf-<version>-aarch64.flatpak`,
+for a machine with no network: `flatpak install ./leaf-<version>-x86_64.flatpak`.
+
+## The server with Docker
+
+The image `ghcr.io/pierrickbrd/leaf-server` holds the same static binary as the packages, for
+x86-64 and ARM64, tagged with each version (`1.0.1`), its minor (`1.0`), its major (`1`) and
+`latest`. [`packaging/docker/compose.yaml`](../packaging/docker/compose.yaml) runs it:
+
+```bash
+mkdir leaf && cd leaf
+curl -fsSLO https://raw.githubusercontent.com/Pierrickbrd/Leaf/main/packaging/docker/compose.yaml
+mkdir library data && sudo chown 1000:1000 library data
+docker compose up -d
+docker compose exec leaf leaf-server device add --address https://leaf.example.net
+```
+
+The server runs as uid 1000 and keeps everything it writes in `data/`: the index, the cache,
+the keys and the personal libraries. It answers on port 8081 in https, with its own
+certificate, whose fingerprint the link `device add` prints carries; set `LEAF_PUBLIC_URL` in
+`compose.yaml` to the address devices type. `shm_size` gives the pages of a personal library
+the memory they are rendered in. `docker compose pull && docker compose up -d` updates to the
+latest release of the tag the file names.
+
+## The server as one static binary
+
+Every release carries the server linked statically, `leaf-server-<version>-linux-x86_64` and
+`leaf-server-<version>-linux-aarch64`: one file that runs on any Linux, with nothing to
+install beside it. Check it against `SHA256SUMS`, put it on the `PATH`, and run it with its
+settings in the environment ([docs/server.md](server.md) lists them):
+
+```bash
+sudo install -m 0755 leaf-server-<version>-linux-x86_64 /usr/local/bin/leaf-server
+LEAF_LIBRARY=/srv/leaf/library leaf-server serve
+```
+
+Starting it at boot, the account it runs as and the folders it may write are left to the
+machine; `install.sh` does all three on the systems it knows. Updating is replacing the file.
+
+## Windows
+
+**The application.** `Leaf-<version>-windows-x64.exe` installs it for the current user,
+without administrator rights, registers `leaf://` links, and keeps its settings in
+`%LOCALAPPDATA%\Leaf\leaf.conf`, which is refused when the file's access list names any
+account but yours, the system and the administrators — the Windows form of the mode `0600`
+above. Notifications are the icon of the notification area, and the light or dark theme
+follows the one Windows has chosen.
+
+**The server.** `Leaf-Server-<version>-windows-x64.exe`, run as an administrator, asks where
+the library goes, the port and the public address, and whether the firewall opens that port
+to the network. It installs the program in `%ProgramFiles%\Leaf Server`, adds it to the
+`PATH` for the administration commands, and registers the service `Leaf`, started at boot and
+restarted when it stops on an error. Its settings are `%ProgramData%\Leaf\server.env`, written
+once and kept by every update; `%ProgramData%\Leaf`, which holds the index and the keys, is
+closed to everybody but the system and the administrators. In an administrator's terminal:
+
+```powershell
+leaf-server device add --address https://leaf.example.net
+```
+
+Windows has no folder in memory for the pages of a sealed library, so the installer sets
+`LEAF_SEALED_CACHE_ON_DISK=1`: they are rendered in the temporary folder on the disk. The
+uninstaller removes the service and the program and leaves the library and
+`%ProgramData%\Leaf`.
+
+Neither installer is signed: Windows SmartScreen warns on the first run (« More info », then
+« Run anyway »).
+
+## Updates
+
+Each way of installing updates the way the system it is on updates:
+
+| Installed with | Updated by |
+|---|---|
+| `install.sh` | `apt upgrade`, `dnf upgrade`, `zypper update`; or `leaf-install update` |
+| Flatpak | `flatpak update` |
+| Docker | `docker compose pull && docker compose up -d` |
+| Windows, the application | Settings › About, « Install » |
+| Windows, the server | the new release's installer, run over the old one |
+| The static binary | replacing the file |
+
+**The notice.** The application asks GitHub which release is the latest when Settings › About
+opens, and says so there when a later one is out, with how it arrives on that system. On
+Windows it also offers to install it: it downloads the release's installer and `SHA256SUMS`,
+refuses an installer whose sum differs, runs it silently and reopens once it is done. The
+server asks once a day and says a later release to its principal profile, in the same
+screen. Neither sends anything but the request itself; it reads the address GitHub redirects
+`/releases/latest` to, which names the version.
+
+| Variable | For | |
+|---|---|---|
+| `LEAF_UPDATE_CHECK` | the server and the application | `off`, `0`, `false` or `no`: never ask |
+| `LEAF_UPDATE_URL` | the server and the application | ask this address instead of `https://github.com/Pierrickbrd/Leaf/releases/latest` — a mirror, or a test |
+
+**One API at a time.** Every answer of the server says the version of the API it speaks, in
+the header `Leaf-Api`. An application that meets a server of another version refuses it and
+says which of the two to update, rather than misreading what it is sent; linking a device to
+such a server stops before its code is sent.
+

@@ -37,20 +37,20 @@ from volumes to loose chapters and back, and a chapter 45.5 reads between 45 and
 
 | | Server | Application |
 |---|---|---|
-| Ubuntu 24.04 or later, x86-64 | yes | yes |
-| Windows 10 and 11, x64 | — | yes |
+| Debian 12 and later, Ubuntu 22.04 and later — x86-64, ARM64 | package | package on Ubuntu 24.04 and later (x86-64), Flatpak otherwise |
+| Fedora, openSUSE — x86-64, ARM64 | package | Flatpak |
+| Any other Linux — x86-64, ARM64 | one static binary, or the container image | Flatpak |
+| Windows 10 and 11, x64 | installer, as a service | installer |
 
-The server runs on Linux only. The Android application is planned and not part of this
-release.
+The Android application is planned and not part of this release.
 
 ## Installing
 
-Every release is on the [Releases page](https://github.com/Pierrickbrd/Leaf/releases): the
-Ubuntu packages of the server (`leaf-server_<version>_amd64.deb`) and of the application
-(`leaf-desktop_<version>_amd64.deb`), the installer `install.sh` that sets them up, the
-Windows installer, and `SHA256SUMS`, the checksums of all of them.
+Every release is on the [Releases page](https://github.com/Pierrickbrd/Leaf/releases), with
+`SHA256SUMS`, the checksums of every file attached to it. [docs/install.md](docs/install.md)
+has every option; what follows is the shortest way on each system.
 
-### Ubuntu
+### Debian, Ubuntu, Fedora, openSUSE
 
 One command installs the server, the application, or both, from the latest release:
 
@@ -60,37 +60,66 @@ bash <(curl -fsSL https://github.com/Pierrickbrd/Leaf/releases/latest/download/i
 bash <(curl -fsSL https://github.com/Pierrickbrd/Leaf/releases/latest/download/install.sh) all
 ```
 
-The installer downloads the packages, checks them against `SHA256SUMS`, and installs them
-with `apt`, which brings what they need from Ubuntu's own archive; it builds nothing. It
-asks for `sudo`.
+The installer downloads the packages, checks them against `SHA256SUMS`, installs them with
+`apt`, `dnf` or `zypper`, and registers Leaf's signed repository: from then on the system's own
+updates bring each new release. It asks for `sudo`.
 
 - `server` asks where the library goes (`/srv/leaf/library` by default) and the address
   devices will use to reach it, starts the `leaf` service, and ends with a first link and its
   QR code to link a device.
-- `client` installs the application and its launcher; it opens on its own screen, from which
-  it is linked to a library.
+- `client` installs the application's package on Ubuntu 24.04 and later (x86-64); elsewhere,
+  the Flatpak below.
 - `all` installs both, and links the application to the server on the same machine.
 
-The application alone can also be installed like any Ubuntu package: download
-`leaf-desktop_<version>_amd64.deb` and open it, or run
-`sudo apt install ./leaf-desktop_<version>_amd64.deb`. The server needs the installer, which
-sets up its library, its account and its service.
+To remove Leaf: `sudo apt remove leaf-desktop leaf-server` (or `dnf remove`, `zypper remove`),
+which stops and disables the service. The library, `/etc/leaf` and the index in
+`/var/lib/leaf` stay where they are.
 
-To update what a machine already has, to the latest release:
+### The application with Flatpak
+
+On any Linux with Flatpak, from Leaf's own repository, which `flatpak update` then follows:
 
 ```bash
-leaf-install update server     # or client, or all
+flatpak install --from https://pierrickbrd.github.io/Leaf/flatpak/io.github.pierrickbrd.Leaf.flatpakref
 ```
 
-To remove Leaf: `sudo apt remove leaf-desktop leaf-server`, which stops and disables the
-service. The library, `/etc/leaf` and the index in `/var/lib/leaf` stay where they are.
+### The server with Docker
+
+The image `ghcr.io/pierrickbrd/leaf-server` is published for x86-64 and ARM64. Copy
+[`packaging/docker/compose.yaml`](packaging/docker/compose.yaml) into a folder, then:
+
+```bash
+docker compose up -d
+docker compose exec leaf leaf-server device add --address https://leaf.example.net
+```
+
+The tag `1` follows every 1.x release: `docker compose pull && docker compose up -d` updates.
 
 ### Windows
 
-Download `Leaf-<version>-windows-x64.exe` from the release and run it. It installs for your
-account alone, without administrator rights, and opens `leaf://` links. The installer is not
-signed, so Windows SmartScreen warns on the first run: choose « More info », then « Run
-anyway ».
+- **The application:** run `Leaf-<version>-windows-x64.exe`. It installs for your account
+  alone, without administrator rights, and opens `leaf://` links.
+- **The server:** run `Leaf-Server-<version>-windows-x64.exe` as an administrator. It asks
+  where the library goes and on which port it answers, installs the `Leaf` service, and keeps
+  its settings in `%ProgramData%\Leaf\server.env`.
+
+Neither installer is signed, so Windows SmartScreen warns on the first run: choose « More
+info », then « Run anyway ».
+
+### Staying up to date
+
+| Installed with | Updated by |
+|---|---|
+| `install.sh` (apt, dnf, zypper) | the system's updates; `leaf-install update` also works |
+| Flatpak | `flatpak update` |
+| Docker | `docker compose pull && docker compose up -d` |
+| Windows, the application | Settings › About, « Install », which checks and runs the new installer |
+| Windows, the server | the new release's installer, run over the old one; the settings stay |
+| The static binary | replacing the file |
+
+The application says in Settings › About when a later release is out, and so does the server
+there, to its principal profile. Both ask GitHub which release is the latest, nothing else;
+`LEAF_UPDATE_CHECK=off` stops them asking.
 
 ### Checking a download
 

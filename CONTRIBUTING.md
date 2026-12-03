@@ -8,10 +8,10 @@ Leaf is three blocks with three toolchains, coupled by one file:
 ```
 contract/   the API, as an OpenAPI file — the only coupling between the blocks
 server/     Rust · cargo             the server
-desktop/    C++ / QML · cmake        the application, for Ubuntu and Windows
+desktop/    C++ / QML · cmake        the application, for Linux and Windows
 tools/      Python                   the guards that keep the blocks in step, and release tools
 assets/     fonts and logo, owned by neither
-packaging/  the package lists the application is built and run with on Ubuntu
+packaging/  the Flatpak manifest, the container image, and the package lists of Ubuntu
 ```
 
 There is deliberately no attempt to unify the builds: cargo has no reason to know that cmake
@@ -90,16 +90,19 @@ the `VERSION` file at the root:
 - CMake reads it for the application, which reports it with `leaf-desktop --version`;
 - the server's build refuses to compile when `server/Cargo.toml` says otherwise, and
   `leaf-server --version` reports it;
-- the Windows installer and the two Debian packages are named after it.
+- every package and installer is named after it, and the Flatpak metainfo lists it as its
+  latest release.
 
 To release `X.Y.Z`:
 
 1. On `release/X.Y.Z`, cut from `develop`, write `X.Y.Z` in `VERSION` and in
    `server/Cargo.toml` (then `cargo update -p leaf-server` for `Cargo.lock`), and give
-   `CHANGELOG.md` a section `## X.Y.Z — YYYY-MM-DD`. Merge it into `develop` through a pull
-   request.
+   `CHANGELOG.md` a section `## X.Y.Z — YYYY-MM-DD`, and the Flatpak metainfo
+   (`packaging/flatpak/io.github.pierrickbrd.Leaf.metainfo.xml`) a first `<release>` of the
+   same version and date. Merge it into `develop` through a pull request.
 2. `python3 tools/release_notes.py vX.Y.Z` must print that section: it is what the release
-   page will say, and it refuses a tag that disagrees with `VERSION`.
+   page will say, and it refuses a tag that disagrees with `VERSION` or a metainfo that
+   lists another release last.
 3. Move `main` forward to that commit: `git push origin develop:main`, which GitHub refuses
    unless it is a fast-forward. The `ci` run of that push is SonarCloud's analysis of the
    whole branch — the free plan shows no other branch than `main` — and its quality gate must
@@ -107,11 +110,18 @@ To release `X.Y.Z`:
 4. Once that run has ended, tag the commit: `git tag -a vX.Y.Z -m "Leaf X.Y.Z"` on `main`,
    and `git push origin vX.Y.Z`. The `release` workflow asks SonarCloud first
    (`tools/sonar_gate.py`), and refuses a commit its analysis of `main` has not passed.
-5. The `release` workflow builds the Debian packages `leaf-server` and `leaf-desktop`
-   (`tools/build_debs.sh`, on Ubuntu 24.04), installs them on the runner and opens the
-   application, builds the Windows installer, writes `SHA256SUMS`, and opens a **draft**
-   release with the changelog section as its notes. Read it, then publish it: `install.sh`
-   only ever installs the latest published release.
+5. The `release` workflow runs `ci` whole — every test, every package built and installed
+   where people install it, the update from this release to the next proved — and opens a
+   **draft** release with the changelog section as its notes: the server's Debian and RPM
+   packages and static binaries for x86-64 and ARM64, the Windows installers of the server
+   and the application, the application's Debian package and Flatpak bundles, `install.sh`,
+   the public key `leaf.asc` and `SHA256SUMS`. It signs with the secret
+   `LEAF_GPG_PRIVATE_KEY`.
+6. Read the draft, then publish it. Publishing is what reaches machines: the workflow then
+   adds the packages to the signed apt, rpm and Flatpak repositories on Pages (the
+   `gh-pages` branch, `tools/publish_repos.sh`) and pushes the container image to
+   `ghcr.io/pierrickbrd/leaf-server`. Until then nothing an installed Leaf updates from has
+   moved: `install.sh` and the update notices only ever read the latest published release.
 
 The `release` workflow can also be run by hand from the Actions tab: it builds everything and
 publishes nothing, and does not ask SonarCloud: it is how to know everything builds before
