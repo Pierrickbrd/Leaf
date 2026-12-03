@@ -1,0 +1,66 @@
+# The Leaf application as a Flatpak, for any Linux whose packages are not Debian's: built on the
+# KDE runtime, which carries Qt 6, its QML modules and the image plugins the client loads.
+#
+#   flatpak-builder --repo=repo build packaging/flatpak/io.github.pierrickbrd.Leaf.yml
+#
+# Published in Leaf's own Flatpak repository, signed, beside the Debian and RPM ones.
+id: io.github.pierrickbrd.Leaf
+runtime: org.kde.Platform
+runtime-version: '6.10'
+sdk: org.kde.Sdk
+command: leaf-desktop
+rename-desktop-file: leaf.desktop
+rename-icon: leaf
+finish-args:
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --device=dri
+  # A library is a server, on this machine or another.
+  - --share=network
+  # The device key is kept in the session's keyring (Secret Service), never in a file.
+  - --talk-name=org.freedesktop.secrets
+modules:
+  # Not in the KDE runtime: the client keeps its key through it.
+  - name: qtkeychain
+    buildsystem: cmake-ninja
+    config-opts:
+      - -DCMAKE_BUILD_TYPE=Release
+      - -DBUILD_WITH_QT6=ON
+      - -DBUILD_TRANSLATIONS=OFF
+      - -DBUILD_TEST_APPLICATION=OFF
+    sources:
+      - type: archive
+        url: https://github.com/frankosterfeld/qtkeychain/archive/refs/tags/0.18.0.tar.gz
+        sha256: 837af59f2b950760a73eff81ccae817f7d3051183b447438dc610bb984a41691
+    cleanup:
+      - /include
+      - /lib/cmake
+      - /mkspecs
+
+  # The program alone: `ninja install` would build every test of the client first, which is
+  # most of the build and none of the package.
+  - name: leaf
+    buildsystem: simple
+    # The SDK's GCC is newer than the one CI builds with, and at -O3 it reports a
+    # `maybe-uninitialized` inside QArrayDataPointer for a moved std::optional<QString>, a
+    # false positive (GCC bug 105562) that -Werror turns into a failed build. Silenced here
+    # only: the client's own builds keep every warning an error.
+    build-options:
+      cxxflags: -Wno-maybe-uninitialized
+    build-commands:
+      - cmake -S desktop -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/app
+      - cmake --build build --target leaf-desktop
+      - cmake --install build --strip
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - .git
+          - server/target
+          - desktop/build
+          - private
+    post-install:
+      - install -Dm0644 packaging/flatpak/io.github.pierrickbrd.Leaf.metainfo.xml
+        /app/share/metainfo/io.github.pierrickbrd.Leaf.metainfo.xml
+      - install -Dm0644 LICENSE THIRD-PARTY-NOTICES.md -t /app/share/doc/leaf

@@ -216,6 +216,101 @@ jobs:
             server/installer/*.exe
           if-no-files-found: error
 
+  packages:
+    # The server's Debian and RPM packages and its container image, made from the static
+    # binaries `server-static` tested, and each one installed where people will install it:
+    # a package that builds is not yet a package that installs.
+    needs: server-static
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            debian: amd64
+            runner: ubuntu-latest
+          - arch: aarch64
+            debian: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      # cargo reads the dependency graph the licences are gathered from.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v8
+        with:
+          name: leaf-server-${{ matrix.arch }}
+          path: dist
+      - run: chmod +x dist/leaf-server && sudo apt-get install -y --no-install-recommends rpm
+      - name: the packages
+        run: |
+          LEAF_SERVER_BINARY="$PWD/dist/leaf-server" tools/build_debs.sh out server
+          tools/build_rpm.sh out dist/leaf-server
+      - name: the Debian package installs on Debian and Ubuntu
+        run: |
+          for image in debian:12 debian:13 ubuntu:22.04 ubuntu:24.04; do
+            docker run --rm -v "$PWD/out:/out:ro" "$image" sh -ec \
+              'apt-get install -y -qq /out/leaf-server_*.deb >/dev/null; leaf-server --version'
+          done
+      - name: the RPM installs on Fedora and openSUSE
+        run: |
+          docker run --rm -v "$PWD/out:/out:ro" fedora:latest sh -ec \
+            'dnf install -y -q /out/leaf-server-*.rpm >/dev/null; leaf-server --version'
+          docker run --rm -v "$PWD/out:/out:ro" opensuse/tumbleweed sh -ec \
+            'zypper -q --non-interactive install --allow-unsigned-rpm /out/leaf-server-*.rpm >/dev/null; leaf-server --version'
+      - name: the image runs and reports itself healthy
+        run: |
+          mkdir -p image && cp dist/leaf-server "image/leaf-server-${{ matrix.debian }}"
+          docker build -t leaf-server:ci -f packaging/docker/Dockerfile image
+          docker run -d --name leaf leaf-server:ci
+          for _ in $(seq 1 60); do
+            state=$(docker inspect -f '{{.State.Health.Status}}' leaf)
+            [ "$state" = healthy ] && break
+            sleep 2
+          done
+          docker logs leaf
+          [ "$state" = healthy ]
+          docker exec leaf leaf-server device list
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leaf-packages-${{ matrix.arch }}
+          path: |
+            out/*.deb
+            out/*.rpm
+          if-no-files-found: error
+
+  flatpak:
+    # The application for every Linux whose packages are not Debian's, built in Flathub's own
+    # image as its builders would, then installed and opened.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+        with:
+          bundle: leaf-${{ matrix.arch }}.flatpak
+          manifest-path: packaging/flatpak/io.github.pierrickbrd.Leaf.yml
+          arch: ${{ matrix.arch }}
+          cache-key: flatpak-${{ matrix.arch }}-${{ hashFiles('packaging/flatpak/*.yml') }}
+      - name: installed, it opens
+        run: |
+          dbus-uuidgen > /etc/machine-id
+          flatpak --user install -y --noninteractive leaf-${{ matrix.arch }}.flatpak
+          flatpak run io.github.pierrickbrd.Leaf --version | grep -qx "leaf-desktop $(tr -d '[:space:]' < VERSION)"
+          out=$(timeout 60 flatpak run --env=QT_QPA_PLATFORM=offscreen --env=QT_FORCE_STDERR_LOGGING=1 \
+            io.github.pierrickbrd.Leaf --check-startup 2>&1)
+          echo "$out"
+          ! echo "$out" | grep -Eqi "failed to load|not found|error resolving"
+
   contract:
     # The contract is what both clients will be generated from, so a divergence between it
     # and the server is not a documentation problem — it is a client that will not compile,

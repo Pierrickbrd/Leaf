@@ -11,6 +11,9 @@ the server, on the platform being built — never the ones only the tests use.
 
     python3 tools/crate_licenses.py <output-folder>
 
+LEAF_TARGET names the platform the server is built for, when it is not this machine's: the
+static build links mimalloc, which a glibc build does not, and Windows links its own crates.
+
 The output folder must lie inside the folder the script is run from.
 """
 
@@ -27,6 +30,11 @@ MANIFEST = ROOT / "server" / "Cargo.toml"
 LICENCE_FILE = re.compile(r"^(licen[cs]e|copying|notice|copyright|unlicense)([-._].*)?$", re.I)
 
 
+def target_triple():
+    """The platform the binary is built for: LEAF_TARGET, or this machine's."""
+    return os.environ.get("LEAF_TARGET") or host_triple()
+
+
 def host_triple():
     out = subprocess.run(["rustc", "-vV"], capture_output=True, text=True, check=True).stdout
     return next(line.split(": ", 1)[1] for line in out.splitlines() if line.startswith("host: "))
@@ -35,7 +43,7 @@ def host_triple():
 def metadata():
     out = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked",
-         "--manifest-path", str(MANIFEST), "--filter-platform", host_triple()],
+         "--manifest-path", str(MANIFEST), "--filter-platform", target_triple()],
         capture_output=True, text=True, check=True,
     ).stdout
     return json.loads(out)

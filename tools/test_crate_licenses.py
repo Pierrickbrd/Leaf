@@ -105,3 +105,17 @@ class ReadsTheRealServer(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheTargetIsTheBuildsNotTheMachines(unittest.TestCase):
+    """The static server links mimalloc and the Windows one `windows-sys`: listed for this
+    machine's platform, a glibc host, both were left out of the notices that ship with them."""
+
+    def test_leaf_target_names_the_platform(self):
+        with mock.patch.dict("os.environ", {"LEAF_TARGET": "aarch64-unknown-linux-musl"}):
+            self.assertEqual(crate_licenses.target_triple(), "aarch64-unknown-linux-musl")
+
+    def test_without_it_the_platform_is_this_machines(self):
+        with mock.patch.dict("os.environ", {}, clear=True), \
+                mock.patch.object(crate_licenses, "host_triple", return_value="x86_64-unknown-linux-gnu"):
+            self.assertEqual(crate_licenses.target_triple(), "x86_64-unknown-linux-gnu")

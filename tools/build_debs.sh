@@ -8,6 +8,11 @@
 # Both by default. Writes <output-folder>/leaf-server_<version>_<arch>.deb and
 # leaf-desktop_<version>_<arch>.deb, and keeps the trees they were made from beside them.
 #
+# The server is the static binary (musl), the same one that ships for every other Linux: it
+# links nothing from the system, so its package depends on nothing and installs on any Debian
+# or Ubuntu of the architecture. LEAF_SERVER_BINARY names one already built; otherwise it is
+# built here, which needs the musl target (`rustup target add`) and musl-tools.
+#
 # The packages carry the programs and nothing about one machine: the library, the account
 # the server runs as and its service are what install.sh asks and writes.
 set -Eeuo pipefail
@@ -60,7 +65,7 @@ make_package() {
         printf 'Architecture: %s\n' "$arch"
         printf 'Maintainer: %s\n' "$maintainer"
         printf 'Installed-Size: %s\n' "$size"
-        printf 'Depends: %s\n' "$depends"
+        [[ -z "$depends" ]] || printf 'Depends: %s\n' "$depends"
         printf 'Section: misc\n'
         printf 'Priority: optional\n'
         printf 'Homepage: %s\n' "$homepage"
@@ -82,12 +87,19 @@ check_version() {
 build_server() {
     local stage="$out/leaf-server_${version}_${arch}"
     [[ ! -e "$stage" ]] || { printf '%s already exists\n' "$stage" >&2; exit 1; }
-    cargo build --locked --release --manifest-path "$root/server/Cargo.toml"
-    install -D -m 0755 -s "$root/server/target/release/leaf-server" "$stage/usr/bin/leaf-server"
+    local binary=${LEAF_SERVER_BINARY:-} target
+    if [[ -z "$binary" ]]; then
+        target=$(uname -m)-unknown-linux-musl
+        cargo build --locked --release --target "$target" --manifest-path "$root/server/Cargo.toml"
+        binary="$root/server/target/$target/release/leaf-server"
+    fi
+    "$root/tools/is_static.sh" "$binary"
+    install -D -m 0755 -s "$binary" "$stage/usr/bin/leaf-server"
     check_version "$stage/usr/bin/leaf-server" leaf-server
     add_documents "$stage" leaf-server
     # Run from the package tree, the one folder it may write in.
-    (cd "$stage" && python3 "$root/tools/crate_licenses.py" usr/share/doc/leaf-server/licenses/server-crates)
+    (cd "$stage" && LEAF_TARGET="$(uname -m)-unknown-linux-musl" \
+        python3 "$root/tools/crate_licenses.py" usr/share/doc/leaf-server/licenses/server-crates)
 
     # A newer server replacing the running one takes over at once. A server removed stops,
     # and its service is disabled: left enabled, it would fail at every boot on a program
@@ -109,7 +121,7 @@ fi
 EOF
     chmod 0755 "$stage/DEBIAN/postinst" "$stage/DEBIAN/prerm"
 
-    make_package "$stage" leaf-server "$(linked_packages "$stage/usr/bin/leaf-server")" \
+    make_package "$stage" leaf-server "" \
         "comics library server" \
         "The Leaf server reads a library of comics archives (CBZ), indexes it, and serves it to the Leaf application: pages, reading progress, profiles and linked devices. Its library, account and service are set up by install.sh, the installer attached to each release."
 }

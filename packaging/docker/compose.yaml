@@ -1,0 +1,22 @@
+# Leaf's server with Docker Compose: `docker compose up -d` in this file's folder.
+#
+# The administration commands run in the container:
+#   docker compose exec leaf leaf-server device add --address https://leaf.example.net
+#   docker compose exec leaf leaf-server device list
+services:
+  leaf:
+    image: ghcr.io/pierrickbrd/leaf-server:1
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    volumes:
+      # Your comics. Owned by uid 1000, which the server runs as: `chown -R 1000:1000`.
+      - ./library:/library
+      # The index, the cache, the keys and the personal libraries.
+      - ./data:/data
+    environment:
+      # The address the devices will type, once you know it.
+      LEAF_PUBLIC_URL: ""
+    # The pages of a personal library are rendered in memory (/dev/shm), never on a disk:
+    # Docker gives a container 64 MB of it by default, which a few large pages fill.
+    shm_size: "512m"
