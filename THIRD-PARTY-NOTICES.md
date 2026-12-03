@@ -1,0 +1,23 @@
+# Third-party notices
+
+Leaf's own code is under the licence in [LICENSE](LICENSE). The components below are not
+Leaf's: each keeps its own licence, whose full text is in the repository beside it.
+
+## In the source tree
+
+| Component | Where | Licence | Text |
+|---|---|---|---|
+| Inter, by The Inter Project Authors | `assets/fonts/Inter_18pt-*.ttf` | SIL Open Font License 1.1 | `assets/fonts/OFL-Inter.txt` |
+| Barlow Condensed, by The Barlow Project Authors | `assets/fonts/BarlowCondensed-*.ttf` | SIL Open Font License 1.1 | `assets/fonts/OFL-BarlowCondensed.txt` |
+| Material Symbols Rounded, by Google | `desktop/qml/assets/icons/*.svg`, except `tabler-*` | Apache License 2.0 | `desktop/qml/assets/icons/Apache-2.0-Material-Symbols.txt` |
+| Tabler Icons, by Paweł Kuna | `desktop/qml/assets/icons/tabler-*.svg` | MIT | `desktop/qml/assets/icons/MIT-Tabler.txt` |
+| QR Code generator library, by Project Nayuki | `desktop/third_party/qrcodegen/` | MIT | `desktop/third_party/qrcodegen/LICENSE` |
+
+The fonts and icons are compiled into the client's resources; the QR code library is
+compiled into the client.
+
+## Libraries the programs are built with
+
+The server is linked statically with the Rust crates listed in `server/Cargo.lock`, each
+under its own licence (mostly MIT, Apache-2.0, or both). The client is built with Qt 6
+(LGPL-3.0), QtKeychain (BSD-3-Clause) and zlib (zlib licence), which it links dynamically.
