@@ -15,7 +15,8 @@
 ;   (`leaf-server device add`), typed in an administrator's terminal.
 ;
 ; Built by `iscc /DAppVersion=… /DSourceDir=… leaf-server.iss`, from a folder holding
-; leaf-server.exe, LICENSE and THIRD-PARTY-NOTICES.md.
+; leaf-server.exe, LICENSE, THIRD-PARTY-NOTICES.md and licenses/server-crates, the licences of the
+; crates linked into the program (tools/crate_licenses.py).
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -52,6 +53,7 @@ Name: "network"; Description: "Rendre Leaf accessible aux autres appareils du r�
 Source: "{#SourceDir}\leaf-server.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "{#SourceDir}\licenses\*"; DestDir: "{app}\licenses"; Flags: ignoreversion recursesubdirs
 
 [Dirs]
 Name: "{commonappdata}\Leaf"; Flags: uninsneveruninstall

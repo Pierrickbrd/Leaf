@@ -104,6 +104,8 @@ build_server() {
     # Run from the package tree, the one folder it may write in.
     (cd "$stage" && LEAF_TARGET="$(uname -m)-unknown-linux-musl" \
         python3 "$root/tools/crate_licenses.py" usr/share/doc/leaf-server/licenses/server-crates)
+    # The C library, linked in with the crates: its notice travels with every copy as theirs do.
+    install -m 0644 "$root/packaging/licenses/musl.txt" "$stage/usr/share/doc/leaf-server/licenses/"
 
     # A newer server replacing the running one takes over at once. A server removed stops,
     # and its service is disabled: left enabled, it would fail at every boot on a program

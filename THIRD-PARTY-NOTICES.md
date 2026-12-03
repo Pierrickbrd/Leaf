@@ -19,16 +19,28 @@ compiled into the client.
 ## Libraries the programs are built with
 
 The server is linked statically with the Rust crates listed in `server/Cargo.lock`, each
-under its own licence (mostly MIT, Apache-2.0, or both). The client is built with Qt 6
-(LGPL-3.0), QtKeychain (BSD-3-Clause) and zlib (zlib licence), which it links dynamically.
+under its own licence (mostly MIT, Apache-2.0, or both). On Linux it is linked statically
+with musl, the C library (MIT, `packaging/licenses/musl.txt`); on Windows, with Microsoft's C
+runtime. The client is built with Qt 6 (LGPL-3.0), QtKeychain (BSD-3-Clause) and zlib (zlib
+licence), which it links dynamically.
 
 ## In a release
 
-Each release carries the texts above beside the programs: on Linux, the packages install them
-in `/usr/share/doc/leaf-desktop/` and `/usr/share/doc/leaf-server/`, with Leaf's own licence as
-`copyright`. The `leaf-server` package adds `licenses/server-crates/`, one folder per crate
-linked into the server with the licence files it ships, indexed in its `README.md`. The
-Windows installer adds
-`licenses/msys2/`, the licences of the libraries installed beside the client (Qt, the GCC
-runtime, zlib, QtKeychain and what they depend on), named in `PACKAGES.txt`; on Linux those
-libraries come from the distribution, under its own notices.
+Each release carries the texts above beside the programs:
+
+- **The Debian and RPM packages** install them in `/usr/share/doc/leaf-desktop/` and
+  `/usr/share/doc/leaf-server/`, with Leaf's own licence (as `copyright` in the Debian ones).
+  The server's add `licenses/server-crates/`, one folder per crate linked into it with the
+  licence files it ships, indexed in its `README.md`, and `licenses/musl.txt`.
+- **The container image** holds the same two in `/usr/share/doc/leaf-server/licenses/`. It is
+  built on Alpine Linux, whose packages (among them curl, for its health check) keep their
+  own notices in the image.
+- **The server's Windows installer** puts `licenses/server-crates/` beside the program.
+- **The application's Windows installer** adds `licenses/msys2/`, the licences of the
+  libraries installed beside the client (Qt, the GCC runtime, zlib, QtKeychain and what they
+  depend on), named in `PACKAGES.txt`.
+- **The Flatpak** carries the client's texts; Qt and the libraries under it come from the KDE
+  runtime on Flathub, under its own notices, as on Linux they come from the distribution.
+
+Both Windows installers are made with Inno Setup, by Jordan Russell and Martijn Laan, under
+its own licence.

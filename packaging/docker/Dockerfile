@@ -5,7 +5,8 @@
 #
 #   docker buildx build --platform linux/amd64,linux/arm64 -f packaging/docker/Dockerfile <dir>
 #
-# where <dir> holds leaf-server-amd64 and leaf-server-arm64.
+# where <dir> holds leaf-server-amd64 and leaf-server-arm64, and licenses-amd64 and
+# licenses-arm64: the licences of what each binary links (tools/crate_licenses.py, and musl's).
 #
 # Alpine rather than an empty image: the health check needs a client to ask /health with, and a
 # shell to read the port from the settings. curl rather than busybox's wget, which can only name
@@ -23,6 +24,7 @@ RUN adduser -D -H -u 1000 leaf \
     && chown leaf:leaf /library /data
 
 COPY --chmod=0755 leaf-server-${TARGETARCH} /usr/bin/leaf-server
+COPY licenses-${TARGETARCH} /usr/share/doc/leaf-server/licenses
 
 # Two volumes: the library, the person's own files, and everything the server writes, which
 # can be thrown away and rebuilt except the keys and the personal libraries under it. Each

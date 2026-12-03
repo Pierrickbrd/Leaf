@@ -37,6 +37,8 @@ trap 'rm -rf -- "$work"' EXIT
 mkdir -p "$work/SOURCES/licenses" "$out"
 cp -- "$binary" "$work/SOURCES/leaf-server"
 cp -- "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$root/README.md" "$work/SOURCES/"
+# The C library, linked in with the crates: its notice travels with every copy as theirs do.
+cp -- "$root/packaging/licenses/musl.txt" "$work/SOURCES/licenses/"
 # Run from inside the folder it writes, as the Debian package's build does.
 (cd "$work/SOURCES" && LEAF_TARGET="$arch-unknown-linux-musl" \
     python3 "$root/tools/crate_licenses.py" licenses/server-crates)

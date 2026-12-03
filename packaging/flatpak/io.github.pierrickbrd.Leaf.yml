@@ -64,3 +64,10 @@ modules:
       - install -Dm0644 packaging/flatpak/io.github.pierrickbrd.Leaf.metainfo.xml
         /app/share/metainfo/io.github.pierrickbrd.Leaf.metainfo.xml
       - install -Dm0644 LICENSE THIRD-PARTY-NOTICES.md -t /app/share/doc/leaf
+      # The fonts, icons and QR code library compiled into the client, as the Debian package
+      # carries them.
+      - install -Dm0644 assets/fonts/OFL-Inter.txt assets/fonts/OFL-BarlowCondensed.txt
+        desktop/qml/assets/icons/Apache-2.0-Material-Symbols.txt
+        desktop/qml/assets/icons/MIT-Tabler.txt -t /app/share/doc/leaf/licenses
+      - install -Dm0644 desktop/third_party/qrcodegen/LICENSE
+        /app/share/doc/leaf/licenses/MIT-qrcodegen.txt

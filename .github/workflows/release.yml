@@ -199,6 +199,8 @@ jobs:
       packages: write
     steps:
       - uses: actions/checkout@v7
+      # cargo reads the dependency graph the licences are gathered from.
+      - uses: dtolnay/rust-toolchain@stable
       - name: the release's static binaries, checked against its sums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -211,6 +213,7 @@ jobs:
           mkdir image
           cp "downloaded/leaf-server-$version-linux-x86_64" image/leaf-server-amd64
           cp "downloaded/leaf-server-$version-linux-aarch64" image/leaf-server-arm64
+          tools/image_licenses.sh image amd64 arm64
           IFS=. read -r major minor _ <<< "$version"
           repo=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/leaf-server
           printf 'TAGS=%s:%s,%s:%s.%s,%s:%s,%s:latest\n' \
