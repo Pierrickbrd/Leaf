@@ -2,7 +2,7 @@
 
 // The one offer the shelf puts above its grid.
 //
-// `/next` returns an ordered list, but the artifact draws one full-width card rather than a
+// `/next` returns an ordered list, but the design draws one full-width card rather than a
 // carousel. This object therefore asks for exactly one row, keeps it, and words every string
 // the QML displays. Like `Shelf`, it takes a `Server *` in tests and is a singleton only in
 // the application.

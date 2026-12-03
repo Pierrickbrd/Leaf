@@ -113,7 +113,7 @@ Item {
         color: Theme.surface
     }
 
-    // The artifact's small bar elevation: a single restrained line, not a card shadow.
+    // The design's small bar elevation: a single restrained line, not a card shadow.
     Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right

@@ -437,8 +437,8 @@ async fn a_device_lacking_a_right_keeps_being_refused_and_never_throttled() {
 
 // ---------------------------------------------------------- adding a profile
 
-/// Ajouter un profil lecteur : oui ; oui, avec le code si le principal l'a choisi, et le
-/// nouveau lecteur n'a aucun droit ; non.
+/// Adding a reader profile: yes; yes, with the code if the principal chose one, and the
+/// new reader has no right; no.
 #[tokio::test]
 async fn the_principal_adds_a_reader_with_the_rights_it_ticks() {
     let home = Household::new(CodeScope::Everything);

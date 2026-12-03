@@ -4,7 +4,7 @@
 // Shelf, Search and Resume already hold. GridView owns paging through
 // QAbstractItemModel's fetchMore hooks, keyboard movement, and the lifetime of cover requests.
 //
-// The band leaves with the scroll while the row above it stays — the artifact is explicit
+// The band leaves with the scroll while the row above it stays — the design is explicit
 // about both, in one line each. The band is therefore the view's **header**, which is what a
 // header is: content that scrolls with the rest. A `topMargin` was the other way and it does
 // not work — a GridView clamps its position back out of its own top margin, whatever sets it,

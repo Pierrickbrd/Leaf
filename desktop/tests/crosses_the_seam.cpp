@@ -205,7 +205,7 @@ QByteArray aPage(const QJsonArray &items, int total = -1, int page = 0)
         .toJson(QJsonDocument::Compact);
 }
 
-/// The one `/next` row the artifact draws: volume 12, page 47 of 190, inside chapter 98.
+/// The one `/next` row the design draws: volume 12, page 47 of 190, inside chapter 98.
 QByteArray anOffer(const QString &reason = u"IN_PROGRESS"_s)
 {
     const QJsonObject row{
@@ -3668,7 +3668,7 @@ private slots:
             u"assets/cover-shadow-dark.png"_s));
     }
 
-    /// The band the artifact puts above the grid, with the wording and the elevation it draws.
+    /// The band the design puts above the grid, with the wording and the elevation it draws.
     /// Every string here was settled in C++ — this asserts the QML shows those and not others.
     /// The series page, against the real engine: a header that words itself, and a list whose
     /// lines come from two answers married in C++.
@@ -4711,7 +4711,7 @@ private slots:
 
         // Above the first row, and *in* the scroll rather than anchored over it: the band is
         // the view's header, so it is content, and a hundred pixels of scroll take it a
-        // hundred pixels up. That is the artifact's rule — the band goes, the row stays.
+        // hundred pixels up. That is the design's rule — the band goes, the row stays.
         auto *grid = window->findChild<QQuickItem *>(u"shelf-grid"_s);
         auto *appBar = window->findChild<QQuickItem *>(u"app-bar"_s);
         QVERIFY(grid);
@@ -5856,7 +5856,7 @@ private slots:
         // Asked for, not just remembered: the property is set before the request goes out.
         QTRY_VERIFY(pretend.heard.contains("medium=bd"));
 
-        // And the rule the artifact gives them: the band leaves with the scroll, the row does
+        // And the rule the design gives them: the band leaves with the scroll, the row does
         // not. Scrolled past the band's own height, the row is at the top and the band is gone.
         //
         // After the new list has settled, not during: a filter starts the shelf again, and a

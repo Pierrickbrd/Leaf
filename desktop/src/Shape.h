@@ -25,8 +25,8 @@ namespace Shape {
 /// archive. There is no arc: an arc is a range a sidecar declares, never a folder.
 enum class Role { Shelf, Universe, Work, Edition, Volume, Book, Unread };
 
-/// Said : un sidecar ou oneshot.json ; Evident : des archives posées là (la règle du scan) ;
-/// Guessed : la forme ; Chosen : un clic.
+/// Said: a sidecar or oneshot.json; Evident: archives lying there (the scan's rule);
+/// Guessed: the shape; Chosen: a click.
 enum class Origin { Said, Evident, Guessed, Chosen };
 
 struct Choice {

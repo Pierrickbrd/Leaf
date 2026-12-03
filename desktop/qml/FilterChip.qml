@@ -1,6 +1,6 @@
 // One pill of the row, and the three states it can be in.
 //
-// The only visual state that matters on a chip is **lit or not** — which is the artifact's
+// The only visual state that matters on a chip is **lit or not** — which is the design's
 // argument for refusing a colour per value: if "terminées" were always green, that green would
 // mean nothing when the chip is off, and the one thing worth seeing would become the harder
 // one to see. So the accent here says *selected*, and never *what*.

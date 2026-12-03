@@ -1,4 +1,4 @@
-//! A CBZ of realistic pages, for comparing the two servers on one archive.
+//! A CBZ of realistic pages, for measuring how the server serves one archive.
 //!
 //! Realistic in shape and in content: **portrait**, because a page wider than tall is read
 //! as a double spread and given twice the width it asked for — which is correct, and made

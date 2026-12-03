@@ -14,7 +14,7 @@
 // all unread — the shelf this was first run against — draws no pill whatsoever, and that is
 // the right screen. An axis nobody can see is a decision, and decisions are tested.
 //
-// Above four values the artifact asks for a button and a menu instead of a row, so an axis
+// Above four values the design asks for a button and a menu instead of a row, so an axis
 // that long is not offered as pills either. The menu is not drawn yet; until it is, a fifth
 // medium would silently stop offering the medium axis, which is why `tooManyValues` says so
 // out loud rather than leaving an empty row to be read as "nothing to filter".
@@ -67,7 +67,7 @@ class Filters : public QObject
 
 public:
     /// Two is the floor: one value covers the whole library and filters nothing. Four is the
-    /// ceiling: the artifact gives a row of pills four values at most and a menu beyond.
+    /// ceiling: the design gives a row of pills four values at most and a menu beyond.
     static constexpr int Fewest = 2;
     static constexpr int Most = 4;
 

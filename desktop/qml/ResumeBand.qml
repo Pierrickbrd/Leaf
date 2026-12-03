@@ -1,12 +1,12 @@
 // The one offer above the grid: where you were, and the word for going back to it.
 //
-// It is the grid's header rather than a sibling anchored above it, because the artifact says
+// It is the grid's header rather than a sibling anchored above it, because the design says
 // the band *leaves with the scroll* — the search field stays reachable three hundred series
 // down, the band does not. A header scrolls with the content by construction; a sibling would
 // need its own hide-on-scroll rule, which is a second opinion about the same movement.
 //
 // Absent, and zero pixels tall, when nothing is started: `/next` answers an empty list and the
-// grid closes over the gap. Later, a running search will hide it the same way — the artifact
+// grid closes over the gap. Later, a running search will hide it the same way — the design
 // says it goes while you are looking for something precise.
 //
 // Everything it displays is worded in C++ (`Resume`, `Words`). This file lays those strings
@@ -91,7 +91,7 @@ Item {
         radius: Theme.cardRadius
         color: Theme.surface
 
-        // The artifact's 0.8rem at this scale.
+        // The design's 0.8rem at this scale.
         readonly property int padding: Widths.scale.size(band.oneLine ? 7 : 14)
 
         // The same measured card elevation the covers carry, from the same nine-slice: its
@@ -136,7 +136,7 @@ Item {
             CoverSkin { }
         }
 
-        // One column, centred on the card: the artifact centres it, and a card whose three
+        // One column, centred on the card: the design centres it, and a card whose three
         // lines hang from the top leaves a hole under the track. Column skips a hidden child,
         // so a next-up card with no progress centres its two lines by itself.
         Column {
@@ -217,7 +217,7 @@ Item {
                 id: track
 
                 objectName: "resume-progress"
-                // The artifact's 11 rem, and 7 at half a screen, against a 2.9 rem cover.
+                // The design's 11 rem, and 7 at half a screen, against a 2.9 rem cover.
                 width: Math.min(Widths.scale.size(band.compact ? 150 : 240),
                                 Math.max(0, said.width))
                 height: Widths.scale.size(4)

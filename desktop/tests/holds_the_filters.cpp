@@ -1,7 +1,7 @@
 // The two axes the bandeau offers, against a real HTTP boundary and no window.
 //
 // What is worth pinning here is not that `/filters` parses — `Api` is tested for that — but
-// the rule the artifact states and the QML must never re-decide: an axis that does not cut
+// the rule the design states and the QML must never re-decide: an axis that does not cut
 // the library in two is not offered at all.
 
 #include "Filters.h"
@@ -159,7 +159,7 @@ private slots:
         QVERIFY(!m_filters->tooManyValues());
     }
 
-    /// Above four values the artifact asks for a button and a menu. Until that exists the
+    /// Above four values the design asks for a button and a menu. Until that exists the
     /// axis goes, and `tooManyValues` says why — an empty row would otherwise read as a
     /// library with nothing to filter by.
     void an_axis_too_long_for_a_row_says_so_rather_than_going_quiet()
