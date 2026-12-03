@@ -10,26 +10,68 @@ if [[ -n ${BASH_SOURCE[0]:-} && -f ${BASH_SOURCE[0]} ]]; then
     LEAF_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 fi
 
-is_checkout() {
+# A tree this script can install from: a checkout of the sources, which it builds, or a
+# release bundle, which carries the server and the client already built.
+is_leaf_tree() {
     local root=$1
-    [[ -n "$root" && -f "$root/VERSION" && -d "$root/server" && -d "$root/desktop" ]]
+    [[ -n "$root" && -f "$root/VERSION" ]] || return 1
+    [[ -d "$root/server" && -d "$root/desktop" ]] || [[ -x "$root/bin/leaf-server" && -d "$root/client" ]]
 }
 
-bootstrap_from_github() {
-    is_checkout "$LEAF_ROOT" && return 0
-    command -v curl >/dev/null || { printf 'Leaf: curl est nécessaire pour télécharger les sources.\n' >&2; exit 1; }
-    command -v tar >/dev/null || { printf 'Leaf: tar est nécessaire pour extraire les sources.\n' >&2; exit 1; }
+LEAF_RELEASES=https://github.com/Pierrickbrd/Leaf/releases
 
-    local ref=${LEAF_INSTALL_REF:-main} bootstrap_tmp
-    [[ "$ref" =~ ^[A-Za-z0-9._/-]+$ ]] || { printf 'Leaf: LEAF_INSTALL_REF contient des caractères non valides.\n' >&2; exit 1; }
+# The latest release's bundle for this machine, checked against the sums published with it,
+# extracted into `into`. GitHub answers /releases/latest with a redirect to the release's
+# tag, which is where the version comes from; with no release yet, it lands elsewhere.
+download_release() {
+    local into=$1 arch tag version name
+    arch=$(uname -m)
+    [[ "$arch" == x86_64 ]] \
+        || { printf 'Leaf: aucune version publiée pour %s ; LEAF_INSTALL_REF=main construit depuis les sources.\n' "$arch" >&2; exit 1; }
+    tag=$(curl --proto '=https' --tlsv1.2 -fsSL -o /dev/null -w '%{url_effective}' "$LEAF_RELEASES/latest")
+    tag=${tag##*/}
+    [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+        || { printf 'Leaf: aucune version publiée ; LEAF_INSTALL_REF=main construit depuis les sources.\n' >&2; exit 1; }
+    version=${tag#v}
+    name="leaf-$version-linux-$arch.tar.gz"
+
+    printf 'Téléchargement de Leaf %s…\n' "$version"
+    curl --proto '=https' --tlsv1.2 -fsSL "$LEAF_RELEASES/download/$tag/$name" -o "$into/$name"
+    curl --proto '=https' --tlsv1.2 -fsSL "$LEAF_RELEASES/download/$tag/SHA256SUMS" -o "$into/SHA256SUMS"
+    # Only the line naming this bundle: the other platforms' files are not here to be
+    # checked, and a missing line must fail rather than check nothing.
+    if ! grep -q "  $name\$" "$into/SHA256SUMS" \
+        || ! (cd "$into" && grep "  $name\$" SHA256SUMS | sha256sum --check --quiet --strict -); then
+        printf 'Leaf: la somme de contrôle de %s ne correspond pas.\n' "$name" >&2
+        exit 1
+    fi
+    tar -xzf "$into/$name" --strip-components=1 -C "$into"
+}
+
+# Without a tree beside it, the script fetches one: the latest release, already built, or
+# with LEAF_INSTALL_REF the sources of that branch or tag, to build here. An update fetches
+# again, except in a git checkout, which pulls instead (main).
+bootstrap_from_github() {
+    if is_leaf_tree "$LEAF_ROOT"; then
+        [[ ${1:-} == update && ! -d "$LEAF_ROOT/.git" ]] || return 0
+    fi
+    command -v curl >/dev/null || { printf 'Leaf: curl est nécessaire pour télécharger Leaf.\n' >&2; exit 1; }
+    command -v tar >/dev/null || { printf 'Leaf: tar est nécessaire pour extraire Leaf.\n' >&2; exit 1; }
+
+    local ref=${LEAF_INSTALL_REF:-} bootstrap_tmp
+    [[ "$ref" =~ ^[A-Za-z0-9._/-]*$ ]] || { printf 'Leaf: LEAF_INSTALL_REF contient des caractères non valides.\n' >&2; exit 1; }
     bootstrap_tmp=$(mktemp -d /tmp/leaf-bootstrap.XXXXXX)
     trap 'rm -r -- "$bootstrap_tmp"' EXIT
 
-    printf 'Téléchargement des sources de Leaf (%s)…\n' "$ref"
-    curl --proto '=https' --tlsv1.2 -fsSL \
-        "https://codeload.github.com/Pierrickbrd/Leaf/tar.gz/$ref" \
-        -o "$bootstrap_tmp/leaf.tar.gz"
-    tar -xzf "$bootstrap_tmp/leaf.tar.gz" --strip-components=1 -C "$bootstrap_tmp"
+    if [[ -z "$ref" ]]; then
+        download_release "$bootstrap_tmp"
+    else
+        printf 'Téléchargement des sources de Leaf (%s)…\n' "$ref"
+        curl --proto '=https' --tlsv1.2 -fsSL \
+            "https://codeload.github.com/Pierrickbrd/Leaf/tar.gz/$ref" \
+            -o "$bootstrap_tmp/leaf.tar.gz"
+        tar -xzf "$bootstrap_tmp/leaf.tar.gz" --strip-components=1 -C "$bootstrap_tmp"
+    fi
 
     local args=("$@")
     if [[ ${args[0]:-} == "update" ]]; then
@@ -92,8 +134,8 @@ Usage:
   ./install.sh version
 
 Commands:
-  server   build and install the server and its systemd service
-  client   build and install the Ubuntu client, icon and launcher
+  server   install the server and its systemd service
+  client   install the Ubuntu client, icon and launcher
   all      install both and connect the client to the local server
            (server and client installed one after the other connect the same way)
   update   download the current release, then reinstall the selected component
@@ -108,7 +150,10 @@ Options:
   --user USER      account the server runs as (default: leaf, created if missing)
   --share-with USER  give USER read and write access to the library files
   --binary PATH    install this leaf-server instead of building one here
-  --no-deps        do not install build dependencies with apt
+  --no-deps        do not install packages with apt
+
+Without a checkout beside it, the script installs the latest release, already built;
+LEAF_INSTALL_REF=<branch or tag> builds those sources instead. In a checkout it builds.
 
 Examples:
   ./install.sh server
@@ -572,6 +617,10 @@ install_server() {
     # Everything is checked before anything is touched: a mistake found after the binary,
     # the account and the folders exist would leave a half-made installation behind.
     server_version=$LEAF_VERSION
+    # A release bundle carries the server already built: installed like one given by --binary.
+    if [[ -z "$binary" && -x "$LEAF_ROOT/bin/leaf-server" ]]; then
+        binary=$LEAF_ROOT/bin/leaf-server
+    fi
     if [[ -n "$binary" ]]; then
         binary=$(realpath -- "$binary")
         server_version=$(check_server_binary "$binary")
@@ -763,17 +812,29 @@ save_client_key() {
     fi
 }
 
-install_client() {
-    install_apt build-essential cmake ninja-build zlib1g-dev qt6-base-dev qt6-declarative-dev \
-        libqt6svg6-dev qt6-tools-dev qt6-l10n-tools qml6-module-qtquick qml6-module-qtquick-controls \
-        qml6-module-qtquick-dialogs qml6-module-qtquick-layouts qml6-module-qtquick-templates qml6-module-qtqml \
-        qml6-module-qtqml-models qml6-module-qtqml-workerscript qml6-module-qt5compat-graphicaleffects \
-        qt6-image-formats-plugins qtkeychain-qt6-dev
+# The packages a list names, one per line, comments and blank lines aside.
+packages_in() {
+    grep -v -e '^#' -e '^[[:space:]]*$' "$1"
+}
 
-    cmake -S "$LEAF_ROOT/desktop" -B "$LEAF_ROOT/desktop/build" -G Ninja \
-        -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local
-    cmake --build "$LEAF_ROOT/desktop/build" --target leaf-desktop
-    as_root cmake --install "$LEAF_ROOT/desktop/build"
+install_client() {
+    # A release bundle carries the client built, and needs only what it runs on; a checkout
+    # needs what it is built with.
+    local packages list=client-build.txt
+    [[ -d "$LEAF_ROOT/client" ]] && list=client-runtime.txt
+    list="$LEAF_ROOT/packaging/ubuntu/$list"
+    [[ -f "$list" ]] || fail "$list manque."
+    mapfile -t packages < <(packages_in "$list")
+    install_apt "${packages[@]}"
+
+    if [[ -d "$LEAF_ROOT/client" ]]; then
+        as_root cp -R --no-preserve=ownership -- "$LEAF_ROOT/client/." /usr/local/
+    else
+        cmake -S "$LEAF_ROOT/desktop" -B "$LEAF_ROOT/desktop/build" -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local
+        cmake --build "$LEAF_ROOT/desktop/build" --target leaf-desktop
+        as_root cmake --install "$LEAF_ROOT/desktop/build"
+    fi
     as_root install -m 0755 "$LEAF_ROOT/install.sh" /usr/local/bin/leaf-install
     as_root install -d -m 0755 /usr/local/share/leaf
     printf '%s\n' "$LEAF_VERSION" > "$LEAF_TMP/client.version"

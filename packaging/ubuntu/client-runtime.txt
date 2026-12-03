@@ -1,0 +1,29 @@
+# What the application of a release bundle needs to run on Ubuntu 24.04 or later, one
+# package per line. Read by install.sh when it installs from a release bundle, which builds
+# nothing: the libraries the program links (read off `ldd`), the platform, image and icon
+# plugins Qt loads at run time, and the QML modules the interface imports.
+#
+# The program uses no private Qt symbol, so the Qt 6.4 it is built against on 24.04 is the
+# oldest it runs on, not the only one.
+libqt6core6t64
+libqt6gui6t64
+libqt6network6t64
+libqt6dbus6t64
+libqt6qml6
+libqt6quick6
+libqt6quickcontrols2-6
+libqt6keychain1
+libqt6svg6
+zlib1g
+qt6-qpa-plugins
+qt6-wayland
+qt6-image-formats-plugins
+qml6-module-qtquick
+qml6-module-qtquick-controls
+qml6-module-qtquick-dialogs
+qml6-module-qtquick-layouts
+qml6-module-qtquick-templates
+qml6-module-qtqml
+qml6-module-qtqml-models
+qml6-module-qtqml-workerscript
+qml6-module-qt5compat-graphicaleffects

@@ -21,3 +21,12 @@ compiled into the client.
 The server is linked statically with the Rust crates listed in `server/Cargo.lock`, each
 under its own licence (mostly MIT, Apache-2.0, or both). The client is built with Qt 6
 (LGPL-3.0), QtKeychain (BSD-3-Clause) and zlib (zlib licence), which it links dynamically.
+
+## In a release
+
+Each release carries the texts above in a `licenses/` folder beside the programs. The Linux
+bundle adds `licenses/server-crates/`, one folder per crate linked into the server with the
+licence files it ships, indexed in its `README.md`. The Windows installer adds
+`licenses/msys2/`, the licences of the libraries installed beside the client (Qt, the GCC
+runtime, zlib, QtKeychain and what they depend on), named in `PACKAGES.txt`; on Linux those
+libraries come from the distribution, under its own notices.

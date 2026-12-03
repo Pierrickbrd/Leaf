@@ -21,8 +21,5 @@ CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
 ---
 
-Third-party components keep their own terms:
-
-  assets/fonts/  Inter and Barlow Condensed, under the SIL Open Font License
-                 1.1. The licence texts are included beside the files, in
-                 OFL-Inter.txt and OFL-BarlowCondensed.txt.
+Third-party components keep their own terms. THIRD-PARTY-NOTICES.md names
+each one, the files it covers and where the text of its licence is.
