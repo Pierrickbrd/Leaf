@@ -73,10 +73,14 @@ jobs:
 
       # What ships beside the program is mostly not Leaf's: Qt, the compiler's runtime, zlib,
       # QtKeychain. Their licences travel with them, found from the package that installed each
-      # DLL the folder holds; a DLL no package owns stops the build, since its licence would be
+      # DLL the folder holds. `windeployqt` also copies Windows' own shader compiler out of
+      # System32, which no package owns and Microsoft licenses for redistribution; it is listed
+      # as such. Any other DLL no package owns stops the build, since its licence would be
       # nobody's to name.
       - name: licences
         run: |
+          # `join` needs its two inputs sorted the way it compares them.
+          export LC_ALL=C
           mkdir -p dist/licenses/msys2
           cp ../LICENSE ../THIRD-PARTY-NOTICES.md dist/
           cp ../assets/fonts/OFL-Inter.txt ../assets/fonts/OFL-BarlowCondensed.txt \
@@ -86,7 +90,13 @@ jobs:
             | sort -u > owners.txt
           find dist -iname '*.dll' -printf '%f\n' | tr '[:upper:]' '[:lower:]' | sort -u > shipped.txt
           join -v1 shipped.txt owners.txt > unowned.txt
-          if [ -s unowned.txt ]; then echo "no package owns:"; cat unowned.txt; exit 1; fi
+          while read -r dll; do
+            if [ -f "/c/Windows/System32/$dll" ]; then
+              printf 'Name            : %s\nFrom            : Windows (System32)\n\n' "$dll" >> dist/licenses/msys2/PACKAGES.txt
+            else
+              echo "no package owns $dll"; exit 1
+            fi
+          done < unowned.txt
           join shipped.txt owners.txt | awk '{ print $2 }' | sort -u > packages.txt
           while read -r package; do
             pacman -Qi "$package" | grep -E '^(Name|Version|Licenses|URL) ' >> dist/licenses/msys2/PACKAGES.txt
