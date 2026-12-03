@@ -326,6 +326,11 @@ void Linking::heard(QNetworkReply *reply)
         become(Stage::Unreachable, Words::noLibraryAnswers());
         return;
     }
+    // A library, but one this application cannot read: said now, before a key is spent on it.
+    if (health.value->api != Api::Version) {
+        become(Stage::Unreachable, Words::otherApi(health.value->api, Api::Version));
+        return;
+    }
     m_found = Words::libraryFound(m_link->address.host());
     m_detail = Words::libraryFoundDetail(!m_link->fingerprint.isEmpty(), health.value->library);
     become(Stage::Found);

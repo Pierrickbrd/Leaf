@@ -1,7 +1,9 @@
 // Réglages › À propos: which Leaf this is, which server it talks to, and the keys it answers.
 //
-// A later release is said here, to the principal profile, once the server's daily check has
-// heard of one: a line, not a button, since it is the server that is updated, where it runs.
+// A later release is said here: the application's own, asked of GitHub when this opens, and the
+// server's, to the principal profile, once its daily check has heard of one. Only Windows gets
+// a button, for the application alone: elsewhere the system's updates bring it, and the server
+// is updated on its own machine.
 
 import QtQuick
 import Leaf
@@ -43,6 +45,38 @@ Item {
                 visible: Settings.deviceName.length > 0
                 label: Profiles.words.labels.device
                 value: Settings.deviceName
+            }
+
+            SettingsLine {
+                objectName: "about-client-update"
+                width: parent.width
+                visible: Updates.notice.length > 0
+                label: Profiles.words.labels.update
+                value: Updates.notice
+                strong: true
+            }
+
+            SettingsNote {
+                objectName: "about-client-update-arrives"
+                width: parent.width
+                visible: Updates.arrives.length > 0
+                text: Updates.arrives
+            }
+
+            ActionButton {
+                objectName: "about-client-install"
+                visible: Updates.installs
+                ready: !Updates.busy
+                label: Updates.installLabel
+                onTriggered: Updates.install()
+            }
+
+            SettingsNote {
+                objectName: "about-client-update-trouble"
+                width: parent.width
+                visible: Updates.trouble.length > 0
+                text: Updates.trouble
+                alarming: true
             }
 
             Repeater {
@@ -95,6 +129,13 @@ Item {
                 label: Profiles.words.labels.update
                 value: Health.update
                 strong: true
+            }
+
+            SettingsNote {
+                objectName: "about-server-update-how"
+                width: parent.width
+                visible: Health.reachable && Health.update.length > 0
+                text: Profiles.words.serverUpdateHow
             }
 
             SettingsLine {

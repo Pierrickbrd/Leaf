@@ -25,6 +25,11 @@
 
 namespace Api {
 
+/// The API this client speaks, as `/health` and every answer's `Leaf-Api` header say the
+/// server's. Raised only with `API_VERSION` in `server/src/api/dto.rs`: a field removed, a
+/// route renamed, a meaning changed.
+inline constexpr int Version = 1;
+
 enum class Medium { Manga, Bd, Comics, Manhwa, Manhua, Webtoon, Artbook, Other };
 enum class ReadingDirection { LeftToRight, RightToLeft, Vertical };
 enum class Run { Ongoing, Completed, Hiatus, Cancelled };

@@ -1,5 +1,6 @@
 #include "Server.h"
 
+#include "Api.h"
 #include "Pinning.h"
 #include "Settings.h"
 #include "Words.h"
@@ -511,6 +512,14 @@ Wire::Answer Wire::read(QNetworkReply *reply, Reading reading) const
     // refused a certificate nothing was pinned for. Said as what it is rather than as a code.
     if (status == 0) {
         return {0, {}, Words::unreachable(reply->errorString())};
+    }
+
+    // Another API: whatever it says, this client would read it by the wrong contract. Said
+    // whatever the status, since the first thing asked may be refused. A server older than the
+    // header says nothing, and is read as before.
+    if (const QByteArray theirs = reply->rawHeader("Leaf-Api");
+        !theirs.isEmpty() && theirs.toInt() != Api::Version) {
+        return {0, {}, Words::otherApi(theirs.toInt(), Api::Version)};
     }
 
     // Cut short on the way: the status was already 200 when the connection went, and the

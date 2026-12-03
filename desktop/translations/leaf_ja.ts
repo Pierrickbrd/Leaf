@@ -1909,6 +1909,16 @@ Words::readerSetting()</extracomment>
         <translation>サーバーに接続できません — %1</translation>
     </message>
     <message>
+        <source>Ce serveur est plus récent que cette application : mettez Leaf à jour pour le lire.</source>
+        <extracomment>Words::otherApi() — The server is a later major version than the application: the application must be updated.</extracomment>
+        <translation>このサーバーはこのアプリより新しいため、Leaf を更新してください。</translation>
+    </message>
+    <message>
+        <source>Ce serveur est trop ancien pour cette application : il faut le mettre à jour.</source>
+        <extracomment>Words::otherApi() — The server is an older major version than the application: the server must be updated.</extracomment>
+        <translation>このサーバーはこのアプリには古すぎるため、サーバーを更新する必要があります。</translation>
+    </message>
+    <message>
         <source>Leaf n’a pas pu lire la réponse du serveur : ce n’est pas ce qu’il attend. Le serveur et l’application ne sont sans doute pas de la même version.</source>
         <extracomment>Words::unreadableAnswer() — « Leaf n’a pas pu lire la réponse du serveur… » — an answer that is not the JSON its own contract promises.</extracomment>
         <translation>Leafがサーバーの応答を読み取れませんでした：想定と異なる内容です。サーバーとアプリのバージョンが合っていない可能性があります。</translation>
@@ -5000,6 +5010,36 @@ Words::seriesChangedChip()</extracomment>
         <source>Leaf %1 est sortie</source>
         <extracomment>Words::updateAvailable() — In Settings › About: a later release of Leaf exists. %1 is its version, « 1.1.0 ».</extracomment>
         <translation>Leaf %1 が公開されました</translation>
+    </message>
+    <message>
+        <source>Elle arrivera avec les mises à jour de Flatpak.</source>
+        <extracomment>Words::updateArrives() — Under the application's notice, installed with Flatpak.</extracomment>
+        <translation>Flatpak の更新で届きます。</translation>
+    </message>
+    <message>
+        <source>Elle arrivera avec les mises à jour du système.</source>
+        <extracomment>Words::updateArrives() — Under the application's notice, installed by the system's packages.</extracomment>
+        <translation>システムの更新で届きます。</translation>
+    </message>
+    <message>
+        <source>À installer sur la machine du serveur : par les mises à jour du système, par « docker compose pull », ou avec le nouvel installeur sous Windows.</source>
+        <extracomment>Words::serverUpdateHow() — Under the server's notice: how to update it, on the machine it runs on.</extracomment>
+        <translation>サーバーのマシンでインストールしてください：システムの更新、「docker compose pull」、または Windows では新しいインストーラーで。</translation>
+    </message>
+    <message>
+        <source>Installer la mise à jour</source>
+        <extracomment>Words::installUpdate() — The Windows button that downloads and installs the later release.</extracomment>
+        <translation>アップデートをインストール</translation>
+    </message>
+    <message>
+        <source>La mise à jour n’a pas pu être téléchargée — %1</source>
+        <extracomment>Words::updateFailed() — %1 is the network's own words for what failed, or a file's path.</extracomment>
+        <translation>アップデートをダウンロードできませんでした — %1</translation>
+    </message>
+    <message>
+        <source>Le fichier téléchargé n’est pas celui de la publication : rien n’a été installé.</source>
+        <extracomment>Words::updateUnverified() — The downloaded installer is not the one the release lists: nothing was run.</extracomment>
+        <translation>ダウンロードしたファイルはリリースのものではありません。何もインストールされていません。</translation>
     </message>
     <message>
         <source>Fermé : il faut une clé</source>

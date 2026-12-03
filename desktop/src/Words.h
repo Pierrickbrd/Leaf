@@ -1059,6 +1059,11 @@ QString noLibrary();
 /// network error, which Qt does translate; only Leaf's half of the sentence was English.
 QString unreachable(const QString &why);
 
+/// « Ce serveur est plus récent que cette application : mettez Leaf à jour pour le lire. » —
+/// the server speaks another API (`theirs`) than this client (`ours`), and which of the two
+/// to update depends on which is behind.
+QString otherApi(int theirs, int ours);
+
 /// « Leaf n’a pas pu lire la réponse du serveur… » — an answer that is not the JSON its
 /// own contract promises.
 QString unreadableAnswer();
@@ -2075,6 +2080,21 @@ QString apiExplained();
 
 /// « Leaf 1.1.0 est sortie » — the release the server heard of, said to its principal profile.
 QString updateAvailable(const QString &version);
+
+/// Under the application's own notice, on Linux: it arrives the way it was installed.
+QString updateArrives(bool flatpak);
+
+/// Under the server's notice: where it is installed, since it is not here.
+QString serverUpdateHow();
+
+/// The Windows button: download, check and run the release's installer.
+QString installUpdate();
+
+/// The download or the writing failed; `why` is Qt's own words, or the file's path.
+QString updateFailed(const QString &why);
+
+/// What was downloaded is not what the release's `SHA256SUMS` says: nothing was run.
+QString updateUnverified();
 
 // ——— What an import sheet doubts, and what it could not read ——————————————————————————
 //

@@ -120,6 +120,8 @@ qt_add_executable(leaf-desktop WIN32
     src/Preferences.cpp
     src/Health.h
     src/Health.cpp
+    src/Updates.h
+    src/Updates.cpp
     src/Profiles.h
     src/Profiles.cpp
     src/Libraries.h
@@ -610,6 +612,14 @@ target_link_libraries(talks-to-the-server PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
 add_test(NAME talks-to-the-server COMMAND talks-to-the-server)
 
+qt_add_executable(hears-of-updates
+    tests/hears_of_updates.cpp tests/Pretend.h
+    src/Updates.h src/Updates.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Pinning.h src/Pinning.cpp)
+target_include_directories(hears-of-updates PRIVATE src)
+target_link_libraries(hears-of-updates PRIVATE Qt6::Core Qt6::Qml Qt6::Network Qt6::Test)
+add_test(NAME hears-of-updates COMMAND hears-of-updates)
+
 # Nothing here needs a window, an event loop or a keyring — it is a parser and a pile of
 # JSON — so it runs applessly and stays the fastest test in the set.
 qt_add_executable(reads-the-contract tests/reads_the_contract.cpp src/Api.h src/Api.cpp)
@@ -747,7 +757,7 @@ qt_add_executable(crosses-the-seam
     src/Search.h src/Search.cpp
     src/Captions.h src/Captions.cpp src/BarCaptions.h src/BarCaptions.cpp
     src/Filters.h src/Filters.cpp
-    src/Health.h src/Health.cpp
+    src/Health.h src/Health.cpp src/Updates.h src/Updates.cpp
     src/Profiles.h src/Profiles.cpp src/Libraries.h src/Libraries.cpp
     src/LibraryCaptions.h src/LibraryCaptions.cpp
     src/Scan.h src/Scan.cpp src/CachePurge.h src/CachePurge.cpp

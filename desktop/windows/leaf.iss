@@ -55,3 +55,12 @@ Root: HKCU; Subkey: "Software\Classes\leaf\shell\open\command"; ValueType: strin
 
 [Run]
 Filename: "{app}\leaf-desktop.exe"; Description: "Lancer Leaf"; Flags: nowait postinstall skipifsilent
+; Run silently by the application updating itself (`Updates::install`), which quit to let its
+; files be replaced: the new one is opened in its place.
+Filename: "{app}\leaf-desktop.exe"; Flags: nowait; Check: Relaunch
+
+[Code]
+function Relaunch: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;

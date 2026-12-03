@@ -293,6 +293,22 @@ private slots:
         QVERIFY(m_server->heard.isEmpty());
     }
 
+    /// A Leaf server, but of another API: said before a code is spent on it, and with the one
+    /// of the two to update.
+    void a_server_of_another_api_stops_before_the_code_and_says_which_to_update()
+    {
+        serve(u"pinned"_s);
+        m_server->answerFor = [](const QByteArray &) {
+            return reply(200, R"({"status":"ok","api":2,"format":1,"library":11,"linked":true})");
+        };
+        start();
+        offerAndWait(linkTo());
+        QCOMPARE(m_linking->stage(), Linking::Stage::Unreachable);
+        QCOMPARE(m_linking->sentence(), Words::otherApi(2, Api::Version));
+        QVERIFY(!m_linking->canLink());
+        QVERIFY(!m_server->heardAPost());
+    }
+
     void an_expired_code_says_so()
     {
         serve(u"pinned"_s);

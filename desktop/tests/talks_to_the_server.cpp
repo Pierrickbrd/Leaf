@@ -160,6 +160,26 @@ private slots:
         QVERIFY2(got.trouble.contains(QStringLiteral("900")), qPrintable(got.trouble));
     }
 
+    /// A server of another API is not read by this client's contract, whatever it answered —
+    /// a success or a refusal — and the sentence says which of the two to update. One that
+    /// says its API, and says this one, is read as before.
+    void a_server_of_another_api_is_refused_with_the_one_to_update()
+    {
+        m_pretend->answers(200, "{\"status\":\"ok\"}", "Leaf-Api: 2\r\n");
+        auto got = ask();
+        QVERIFY(!got.went());
+        QCOMPARE(got.trouble, Words::otherApi(2, 1));
+
+        m_pretend->answers(403, "{\"error\":\"unknown key\"}", "Leaf-Api: 0\r\n");
+        got = ask();
+        QCOMPARE(got.trouble, Words::otherApi(0, 1));
+        QVERIFY(got.trouble != Words::otherApi(2, 1));
+
+        m_pretend->answers(200, "{\"status\":\"ok\"}", "Leaf-Api: 1\r\n");
+        got = ask();
+        QVERIFY2(got.went(), qPrintable(got.trouble));
+    }
+
     /// A server that redirects is not one of ours, and the key is on every request: followed
     /// to another address, it would be handed to whoever the answer named. The answer is the
     /// redirect itself, and nothing is sent anywhere else.

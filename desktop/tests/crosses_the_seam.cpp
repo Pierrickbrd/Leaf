@@ -2824,6 +2824,8 @@ private slots:
     void initTestCase()
     {
         QStandardPaths::setTestModeEnabled(true);
+        // Réglages › À propos asks GitHub for the latest release: never from a test.
+        qputenv("LEAF_UPDATE_CHECK", "off");
         // The import queue keeps the sessions it could not let go of in `preferences`
         // (`imports/left`), keyed by server address. Every test here starts a `Pretend` on a
         // port the kernel hands out, and the kernel hands the same one out again soon after:

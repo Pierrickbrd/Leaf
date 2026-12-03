@@ -47,6 +47,7 @@ Item {
             page.section = Navigation.parameters.section
         Health.ask()
         Scan.ask()
+        Updates.ask()
     }
 
     function sectionIndex(name) {

@@ -223,6 +223,7 @@ QVariantMap ProfilesWords::words() const
     return {{u"whoReads"_s, Words::whoReads()},
             {u"wrongCode"_s, Words::wrongCode()},
             {u"cancel"_s, Words::cancel()},
+            {u"serverUpdateHow"_s, Words::serverUpdateHow()},
             {u"thisDevice"_s, Words::thisDevice()},
             {u"addOne"_s, Words::addOne()},
             {u"keepOnThisDevice"_s, Words::keepOnThisDevice()},

@@ -1921,6 +1921,16 @@ Words::readerSetting()</extracomment>
         <translation>De server is onbereikbaar — %1</translation>
     </message>
     <message>
+        <source>Ce serveur est plus récent que cette application : mettez Leaf à jour pour le lire.</source>
+        <extracomment>Words::otherApi() — The server is a later major version than the application: the application must be updated.</extracomment>
+        <translation>Deze server is nieuwer dan deze toepassing: werk Leaf bij om hem te lezen.</translation>
+    </message>
+    <message>
+        <source>Ce serveur est trop ancien pour cette application : il faut le mettre à jour.</source>
+        <extracomment>Words::otherApi() — The server is an older major version than the application: the server must be updated.</extracomment>
+        <translation>Deze server is te oud voor deze toepassing: hij moet worden bijgewerkt.</translation>
+    </message>
+    <message>
         <source>Leaf n’a pas pu lire la réponse du serveur : ce n’est pas ce qu’il attend. Le serveur et l’application ne sont sans doute pas de la même version.</source>
         <extracomment>Words::unreadableAnswer() — « Leaf n’a pas pu lire la réponse du serveur… » — an answer that is not the JSON its own contract promises.</extracomment>
         <translation>Leaf kon het antwoord van de server niet lezen: het is niet wat het verwacht. Server en app hebben waarschijnlijk niet dezelfde versie.</translation>
@@ -5079,6 +5089,36 @@ Words::seriesChangedChip()</extracomment>
         <source>Leaf %1 est sortie</source>
         <extracomment>Words::updateAvailable() — In Settings › About: a later release of Leaf exists. %1 is its version, « 1.1.0 ».</extracomment>
         <translation>Leaf %1 is uit</translation>
+    </message>
+    <message>
+        <source>Elle arrivera avec les mises à jour de Flatpak.</source>
+        <extracomment>Words::updateArrives() — Under the application's notice, installed with Flatpak.</extracomment>
+        <translation>Ze komt met de updates van Flatpak.</translation>
+    </message>
+    <message>
+        <source>Elle arrivera avec les mises à jour du système.</source>
+        <extracomment>Words::updateArrives() — Under the application's notice, installed by the system's packages.</extracomment>
+        <translation>Ze komt met de updates van het systeem.</translation>
+    </message>
+    <message>
+        <source>À installer sur la machine du serveur : par les mises à jour du système, par « docker compose pull », ou avec le nouvel installeur sous Windows.</source>
+        <extracomment>Words::serverUpdateHow() — Under the server's notice: how to update it, on the machine it runs on.</extracomment>
+        <translation>Te installeren op de machine van de server: via de systeemupdates, met „docker compose pull”, of met het nieuwe installatieprogramma onder Windows.</translation>
+    </message>
+    <message>
+        <source>Installer la mise à jour</source>
+        <extracomment>Words::installUpdate() — The Windows button that downloads and installs the later release.</extracomment>
+        <translation>Update installeren</translation>
+    </message>
+    <message>
+        <source>La mise à jour n’a pas pu être téléchargée — %1</source>
+        <extracomment>Words::updateFailed() — %1 is the network's own words for what failed, or a file's path.</extracomment>
+        <translation>De update kon niet worden gedownload — %1</translation>
+    </message>
+    <message>
+        <source>Le fichier téléchargé n’est pas celui de la publication : rien n’a été installé.</source>
+        <extracomment>Words::updateUnverified() — The downloaded installer is not the one the release lists: nothing was run.</extracomment>
+        <translation>Het gedownloade bestand is niet dat van de release: er is niets geïnstalleerd.</translation>
     </message>
     <message>
         <source>Fermé : il faut une clé</source>

@@ -20,8 +20,10 @@ info:
     **Versioning.** `api` is an integer served by `/health`, and there is deliberately no
     `/v1` prefix on the paths: running two versions of this server side by side is not
     something a one-person library will ever do, and the prefix would add noise to every
-    URL to solve a problem that does not arise. A client reads `api` when it connects and
-    says "update the application" rather than failing three screens later.
+    URL to solve a problem that does not arise. Every answer, a refusal as much as a
+    success, also carries it as a `Leaf-Api` header, so a client of another `api` learns it
+    from whatever it asked first and says "update the application" — or the server —
+    rather than failing three screens later.
 
     **Vocabulary.** A *series* in this API is an **edition** in the model — the level that
     carries entries, chapters and progress. A *work* groups editions of one story and is

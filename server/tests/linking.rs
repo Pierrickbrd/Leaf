@@ -105,6 +105,29 @@ async fn every_answer_forbids_the_guessing_of_its_type() {
     }
 }
 
+/// The refusals included: an application of another API must learn it from whatever it asked
+/// first, and the first thing it asks may well be refused.
+#[tokio::test]
+async fn every_answer_says_which_api_it_is_in() {
+    use tower::ServiceExt;
+    let server = Server::new();
+    server.linked_device("Liseuse");
+    for uri in ["/health", "/series", "/no/such/route"] {
+        let response = leaf_server::api::routes::router(keyless(&server))
+            .oneshot(anonymous(uri))
+            .await
+            .expect("a response");
+        assert_eq!(
+            Some(leaf_server::api::dto::API_VERSION.to_string().as_str()),
+            response
+                .headers()
+                .get("leaf-api")
+                .and_then(|v| v.to_str().ok()),
+            "{uri}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn linking_the_first_device_closes_a_library_that_was_open() {
     let server = Server::new();

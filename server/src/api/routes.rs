@@ -422,6 +422,17 @@ pub fn router(state: AppState) -> Router {
         ))
         .with_state(state)
         .layer(axum::middleware::map_response(never_sniffed))
+        .layer(axum::middleware::map_response(says_its_api))
+}
+
+/// On every answer, the refusals included: which API it is in, so that an application of
+/// another one stops at the first answer with « update one or the other », rather than reading
+/// a field that changed meaning and showing whatever comes of it.
+async fn says_its_api(mut response: Response) -> Response {
+    response
+        .headers_mut()
+        .insert("leaf-api", axum::http::HeaderValue::from(API_VERSION));
+    response
 }
 
 /// On every answer, the refusals included: the type of a page or a cover is read from its
