@@ -132,6 +132,8 @@ security problem, do not open a public issue: see [SECURITY.md](SECURITY.md).
 
 ## Licence
 
-Copyright © 2026 Pierrick Breaud. All rights reserved: see [LICENSE](LICENSE). The fonts,
+Copyright © 2026 Pierrick Breaud. Leaf is free to install and to use, from the releases
+published here. Its source code is published for reading only: it may not be copied,
+modified or reused, and the releases may not be redistributed. See [LICENSE](LICENSE). The fonts,
 icons and libraries Leaf is built with keep their own licences, listed in
 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

@@ -1,16 +1,43 @@
 Copyright (c) 2026 Pierrick Breaud. All rights reserved.
 
-This source code is published for reading, not for reuse.
+Leaf is free to install and to use. Its source code is published for reading,
+not for reuse.
 
-No permission is granted to any person to use, copy, modify, adapt, merge,
-publish, distribute, sublicense, or sell this software or any part of it, in
-source or binary form, by any means, for any purpose, commercial or not.
-No patent rights are granted. No trademark rights are granted.
+1. Installing and using Leaf
+
+You may download the releases of Leaf published at
+https://github.com/Pierrickbrd/Leaf/releases, install them on any number of
+machines, and use them, for any purpose, commercial or not, free of charge.
+
+2. What is not permitted
+
+No permission is granted to copy, modify, adapt, translate or merge the
+source code or any part of it, to build software from it or derived from it,
+or to publish, distribute, sublicense, sell or rent the software, its source
+code or its releases, modified or not. To give Leaf to someone, point them at
+the page above.
 
 Viewing this repository, and forking it within GitHub as GitHub's Terms of
-Service permit for public repositories, are the only uses extended to you.
-Anything beyond that requires prior written permission from the copyright
-holder.
+Service permit for public repositories, are the only uses of the source code
+extended to you. Anything beyond that requires prior written permission from
+the copyright holder.
+
+No patent rights are granted. No trademark rights are granted.
+
+3. Third-party components
+
+Third-party components keep their own terms, and nothing in this licence
+restricts the rights those terms give you over them. In particular, the Qt
+libraries that the Windows release carries as separate files may be replaced
+with versions of your own, and the release may be reverse engineered to the
+extent needed to debug such a replacement, as the GNU Lesser General Public
+License version 3 requires. THIRD-PARTY-NOTICES.md names each component, the
+files it covers and where the text of its licence is.
+
+4. End of the permission
+
+The permission given in section 1 ends, without notice, for anyone who does
+not comply with this licence.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
@@ -18,8 +45,3 @@ FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
 COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER
 IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
----
-
-Third-party components keep their own terms. THIRD-PARTY-NOTICES.md names
-each one, the files it covers and where the text of its licence is.

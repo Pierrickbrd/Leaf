@@ -1,5 +1,8 @@
 # Working on Leaf
 
+How Leaf is built, tested and released. The [licence](LICENSE) permits no modification of the
+code by others, so pull requests from outside are not accepted; issues are welcome.
+
 Leaf is three blocks with three toolchains, coupled by one file:
 
 ```
