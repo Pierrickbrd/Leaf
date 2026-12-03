@@ -22,6 +22,14 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+  # `release` runs every test and builds every package through this file, then publishes what
+  # it built: what a release attaches is what these tests passed, never a second build of it.
+  workflow_call:
+    inputs:
+      release:
+        description: Called by `release`, which checks the analysis rather than making one.
+        type: boolean
+        default: false
 
 # A push to a pull request replaces the one before it: the earlier run answers for a commit
 # nobody will merge, and went on to the end all the same — on the day this was written, two
@@ -517,6 +525,9 @@ jobs:
     # starts once they have all passed — an analysis of a run that failed would grade a
     # repository half of whose tests did not finish.
     needs: [tools, server, desktop-coverage]
+    # Not from a release: its commit was analysed when main moved to it, and `release` refuses
+    # one that did not pass.
+    if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

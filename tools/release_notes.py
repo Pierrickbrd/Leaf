@@ -10,13 +10,18 @@ binaries that call themselves 1.0.0, or a release page with no word of what chan
 With a tag, refuses one that is not `v` followed by VERSION. Prints the CHANGELOG section of
 that version, without its heading, and refuses a section that is missing, empty or still
 marked as unreleased.
+
+Refuses too a Flatpak metainfo whose latest release is not that version on that date: Flatpak
+shows the person that list, and a 1.0.1 that calls itself 1.0.0 there is the trace lost.
 """
 
 import pathlib
 import re
 import sys
+import xml.etree.ElementTree as ElementTree
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+METAINFO = pathlib.Path("packaging/flatpak/io.github.pierrickbrd.Leaf.metainfo.xml")
 SEMVER = re.compile(r"^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$")
 
 
@@ -55,13 +60,28 @@ def notes(changelog, wanted):
     return text + "\n"
 
 
+def latest_listed(metainfo):
+    """The version and date of the first `<release>` the metainfo lists, the latest."""
+    first = ElementTree.fromstring(metainfo).find("releases/release")
+    if first is None:
+        raise SystemExit(f"{METAINFO}: no <release> listed")
+    return first.get("version"), first.get("date")
+
+
 def main(argv, root=ROOT):
     if len(argv) > 2:
         raise SystemExit("usage: tools/release_notes.py [<tag>]")
     current = version(root)
     if len(argv) == 2 and argv[1] != f"v{current}":
         raise SystemExit(f"tag {argv[1]} does not match VERSION {current}")
-    return notes((root / "CHANGELOG.md").read_text(encoding="utf-8"), current)
+    changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
+    text = notes(changelog, current)
+    date = section(changelog, current)[0].strip()
+    listed = latest_listed((root / METAINFO).read_text(encoding="utf-8"))
+    if listed != (current, date):
+        raise SystemExit(f"{METAINFO}: the latest release listed is {listed[0]} of {listed[1]}, "
+                         f"not {current} of {date}")
+    return text
 
 
 if __name__ == "__main__":

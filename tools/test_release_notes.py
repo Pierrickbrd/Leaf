@@ -25,10 +25,17 @@ Intro.
 """
 
 
-def tree(folder, version="1.0.0", changelog=CHANGELOG):
+def tree(folder, version="1.0.0", changelog=CHANGELOG, listed=None):
     root = pathlib.Path(folder)
     (root / "VERSION").write_text(version + "\n")
     (root / "CHANGELOG.md").write_text(changelog)
+    found = release_notes.section(changelog, version)
+    listed = listed or (version, found[0] if found else "")
+    metainfo = root / release_notes.METAINFO
+    metainfo.parent.mkdir(parents=True)
+    metainfo.write_text(
+        '<component><releases><release version="%s" date="%s"/>'
+        '<release version="0.1.0" date="2026-11-01"/></releases></component>' % listed)
     return root
 
 
@@ -64,6 +71,13 @@ class RefusesWhatCannotBePublished(unittest.TestCase):
     def test_a_section_still_unreleased(self):
         self.assertIn("no release date", self.refused(["x"], version="1.1.0"))
 
+    def test_a_metainfo_that_lists_another_version_last(self):
+        self.assertIn("latest release listed is 0.9.0",
+                      self.refused(["x"], listed=("0.9.0", "2026-12-03")))
+
+    def test_a_metainfo_that_dates_it_otherwise(self):
+        self.assertIn("of 2026-12-01", self.refused(["x"], listed=("1.0.0", "2026-12-01")))
+
     def test_an_empty_section(self):
         self.assertIn("is empty", self.refused(["x"], changelog="## 1.0.0 — 2026-12-03\n\n## 0.1.0 — x\n- a\n"))
 
@@ -71,6 +85,9 @@ class RefusesWhatCannotBePublished(unittest.TestCase):
 class ReadsTheRealRepository(unittest.TestCase):
     def test_version_is_semver(self):
         self.assertRegex(release_notes.version(), release_notes.SEMVER)
+
+    def test_the_repository_is_ready_to_release_its_version(self):
+        release_notes.main(["x"])
 
 
 if __name__ == "__main__":
