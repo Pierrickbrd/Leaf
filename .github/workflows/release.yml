@@ -1,0 +1,100 @@
+name: release
+
+# A tag `vMAJOR.MINOR.PATCH` builds what Leaf ships and puts it in a draft release: the two
+# Debian packages, the installer that sets them up, the Windows installer, and the checksums
+# of all of them. A draft, so that the person who tagged reads the page before anyone can
+# download from it; `install.sh` only ever reads the latest *published* release.
+#
+# Run by hand, it builds the same files and publishes nothing: the way to know a tag would
+# work before making one.
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs for one tag would race to create the same release.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  check:
+    # Before anything is built: a tag that disagrees with VERSION, or a version CHANGELOG.md
+    # says nothing about, is refused while it costs a minute and not forty.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: the tag, VERSION and the changelog agree
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          python3 tools/release_notes.py ${TAG:+"$TAG"} > notes.md
+          cat notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+
+  linux:
+    needs: check
+    # The oldest Ubuntu the release supports: what is built here runs on the later ones, not
+    # the other way round.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: install Qt 6 and the QML modules
+        uses: ./.github/actions/qt
+      - run: tools/build_debs.sh dist
+      # Installed as a person's apt installs them, then run: a package whose Depends forgot a
+      # QML module installs perfectly and opens nothing, and only apt says which libraries
+      # a package's own list brings.
+      - name: the packages install and the programs run
+        run: |
+          sudo apt-get install -y --no-install-recommends ./dist/leaf-server_*.deb ./dist/leaf-desktop_*.deb
+          leaf-server --version
+          desktop/tests/opens.sh /usr/bin/leaf-desktop
+      # The installer goes out beside the packages, so that the one command a person types
+      # runs the installer of the release it then downloads, not whatever main holds that day.
+      - run: cp install.sh dist/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leaf-linux
+          path: |
+            dist/*.deb
+            dist/install.sh
+          if-no-files-found: error
+
+  windows:
+    needs: check
+    uses: ./.github/workflows/windows.yml
+
+  publish:
+    # Only for a tag: a run by hand stops at the files, which stay attached to the run.
+    if: github.ref_type == 'tag'
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+      - name: draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir release
+          cp artifacts/leaf-linux/* artifacts/leaf-windows/*.exe release/
+          # The installer checks every file it downloads against this one before using it.
+          (cd release && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
+          gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Leaf ${TAG#v}" --notes-file artifacts/notes/notes.md
