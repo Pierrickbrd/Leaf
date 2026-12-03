@@ -12,6 +12,47 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+ARCH = subprocess.run(["dpkg", "--print-architecture"], capture_output=True, text=True, check=True).stdout.strip()
+
+
+def a_package(folder, name, version="9.9.9", file_name=None):
+    """A real .deb that holds nothing, so that dpkg-deb reads its fields."""
+    stage = pathlib.Path(folder, f".stage-{name}")
+    (stage / "DEBIAN").mkdir(parents=True)
+    (stage / "DEBIAN" / "control").write_text(
+        f"Package: {name}\nVersion: {version}\nArchitecture: {ARCH}\n"
+        "Maintainer: Test <test@example.invalid>\nDescription: test\n"
+    )
+    path = pathlib.Path(folder, file_name or f"{name}_{version}_{ARCH}.deb")
+    subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(stage), str(path)],
+                   check=True, capture_output=True)
+    shutil.rmtree(stage)
+    return path
+
+
+def a_release(folder):
+    """The folder a release is downloaded into: VERSION and the two packages."""
+    root = pathlib.Path(folder, "release")
+    root.mkdir()
+    (root / "VERSION").write_text("9.9.9\n")
+    a_package(root, "leaf-server")
+    a_package(root, "leaf-desktop")
+    return root
+
+
+def a_checkout(folder, build=""):
+    """A checkout as obtain_packages sees it, whose build script says what it was asked to
+    build, then runs `build`, with the output folder in $1."""
+    root = pathlib.Path(folder, "checkout")
+    for part in ("server", "desktop", "packaging/ubuntu", "tools"):
+        (root / part).mkdir(parents=True)
+    (root / "VERSION").write_text("9.9.9\n")
+    shutil.copy(ROOT / "install.sh", root / "install.sh")
+    shutil.copy(ROOT / "packaging/ubuntu/client-build.txt", root / "packaging/ubuntu/client-build.txt")
+    script = root / "tools" / "build_debs.sh"
+    script.write_text(f'#!/bin/sh\necho "BUILD $*"\n{build}\n')
+    script.chmod(0o755)
+    return root
 
 
 def run(snippet, env=None, stdin=subprocess.DEVNULL, input=None):
@@ -21,7 +62,11 @@ def run(snippet, env=None, stdin=subprocess.DEVNULL, input=None):
     redefines `at_a_terminal` for the installer to ask at all."""
     script = (
         "LEAF_INSTALL_SOURCE_ONLY=1; source install.sh; "
-        'as_root() { printf "%s\\n" "$*"; }; ' + snippet
+        'as_root() { printf "%s\\n" "$*"; }; '
+        # What dpkg knows of this machine is never asked here: a test says what is
+        # installed through as_root, as it does for files.
+        'package_installed() { as_root test-package-installed "$1"; }; '
+        "package_version() { echo 9.9.9; }; " + snippet
     )
     return subprocess.run(
         ["bash", "-c", script],
@@ -94,6 +139,9 @@ class RendersTheUnit(unittest.TestCase):
         result = run("render_server_unit leaf leaf /srv/leaf")
         self.assertEqual(result.returncode, 0, result.stderr)
         return result.stdout.splitlines()
+
+    def test_runs_the_server_the_package_installed(self):
+        self.assertIn("ExecStart=/usr/bin/leaf-server serve", self.unit())
 
     def test_runs_as_the_service_account_with_a_shared_umask(self):
         unit = self.unit()
@@ -304,66 +352,113 @@ class RunsAsItsOwnAccount(unittest.TestCase):
         self.assertIn("test -f /home/alice/.config/Leaf/leaf.conf", result.stdout)
 
 
-class InstallsAGivenBinary(unittest.TestCase):
-    def fake(self, folder, output, executable=True):
-        path = pathlib.Path(folder, "leaf-server")
-        path.write_text(f"#!/bin/sh\necho '{output}'\n")
-        if executable:
-            path.chmod(0o755)
-        return path
-
-    def test_reads_the_version_the_binary_reports(self):
+class ObtainsThePackages(unittest.TestCase):
+    def test_given_packages_need_no_toolchain(self):
+        # The point of --packages: a server that never receives Rust nor build-essential.
         with tempfile.TemporaryDirectory() as folder:
-            result = run(f"check_server_binary '{self.fake(folder, 'leaf-server 9.9.9')}'")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "9.9.9\n")
-
-    def test_something_else_is_refused(self):
-        with tempfile.TemporaryDirectory() as folder:
-            result = run(f"check_server_binary '{self.fake(folder, 'other 1.0')}'")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("n’est pas un binaire leaf-server", result.stderr)
-
-    def test_a_file_that_cannot_run_is_refused(self):
-        with tempfile.TemporaryDirectory() as folder:
-            path = self.fake(folder, "leaf-server 9.9.9", executable=False)
-            result = run(f"check_server_binary '{path}'")
-        self.assertNotEqual(result.returncode, 0)
-
-    def test_a_given_binary_needs_no_toolchain(self):
-        # The point of --binary: a server that never receives Rust nor build-essential.
-        with tempfile.TemporaryDirectory() as folder:
-            path = self.fake(folder, "leaf-server 9.9.9")
+            release = a_release(folder)
             result = run(
-                f"binary='{path}'; "
-                "ensure_rust() { echo TOOLCHAIN; }; cargo() { echo TOOLCHAIN; }; "
-                'obtain_server_binary; printf "%s" "$server_binary"'
+                f"packages_given='{release}'; "
+                "ensure_rust() { echo TOOLCHAIN; }; install_apt() { echo TOOLCHAIN; }; "
+                'obtain_packages server; printf "%s" "$packages_dir"'
             )
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertNotIn("TOOLCHAIN", result.stdout)
-        self.assertEqual(result.stdout, str(path))
+        self.assertEqual(result.stdout, str(release))
 
-    def test_without_a_binary_the_sources_are_built(self):
-        result = run(
-            "ensure_rust() { :; }; cargo() { echo CARGO >&2; }; "
-            'obtain_server_binary; printf "%s" "$server_binary"'
-        )
+    def test_a_downloaded_release_is_installed_as_it_is(self):
+        with tempfile.TemporaryDirectory() as folder:
+            release = a_release(folder)
+            result = run(
+                f"LEAF_ROOT='{release}'; ensure_rust() {{ echo TOOLCHAIN; }}; "
+                'obtain_packages server client; printf "%s" "$packages_dir"'
+            )
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("CARGO", result.stderr)
-        self.assertTrue(result.stdout.endswith("server/target/release/leaf-server"))
+        self.assertEqual(result.stdout, str(release))
+
+    def test_a_checkout_builds_the_part_asked_with_what_it_builds_with(self):
+        expected = [
+            line for line in (ROOT / "packaging/ubuntu/client-build.txt").read_text().splitlines()
+            if line and not line.startswith("#")
+        ]
+        with tempfile.TemporaryDirectory() as folder:
+            checkout = a_checkout(folder)
+            result = run(
+                f"LEAF_ROOT='{checkout}'; LEAF_TMP='{folder}'; packages_given=''; "
+                'ensure_rust() { echo RUST; }; install_apt() { echo "APT $*"; }; '
+                "obtain_packages client"
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        self.assertIn("APT " + " ".join(expected), lines)
+        self.assertIn("zlib1g-dev", " ".join(lines).split())
+        self.assertIn("APT dpkg-dev", lines)
+        self.assertIn(f"BUILD {folder}/packages client", lines)
+        self.assertNotIn("RUST", lines)
+
+    def test_finds_the_one_package_of_that_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            release = a_release(folder)
+            result = run(f"packages_dir='{release}'; package_file leaf-desktop")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), f"{release}/leaf-desktop_9.9.9_{ARCH}.deb")
+
+    def test_two_versions_side_by_side_are_refused(self):
+        # Which one would be meant is a guess.
+        with tempfile.TemporaryDirectory() as folder:
+            release = a_release(folder)
+            a_package(release, "leaf-server", "9.9.8")
+            result = run(f"packages_dir='{release}'; package_file leaf-server")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("un seul", result.stderr)
+
+    def test_a_missing_package_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = run(f"packages_dir='{folder}'; package_file leaf-server")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("leaf-server_<version>", result.stderr)
+
+    def test_a_file_named_after_one_package_holding_another_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            a_package(folder, "leaf-desktop", file_name=f"leaf-server_9.9.9_{ARCH}.deb")
+            result = run(f"packages_dir='{folder}'; package_file leaf-server")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("n’est pas un paquet leaf-server", result.stderr)
+
+    def test_apt_installs_a_package_with_what_it_depends_on(self):
+        result = run('install_package /tmp/x/leaf-server_9.9.9.deb')
+        self.assertIn("apt-get install -y --no-install-recommends /tmp/x/leaf-server_9.9.9.deb",
+                      result.stdout.splitlines())
+
+    def test_without_dependencies_dpkg_installs_it_alone(self):
+        result = run('with_dependencies=0; install_package /tmp/x/leaf-server_9.9.9.deb')
+        self.assertEqual(result.stdout.splitlines(), ["dpkg -i /tmp/x/leaf-server_9.9.9.deb"])
+
+    def test_the_copy_an_older_installer_left_in_usr_local_is_removed(self):
+        # First in PATH, the old server would answer `sudo leaf-server device add`.
+        result = run('as_root() { echo "ROOT $*"; }; remove_local_copy server')
+        self.assertEqual(result.stdout.splitlines(), [
+            "ROOT test -f /usr/local/share/leaf/server.version",
+            "ROOT rm -f -- /usr/local/bin/leaf-server",
+            "ROOT rm -f -- /usr/local/share/leaf/server.version",
+            "ROOT rmdir --ignore-fail-on-non-empty /usr/local/share/leaf",
+        ])
+
+    def test_files_this_installer_never_wrote_are_left_alone(self):
+        result = run('as_root() { echo "ROOT $*"; [[ $1 != test ]]; }; remove_local_copy client')
+        self.assertEqual(result.stdout.splitlines(), ["ROOT test -f /usr/local/share/leaf/client.version"])
 
 
 class ServerHarness:
     """install_server end to end on a fresh machine, with every system change printed."""
 
     def install(self, folder, extra="", real_parent_check=False, input=None):
-        binary = pathlib.Path(folder, "leaf-server")
-        binary.write_text("#!/bin/sh\necho 'leaf-server 9.9.9'\n")
-        binary.chmod(0o755)
+        release = a_release(folder)
         return run(
             f"LEAF_TMP='{folder}'; LEAF_VERSION=0.1.0; library='{folder}/srv/library'; "
-            f"binary='{binary}'; "
+            f"packages_given='{release}'; "
             'as_root() { [[ "$*" == "test -f /etc/leaf/server.env" ]] && return 1; '
+            '[[ "$*" == "test -f /usr/local/share/leaf/"* ]] && return 1; '
             'printf "ROOT %s\\n" "$*"; }; '
             'getent() { [[ $2 == leaf || $2 == nobody-here ]] && return 2; '
             'printf "%s:x:1000:1000::/home/%s:/bin/bash\\n" "$2" "$2"; }; '
@@ -455,10 +550,26 @@ class InstallsTheServer(ServerHarness, unittest.TestCase):
         # Built inside $(…), a failing cargo went unnoticed and an older binary left in
         # target/ was installed under the new version number.
         with tempfile.TemporaryDirectory() as folder:
-            result = self.install(folder, 'binary=""; ensure_rust() { :; }; cargo() { return 101; }')
+            checkout = a_checkout(folder, "exit 101")
+            result = self.install(
+                folder, f"packages_given=''; LEAF_ROOT='{checkout}'; ensure_rust() {{ :; }}"
+            )
         self.assertNotEqual(result.returncode, 0)
         self.assertNotIn("FINISHED", result.stdout)
-        self.assertFalse([l for l in self.changes(result) if "/usr/local/bin/leaf-server" in l])
+        self.assertFalse([l for l in self.changes(result) if ".deb" in l or "dpkg -i" in l])
+
+    def test_installs_the_server_package_and_keeps_leaf_install(self):
+        with tempfile.TemporaryDirectory() as folder:
+            result = self.install(folder, ":")
+            release = pathlib.Path(folder, "release")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        changes = self.changes(result)
+        self.assertIn(
+            f"ROOT apt-get install -y --no-install-recommends {release}/leaf-server_9.9.9_{ARCH}.deb",
+            changes,
+        )
+        self.assertIn(f"ROOT install -m 0755 {ROOT}/install.sh /usr/local/bin/leaf-install", changes)
+        self.assertFalse([l for l in changes if "leaf-desktop" in l])
 
     def test_sharing_through_a_person_account_is_refused(self):
         # An installation from before `leaf` runs as a person; sharing its group would
@@ -715,7 +826,7 @@ class AsksForThePublicAddress(ServerHarness, unittest.TestCase):
         self.assertIn('LEAF_PUBLIC_URL="https://leaf.example.net"', env)
 
 
-DEVICE_ADD = "/usr/local/bin/leaf-server device add"
+DEVICE_ADD = "/usr/bin/leaf-server device add"
 
 
 class ReportsALink(unittest.TestCase):
@@ -764,6 +875,8 @@ class ReportsALink(unittest.TestCase):
 
 CLIENT = (
     f"LEAF_TMP=\"$folder\"; LEAF_VERSION=0.1.0; LEAF_ROOT='{ROOT}'; human_user=alice; "
+    'packages_given="$folder/release"; '
+
     "human_group=alice; human_home=/home/alice; "
     "install_apt() { :; }; cmake() { :; }; xdg-mime() { :; }; "
     "update-desktop-database() { :; }; gtk-update-icon-cache() { :; }; "
@@ -772,6 +885,7 @@ CLIENT = (
 
 class LinksTheLocalClient(unittest.TestCase):
     def client(self, folder, snippet, input=None):
+        a_release(folder)
         return run(f"folder='{folder}'; " + CLIENT + snippet, input=input)
 
     def test_all_enrolls_the_local_client_and_writes_leaf_conf_0600(self):
@@ -780,7 +894,7 @@ class LinksTheLocalClient(unittest.TestCase):
                 folder,
                 "port=8081; uname() { echo machine; }; "
                 'as_root() { case "$*" in '
-                '"/usr/local/bin/leaf-server device enroll machine") echo LINKED-KEY ;; '
+                '"/usr/bin/leaf-server device enroll machine") echo LINKED-KEY ;; '
                 'test*) return 1 ;; *) printf "ROOT %s\\n" "$*" ;; esac; }; '
                 "link_local_client; install_client",
             )
@@ -852,7 +966,7 @@ class LinksTheLocalClient(unittest.TestCase):
             env={"PATH": "/usr/bin:/bin", "LEAF_INSTALL_USER": user},
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("AS_ROOT /usr/local/bin/leaf-server device revoke machine", result.stdout.splitlines())
+        self.assertIn("AS_ROOT /usr/bin/leaf-server device revoke machine", result.stdout.splitlines())
 
     def test_a_successful_all_revokes_nothing(self):
         user = subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
@@ -877,14 +991,16 @@ class LinksTheLocalClient(unittest.TestCase):
             )
         self.assertEqual(result.stdout, "[]")
 
-    def test_the_client_installs_the_zlib_headers_it_builds_against(self):
+    def test_installs_the_client_package_alone(self):
         with tempfile.TemporaryDirectory() as folder:
             result = self.client(
                 folder,
-                'install_apt() { echo "APT $*"; }; as_root() { :; }; address=; client_key=; '
-                "install_client",
+                'install_apt() { echo "APT $*"; }; as_root() { [[ $1 == test ]] && return 1; :; }; '
+                "address=; client_key=; install_client",
             )
-        self.assertIn("zlib1g-dev", result.stdout.split())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual([l for l in result.stdout.splitlines() if l.startswith("APT")],
+                         [f"APT {folder}/release/leaf-desktop_9.9.9_{ARCH}.deb"])
 
     def test_all_links_after_the_server_has_started(self):
         # Before the first start /var/lib/leaf does not exist, and device enroll refuses.
@@ -1003,13 +1119,13 @@ class LinksTheLocalClient(unittest.TestCase):
         )
 
 
-# What this machine already holds, as the installer wrote it: the server's binary and unit,
-# and the client's version file.
+# What this machine already holds: the server's package and the unit the installer wrote for
+# it, and the client's package.
 SERVER_HERE = (
-    '"test -x /usr/local/bin/leaf-server") return 0 ;; '
+    '"test-package-installed leaf-server") return 0 ;; '
     '"test -f /etc/systemd/system/leaf-server.service") return 0 ;; '
 )
-CLIENT_HERE = '"test -f /usr/local/share/leaf/client.version") return 0 ;; '
+CLIENT_HERE = '"test-package-installed leaf-desktop") return 0 ;; '
 
 
 class LinksWhicheverHalfComesSecond(unittest.TestCase):
@@ -1157,7 +1273,7 @@ class LinksWhicheverHalfComesSecond(unittest.TestCase):
             env={"PATH": "/usr/bin:/bin", "LEAF_INSTALL_USER": user},
         )
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("AS_ROOT /usr/local/bin/leaf-server device revoke machine", result.stdout.splitlines())
+        self.assertIn("AS_ROOT /usr/bin/leaf-server device revoke machine", result.stdout.splitlines())
 
     def test_the_server_report_says_the_local_client_was_linked(self):
         result = run(
@@ -1188,87 +1304,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def a_bundle(folder):
-    """A release bundle as tools/bundle_linux.sh lays it out, with programs that only say
-    their version."""
-    root = pathlib.Path(folder, "bundle")
-    (root / "bin").mkdir(parents=True)
-    (root / "client" / "bin").mkdir(parents=True)
-    (root / "packaging" / "ubuntu").mkdir(parents=True)
-    (root / "VERSION").write_text("9.9.9\n")
-    server = root / "bin" / "leaf-server"
-    server.write_text("#!/bin/sh\necho 'leaf-server 9.9.9'\n")
-    server.chmod(0o755)
-    (root / "packaging" / "ubuntu" / "client-runtime.txt").write_text(
-        "# what the client runs on\nqml6-module-qtquick\n\n  \nqtkeychain-qt6-dev\n"
-    )
-    return root
-
-
-class InstallsFromAReleaseBundle(ServerHarness, unittest.TestCase):
-    """A bundle carries both programs built: the machine receives no toolchain."""
-
-    def test_a_bundle_is_a_tree_to_install_from(self):
-        with tempfile.TemporaryDirectory() as folder:
-            result = run(f"is_leaf_tree '{a_bundle(folder)}' && echo tree || echo download")
-        self.assertEqual(result.stdout.strip(), "tree")
-
-    def test_a_version_beside_nothing_built_is_not(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = a_bundle(folder)
-            (root / "bin" / "leaf-server").unlink()
-            result = run(f"is_leaf_tree '{root}' && echo tree || echo download")
-        self.assertEqual(result.stdout.strip(), "download")
-
-    def test_the_bundled_server_is_installed_as_a_given_binary(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = a_bundle(folder)
-            result = self.install(
-                folder, f"binary=''; LEAF_ROOT='{root}'; ensure_rust() {{ echo TOOLCHAIN; }}; cargo() {{ echo TOOLCHAIN; }}"
-            )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("TOOLCHAIN", result.stdout)
-        self.assertIn(f"ROOT install -m 0755 {root}/bin/leaf-server /usr/local/bin/leaf-server", self.changes(result))
-
-    def test_the_bundled_client_is_copied_with_what_it_runs_on(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = a_bundle(folder)
-            result = run(
-                f"folder='{folder}'; " + CLIENT + f"LEAF_ROOT='{root}'; "
-                'install_apt() { echo "APT $*"; }; cmake() { echo CMAKE; }; '
-                'as_root() { printf "ROOT %s\\n" "$*"; }; address=; client_key=; install_client'
-            )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("APT qml6-module-qtquick qtkeychain-qt6-dev", result.stdout.splitlines())
-        self.assertIn(f"ROOT cp -R --no-preserve=ownership -- {root}/client/. /usr/local/", result.stdout.splitlines())
-        self.assertNotIn("CMAKE", result.stdout)
-
-    def test_a_checkout_installs_the_list_the_client_builds_with(self):
-        expected = [
-            line for line in (ROOT / "packaging/ubuntu/client-build.txt").read_text().splitlines()
-            if line and not line.startswith("#")
-        ]
-        with tempfile.TemporaryDirectory() as folder:
-            result = run(
-                f"folder='{folder}'; " + CLIENT
-                + 'install_apt() { echo "APT $*"; }; as_root() { :; }; address=; client_key=; install_client'
-            )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("APT " + " ".join(expected), result.stdout.splitlines())
-
-    def test_a_missing_package_list_stops_before_anything_is_installed(self):
-        with tempfile.TemporaryDirectory() as folder:
-            root = a_bundle(folder)
-            (root / "packaging" / "ubuntu" / "client-runtime.txt").unlink()
-            result = run(
-                f"folder='{folder}'; " + CLIENT + f"LEAF_ROOT='{root}'; "
-                'install_apt() { echo APT; }; as_root() { echo ROOT; }; install_client'
-            )
-        self.assertNotEqual(result.returncode, 0)
-        self.assertNotIn("APT", result.stdout)
-        self.assertNotIn("ROOT", result.stdout)
-
-
 # curl as the installer calls it: `-w` asks where /releases/latest leads, `-o` saves a file
 # that FILES holds under the URL's last segment.
 FAKE_CURL = (
@@ -1283,18 +1318,18 @@ FAKE_CURL = (
 class DownloadsTheLatestRelease(unittest.TestCase):
     """The release an installation without a checkout fetches, and what it refuses."""
 
+    NAMES = ("install.sh", "leaf-server_9.9.9_amd64.deb", "leaf-desktop_9.9.9_amd64.deb")
+
     def publish(self, folder, sums=None):
         files = pathlib.Path(folder, "files")
         files.mkdir()
-        tree = pathlib.Path(folder, "tree", "leaf-9.9.9-linux-x86_64")
-        tree.mkdir(parents=True)
-        (tree / "VERSION").write_text("9.9.9\n")
-        bundle = files / "leaf-9.9.9-linux-x86_64.tar.gz"
-        subprocess.run(["tar", "-czf", str(bundle), "-C", str(tree.parent), tree.name], check=True)
-        digest = subprocess.run(["sha256sum", str(bundle)], capture_output=True, text=True, check=True).stdout.split()[0]
-        if sums is None:
-            sums = f"{'0' * 64}  Leaf-9.9.9-windows-x64.exe\n{digest}  {bundle.name}\n"
-        (files / "SHA256SUMS").write_text(sums)
+        lines = [f"{'0' * 64}  Leaf-9.9.9-windows-x64.exe"]
+        for name in self.NAMES:
+            (files / name).write_text(f"the published {name}\n")
+            digest = subprocess.run(["sha256sum", str(files / name)], capture_output=True,
+                                    text=True, check=True).stdout.split()[0]
+            lines.append(f"{digest}  {name}")
+        (files / "SHA256SUMS").write_text("\n".join(lines) + "\n" if sums is None else sums)
         return files
 
     def fetch(self, folder, files, latest="https://github.com/Pierrickbrd/Leaf/releases/tag/v9.9.9", arch="x86_64"):
@@ -1306,29 +1341,32 @@ class DownloadsTheLatestRelease(unittest.TestCase):
         )
         return result, into
 
-    def test_the_bundle_is_extracted_when_its_sum_matches(self):
+    def test_the_packages_and_their_installer_arrive_when_their_sums_match(self):
         with tempfile.TemporaryDirectory() as folder:
             result, into = self.fetch(folder, self.publish(folder))
+            arrived = sorted(p.name for p in into.iterdir())
             version = (into / "VERSION").read_text() if (into / "VERSION").exists() else ""
         self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(arrived, sorted([*self.NAMES, "SHA256SUMS", "VERSION"]))
         self.assertEqual(version, "9.9.9\n")
 
-    def test_a_bundle_whose_sum_differs_is_refused(self):
+    def test_a_package_whose_sum_differs_is_refused(self):
         with tempfile.TemporaryDirectory() as folder:
-            files = self.publish(folder, sums=f"{'1' * 64}  leaf-9.9.9-linux-x86_64.tar.gz\n")
+            files = self.publish(folder)
+            (files / "leaf-desktop_9.9.9_amd64.deb").write_text("something else\n")
             result, into = self.fetch(folder, files)
-            extracted = (into / "VERSION").exists()
+            arrived = (into / "VERSION").exists()
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("somme de contrôle", result.stderr)
-        self.assertFalse(extracted)
+        self.assertIn("somme de contrôle de leaf-desktop_9.9.9_amd64.deb", result.stderr)
+        self.assertFalse(arrived)
 
-    def test_sums_that_do_not_name_the_bundle_are_refused(self):
+    def test_sums_that_do_not_name_a_file_are_refused(self):
         with tempfile.TemporaryDirectory() as folder:
             files = self.publish(folder, sums=f"{'0' * 64}  Leaf-9.9.9-windows-x64.exe\n")
             result, into = self.fetch(folder, files)
-            extracted = (into / "VERSION").exists()
+            arrived = (into / "VERSION").exists()
         self.assertNotEqual(result.returncode, 0)
-        self.assertFalse(extracted)
+        self.assertFalse(arrived)
 
     def test_with_no_release_yet_it_says_how_to_build_instead(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1342,10 +1380,23 @@ class DownloadsTheLatestRelease(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("aarch64", result.stderr)
 
-    def test_an_update_in_a_bundle_fetches_the_latest_release(self):
-        # A bundle has no git to pull from: updating from it fetches, as leaf-install does.
+    def test_a_release_folder_is_a_tree_to_install_from(self):
         with tempfile.TemporaryDirectory() as folder:
-            root = a_bundle(folder)
+            result = run(f"is_leaf_tree '{a_release(folder)}' && echo tree || echo download")
+        self.assertEqual(result.stdout.strip(), "tree")
+
+    def test_a_version_beside_no_package_is_not(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = a_release(folder)
+            for package in root.glob("*.deb"):
+                package.unlink()
+            result = run(f"is_leaf_tree '{root}' && echo tree || echo download")
+        self.assertEqual(result.stdout.strip(), "download")
+
+    def test_an_update_in_a_release_folder_fetches_the_latest_release(self):
+        # A release folder has no git to pull from: updating from it fetches, as leaf-install does.
+        with tempfile.TemporaryDirectory() as folder:
+            root = a_release(folder)
             result = run(
                 f"LEAF_ROOT='{root}'; download_release() {{ echo FETCHED; exit 0; }}; "
                 "bootstrap_from_github update server; echo STAYED"
@@ -1355,4 +1406,11 @@ class DownloadsTheLatestRelease(unittest.TestCase):
 
     def test_an_update_in_a_checkout_pulls_instead(self):
         result = run("download_release() { echo FETCHED; }; bootstrap_from_github update server; echo STAYED")
+        self.assertEqual(result.stdout.strip(), "STAYED")
+
+    def test_packages_handed_over_are_not_downloaded(self):
+        result = run(
+            "LEAF_ROOT=''; download_release() { echo FETCHED; exit 0; }; "
+            "bootstrap_from_github server --packages /tmp/x; echo STAYED"
+        )
         self.assertEqual(result.stdout.strip(), "STAYED")

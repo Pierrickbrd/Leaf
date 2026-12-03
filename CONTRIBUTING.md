@@ -84,7 +84,7 @@ the `VERSION` file at the root:
 - CMake reads it for the application, which reports it with `leaf-desktop --version`;
 - the server's build refuses to compile when `server/Cargo.toml` says otherwise, and
   `leaf-server --version` reports it;
-- the Windows installer and the Linux bundle are named after it.
+- the Windows installer and the two Debian packages are named after it.
 
 To release `X.Y.Z`:
 
@@ -95,9 +95,10 @@ To release `X.Y.Z`:
    page will say, and it refuses a tag that disagrees with `VERSION`.
 3. Merge into `main`, tag the merge `vX.Y.Z`, push the tag, and merge `main` back into
    `develop`.
-4. The `release` workflow builds the Linux bundle (`tools/bundle_linux.sh`, on Ubuntu 24.04)
-   and the Windows installer, writes `SHA256SUMS`, and opens a **draft** release with the
-   changelog section as its notes. Read it, then publish it: `install.sh` only ever installs
+4. The `release` workflow builds the Debian packages `leaf-server` and `leaf-desktop`
+   (`tools/build_debs.sh`, on Ubuntu 24.04), installs them on the runner and opens the
+   application, builds the Windows installer, writes `SHA256SUMS`, and opens a **draft**
+   release with the changelog section as its notes. Read it, then publish it: `install.sh` only ever installs
    the latest published release.
 
 The `release` workflow can also be run by hand from the Actions tab: it builds everything and

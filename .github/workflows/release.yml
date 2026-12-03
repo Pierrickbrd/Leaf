@@ -1,9 +1,9 @@
 name: release
 
-# A tag `vMAJOR.MINOR.PATCH` builds what Leaf ships and puts it in a draft release: the Linux
-# bundle `install.sh` downloads, the Windows installer, and the checksums of both. A draft, so
-# that the person who tagged reads the page before anyone can download from it; `install.sh`
-# only ever reads the latest *published* release.
+# A tag `vMAJOR.MINOR.PATCH` builds what Leaf ships and puts it in a draft release: the two
+# Debian packages, the installer that sets them up, the Windows installer, and the checksums
+# of all of them. A draft, so that the person who tagged reads the page before anyone can
+# download from it; `install.sh` only ever reads the latest *published* release.
 #
 # Run by hand, it builds the same files and publishes nothing: the way to know a tag would
 # work before making one.
@@ -52,18 +52,23 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - name: install Qt 6 and the QML modules
         uses: ./.github/actions/qt
-      - run: tools/bundle_linux.sh dist
-      # The client as it will be installed, opened: a bundle whose program cannot find its
-      # QML modules once copied out of the build folder links perfectly and shows nothing.
-      - run: desktop/tests/opens.sh "dist/leaf-$(cat VERSION)-linux-x86_64/client/bin/leaf-desktop"
-      # The installer goes out beside the bundle, so that the one command a person types runs
-      # the installer of the release it then downloads, not whatever main holds that day.
+      - run: tools/build_debs.sh dist
+      # Installed as a person's apt installs them, then run: a package whose Depends forgot a
+      # QML module installs perfectly and opens nothing, and only apt says which libraries
+      # a package's own list brings.
+      - name: the packages install and the programs run
+        run: |
+          sudo apt-get install -y --no-install-recommends ./dist/leaf-server_*.deb ./dist/leaf-desktop_*.deb
+          leaf-server --version
+          desktop/tests/opens.sh /usr/bin/leaf-desktop
+      # The installer goes out beside the packages, so that the one command a person types
+      # runs the installer of the release it then downloads, not whatever main holds that day.
       - run: cp install.sh dist/
       - uses: actions/upload-artifact@v7
         with:
           name: leaf-linux
           path: |
-            dist/*.tar.gz
+            dist/*.deb
             dist/install.sh
           if-no-files-found: error
 
@@ -89,7 +94,7 @@ jobs:
         run: |
           mkdir release
           cp artifacts/leaf-linux/* artifacts/leaf-windows/*.exe release/
-          # The installer checks the bundle against this file before extracting a byte of it.
+          # The installer checks every file it downloads against this one before using it.
           (cd release && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           gh release create "$TAG" release/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Leaf ${TAG#v}" --notes-file artifacts/notes/notes.md

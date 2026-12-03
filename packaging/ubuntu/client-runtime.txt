@@ -1,7 +1,9 @@
-# What the application of a release bundle needs to run on Ubuntu 24.04 or later, one
-# package per line. Read by install.sh when it installs from a release bundle, which builds
-# nothing: the libraries the program links (read off `ldd`), the platform, image and icon
-# plugins Qt loads at run time, and the QML modules the interface imports.
+# What the application needs to run on Ubuntu 24.04 or later, one package per line: the
+# libraries the program links (read off `ldd`), the platform, image and icon plugins Qt
+# loads at run time, and the QML modules the interface imports. tools/build_debs.sh adds
+# them to the Depends of leaf-desktop, after the libraries dpkg-shlibdeps finds itself:
+# no linker sees a plugin or a QML module, and a package without them installs perfectly
+# and opens nothing.
 #
 # The program uses no private Qt symbol, so the Qt 6.4 it is built against on 24.04 is the
 # oldest it runs on, not the only one.
@@ -14,6 +16,10 @@ libqt6quick6
 libqt6quickcontrols2-6
 libqt6keychain1
 libqt6svg6
+# The SVG image and icon plugins, which draw every icon: inside libqt6svg6 on 24.04, in a
+# package of their own from Qt 6.8 (25.04 and later). Without them the window opens and
+# every icon is blank.
+qt6-svg-plugins | libqt6svg6 (<< 6.5)
 zlib1g
 qt6-qpa-plugins
 qt6-wayland

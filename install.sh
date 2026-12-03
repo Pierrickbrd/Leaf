@@ -10,19 +10,24 @@ if [[ -n ${BASH_SOURCE[0]:-} && -f ${BASH_SOURCE[0]} ]]; then
     LEAF_ROOT=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
 fi
 
-# A tree this script can install from: a checkout of the sources, which it builds, or a
-# release bundle, which carries the server and the client already built.
+# A tree this script can install from: a checkout of the sources, from which it builds the
+# packages, or the folder a release was downloaded into, which holds them built.
 is_leaf_tree() {
     local root=$1
     [[ -n "$root" && -f "$root/VERSION" ]] || return 1
-    [[ -d "$root/server" && -d "$root/desktop" ]] || [[ -x "$root/bin/leaf-server" && -d "$root/client" ]]
+    [[ -d "$root/server" && -d "$root/desktop" ]] || holds_packages "$root"
+}
+
+holds_packages() {
+    compgen -G "$1/leaf-server_*.deb" >/dev/null || compgen -G "$1/leaf-desktop_*.deb" >/dev/null
 }
 
 LEAF_RELEASES=https://github.com/Pierrickbrd/Leaf/releases
 
-# The latest release's bundle for this machine, checked against the sums published with it,
-# extracted into `into`. GitHub answers /releases/latest with a redirect to the release's
-# tag, which is where the version comes from; with no release yet, it lands elsewhere.
+# The latest release's packages for this machine and the installer that goes with them,
+# each checked against the sums published with them, into `into`. GitHub answers
+# /releases/latest with a redirect to the release's tag, which is where the version comes
+# from; with no release yet, it lands elsewhere.
 download_release() {
     local into=$1 arch tag version name
     arch=$(uname -m)
@@ -33,19 +38,20 @@ download_release() {
     [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
         || { printf 'Leaf: aucune version publiée ; LEAF_INSTALL_REF=main construit depuis les sources.\n' >&2; exit 1; }
     version=${tag#v}
-    name="leaf-$version-linux-$arch.tar.gz"
 
     printf 'Téléchargement de Leaf %s…\n' "$version"
-    curl --proto '=https' --tlsv1.2 -fsSL "$LEAF_RELEASES/download/$tag/$name" -o "$into/$name"
     curl --proto '=https' --tlsv1.2 -fsSL "$LEAF_RELEASES/download/$tag/SHA256SUMS" -o "$into/SHA256SUMS"
-    # Only the line naming this bundle: the other platforms' files are not here to be
-    # checked, and a missing line must fail rather than check nothing.
-    if ! grep -q "  $name\$" "$into/SHA256SUMS" \
-        || ! (cd "$into" && grep "  $name\$" SHA256SUMS | sha256sum --check --quiet --strict -); then
-        printf 'Leaf: la somme de contrôle de %s ne correspond pas.\n' "$name" >&2
-        exit 1
-    fi
-    tar -xzf "$into/$name" --strip-components=1 -C "$into"
+    for name in install.sh "leaf-server_${version}_amd64.deb" "leaf-desktop_${version}_amd64.deb"; do
+        curl --proto '=https' --tlsv1.2 -fsSL "$LEAF_RELEASES/download/$tag/$name" -o "$into/$name"
+        # Only the line naming this file: the other platforms' files are not here to be
+        # checked, and a missing line must fail rather than check nothing.
+        if ! grep -q "  $name\$" "$into/SHA256SUMS" \
+            || ! (cd "$into" && grep "  $name\$" SHA256SUMS | sha256sum --check --quiet --strict -); then
+            printf 'Leaf: la somme de contrôle de %s ne correspond pas.\n' "$name" >&2
+            exit 1
+        fi
+    done
+    printf '%s\n' "$version" > "$into/VERSION"
 }
 
 # Without a tree beside it, the script fetches one: the latest release, already built, or
@@ -55,8 +61,9 @@ bootstrap_from_github() {
     if is_leaf_tree "$LEAF_ROOT"; then
         [[ ${1:-} == update && ! -d "$LEAF_ROOT/.git" ]] || return 0
     fi
+    # Packages handed over with --packages are what to install: nothing to fetch.
+    [[ " $* " != *" --packages "* ]] || return 0
     command -v curl >/dev/null || { printf 'Leaf: curl est nécessaire pour télécharger Leaf.\n' >&2; exit 1; }
-    command -v tar >/dev/null || { printf 'Leaf: tar est nécessaire pour extraire Leaf.\n' >&2; exit 1; }
 
     local ref=${LEAF_INSTALL_REF:-} bootstrap_tmp
     [[ "$ref" =~ ^[A-Za-z0-9._/-]*$ ]] || { printf 'Leaf: LEAF_INSTALL_REF contient des caractères non valides.\n' >&2; exit 1; }
@@ -66,6 +73,7 @@ bootstrap_from_github() {
     if [[ -z "$ref" ]]; then
         download_release "$bootstrap_tmp"
     else
+        command -v tar >/dev/null || { printf 'Leaf: tar est nécessaire pour extraire Leaf.\n' >&2; exit 1; }
         printf 'Téléchargement des sources de Leaf (%s)…\n' "$ref"
         curl --proto '=https' --tlsv1.2 -fsSL \
             "https://codeload.github.com/Pierrickbrd/Leaf/tar.gz/$ref" \
@@ -78,7 +86,7 @@ bootstrap_from_github() {
         args=("${args[@]:1}")
     fi
     export LEAF_BOOTSTRAP_DIR=$bootstrap_tmp
-    exec "$bootstrap_tmp/install.sh" "${args[@]}"
+    exec bash "$bootstrap_tmp/install.sh" "${args[@]}"
 }
 
 cleanup() {
@@ -88,7 +96,7 @@ cleanup() {
     # next run would stop on « nom déjà pris ». Found when the client build failed on a
     # missing zlib after the enrolment.
     if (( status != 0 )) && [[ -n $enrolled_name ]]; then
-        as_root /usr/local/bin/leaf-server device revoke "$enrolled_name" \
+        as_root /usr/bin/leaf-server device revoke "$enrolled_name" \
             || printf 'Leaf: l’appareil « %s » reste relié ; retirez-le avec sudo leaf-server device revoke.\n' \
                 "$enrolled_name" >&2
     fi
@@ -119,7 +127,8 @@ key_file=""
 human_user="${LEAF_INSTALL_USER:-${SUDO_USER:-$(id -un)}}"
 service_user=""
 share_with=""
-binary=""
+packages_given=""
+packages_dir=""
 owned_library_dirs=()
 with_dependencies=1
 updating=0
@@ -149,11 +158,13 @@ Options:
   --key-file PATH  read the client key from this file
   --user USER      account the server runs as (default: leaf, created if missing)
   --share-with USER  give USER read and write access to the library files
-  --binary PATH    install this leaf-server instead of building one here
+  --packages DIR   install the leaf-server and leaf-desktop packages in DIR
+                   instead of downloading or building them
   --no-deps        do not install packages with apt
 
-Without a checkout beside it, the script installs the latest release, already built;
-LEAF_INSTALL_REF=<branch or tag> builds those sources instead. In a checkout it builds.
+Without a checkout beside it, the script installs the packages of the latest release;
+LEAF_INSTALL_REF=<branch or tag> builds packages from those sources instead. In a checkout
+it builds them from the checkout.
 
 Examples:
   ./install.sh server
@@ -223,8 +234,8 @@ parse_arguments() {
                 need_value "$@"; service_user=$2; shift 2 ;;
             --share-with)
                 need_value "$@"; share_with=$2; shift 2 ;;
-            --binary)
-                need_value "$@"; binary=$2; shift 2 ;;
+            --packages)
+                need_value "$@"; packages_given=$2; shift 2 ;;
             --no-deps)
                 with_dependencies=0; shift ;;
             --help|-h)
@@ -481,26 +492,93 @@ need_command() {
     install_apt "$package"
 }
 
-check_server_binary() {
-    local path=$1 name version
-    [[ -f "$path" && -x "$path" ]] || fail "$path n’est pas un fichier exécutable."
-    read -r name version < <("$path" --version 2>/dev/null || true)
-    [[ "$name" == "leaf-server" && -n "$version" ]] || fail "$path n’est pas un binaire leaf-server."
-    printf '%s\n' "$version"
-}
-
-# Sets server_binary: the one given with --binary, built elsewhere so that this machine
-# never receives a toolchain, or else the one built here from the sources. A variable, not
-# stdout: inside $(…), bash ignores set -e, and a failed build went on to install whatever
-# an earlier one had left in target/.
-obtain_server_binary() {
-    if [[ -n "$binary" ]]; then
-        server_binary=$binary
+# Sets packages_dir, the folder the packages are installed from: the one given with
+# --packages, built elsewhere so that this machine never receives a toolchain; the release
+# downloaded beside this script; or else packages built here from the checkout, for the
+# parts asked (server, client). A variable, not stdout: inside $(…), bash ignores set -e,
+# and a failed build went on to install whatever an earlier one had left behind.
+obtain_packages() {
+    local part
+    local -a build_list
+    if [[ -n "$packages_given" ]]; then
+        packages_dir=$(realpath -- "$packages_given")
         return
     fi
-    ensure_rust
-    cargo build --locked --release --manifest-path "$LEAF_ROOT/server/Cargo.toml"
-    server_binary="$LEAF_ROOT/server/target/release/leaf-server"
+    if holds_packages "$LEAF_ROOT"; then
+        packages_dir=$LEAF_ROOT
+        return
+    fi
+    for part in "$@"; do
+        case "$part" in
+            server) ensure_rust ;;
+            client)
+                mapfile -t build_list < <(packages_in "$LEAF_ROOT/packaging/ubuntu/client-build.txt")
+                install_apt "${build_list[@]}" ;;
+        esac
+    done
+    # dpkg-shlibdeps names the libraries each program links.
+    install_apt dpkg-dev
+    packages_dir="$LEAF_TMP/packages"
+    "$LEAF_ROOT/tools/build_debs.sh" "$packages_dir" "$@"
+}
+
+# The one package of that name in packages_dir, for this machine, checked to be what its
+# file name says.
+package_file() {
+    local name=$1 arch found
+    local -a files
+    arch=$(dpkg --print-architecture)
+    mapfile -t files < <(compgen -G "$packages_dir/${name}_*_${arch}.deb" || true)
+    (( ${#files[@]} == 1 )) \
+        || fail "$packages_dir doit contenir un paquet ${name}_<version>_${arch}.deb, et un seul."
+    found=$(dpkg-deb --field "${files[0]}" Package 2>/dev/null || true)
+    [[ "$found" == "$name" ]] || fail "${files[0]} n’est pas un paquet $name."
+    printf '%s\n' "${files[0]}"
+}
+
+# apt installs a package file with what it depends on; with --no-deps, dpkg installs it
+# alone, and refuses it if a dependency is missing.
+install_package() {
+    local file=$1
+    if (( with_dependencies )); then
+        install_apt "$file"
+    else
+        as_root dpkg -i "$file"
+    fi
+}
+
+# This script, as leaf-install, for `leaf-install update`. Run from a pipe with --packages it
+# has no file to copy, and the machine keeps the leaf-install it had.
+install_leaf_install() {
+    [[ -f "$LEAF_ROOT/install.sh" ]] || return 0
+    as_root install -m 0755 "$LEAF_ROOT/install.sh" /usr/local/bin/leaf-install
+}
+
+package_installed() {
+    [[ "$(dpkg-query --show --showformat='${db:Status-Status}' "$1" 2>/dev/null)" == installed ]]
+}
+
+package_version() {
+    dpkg-query --show --showformat='${Version}' "$1" 2>/dev/null || true
+}
+
+# Before the packages, this installer copied the programs into /usr/local, and recorded each
+# copy in /usr/local/share/leaf. Left there, /usr/local/bin comes first in PATH and the old
+# server would answer `sudo leaf-server device add`; the old launcher would sit beside the
+# new one in the menu.
+remove_local_copy() {
+    local part=$1 file
+    local -a files
+    as_root test -f "/usr/local/share/leaf/$part.version" || return 0
+    case "$part" in
+        server) files=(/usr/local/bin/leaf-server) ;;
+        client) files=(/usr/local/bin/leaf-desktop /usr/local/share/applications/leaf.desktop
+                       /usr/local/share/icons/hicolor/scalable/apps/leaf.svg) ;;
+    esac
+    for file in "${files[@]}" "/usr/local/share/leaf/$part.version"; do
+        as_root rm -f -- "$file"
+    done
+    as_root rmdir --ignore-fail-on-non-empty /usr/local/share/leaf
 }
 
 # No key in LEAF_KEYS: each device now gets its own, against a one-time code, and the
@@ -547,7 +625,7 @@ Group=$group
 # with, as what that group puts there does through the folder's default ACL.
 UMask=0002
 EnvironmentFile=/etc/leaf/server.env
-ExecStart=/usr/local/bin/leaf-server serve
+ExecStart=/usr/bin/leaf-server serve
 Restart=on-failure
 RestartSec=5s
 TimeoutStopSec=20s
@@ -613,18 +691,9 @@ check_health() {
 }
 
 install_server() {
-    local base unit env_file service_group server_binary server_version add_public_url=0
-    # Everything is checked before anything is touched: a mistake found after the binary,
+    local base unit env_file service_group add_public_url=0
+    # Everything is checked before anything is touched: a mistake found after the program,
     # the account and the folders exist would leave a half-made installation behind.
-    server_version=$LEAF_VERSION
-    # A release bundle carries the server already built: installed like one given by --binary.
-    if [[ -z "$binary" && -x "$LEAF_ROOT/bin/leaf-server" ]]; then
-        binary=$LEAF_ROOT/bin/leaf-server
-    fi
-    if [[ -n "$binary" ]]; then
-        binary=$(realpath -- "$binary")
-        server_version=$(check_server_binary "$binary")
-    fi
 
     choose_library
     library=$(check_library_path "$library")
@@ -659,12 +728,10 @@ install_server() {
         need_command setfacl acl
     fi
 
-    obtain_server_binary
-    as_root install -m 0755 "$server_binary" /usr/local/bin/leaf-server
-    as_root install -m 0755 "$LEAF_ROOT/install.sh" /usr/local/bin/leaf-install
-    as_root install -d -m 0755 /usr/local/share/leaf
-    printf '%s\n' "$server_version" > "$LEAF_TMP/server.version"
-    as_root install -m 0644 "$LEAF_TMP/server.version" /usr/local/share/leaf/server.version
+    obtain_packages server
+    install_package "$(package_file leaf-server)"
+    remove_local_copy server
+    install_leaf_install
 
     ensure_service_account "$service_user"
     # Again, now that the kernel can be asked as the account: before useradd there was
@@ -754,7 +821,7 @@ link_local_client() {
     name=$(uname -n)
     name=${name:0:40}
     # Returned, not failed: whether a refusal stops the run is the caller's call.
-    client_key=$(as_root /usr/local/bin/leaf-server device enroll "$name") || client_key=""
+    client_key=$(as_root /usr/bin/leaf-server device enroll "$name") || client_key=""
     [[ -n "$client_key" ]] || return 1
     enrolled_name=$name
 }
@@ -763,16 +830,15 @@ link_local_client() {
 # linking it is what was asked.
 ENROLL_REFUSED="leaf-server device enroll n’a pas relié ce client ; voyez sudo leaf-server device list."
 
-# What this machine already holds, read from what this installer itself writes: the
-# server's binary and its unit, the client's version file. Nothing is asked of a running
-# process or of the package manager — a source build registers with neither.
+# What this machine already holds: the server's package and the unit this installer wrote
+# for it (the package alone is a program nobody configured), the client's package.
 server_installed_here() {
-    as_root test -x /usr/local/bin/leaf-server \
+    package_installed leaf-server \
         && as_root test -f /etc/systemd/system/leaf-server.service
 }
 
 client_installed_here() {
-    as_root test -f /usr/local/share/leaf/client.version
+    package_installed leaf-desktop
 }
 
 # The client of this machine, linked to the server of this machine when that server is on
@@ -817,45 +883,31 @@ packages_in() {
     grep -v -e '^#' -e '^[[:space:]]*$' "$1"
 }
 
+# The package brings what the client runs on with it, read from its Depends; only a build
+# from a checkout needs the list of what it is built with (obtain_packages).
 install_client() {
-    # A release bundle carries the client built, and needs only what it runs on; a checkout
-    # needs what it is built with.
-    local packages list=client-build.txt
-    [[ -d "$LEAF_ROOT/client" ]] && list=client-runtime.txt
-    list="$LEAF_ROOT/packaging/ubuntu/$list"
-    [[ -f "$list" ]] || fail "$list manque."
-    mapfile -t packages < <(packages_in "$list")
-    install_apt "${packages[@]}"
-
-    if [[ -d "$LEAF_ROOT/client" ]]; then
-        as_root cp -R --no-preserve=ownership -- "$LEAF_ROOT/client/." /usr/local/
-    else
-        cmake -S "$LEAF_ROOT/desktop" -B "$LEAF_ROOT/desktop/build" -G Ninja \
-            -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr/local
-        cmake --build "$LEAF_ROOT/desktop/build" --target leaf-desktop
-        as_root cmake --install "$LEAF_ROOT/desktop/build"
-    fi
-    as_root install -m 0755 "$LEAF_ROOT/install.sh" /usr/local/bin/leaf-install
-    as_root install -d -m 0755 /usr/local/share/leaf
-    printf '%s\n' "$LEAF_VERSION" > "$LEAF_TMP/client.version"
-    as_root install -m 0644 "$LEAF_TMP/client.version" /usr/local/share/leaf/client.version
+    obtain_packages client
+    install_package "$(package_file leaf-desktop)"
+    remove_local_copy client
+    install_leaf_install
 
     save_client_key
 
     command -v update-desktop-database >/dev/null && \
-        as_root update-desktop-database /usr/local/share/applications >/dev/null || true
+        as_root update-desktop-database /usr/share/applications >/dev/null || true
     # The handler of leaf:// links is the person's choice, in their ~/.config/mimeapps.list:
     # run as root, xdg-mime would set root's. HOME too, since sudo hands on root's.
     command -v xdg-mime >/dev/null && \
         as_root runuser -u "$human_user" -- env HOME="$human_home" \
             xdg-mime default leaf.desktop x-scheme-handler/leaf || true
     command -v gtk-update-icon-cache >/dev/null && \
-        as_root gtk-update-icon-cache -q /usr/local/share/icons/hicolor || true
+        as_root gtk-update-icon-cache -q /usr/share/icons/hicolor || true
 }
 
 main() {
     bootstrap_from_github "$@"
-    LEAF_VERSION=$(tr -d '[:space:]' < "$LEAF_ROOT/VERSION")
+    # None beside a script run alone with --packages: the packages then say their own.
+    LEAF_VERSION=$(tr -d '[:space:]' < "$LEAF_ROOT/VERSION" 2>/dev/null || true)
     LEAF_TMP=$(mktemp -d /tmp/leaf-install.XXXXXX)
     trap cleanup EXIT
 
@@ -917,7 +969,7 @@ main() {
 report_server_link() {
     local status=0
     printf '\n'
-    as_root /usr/local/bin/leaf-server device add || status=$?
+    as_root /usr/bin/leaf-server device add || status=$?
     # 2 is device add's own answer on the loopback without LEAF_PUBLIC_URL: no code made,
     # and the explanation already printed. The installation itself succeeded.
     if (( status != 0 && status != 2 )); then
@@ -926,7 +978,9 @@ report_server_link() {
 }
 
 report_installation() {
-    printf '\nLeaf %s installé : %s.\n' "$LEAF_VERSION" "$component"
+    local package=leaf-server
+    [[ "$component" != client ]] || package=leaf-desktop
+    printf '\nLeaf %s installé : %s.\n' "$(package_version "$package")" "$component"
     case "$component" in
         server)
             if [[ -n $client_written ]]; then

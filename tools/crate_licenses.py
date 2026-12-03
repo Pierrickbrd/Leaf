@@ -4,7 +4,7 @@
 The server is one static binary: every crate it is built from travels inside it, and most
 of their licences (MIT above all) ask for their notice to travel with every copy. This
 copies each crate's licence files out of cargo's registry and writes an index of what was
-copied, so that a release bundle can hold both.
+copied, so that the leaf-server package can hold both.
 
 Only the crates the binary links are listed — normal and build dependencies reachable from
 the server, on the platform being built — never the ones only the tests use.
