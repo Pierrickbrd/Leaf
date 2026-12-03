@@ -100,6 +100,51 @@ jobs:
             clippy.json
           if-no-files-found: error
 
+  server-static:
+    # The server as it ships beyond Debian and Ubuntu: musl, linked statically, one binary per
+    # architecture that runs on any Linux. Built natively on each architecture, its tests run
+    # against musl (the C library is the thing that differs, and the allocator with it), then
+    # the binary itself is run on distributions it was not built on.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+            # Arch Linux publishes no image for ARM; every other one does both.
+            images: ubuntu:22.04 ubuntu:24.04 debian:12 debian:13 fedora:latest opensuse/tumbleweed archlinux:latest alpine:latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+            images: ubuntu:22.04 ubuntu:24.04 debian:12 debian:13 fedora:latest opensuse/tumbleweed alpine:latest
+    runs-on: ${{ matrix.runner }}
+    env:
+      TARGET: ${{ matrix.arch }}-unknown-linux-musl
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ env.TARGET }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+          key: ${{ env.TARGET }}
+      - run: sudo apt-get install -y --no-install-recommends musl-tools
+      - name: the tests, against musl
+        working-directory: server
+        run: cargo test --locked --target "$TARGET"
+      - name: the static binary
+        working-directory: server
+        run: |
+          cargo build --locked --release --target "$TARGET"
+          ../tools/is_static.sh "target/$TARGET/release/leaf-server"
+      - name: it runs on distributions it was not built on
+        run: tools/runs_anywhere.sh "server/target/$TARGET/release/leaf-server" ${{ matrix.images }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leaf-server-${{ matrix.arch }}
+          path: server/target/${{ env.TARGET }}/release/leaf-server
+          if-no-files-found: error
+
   contract:
     # The contract is what both clients will be generated from, so a divergence between it
     # and the server is not a documentation problem — it is a client that will not compile,

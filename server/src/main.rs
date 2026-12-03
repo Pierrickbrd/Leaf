@@ -5,6 +5,10 @@
 //! opening the index, binding a socket and waiting for a signal — the three or four things
 //! that are not a decision at all.
 
+#[cfg(target_env = "musl")]
+#[global_allocator]
+static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use std::process::ExitCode;
 use std::sync::Arc;
 

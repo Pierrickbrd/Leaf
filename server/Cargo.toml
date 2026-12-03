@@ -44,6 +44,11 @@ webp = { version = "0.3", default-features = false }
 # reading width. Measured on a 1936×1400 page: 6.3 ms to encode against 18.4 for the one in
 # `image`, in Rust with SIMD, for the same size and fidelity.
 jpeg-encoder = { version = "0.7", features = ["simd"] }
+# The local time `device list` prints. It reads the machine's time zone itself, on Linux and
+# Windows alike, where `localtime_r` is one platform's call and deprecated on musl. The zone
+# database is bundled too, used only when the system has none: an Alpine without `tzdata`, or
+# a minimal container image, otherwise printed every time in UTC whatever `TZ` said.
+jiff = { version = "0.2", features = ["tzdb-bundle-always"] }
 
 # ComicInfo.xml. Not a courtesy: the real library is 100 %% ComicInfo and 0 %% entry.json,
 # and this is the only reader for its 2 677 chapters. External entities are not resolved at
@@ -114,11 +119,18 @@ qrcode = { version = "0.14", default-features = false }
 # it can actually be reached on, rather than `0.0.0.0`, which no client can dial.
 if-addrs = "0.13"
 
+[target.'cfg(target_env = "musl")'.dependencies]
+# In place of musl's own allocator, on the static build only. Measured on 1.3 GB of real
+# volumes against the glibc build: a scan took 5.40 s against 4.29 and 180 pages resized
+# eight at a time 13.57 s against 12.33; with this one, 4.43 s and 12.89 s. Linked
+# statically like everything else, from C compiled by `cc`.
+mimalloc = { version = "0.1", default-features = false }
+
 [target.'cfg(unix)'.dependencies]
 # `device` commands run under sudo and must give up root for the database owner's account
-# before opening it (`cli::become_owner`), and `device list` prints local times: setgid,
-# setuid, localtime_r — nothing in the standard library does any of the three. Also what the
-# tests use to send the binary the signal a unit file would.
+# before opening it (`cli::become_owner`): setgid,
+# setuid — nothing in the standard library does either. Also what the tests use to send the
+# binary the signal a unit file would.
 libc = "0.2"
 
 # A body that arrives in pieces: a volume of a sealed library is unsealed a chunk at a time and

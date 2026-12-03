@@ -830,6 +830,36 @@ fn device_list_shows_old_keys_as_such() {
 }
 
 #[test]
+fn device_list_dates_a_link_in_the_machines_own_time_zone() {
+    // Read by `localtime_r` until the server was built against musl, which deprecates the
+    // `time_t` it takes, and for Windows, which has no such call: the zone is now read by the
+    // program itself, and half an hour apart is the proof it was read at all.
+    let dir = a_library();
+    with_a_device(&dir, "PC du salon");
+    let linked = |zone: &str| {
+        let done = device(&dir).arg("list").env("TZ", zone).output().unwrap();
+        let said = String::from_utf8_lossy(&done.stdout).into_owned();
+        let salon = said
+            .lines()
+            .find(|l| l.starts_with("PC du salon"))
+            .unwrap()
+            .to_owned();
+        let at = salon
+            .split_whitespace()
+            .skip(3)
+            .take(2)
+            .collect::<Vec<_>>()
+            .join(" ");
+        (at, said)
+    };
+    // `with_a_device` links at 1 790 000 000 000 ms: 21 September 2026, 14:13 in UTC.
+    let (utc, said) = linked("UTC");
+    assert_eq!(utc, "21/09/2026 14:13", "{said}");
+    let (india, said) = linked("Asia/Kolkata");
+    assert_eq!(india, "21/09/2026 19:43", "{said}");
+}
+
+#[test]
 fn device_list_shows_a_waiting_code_and_how_long_it_has_left() {
     let dir = a_library();
     device(&dir)

@@ -311,28 +311,17 @@ fn table(rows: &[[String; 4]]) -> String {
     out
 }
 
-/// `JJ/MM/AAAA HH:MM` in the machine's own time zone, for a time in milliseconds.
-#[cfg(unix)]
+/// `JJ/MM/AAAA HH:MM` in the machine's own time zone, for a time in milliseconds. By jiff,
+/// which reads the zone itself: `libc::localtime_r` took a `time_t` that musl is widening to
+/// 64 bits, deprecated there, and Windows has no such call at all.
 fn local_time(millis: i64) -> String {
-    let seconds = (millis / 1000) as libc::time_t;
-    // SAFETY: localtime_r writes into the `tm` it is handed and reads only `seconds`.
-    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
-    if unsafe { libc::localtime_r(&seconds, &mut tm) }.is_null() {
-        return "—".into();
-    }
-    format!(
-        "{:02}/{:02}/{:04} {:02}:{:02}",
-        tm.tm_mday,
-        tm.tm_mon + 1,
-        tm.tm_year + 1900,
-        tm.tm_hour,
-        tm.tm_min
-    )
-}
-
-#[cfg(not(unix))]
-fn local_time(millis: i64) -> String {
-    format!("{millis}")
+    jiff::Timestamp::from_millisecond(millis)
+        .map(|at| {
+            at.to_zoned(jiff::tz::TimeZone::system())
+                .strftime("%d/%m/%Y %H:%M")
+                .to_string()
+        })
+        .unwrap_or_else(|_| "—".into())
 }
 
 fn revoke(config: &Config, name_or_code: &str, console: &mut Console) -> Result<ExitCode> {
