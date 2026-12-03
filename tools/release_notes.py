@@ -27,25 +27,29 @@ def version(root=ROOT):
     return value
 
 
+def section(changelog, wanted):
+    """The date and the lines of the `## <wanted> — <date>` section, up to the next heading,
+    or None when the changelog has no such heading."""
+    heading = re.compile(rf"^## {re.escape(wanted)}(?: — (.+))?$")
+    lines = changelog.splitlines()
+    for at, line in enumerate(lines):
+        match = heading.match(line)
+        if match:
+            rest = lines[at + 1:]
+            end = next((i for i, one in enumerate(rest) if one.startswith("## ")), len(rest))
+            return match.group(1), rest[:end]
+    return None
+
+
 def notes(changelog, wanted):
     """The body of the `## <wanted> — <date>` section."""
-    heading = re.compile(rf"^## {re.escape(wanted)}(?: — (.+))?$")
-    lines, body, inside = changelog.splitlines(), [], False
-    for line in lines:
-        if line.startswith("## "):
-            if inside:
-                break
-            match = heading.match(line)
-            if match:
-                if not match.group(1) or match.group(1).strip().lower() == "unreleased":
-                    raise SystemExit(f"CHANGELOG.md: {wanted} has no release date")
-                inside = True
-            continue
-        if inside:
-            body.append(line)
-    text = "\n".join(body).strip()
-    if not inside:
+    found = section(changelog, wanted)
+    if found is None:
         raise SystemExit(f"CHANGELOG.md has no section for {wanted}")
+    date, body = found
+    if not date or date.strip().lower() == "unreleased":
+        raise SystemExit(f"CHANGELOG.md: {wanted} has no release date")
+    text = "\n".join(body).strip()
     if not text:
         raise SystemExit(f"CHANGELOG.md: the section for {wanted} is empty")
     return text + "\n"

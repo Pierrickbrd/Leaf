@@ -1,9 +1,11 @@
 """crate_licenses.py, on a dependency graph made up here so that each rule is visible."""
 
+import contextlib
 import pathlib
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 import crate_licenses
 
@@ -68,6 +70,29 @@ class ListsWhatTheBinaryLinks(unittest.TestCase):
             meta["resolve"]["nodes"][0]["deps"] = [edge("c", "dev")]
             with self.assertRaises(SystemExit):
                 crate_licenses.collect(meta, pathlib.Path(folder, "out"))
+
+
+class WritesOnlyWhereItIsRun(unittest.TestCase):
+    def test_a_folder_inside_is_written(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder), \
+                mock.patch.object(crate_licenses, "metadata", return_value=graph(folder)):
+            with contextlib.redirect_stdout(None):
+                crate_licenses.main(["x", "doc/crates"])
+            self.assertTrue(pathlib.Path(folder, "doc", "crates", "README.md").is_file())
+
+    def test_a_folder_above_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
+            with self.assertRaises(SystemExit) as refused:
+                crate_licenses.main(["x", "../crates"])
+            self.assertIn("is outside", str(refused.exception))
+            self.assertFalse(pathlib.Path(folder).parent.joinpath("crates").exists())
+
+    def test_an_absolute_folder_elsewhere_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as elsewhere, \
+                contextlib.chdir(folder):
+            with self.assertRaises(SystemExit):
+                crate_licenses.main(["x", elsewhere])
+            self.assertEqual(list(pathlib.Path(elsewhere).iterdir()), [])
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo reads the real dependency graph")
