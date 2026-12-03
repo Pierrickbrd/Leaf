@@ -14,12 +14,12 @@ name: ci
 # Rust tests; `sonar` already made every pull request pay that.
 on:
   push:
-    # The two long-lived branches only: a working branch runs everything through
-    # `pull_request`, which builds the merge rather than the branch alone — subscribing to both
-    # ran every job twice per push. `develop` too, since 1.0.0 was tagged on a commit whose
-    # whole-branch quality gate nobody had seen: a pull request is graded on what it changes,
-    # and `main` only once released. `release` refuses a commit this did not pass.
-    branches: [main, develop]
+    # main only: a working branch runs everything through `pull_request`, which builds the merge
+    # rather than the branch alone — subscribing to both ran every job twice per push. Not
+    # `develop`: SonarCloud's free plan analyses a branch other than the main one and shows
+    # nothing of it, not even through its API. `main` is moved forward before a release is
+    # tagged, and this run is the whole-branch analysis `release` checks.
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

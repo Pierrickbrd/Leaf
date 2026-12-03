@@ -9,35 +9,43 @@ import sonar_gate
 RELEASED = "eee1378d2edb61acbeebae4bee386b22df434126"
 
 
-def branch(name, sha, status="OK"):
-    return {"name": name, "commit": {"sha": sha}, "status": {"qualityGateStatus": status}}
+def branch(name, sha, status="OK", main=True):
+    return {"name": name, "isMain": main, "commit": {"sha": sha},
+            "status": {"qualityGateStatus": status}}
 
 
-class PassesOnlyWhatWasAnalysedAndPassed(unittest.TestCase):
-    def test_the_head_of_develop_passed(self):
-        said = sonar_gate.verdict([branch("main", "0" * 40), branch("develop", RELEASED)], RELEASED)
-        self.assertEqual(said, "SonarCloud passed eee1378d on develop")
+class PassesOnlyWhatMainPassed(unittest.TestCase):
+    def test_main_at_the_commit_passed(self):
+        said = sonar_gate.verdict([branch("main", RELEASED)], RELEASED)
+        self.assertEqual(said, "SonarCloud passed eee1378d on main")
 
-    def test_a_hotfix_is_found_on_main(self):
-        said = sonar_gate.verdict([branch("main", RELEASED), branch("develop", "1" * 40)], RELEASED)
-        self.assertIn("on main", said)
+    def test_another_branch_at_the_commit_does_not_count(self):
+        # SonarCloud lists `develop` once analysed, with neither commit nor status on the free
+        # plan; a branch that did name the commit is still not the one the plan lets be read.
+        with self.assertRaises(SystemExit) as refused:
+            sonar_gate.verdict([branch("main", "0" * 40), branch("develop", RELEASED, main=False)],
+                               RELEASED)
+        self.assertIn("last analysed main at 00000000, not eee1378d", str(refused.exception))
 
     def test_a_gate_that_failed_is_refused(self):
         with self.assertRaises(SystemExit) as refused:
-            sonar_gate.verdict([branch("develop", RELEASED, "ERROR")], RELEASED)
+            sonar_gate.verdict([branch("main", RELEASED, "ERROR")], RELEASED)
         self.assertIn("is ERROR", str(refused.exception))
 
     def test_a_gate_not_computed_is_refused(self):
-        unrated = {"name": "develop", "commit": {"sha": RELEASED}, "status": {}}
+        unrated = {"name": "main", "isMain": True, "commit": {"sha": RELEASED}, "status": {}}
         with self.assertRaises(SystemExit) as refused:
             sonar_gate.verdict([unrated], RELEASED)
         self.assertIn("not computed", str(refused.exception))
 
-    def test_a_commit_not_analysed_yet_is_refused(self):
+    def test_a_main_never_analysed_is_refused(self):
         with self.assertRaises(SystemExit) as refused:
-            sonar_gate.verdict([branch("develop", "1" * 40)], RELEASED)
-        self.assertIn("has not analysed eee1378d", str(refused.exception))
-        self.assertIn("develop at 11111111", str(refused.exception))
+            sonar_gate.verdict([{"name": "main", "isMain": True}], RELEASED)
+        self.assertIn("at nothing", str(refused.exception))
+
+    def test_a_project_without_a_main_branch_is_refused(self):
+        with self.assertRaises(SystemExit):
+            sonar_gate.verdict([branch("develop", RELEASED, main=False)], RELEASED)
 
 
 class ReadsTheProject(unittest.TestCase):
