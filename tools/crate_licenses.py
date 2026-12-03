@@ -10,9 +10,12 @@ Only the crates the binary links are listed — normal and build dependencies re
 the server, on the platform being built — never the ones only the tests use.
 
     python3 tools/crate_licenses.py <output-folder>
+
+The output folder must lie inside the folder the script is run from.
 """
 
 import json
+import os
 import pathlib
 import re
 import shutil
@@ -93,7 +96,14 @@ def collect(meta, out):
 def main(argv):
     if len(argv) != 2:
         raise SystemExit("usage: tools/crate_licenses.py <output-folder>")
-    count = collect(metadata(), pathlib.Path(argv[1]))
+    # Inside the folder it is run from, and nowhere else: the argument was taken as it came,
+    # and `../..` or an absolute path wrote a README and a folder per crate wherever it
+    # pointed. The analyser reported both writes as a path traversal.
+    here = os.path.realpath(os.getcwd())
+    out = os.path.realpath(os.path.join(here, argv[1]))
+    if os.path.commonpath((here, out)) != here:
+        raise SystemExit(f"crate_licenses: {argv[1]} is outside {here}")
+    count = collect(metadata(), pathlib.Path(out))
     print(f"{count} crates")
 
 
