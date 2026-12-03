@@ -1,7 +1,7 @@
 // Réglages › À propos: which Leaf this is, which server it talks to, and the keys it answers.
 //
-// Nothing else yet. Checking for an update and uninstalling come with the work that makes
-// them do something; a button that does nothing is worse than no button.
+// A later release is said here, to the principal profile, once the server's daily check has
+// heard of one: a line, not a button, since it is the server that is updated, where it runs.
 
 import QtQuick
 import Leaf
@@ -86,6 +86,15 @@ Item {
                 visible: Health.reachable && Health.version.length > 0
                 label: Profiles.words.labels.serverVersion
                 value: Health.version
+            }
+
+            SettingsLine {
+                objectName: "about-server-update"
+                width: parent.width
+                visible: Health.reachable && Health.update.length > 0
+                label: Profiles.words.labels.update
+                value: Health.update
+                strong: true
             }
 
             SettingsLine {

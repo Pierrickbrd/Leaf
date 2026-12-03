@@ -218,7 +218,8 @@ QVariantMap ProfilesWords::words() const
                              {u"access"_s, Words::aboutFact(AboutFact::Access)},
                              {u"api"_s, Words::aboutFact(AboutFact::Api)},
                              {u"format"_s, Words::aboutFact(AboutFact::Format)},
-                             {u"serverVersion"_s, Words::aboutFact(AboutFact::ServerVersion)}};
+                             {u"serverVersion"_s, Words::aboutFact(AboutFact::ServerVersion)},
+                             {u"update"_s, Words::aboutFact(AboutFact::Update)}};
     return {{u"whoReads"_s, Words::whoReads()},
             {u"wrongCode"_s, Words::wrongCode()},
             {u"cancel"_s, Words::cancel()},

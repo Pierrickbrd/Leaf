@@ -278,6 +278,32 @@ async fn each_right_opens_only_its_own_routes() {
     assert!(!server.library().join("Petit/Tome 3.cbz").exists());
 }
 
+/// A newer release is the business of whoever runs the server: told to the principal, and to
+/// nobody else — a child's tablet has nothing to do about it, and a stranger would learn which
+/// known flaws the server still carries.
+#[tokio::test]
+async fn only_the_principal_hears_of_a_newer_release() {
+    let server = a_library();
+    let household = a_household(&server);
+    let state = server.state();
+    state.updates.heard("99.0.0", env!("CARGO_PKG_VERSION"));
+    let health = |key: &str| request("GET", "/health", key).body(Body::empty()).unwrap();
+
+    let (_, said) = server
+        .send_to(state.clone(), health(&household.principal))
+        .await;
+    assert_eq!("99.0.0", said["update"], "{said}");
+    for key in [&household.reader, &household.editor, &household.child] {
+        let (_, said) = server.send_to(state.clone(), health(key)).await;
+        assert!(said.get("update").is_none(), "{said}");
+    }
+
+    // Heard of an older one, or of the same: nothing is said, even to the principal.
+    state.updates.heard("0.0.1", env!("CARGO_PKG_VERSION"));
+    let (_, said) = server.send_to(state, health(&household.principal)).await;
+    assert!(said.get("update").is_none(), "{said}");
+}
+
 /// Scanning, cleaning up and linking belong to the principal alone: relinking a device or
 /// renaming this one lives in the Devices tab, which nobody else is shown.
 #[tokio::test]

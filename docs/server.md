@@ -43,6 +43,8 @@ in, so there is no runtime and no system library to install.
 | `LEAF_IMAGE_QUALITY` | `0.75` | quality of resized pages, which are lossy WebP; `LEAF_JPEG_QUALITY` is ignored, and said so at startup |
 | `LEAF_MAX_CACHE_MB` | `4096` | ceiling on resized pages, oldest read go first |
 | `LEAF_NO_SCAN` | | skip the scan on start |
+| `LEAF_UPDATE_CHECK` | on | once a day, ask GitHub which release is the latest — the request carries the server's version and nothing else; `off` never asks. A newer release is said to the principal profile in Settings › About |
+| `LEAF_UPDATE_URL` | the latest release on GitHub | where that question goes, for a mirror: an address answering with a redirect to `…/v1.2.3` |
 
 The inbox must sit on the same filesystem as the library: committing an import is a rename,
 instant and atomic. On another volume it becomes a multi-gigabyte copy, and the server warns

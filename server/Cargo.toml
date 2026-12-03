@@ -9,7 +9,7 @@ description = "A reading server for a comics library."
 # HTTP. axum for the routing, tokio for the runtime — and the database deliberately
 # outside both, see store::db.
 axum = "0.8"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "fs", "io-util", "sync"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "fs", "io-util", "sync", "time"] }
 tower-http = { version = "0.6", features = ["trace", "timeout"] }
 # Reading a request body frame by frame: an upload goes to the disk as it arrives rather
 # than being buffered whole, which at 130 MB a volume is the difference that matters.

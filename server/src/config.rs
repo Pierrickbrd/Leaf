@@ -45,6 +45,9 @@ pub struct Config {
     /// where the server listens: links are made from it, and behind a proxy or a tunnel it is
     /// the only address a client can reach.
     pub public_url: Option<String>,
+    /// Where to ask, once a day, whether a newer release exists (`net::updates`); `None` when
+    /// `LEAF_UPDATE_CHECK` turns the check off.
+    pub update_url: Option<String>,
 }
 
 impl Config {
@@ -115,6 +118,9 @@ impl Config {
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(8081),
             public_url: get("LEAF_PUBLIC_URL"),
+            update_url: crate::net::updates::wanted(get("LEAF_UPDATE_CHECK").as_deref()).then(
+                || get("LEAF_UPDATE_URL").unwrap_or_else(|| crate::net::updates::RELEASES.into()),
+            ),
             library,
         }
     }

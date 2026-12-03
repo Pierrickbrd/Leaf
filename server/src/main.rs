@@ -261,6 +261,9 @@ async fn serve(asked: Invocation) -> Result<()> {
             config.max_upload_bytes,
         )
         .with_commune(commune, asked.all_dimensions, config.drop.clone());
+    if let Some(url) = config.update_url.clone() {
+        leaf_server::net::updates::watch(state.updates.clone(), url, env!("LEAF_VERSION"));
+    }
 
     // Before the first scan, which would meet a series half renamed and prune the volumes
     // that are between their old name and their new one. A few directory entries to move,

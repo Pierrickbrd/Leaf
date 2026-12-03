@@ -2064,7 +2064,7 @@ QString appShortcutsScope();
 
 /// What the À propos tab says of this client and of the server it talks to. One label each,
 /// and the values are the screen's: a version, an address, a count.
-enum class AboutFact { Version, Device, Qt, System, State, Access, Api, Format, ServerVersion };
+enum class AboutFact { Version, Device, Qt, System, State, Access, Api, Format, ServerVersion, Update };
 QString aboutFact(AboutFact which);
 
 /// « Fermé : il faut une clé » / « Ouvert, sur cet ordinateur seulement ».
@@ -2072,6 +2072,9 @@ QString libraryAccess(bool closed);
 
 /// Under the server's card: what the two numbers are, since neither says so on its own.
 QString apiExplained();
+
+/// « Leaf 1.1.0 est sortie » — the release the server heard of, said to its principal profile.
+QString updateAvailable(const QString &version);
 
 // ——— What an import sheet doubts, and what it could not read ——————————————————————————
 //

@@ -4992,6 +4992,16 @@ Words::seriesChangedChip()</extracomment>
         <translation>サーバーのバージョン</translation>
     </message>
     <message>
+        <source>Mise à jour</source>
+        <extracomment>Words::aboutFact()</extracomment>
+        <translation>アップデート</translation>
+    </message>
+    <message>
+        <source>Leaf %1 est sortie</source>
+        <extracomment>Words::updateAvailable() — In Settings › About: a later release of Leaf exists. %1 is its version, « 1.1.0 ».</extracomment>
+        <translation>Leaf %1 が公開されました</translation>
+    </message>
+    <message>
         <source>Fermé : il faut une clé</source>
         <extracomment>Words::libraryAccess() — « Fermé : il faut une clé » / « Ouvert, sur cet ordinateur seulement ».</extracomment>
         <translation>クローズド：キーが必要</translation>

@@ -619,6 +619,7 @@ Read<Health> health(const QJsonObject &from)
     said.linked = field.maybeBool(u"linked"_s).value_or(true);
     said.relay = field.maybeBool(u"relay"_s).value_or(true);
     said.version = field.maybeText(u"version"_s).value_or(QString());
+    said.update = field.maybeText(u"update"_s).value_or(QString());
     return {said, {}};
 }
 

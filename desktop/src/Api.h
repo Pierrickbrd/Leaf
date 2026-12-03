@@ -264,6 +264,9 @@ struct Health {
     /// not said — an older server, or a key it did not know — and the screen then shows no
     /// line, rather than a version it made up.
     QString version;
+    /// A later release the server heard of, said only to its principal profile: empty
+    /// otherwise, and from a server that does not ask.
+    QString update;
 };
 
 /// Where the scan is, and what the last one found.

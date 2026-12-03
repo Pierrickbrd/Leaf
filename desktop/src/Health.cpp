@@ -43,6 +43,11 @@ QString Health::onlyHere() const
     return m_said.relay ? QString() : Words::onlyThisComputer();
 }
 
+QString Health::update() const
+{
+    return m_said.update.isEmpty() ? QString() : Words::updateAvailable(m_said.update);
+}
+
 QString Health::versions() const
 {
     return Words::apiVersion(m_said.api, m_said.format);

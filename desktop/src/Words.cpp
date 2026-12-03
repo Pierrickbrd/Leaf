@@ -5698,6 +5698,9 @@ QString aboutFact(AboutFact which)
     case ServerVersion:
         //: Words::aboutFact()
         return say("Version du serveur");
+    case Update:
+        //: Words::aboutFact()
+        return say("Mise à jour");
     }
     return {};
 }
@@ -5715,6 +5718,12 @@ QString apiExplained()
 {
     //: Words::apiExplained() — Under the server's card: what the two numbers are, since neither says so on its own.
     return say("L’API est la langue que parlent le client et le serveur : s’ils n’ont pas la même, ils ne se comprennent pas. Le format est celui des fichiers de la bibliothèque, lus par le serveur.");
+}
+
+QString updateAvailable(const QString &version)
+{
+    //: Words::updateAvailable() — In Settings › About: a later release of Leaf exists. %1 is its version, « 1.1.0 ».
+    return say("Leaf %1 est sortie").arg(version);
 }
 
 // ——— Les doutes d'une fiche d'import ————————————————————————————————————————————

@@ -46,6 +46,9 @@ pub struct HealthDto {
     /// fact about the deployment that tells a stranger which known flaws to try.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub version: Option<&'static str>,
+    /// Only to the principal profile: a newer release the server heard of.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub update: Option<String>,
 }
 
 // ------------------------------------------------------------------ linking

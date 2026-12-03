@@ -1451,6 +1451,11 @@ private slots:
 
         keyed.insert(u"version"_s, u"0.1.0"_s);
         QCOMPARE(Api::health(keyed).value->version, u"0.1.0"_s);
+
+        // A later release, said to the principal alone: absent is none, not a broken answer.
+        QVERIFY(Api::health(keyed).value->update.isEmpty());
+        keyed.insert(u"update"_s, u"0.2.0"_s);
+        QCOMPARE(Api::health(keyed).value->update, u"0.2.0"_s);
     }
 
     /// No shared folder is the ordinary case for a server on another machine, not a

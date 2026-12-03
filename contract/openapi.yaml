@@ -3148,6 +3148,13 @@ components:
             Only to a key the server recognises, like `relay`: the release that answers, as
             the repository's `VERSION` file spells it. Withheld from a stranger, to whom a
             build number would say which known flaws to try.
+        update:
+          type: string
+          examples: ["1.1.0"]
+          description: |
+            Only to the principal profile, who runs the server: a later release than
+            `version`, once the server's daily check (`LEAF_UPDATE_CHECK`) has heard of one.
+            Absent when the server is the latest it knows of, or has not asked.
       required: [status, api, format, library, linked]
 
     ReadingExport:

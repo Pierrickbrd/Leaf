@@ -125,6 +125,9 @@ pub struct AppState {
     /// deliberately so: trusting the header when nothing sets it lets a caller claim any
     /// address it likes and walk straight past the throttle.
     pub trust_proxy: bool,
+    /// A newer release, once the daily check has heard of one (`net::updates`): said to the
+    /// principal profile in `/health`, to nobody else.
+    pub updates: crate::net::updates::Updates,
 }
 
 impl AppState {
@@ -182,6 +185,7 @@ impl AppState {
             // Nowhere another device can reach, for the same reason: the binary says where
             // it is reached (`reached_at`), and a test that relays says so too.
             relay: Arc::new(Relay::Nowhere),
+            updates: Default::default(),
             db,
             keys: Arc::new(keys),
             throttle: Arc::new(Throttle::default()),
@@ -844,6 +848,11 @@ async fn health(
     let relay = recognised.is_some().then(|| state.relay.possible());
     // Read from `VERSION` by the build script, which refuses a Cargo.toml that disagrees.
     let version = recognised.is_some().then_some(env!("LEAF_VERSION"));
+    // The principal alone runs the server, so the principal alone is told it is behind.
+    let update = recognised
+        .as_ref()
+        .filter(|who| is_principal(who))
+        .and_then(|_| state.updates.newer());
     let local_drop = state.drop.enabled();
     let could_be_open = state.loopback && state.keys.open();
     let (library, closed) = blocking(move || {
@@ -882,6 +891,7 @@ async fn health(
         linked: !could_be_open || closed,
         relay,
         version,
+        update,
     }))
 }
 
