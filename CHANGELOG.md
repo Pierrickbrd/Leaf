@@ -3,6 +3,17 @@
 Every visible change to Leaf, by release. Leaf follows [Semantic Versioning](https://semver.org/):
 the server, the application and the API share one version.
 
+## 1.0.1 — 2026-12-03
+
+The server, the application and the API are those of 1.0.0. What changed is how a release is
+made.
+
+### Installation
+
+- The licences of the server's crates, carried by the `leaf-server` package, are gathered
+  only inside the package being built.
+- A release is published only once SonarCloud has passed the commit it is built from.
+
 ## 1.0.0 — 2026-12-03
 
 The first release.
