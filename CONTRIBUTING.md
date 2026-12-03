@@ -1,0 +1,110 @@
+# Working on Leaf
+
+Leaf is three blocks with three toolchains, coupled by one file:
+
+```
+contract/   the API, as an OpenAPI file — the only coupling between the blocks
+server/     Rust · cargo             the server
+desktop/    C++ / QML · cmake        the application, for Ubuntu and Windows
+tools/      Python                   the guards that keep the blocks in step, and release tools
+assets/     fonts and logo, owned by neither
+packaging/  the package lists the application is built and run with on Ubuntu
+```
+
+There is deliberately no attempt to unify the builds: cargo has no reason to know that cmake
+exists. They share a repository because a contract change should be one commit, not two.
+
+## Building and testing
+
+```bash
+# the server — Rust 1.90 or later
+cd server
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings   # warnings are errors
+cargo test --all-targets
+cargo test --test scan -- name_of_the_test  # one test
+
+# the application — the packages are listed once, in packaging/ubuntu/client-build.txt
+sudo apt-get install $(grep -Ev '^(#|$)' packaging/ubuntu/client-build.txt) xauth xvfb
+cd desktop
+cmake -S . -B build -G Ninja && cmake --build build
+xvfb-run -a ctest --test-dir build --output-on-failure
+tests/opens.sh build/leaf-desktop           # linking is not opening
+
+# the guards, from the repository root
+python3 -m unittest discover -s tools -p 'test_*.py'
+python3 tools/fixture.py /tmp/leaf                       # a small library on disk
+python3 tools/conformance.py <url> <key>                 # every answer against the contract
+python3 tools/client_knows_the_contract.py               # every declared field, read by the client
+python3 tools/bytes_stay_utf8.py                         # refuses Latin-1 in the client
+```
+
+**`xvfb-run`, and not a bare `ctest`.** One test drives a real window with synthetic pointer
+and key events, and the cursor it moves is the X server's: run on a desktop in use, it hovers
+whatever your own windows leave under it. Under `xvfb-run` it has a display of its own.
+`ctest` also runs the Python guards, so a guard that stopped finding anything is noticed.
+
+`tools/qt64.sh` builds the application against Qt 6.4, the oldest Qt it supports (the one of
+Ubuntu 24.04), when your machine has a newer one.
+
+The Windows application is built with MSYS2's UCRT64 packages; `.github/workflows/windows.yml`
+is the exact recipe, from the packages to the installer.
+
+## Conventions
+
+- **Warnings are errors in every block**: `-D warnings` for Rust, `-Werror` for C++.
+- **Tests are named as sentences** — `patching_something_that_is_not_there_is_a_404` — and
+  each exists because that exact thing was once wrong.
+- **Comments say why**, with the measurement or the incident that made it matter, not what
+  the next line does.
+- **Every literal in the application is `u"…"_s`** — UTF-16, which carries a title in any
+  script. `bytes_stay_utf8.py` refuses the word `Latin1` anywhere: a string read as Latin-1
+  turns `é` into `Ã©`, a valid string that is simply the wrong one, and no run-time test
+  catches it.
+- **Every French string lives in `desktop/src/Words.cpp`**, with the typography its header
+  states; the other languages are `desktop/translations/*.ts`.
+- **Commits follow [Conventional Commits](https://www.conventionalcommits.org/)**:
+  `type(scope): subject`, the scope being the block (`server`, `desktop`, `contract`,
+  `tools`, `install`, `ci`). The body lists what changed, one line per change, naming where.
+
+## Branches
+
+- `main` holds released versions only; each release is a merge commit tagged `vX.Y.Z`.
+- `develop` is where work lands, through pull requests.
+- Work happens on `feature/…`, `fix/…`, `docs/…` or `chore/…` branches cut from `develop`,
+  and merged back without fast-forward, so that each branch stays visible in the history.
+- A release is prepared on `release/X.Y.Z`, cut from `develop`; an urgent fix to a release is
+  a `hotfix/X.Y.Z` cut from `main`. Both are merged into `main` and back into `develop`.
+
+## Versions and releases
+
+Leaf follows [Semantic Versioning](https://semver.org/). The version is written in one place,
+the `VERSION` file at the root:
+
+- CMake reads it for the application, which reports it with `leaf-desktop --version`;
+- the server's build refuses to compile when `server/Cargo.toml` says otherwise, and
+  `leaf-server --version` reports it;
+- the Windows installer and the Linux bundle are named after it.
+
+To release `X.Y.Z`:
+
+1. On `release/X.Y.Z`, write `X.Y.Z` in `VERSION` and in `server/Cargo.toml` (then
+   `cargo update -p leaf-server` for `Cargo.lock`), and give `CHANGELOG.md` a section
+   `## X.Y.Z — YYYY-MM-DD`.
+2. `python3 tools/release_notes.py vX.Y.Z` must print that section: it is what the release
+   page will say, and it refuses a tag that disagrees with `VERSION`.
+3. Merge into `main`, tag the merge `vX.Y.Z`, push the tag, and merge `main` back into
+   `develop`.
+4. The `release` workflow builds the Linux bundle (`tools/bundle_linux.sh`, on Ubuntu 24.04)
+   and the Windows installer, writes `SHA256SUMS`, and opens a **draft** release with the
+   changelog section as its notes. Read it, then publish it: `install.sh` only ever installs
+   the latest published release.
+
+The `release` workflow can also be run by hand from the Actions tab: it builds everything and
+publishes nothing, which is how to know a tag would work before making one.
+
+## History
+
+The history before 1.0.0 was reconstructed from the development of the project, to start the
+public repository clean: each commit's author date is when the work was done, its commit date
+when it was recorded.
