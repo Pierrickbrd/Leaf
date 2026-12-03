@@ -6,9 +6,9 @@ request, which only grades the code it changes, and on `main` once the release h
 published. Three findings that no pull request had brought were the first thing `main` showed
 after it.
 
-A release is cut from the head of `develop`, or from `main` for a hotfix, and both are analysed
-on every push. This asks SonarCloud for the branch whose last analysis is the commit being
-released, and refuses one that has none, or whose quality gate did not pass.
+Only the main branch can be asked: SonarCloud's free plan analyses `develop` and shows nothing
+of it. So `main` is moved forward to the commit before it is tagged, and `ci` analyses it. This
+refuses a commit that analysis has not reached yet, or whose quality gate did not pass.
 
     python3 tools/sonar_gate.py <commit>
 
@@ -46,18 +46,20 @@ def branches(key, token):
 
 
 def verdict(analysed, commit):
-    """What SonarCloud said of `commit`, as a sentence; raises when it is not a pass."""
-    for branch in analysed:
-        if (branch.get("commit") or {}).get("sha") != commit:
-            continue
-        status = (branch.get("status") or {}).get("qualityGateStatus")
-        if status != "OK":
-            raise SystemExit(f"SonarCloud: the quality gate of {branch['name']} at {commit[:8]} "
-                             f"is {status or 'not computed'}")
-        return f"SonarCloud passed {commit[:8]} on {branch['name']}"
-    last = ", ".join(f"{b['name']} at {(b.get('commit') or {}).get('sha', '?')[:8]}" for b in analysed)
-    raise SystemExit(f"SonarCloud has not analysed {commit[:8]} on any branch (last: {last}); "
-                     "wait for the ci run of that push to end")
+    """What SonarCloud said of `commit` on the main branch, as a sentence; raises when it is
+    not a pass."""
+    main = next((branch for branch in analysed if branch.get("isMain")), None)
+    if main is None:
+        raise SystemExit("SonarCloud lists no main branch for the project")
+    last = (main.get("commit") or {}).get("sha", "")
+    if last != commit:
+        raise SystemExit(f"SonarCloud last analysed {main['name']} at {last[:8] or 'nothing'}, not "
+                         f"{commit[:8]}; move {main['name']} to it and wait for its ci run to end")
+    status = (main.get("status") or {}).get("qualityGateStatus")
+    if status != "OK":
+        raise SystemExit(f"SonarCloud: the quality gate of {main['name']} at {commit[:8]} "
+                         f"is {status or 'not computed'}")
+    return f"SonarCloud passed {commit[:8]} on {main['name']}"
 
 
 def main(argv):

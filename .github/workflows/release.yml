@@ -36,9 +36,11 @@ jobs:
         run: |
           python3 tools/release_notes.py ${TAG:+"$TAG"} > notes.md
           cat notes.md
-      # The commit's own analysis, on develop or on main for a hotfix: `ci` runs it on every
-      # push to either, and a tag pushed before it ends is refused rather than released unseen.
+      # The analysis `ci` ran when main was moved forward to the commit: a tag pushed before
+      # it ends, or on a commit it did not pass, is refused rather than released unseen. Tags
+      # only: a run by hand checks that everything builds, before main has moved.
       - name: SonarCloud passed the commit
+        if: github.ref_type == 'tag'
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: python3 tools/sonar_gate.py "$GITHUB_SHA"
