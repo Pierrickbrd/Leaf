@@ -43,6 +43,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # `apt-ftparchive` builds the apt repository `publish_repos.sh` is tested on; gpg and
+      # dpkg-deb are already on the image.
+      - name: what the repository publisher needs
+        run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends apt-utils
+
       - name: the tools hold their own tests, and what they reach is written down
         run: |
           python3 -m pip install --quiet coverage

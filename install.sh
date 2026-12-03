@@ -19,7 +19,21 @@ is_leaf_tree() {
 }
 
 holds_packages() {
-    compgen -G "$1/leaf-server_*.deb" >/dev/null || compgen -G "$1/leaf-desktop_*.deb" >/dev/null
+    compgen -G "$1/leaf-server_*.deb" >/dev/null || compgen -G "$1/leaf-desktop_*.deb" >/dev/null \
+        || compgen -G "$1/leaf-server-*.rpm" >/dev/null
+}
+
+# What this system installs: Debian's packages, or the rpm of the distributions that install
+# with dnf or zypper. Anything else takes the server as one file (docs/install.md).
+package_format() {
+    if command -v dpkg-query >/dev/null && command -v apt-get >/dev/null; then
+        echo deb
+    elif command -v rpm >/dev/null && { command -v dnf >/dev/null || command -v zypper >/dev/null; }; then
+        echo rpm
+    else
+        printf 'Leaf: ni apt, ni dnf, ni zypper sur cette machine ; le serveur s’y installe en un seul fichier (docs/install.md).\n' >&2
+        return 1
+    fi
 }
 
 LEAF_RELEASES=https://github.com/Pierrickbrd/Leaf/releases
@@ -29,10 +43,16 @@ LEAF_RELEASES=https://github.com/Pierrickbrd/Leaf/releases
 # /releases/latest with a redirect to the release's tag, which is where the version comes
 # from; with no release yet, it lands elsewhere.
 download_release() {
-    local into=$1 arch tag version name
+    local into=$1 arch debian tag version name format
+    local -a names
+    format=$(package_format) || exit 1
     arch=$(uname -m)
-    [[ "$arch" == x86_64 ]] \
-        || { printf 'Leaf: aucune version publiée pour %s ; LEAF_INSTALL_REF=main construit depuis les sources.\n' "$arch" >&2; exit 1; }
+    case "$arch" in
+        x86_64) debian=amd64 ;;
+        aarch64) debian=arm64 ;;
+        *) printf 'Leaf: aucune version publiée pour %s ; LEAF_INSTALL_REF=main construit depuis les sources.\n' "$arch" >&2
+           exit 1 ;;
+    esac
     tag=$(curl --proto '=https' --tlsv1.2 -fsSL -o /dev/null -w '%{url_effective}' "$LEAF_RELEASES/latest")
     tag=${tag##*/}
     [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
@@ -41,7 +61,17 @@ download_release() {
 
     printf 'Téléchargement de Leaf %s…\n' "$version"
     curl --proto '=https' --tlsv1.2 -fsSL "$LEAF_RELEASES/download/$tag/SHA256SUMS" -o "$into/SHA256SUMS"
-    for name in install.sh "leaf-server_${version}_amd64.deb" "leaf-desktop_${version}_amd64.deb"; do
+    # The server always; the client and the key of the repositories when the release has them
+    # for this machine — no Debian client for every architecture, and no rpm client at all.
+    if [[ "$format" == deb ]]; then
+        names=(install.sh "leaf-server_${version}_${debian}.deb")
+        grep -q "  leaf-desktop_${version}_${debian}.deb\$" "$into/SHA256SUMS" \
+            && names+=("leaf-desktop_${version}_${debian}.deb")
+    else
+        names=(install.sh "leaf-server-${version}-1.${arch}.rpm")
+    fi
+    grep -q "  leaf.asc\$" "$into/SHA256SUMS" && names+=(leaf.asc)
+    for name in "${names[@]}"; do
         curl --proto '=https' --tlsv1.2 -fsSL "$LEAF_RELEASES/download/$tag/$name" -o "$into/$name"
         # Only the line naming this file: the other platforms' files are not here to be
         # checked, and a missing line must fail rather than check nothing.
@@ -489,7 +519,18 @@ need_command() {
     local name=$1 package=$2
     command -v "$name" >/dev/null && return 0
     (( with_dependencies )) || fail "$name est nécessaire (paquet $package)."
-    install_apt "$package"
+    install_system_packages "$package"
+}
+
+# Packages of the distribution, by name, with whichever tool it installs with.
+install_system_packages() {
+    if [[ $(package_format) == deb ]]; then
+        install_apt "$@"
+    elif command -v dnf >/dev/null; then
+        as_root dnf install -y "$@"
+    else
+        as_root zypper --non-interactive install "$@"
+    fi
 }
 
 # Sets packages_dir, the folder the packages are installed from: the one given with
@@ -508,6 +549,8 @@ obtain_packages() {
         packages_dir=$LEAF_ROOT
         return
     fi
+    [[ $(package_format) == deb ]] \
+        || fail "Leaf ne se construit depuis les sources que sur Debian et Ubuntu ; installez une version publiée."
     for part in "$@"; do
         case "$part" in
             server) ensure_rust ;;
@@ -527,6 +570,16 @@ obtain_packages() {
 package_file() {
     local name=$1 arch found
     local -a files
+    if [[ $(package_format) == rpm ]]; then
+        arch=$(uname -m)
+        mapfile -t files < <(compgen -G "$packages_dir/${name}-[0-9]*.${arch}.rpm" || true)
+        (( ${#files[@]} == 1 )) \
+            || fail "$packages_dir doit contenir un paquet ${name}-<version>.${arch}.rpm, et un seul."
+        found=$(rpm -qp --queryformat '%{NAME}' "${files[0]}" 2>/dev/null || true)
+        [[ "$found" == "$name" ]] || fail "${files[0]} n’est pas un paquet $name."
+        printf '%s\n' "${files[0]}"
+        return
+    fi
     arch=$(dpkg --print-architecture)
     mapfile -t files < <(compgen -G "$packages_dir/${name}_*_${arch}.deb" || true)
     (( ${#files[@]} == 1 )) \
@@ -540,11 +593,44 @@ package_file() {
 # alone, and refuses it if a dependency is missing.
 install_package() {
     local file=$1
-    if (( with_dependencies )); then
+    if [[ $(package_format) == rpm ]]; then
+        # The release's own rpm is not signed: its sum was checked against SHA256SUMS on the
+        # way down, and the repository registered after it signs every one that follows.
+        if (( ! with_dependencies )); then
+            as_root rpm -U --replacepkgs "$file"
+        elif command -v dnf >/dev/null; then
+            as_root dnf install -y "$file"
+        else
+            as_root zypper --non-interactive install --allow-unsigned-rpm "$file"
+        fi
+    elif (( with_dependencies )); then
         install_apt "$file"
     else
         as_root dpkg -i "$file"
     fi
+}
+
+# Once a release is installed, the system's own updates bring the next one: the key that came
+# with the release, checked against its sums, and the repository it signs, which `apt upgrade`,
+# `dnf upgrade` and `zypper update` read from then on. Not for packages built here or handed
+# over with --packages: nothing says they are the release's.
+register_repository() {
+    local key="$packages_dir/leaf.asc" pages=${LEAF_PAGES_URL:-https://pierrickbrd.github.io/Leaf} repo
+    [[ -f "$key" && -z "$packages_given" && "$packages_dir" != "$LEAF_TMP/packages" ]] || return 0
+    if [[ $(package_format) == deb ]]; then
+        as_root install -D -m 0644 "$key" /etc/apt/keyrings/leaf.asc
+        printf 'Types: deb\nURIs: %s/apt\nSuites: stable\nComponents: main\nSigned-By: /etc/apt/keyrings/leaf.asc\n' \
+            "$pages" > "$LEAF_TMP/leaf.sources"
+        as_root install -m 0644 "$LEAF_TMP/leaf.sources" /etc/apt/sources.list.d/leaf.sources
+        return
+    fi
+    as_root install -D -m 0644 "$key" /etc/pki/rpm-gpg/RPM-GPG-KEY-leaf
+    as_root rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-leaf
+    printf '[leaf]\nname=Leaf\nbaseurl=%s/rpm/$basearch\nenabled=1\ngpgcheck=1\nrepo_gpgcheck=1\ngpgkey=file:///etc/pki/rpm-gpg/RPM-GPG-KEY-leaf\n' \
+        "$pages" > "$LEAF_TMP/leaf.repo"
+    repo=/etc/zypp/repos.d/leaf.repo
+    command -v dnf >/dev/null && repo=/etc/yum.repos.d/leaf.repo
+    as_root install -m 0644 "$LEAF_TMP/leaf.repo" "$repo"
 }
 
 # This script, as leaf-install, for `leaf-install update`. Run from a pipe with --packages it
@@ -555,11 +641,19 @@ install_leaf_install() {
 }
 
 package_installed() {
-    [[ "$(dpkg-query --show --showformat='${db:Status-Status}' "$1" 2>/dev/null)" == installed ]]
+    if [[ $(package_format) == rpm ]]; then
+        rpm -q "$1" >/dev/null 2>&1
+    else
+        [[ "$(dpkg-query --show --showformat='${db:Status-Status}' "$1" 2>/dev/null)" == installed ]]
+    fi
 }
 
 package_version() {
-    dpkg-query --show --showformat='${Version}' "$1" 2>/dev/null || true
+    if [[ $(package_format) == rpm ]]; then
+        rpm -q --queryformat '%{VERSION}' "$1" 2>/dev/null || true
+    else
+        dpkg-query --show --showformat='${Version}' "$1" 2>/dev/null || true
+    fi
 }
 
 # Before the packages, this installer copied the programs into /usr/local, and recorded each
@@ -730,6 +824,7 @@ install_server() {
 
     obtain_packages server
     install_package "$(package_file leaf-server)"
+    register_repository
     remove_local_copy server
     install_leaf_install
 
@@ -888,6 +983,7 @@ packages_in() {
 install_client() {
     obtain_packages client
     install_package "$(package_file leaf-desktop)"
+    register_repository
     remove_local_copy client
     install_leaf_install
 
@@ -912,6 +1008,11 @@ main() {
     trap cleanup EXIT
 
     parse_arguments "$@"
+    # The client is a Debian package or a Flatpak: on an rpm system, said before anything is
+    # installed, rather than after the server.
+    if [[ "$component" != server ]] && [[ $(package_format) == rpm ]]; then
+        fail "l’application s’installe ici avec Flatpak : flatpak install --from https://pierrickbrd.github.io/Leaf/flatpak/io.github.pierrickbrd.Leaf.flatpakref"
+    fi
 
     getent passwd "$human_user" >/dev/null || fail "l’utilisateur '$human_user' n’existe pas."
     human_group=$(id -gn "$human_user")

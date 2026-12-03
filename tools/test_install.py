@@ -1376,9 +1376,40 @@ class DownloadsTheLatestRelease(unittest.TestCase):
 
     def test_another_architecture_is_sent_to_the_sources(self):
         with tempfile.TemporaryDirectory() as folder:
-            result, _ = self.fetch(folder, self.publish(folder), arch="aarch64")
+            result, _ = self.fetch(folder, self.publish(folder), arch="riscv64")
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("aarch64", result.stderr)
+        self.assertIn("riscv64", result.stderr)
+
+    def test_an_arm_machine_takes_the_arm64_packages(self):
+        self.NAMES = ("install.sh", "leaf-server_9.9.9_arm64.deb")
+        with tempfile.TemporaryDirectory() as folder:
+            result, into = self.fetch(folder, self.publish(folder), arch="aarch64")
+            arrived = sorted(p.name for p in into.iterdir())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        # No Debian client for arm64 in that release: the server alone, and no failure.
+        self.assertEqual(arrived, sorted([*self.NAMES, "SHA256SUMS", "VERSION"]))
+
+    def test_the_key_of_the_repositories_comes_when_the_release_has_it(self):
+        self.NAMES = (*self.NAMES, "leaf.asc")
+        with tempfile.TemporaryDirectory() as folder:
+            result, into = self.fetch(folder, self.publish(folder))
+            arrived = (into / "leaf.asc").exists()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue(arrived)
+
+    def test_an_rpm_system_takes_the_rpm_of_the_server(self):
+        self.NAMES = ("install.sh", "leaf-server-9.9.9-1.x86_64.rpm")
+        with tempfile.TemporaryDirectory() as folder:
+            files = self.publish(folder)
+            into = pathlib.Path(folder, "into")
+            into.mkdir()
+            result = run(
+                f"FILES='{files}'; LATEST='https://github.com/Pierrickbrd/Leaf/releases/tag/v9.9.9'; "
+                "uname() { echo x86_64; }; package_format() { echo rpm; }; " + FAKE_CURL
+                + f"download_release '{into}'")
+            arrived = sorted(p.name for p in into.iterdir())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(arrived, sorted([*self.NAMES, "SHA256SUMS", "VERSION"]))
 
     def test_a_release_folder_is_a_tree_to_install_from(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -1414,3 +1445,90 @@ class DownloadsTheLatestRelease(unittest.TestCase):
             "bootstrap_from_github server --packages /tmp/x; echo STAYED"
         )
         self.assertEqual(result.stdout.strip(), "STAYED")
+
+
+RPM = "package_format() { echo rpm; }; "
+
+
+class InstallsOnAnRpmSystem(unittest.TestCase):
+    """Fedora, openSUSE and their kin: the server's rpm, by dnf or zypper, and never the
+    client, which is a Flatpak there."""
+
+    def test_dnf_installs_the_release_rpm(self):
+        result = run(RPM + "command() { [[ $2 == dnf ]]; }; install_package /tmp/x/leaf-server-9.9.9-1.x86_64.rpm")
+        self.assertEqual(result.stdout.splitlines(), ["dnf install -y /tmp/x/leaf-server-9.9.9-1.x86_64.rpm"])
+
+    def test_zypper_installs_it_unsigned_which_its_sum_already_checked(self):
+        result = run(RPM + "command() { return 1; }; install_package /tmp/x/leaf-server-9.9.9-1.x86_64.rpm")
+        self.assertEqual(result.stdout.splitlines(), [
+            "zypper --non-interactive install --allow-unsigned-rpm /tmp/x/leaf-server-9.9.9-1.x86_64.rpm"])
+
+    def test_without_dependencies_rpm_installs_it_alone(self):
+        result = run(RPM + "with_dependencies=0; install_package /tmp/x/leaf-server-9.9.9-1.x86_64.rpm")
+        self.assertEqual(result.stdout.splitlines(), ["rpm -U --replacepkgs /tmp/x/leaf-server-9.9.9-1.x86_64.rpm"])
+
+    def test_finds_the_rpm_of_this_architecture_and_checks_its_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            for name in ("leaf-server-9.9.9-1.x86_64.rpm", "leaf-server-9.9.9-1.aarch64.rpm"):
+                pathlib.Path(folder, name).write_text("")
+            found = run(RPM + f"uname() {{ echo x86_64; }}; rpm() {{ echo leaf-server; }}; "
+                        f"packages_dir='{folder}'; package_file leaf-server")
+            other = run(RPM + f"uname() {{ echo x86_64; }}; rpm() {{ echo leaf-desktop; }}; "
+                        f"packages_dir='{folder}'; package_file leaf-server")
+        self.assertEqual(found.stdout.strip(), f"{folder}/leaf-server-9.9.9-1.x86_64.rpm", found.stderr)
+        self.assertNotEqual(other.returncode, 0)
+        self.assertIn("n’est pas un paquet leaf-server", other.stderr)
+
+    def test_the_client_is_refused_before_anything_is_installed(self):
+        result = run(RPM + "bootstrap_from_github() { :; }; install_server() { echo INSTALLED; }; main all")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("flatpak install", result.stderr)
+        self.assertNotIn("INSTALLED", result.stdout)
+
+    def test_a_source_build_is_refused(self):
+        result = run(RPM + "LEAF_ROOT=/nowhere; packages_given=''; obtain_packages server")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("Debian et Ubuntu", result.stderr)
+
+
+class RegistersTheRepository(unittest.TestCase):
+    """After a release, the system's own updates bring the next one."""
+
+    def register(self, snippet, key=True, given=""):
+        with tempfile.TemporaryDirectory() as folder:
+            if key:
+                pathlib.Path(folder, "leaf.asc").write_text("KEY\n")
+            tmp = pathlib.Path(folder, "tmp")
+            tmp.mkdir()
+            result = run(snippet + f"packages_dir='{folder}'; packages_given='{given}'; "
+                         f"LEAF_TMP='{tmp}'; register_repository; "
+                         f"cat '{tmp}'/leaf.* 2>/dev/null || true")
+            return result, folder
+
+    def test_apt_gets_the_key_and_a_source_signed_by_it(self):
+        result, folder = self.register("")
+        lines = result.stdout.splitlines()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(f"install -D -m 0644 {folder}/leaf.asc /etc/apt/keyrings/leaf.asc", lines)
+        self.assertIn("URIs: https://pierrickbrd.github.io/Leaf/apt", lines)
+        self.assertIn("Signed-By: /etc/apt/keyrings/leaf.asc", lines)
+        self.assertTrue(any(l.endswith("/etc/apt/sources.list.d/leaf.sources") for l in lines), lines)
+
+    def test_dnf_gets_a_repository_checked_with_the_imported_key(self):
+        result, _ = self.register(RPM + "command() { [[ $2 == dnf ]]; }; ")
+        lines = result.stdout.splitlines()
+        self.assertIn("rpm --import /etc/pki/rpm-gpg/RPM-GPG-KEY-leaf", lines)
+        self.assertIn("baseurl=https://pierrickbrd.github.io/Leaf/rpm/$basearch", lines)
+        self.assertIn("repo_gpgcheck=1", lines)
+        self.assertTrue(any(l.endswith("/etc/yum.repos.d/leaf.repo") for l in lines), lines)
+
+    def test_zypper_reads_the_same_file_from_its_own_folder(self):
+        result, _ = self.register(RPM + "command() { return 1; }; ")
+        self.assertTrue(any(l.endswith("/etc/zypp/repos.d/leaf.repo") for l in result.stdout.splitlines()),
+                        result.stdout)
+
+    def test_nothing_without_the_release_key_or_for_packages_handed_over(self):
+        for result, _ in (self.register("", key=False), self.register("", given="/some/packages")):
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(result.stdout, "")
+
