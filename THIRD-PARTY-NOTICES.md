@@ -24,9 +24,11 @@ under its own licence (mostly MIT, Apache-2.0, or both). The client is built wit
 
 ## In a release
 
-Each release carries the texts above in a `licenses/` folder beside the programs. The Linux
-bundle adds `licenses/server-crates/`, one folder per crate linked into the server with the
-licence files it ships, indexed in its `README.md`. The Windows installer adds
+Each release carries the texts above beside the programs: on Linux, the packages install them
+in `/usr/share/doc/leaf-desktop/` and `/usr/share/doc/leaf-server/`, with Leaf's own licence as
+`copyright`. The `leaf-server` package adds `licenses/server-crates/`, one folder per crate
+linked into the server with the licence files it ships, indexed in its `README.md`. The
+Windows installer adds
 `licenses/msys2/`, the licences of the libraries installed beside the client (Qt, the GCC
 runtime, zlib, QtKeychain and what they depend on), named in `PACKAGES.txt`; on Linux those
 libraries come from the distribution, under its own notices.

@@ -45,9 +45,10 @@ release.
 
 ## Installing
 
-Every release is on the [Releases page](https://github.com/Pierrickbrd/Leaf/releases): a
-Linux bundle with the server and the application already built, the Windows installer, and
-`SHA256SUMS`, the checksums of both.
+Every release is on the [Releases page](https://github.com/Pierrickbrd/Leaf/releases): the
+Ubuntu packages of the server (`leaf-server_<version>_amd64.deb`) and of the application
+(`leaf-desktop_<version>_amd64.deb`), the installer `install.sh` that sets them up, the
+Windows installer, and `SHA256SUMS`, the checksums of all of them.
 
 ### Ubuntu
 
@@ -59,8 +60,9 @@ bash <(curl -fsSL https://github.com/Pierrickbrd/Leaf/releases/latest/download/i
 bash <(curl -fsSL https://github.com/Pierrickbrd/Leaf/releases/latest/download/install.sh) all
 ```
 
-The installer downloads the bundle, checks it against `SHA256SUMS`, installs the packages
-the application needs from Ubuntu's own archive, and builds nothing. It asks for `sudo`.
+The installer downloads the packages, checks them against `SHA256SUMS`, and installs them
+with `apt`, which brings what they need from Ubuntu's own archive; it builds nothing. It
+asks for `sudo`.
 
 - `server` asks where the library goes (`/srv/leaf/library` by default) and the address
   devices will use to reach it, starts the `leaf` service, and ends with a first link and its
@@ -69,11 +71,19 @@ the application needs from Ubuntu's own archive, and builds nothing. It asks for
   it is linked to a library.
 - `all` installs both, and links the application to the server on the same machine.
 
+The application alone can also be installed like any Ubuntu package: download
+`leaf-desktop_<version>_amd64.deb` and open it, or run
+`sudo apt install ./leaf-desktop_<version>_amd64.deb`. The server needs the installer, which
+sets up its library, its account and its service.
+
 To update what a machine already has, to the latest release:
 
 ```bash
 leaf-install update server     # or client, or all
 ```
+
+To remove Leaf: `sudo apt remove leaf-desktop leaf-server`, which stops and disables the
+service. The library, `/etc/leaf` and the index in `/var/lib/leaf` stay where they are.
 
 ### Windows
 

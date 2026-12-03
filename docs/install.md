@@ -12,11 +12,16 @@ bash <(curl -fsSL https://github.com/Pierrickbrd/Leaf/releases/latest/download/i
 ```
 
 The command downloads the latest published release into a temporary directory — the
-bundle `leaf-<version>-linux-x86_64.tar.gz`, with the server and the client already built —
-checks it against the release's `SHA256SUMS` and refuses it on any difference, installs the
-selected component, and removes the download afterwards. Nothing is compiled: the client's
-libraries come from Ubuntu's own packages, listed in
-[`packaging/ubuntu/client-runtime.txt`](../packaging/ubuntu/client-runtime.txt). The server
+packages `leaf-server_<version>_amd64.deb` and `leaf-desktop_<version>_amd64.deb`, and the
+installer that goes with them — checks each file against the release's `SHA256SUMS` and
+refuses it on any difference, installs the selected component's package with `apt`, and
+removes the download afterwards. Nothing is compiled: what the programs need comes from
+Ubuntu's own archive, named in each package's dependencies (for the client, the libraries it
+links and the Qt plugins and QML modules of
+[`packaging/ubuntu/client-runtime.txt`](../packaging/ubuntu/client-runtime.txt)). The
+programs go where packages put them, `/usr/bin/leaf-server` and `/usr/bin/leaf-desktop`; the
+installer itself is kept as `/usr/local/bin/leaf-install`. An installation made before the
+packages, in `/usr/local`, is removed as the package replaces it. The server
 command asks for the public
 address of the server, the one devices type to reach it (through a proxy or a tunnel as
 much as directly; leave it empty if you do not know it yet), writes it as `LEAF_PUBLIC_URL`
@@ -42,10 +47,9 @@ area, and the light or dark theme follows the one Windows has chosen.
 
 **A client and a server on one machine link themselves**, with no code, in whichever order
 they are installed: `all`, `client` where the server already is, or `server` (and `update
-server`) where the client already is. The installer knows what it installed by what it
-wrote — `/usr/local/bin/leaf-server` and its unit for the server,
-`/usr/local/share/leaf/client.version` for the client — and enrolls the client of the person
-running it, its key in `~/.config/Leaf/leaf.conf`. Only for a server on the loopback, which
+server`) where the client already is. The installer knows what is installed from the
+packages — `leaf-server` with the unit it wrote for it, `leaf-desktop` — and enrolls the
+client of the person running it, its key in `~/.config/Leaf/leaf.conf`. Only for a server on the loopback, which
 that client reaches at `http://127.0.0.1` with no certificate to pin; a server on the
 network is linked from the link `device add` prints. A client that already holds a key keeps
 it, one that linked itself from its own screen is left alone, and a run that fails after
@@ -77,17 +81,18 @@ never changes the permissions of a library that already exists: it prints the `c
 sudo ./install.sh server --library /data/comics/library --share-with alice
 ```
 
-**A server built elsewhere.** The release carries the server already built. To install one
-built from the sources instead — another revision, another architecture — build it where the
-toolchain is and hand the binary over:
+**Packages built elsewhere.** The release carries the packages already built. To install
+ones built from the sources instead — another revision, say — build them where the toolchain
+is and hand them over:
 
 ```bash
-cd server && cargo build --release
-scp target/release/leaf-server server.example:/tmp/
-sudo ./install.sh server --binary /tmp/leaf-server
+tools/build_debs.sh dist server
+scp dist/leaf-server_*.deb server.example:/tmp/packages/
+sudo ./install.sh server --packages /tmp/packages
 ```
 
-The installer checks that the file is a `leaf-server` and records the version it reports.
+The installer takes the one `leaf-server` package (or `leaf-desktop`, for the client) the
+folder holds for this machine's architecture, and refuses a folder holding two.
 
 The safe default listens only on `127.0.0.1`. For a remote server, bind Leaf to a private
 network address reachable from the client; anywhere but the loopback Leaf speaks only
@@ -102,14 +107,13 @@ question, or with `--address https://leaf.example.net`. An update adds `LEAF_PUB
 an existing `server.env` only when the line is missing and there is a terminal to ask, or
 the option gives it; it never rewrites the rest.
 
-Leaf has one version for the two components, written in `VERSION`. The server and the
-client record their installed versions separately and both expose them:
+Leaf has one version for the two components, written in `VERSION`. The programs report
+it, and so does the package manager:
 
 ```bash
 leaf-server --version
 leaf-desktop --version
-cat /usr/local/share/leaf/server.version
-cat /usr/local/share/leaf/client.version
+dpkg-query --show leaf-server leaf-desktop
 ```
 
 Each installation also provides `leaf-install`. An update downloads the latest published
@@ -123,8 +127,9 @@ leaf-install update all
 ```
 
 From a source checkout, `./install.sh server`, `./install.sh client` and `./install.sh all`
-build what they install from that checkout instead, which needs Rust for the server and the
-packages of [`packaging/ubuntu/client-build.txt`](../packaging/ubuntu/client-build.txt) for
-the client. `LEAF_INSTALL_REF=<branch or tag>` makes the one-command install fetch and build
+build the packages they install from that checkout instead (`tools/build_debs.sh`), which
+needs Rust for the server, the packages of
+[`packaging/ubuntu/client-build.txt`](../packaging/ubuntu/client-build.txt) for the client,
+and `dpkg-dev`. `LEAF_INSTALL_REF=<branch or tag>` makes the one-command install fetch and build
 the sources of that revision rather than the release. Release notes are kept in
 [`CHANGELOG.md`](../CHANGELOG.md).

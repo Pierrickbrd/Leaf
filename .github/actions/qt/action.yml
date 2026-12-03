@@ -3,8 +3,8 @@ description: >
   The Qt the client is built against, from the packages of the runner's own distribution,
   with the downloaded packages kept between runs.
 
-# One list for every place that builds the client: these jobs, install.sh and the release
-# bundle all read packaging/ubuntu/client-build.txt. It was written out twice, then three
+# One list for every place that builds the client: these jobs, the release's included, and
+# install.sh building from a checkout all read packaging/ubuntu/client-build.txt. It was written out twice, then three
 # times, and the installer's copy was the one that lacked the translation tools.
 #
 # The packages themselves are kept: the sonar job spent 6 min 28 s fetching 55.3 MB from a
