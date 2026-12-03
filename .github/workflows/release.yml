@@ -36,6 +36,12 @@ jobs:
         run: |
           python3 tools/release_notes.py ${TAG:+"$TAG"} > notes.md
           cat notes.md
+      # The commit's own analysis, on develop or on main for a hotfix: `ci` runs it on every
+      # push to either, and a tag pushed before it ends is refused rather than released unseen.
+      - name: SonarCloud passed the commit
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: python3 tools/sonar_gate.py "$GITHUB_SHA"
       - uses: actions/upload-artifact@v7
         with:
           name: notes

@@ -100,10 +100,13 @@ To release `X.Y.Z`:
    request.
 2. `python3 tools/release_notes.py vX.Y.Z` must print that section: it is what the release
    page will say, and it refuses a tag that disagrees with `VERSION`.
-3. Move `main` forward to that commit and tag it: `git push origin develop:main`, which
+3. Wait for the `ci` run of that push to `develop` to end: it analyses the whole branch, and
+   its SonarCloud quality gate must pass. The `release` workflow checks it before building
+   anything (`tools/sonar_gate.py`), and refuses a commit SonarCloud has not passed.
+4. Move `main` forward to that commit and tag it: `git push origin develop:main`, which
    GitHub refuses unless it is a fast-forward, then `git tag -a vX.Y.Z -m "Leaf X.Y.Z"` on
    `develop` and `git push origin vX.Y.Z`.
-4. The `release` workflow builds the Debian packages `leaf-server` and `leaf-desktop`
+5. The `release` workflow builds the Debian packages `leaf-server` and `leaf-desktop`
    (`tools/build_debs.sh`, on Ubuntu 24.04), installs them on the runner and opens the
    application, builds the Windows installer, writes `SHA256SUMS`, and opens a **draft**
    release with the changelog section as its notes. Read it, then publish it: `install.sh`
