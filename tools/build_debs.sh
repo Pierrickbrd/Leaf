@@ -86,8 +86,9 @@ build_server() {
     install -D -m 0755 -s "$root/server/target/release/leaf-server" "$stage/usr/bin/leaf-server"
     check_version "$stage/usr/bin/leaf-server" leaf-server
     add_documents "$stage" leaf-server
-    # Run from the package tree, the one folder it may write in.
-    (cd "$stage" && python3 "$root/tools/crate_licenses.py" usr/share/doc/leaf-server/licenses/server-crates)
+    # It writes where it is run: the folder of the package it is building, made first.
+    install -d -m 0755 "$stage/usr/share/doc/leaf-server/licenses/server-crates"
+    (cd "$stage/usr/share/doc/leaf-server/licenses/server-crates" && python3 "$root/tools/crate_licenses.py")
 
     # A newer server replacing the running one takes over at once. A server removed stops,
     # and its service is disabled: left enabled, it would fail at every boot on a program

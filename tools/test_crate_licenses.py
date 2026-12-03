@@ -72,27 +72,21 @@ class ListsWhatTheBinaryLinks(unittest.TestCase):
                 crate_licenses.collect(meta, pathlib.Path(folder, "out"))
 
 
-class WritesOnlyWhereItIsRun(unittest.TestCase):
-    def test_a_folder_inside_is_written(self):
+class WritesWhereItIsRun(unittest.TestCase):
+    def test_the_folder_it_is_run_from_is_written(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder), \
-                mock.patch.object(crate_licenses, "metadata", return_value=graph(folder)):
-            with contextlib.redirect_stdout(None):
-                crate_licenses.main(["x", "doc/crates"])
-            self.assertTrue(pathlib.Path(folder, "doc", "crates", "README.md").is_file())
+                mock.patch.object(crate_licenses, "metadata", return_value=graph(folder)), \
+                contextlib.redirect_stdout(None):
+            crate_licenses.main(["x"])
+            self.assertTrue(pathlib.Path(folder, "README.md").is_file())
+            self.assertTrue(pathlib.Path(folder, "a-1.0.0", "LICENSE-MIT").is_file())
 
-    def test_a_folder_above_is_refused(self):
+    def test_a_folder_in_the_arguments_is_refused(self):
         with tempfile.TemporaryDirectory() as folder, contextlib.chdir(folder):
             with self.assertRaises(SystemExit) as refused:
                 crate_licenses.main(["x", "../crates"])
-            self.assertIn("is outside", str(refused.exception))
-            self.assertFalse(pathlib.Path(folder).parent.joinpath("crates").exists())
-
-    def test_an_absolute_folder_elsewhere_is_refused(self):
-        with tempfile.TemporaryDirectory() as folder, tempfile.TemporaryDirectory() as elsewhere, \
-                contextlib.chdir(folder):
-            with self.assertRaises(SystemExit):
-                crate_licenses.main(["x", elsewhere])
-            self.assertEqual(list(pathlib.Path(elsewhere).iterdir()), [])
+            self.assertIn("usage", str(refused.exception))
+            self.assertEqual(list(pathlib.Path(folder).iterdir()), [])
 
 
 @unittest.skipUnless(shutil.which("cargo"), "cargo reads the real dependency graph")

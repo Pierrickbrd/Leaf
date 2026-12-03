@@ -9,13 +9,12 @@ copied, so that the leaf-server package can hold both.
 Only the crates the binary links are listed — normal and build dependencies reachable from
 the server, on the platform being built — never the ones only the tests use.
 
-    python3 tools/crate_licenses.py <output-folder>
+    cd <output-folder> && python3 tools/crate_licenses.py
 
-The output folder must lie inside the folder the script is run from.
+It writes into the folder it is run from, and takes no argument.
 """
 
 import json
-import os
 import pathlib
 import re
 import shutil
@@ -94,16 +93,13 @@ def collect(meta, out):
 
 
 def main(argv):
-    if len(argv) != 2:
-        raise SystemExit("usage: tools/crate_licenses.py <output-folder>")
-    # Inside the folder it is run from, and nowhere else: the argument was taken as it came,
-    # and `../..` or an absolute path wrote a README and a folder per crate wherever it
-    # pointed. The analyser reported both writes as a path traversal.
-    here = os.path.realpath(os.getcwd())
-    out = os.path.realpath(os.path.join(here, argv[1]))
-    if os.path.commonpath((here, out)) != here:
-        raise SystemExit(f"crate_licenses: {argv[1]} is outside {here}")
-    count = collect(metadata(), pathlib.Path(out))
+    # No folder in the arguments: one taken from the command line reached the writes, and
+    # `../..` or an absolute path put a README and a folder per crate wherever it pointed.
+    # A check of where it led did not satisfy the analyser, which reported the same two path
+    # traversals on the commit 1.0.1 was to be released from. Where it is run is where it writes.
+    if len(argv) != 1:
+        raise SystemExit("usage: cd <output-folder> && tools/crate_licenses.py")
+    count = collect(metadata(), pathlib.Path.cwd())
     print(f"{count} crates")
 
 
