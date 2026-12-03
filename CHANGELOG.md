@@ -49,8 +49,10 @@ The first release.
 
 ### Installation
 
-- `install.sh server`, `client` or `all` installs from the latest release on Ubuntu 24.04 or
-  later, checks the bundle against `SHA256SUMS`, and builds nothing;
+- Debian packages for Ubuntu 24.04 or later, `leaf-server` and `leaf-desktop`; the
+  application installs alone like any package, with `apt`.
+- `install.sh server`, `client` or `all` downloads the packages of the latest release, checks
+  them against `SHA256SUMS`, installs them with `apt` and builds nothing;
   `leaf-install update` brings an installation to the latest release.
 - The server runs as a dedicated `leaf` account under a hardened systemd unit; `--share-with`
   gives a person access to the library files.
