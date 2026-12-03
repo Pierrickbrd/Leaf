@@ -21,10 +21,11 @@ links and the Qt plugins and QML modules of
 [`packaging/ubuntu/client-runtime.txt`](../packaging/ubuntu/client-runtime.txt)). The
 programs go where packages put them, `/usr/bin/leaf-server` and `/usr/bin/leaf-desktop`; the
 installer itself is kept as `/usr/local/bin/leaf-install`. An installation made before the
-packages, in `/usr/local`, is removed as the package replaces it. The server
-command asks for the public
-address of the server, the one devices type to reach it (through a proxy or a tunnel as
-much as directly; leave it empty if you do not know it yet), writes it as `LEAF_PUBLIC_URL`
+packages, in `/usr/local`, is removed as the package replaces it.
+
+The server command asks for the public address of the server, the one devices type to reach
+it (through a proxy or a tunnel as much as directly; leave it empty if you do not know it
+yet), writes it as `LEAF_PUBLIC_URL`
 in `/etc/leaf/server.env` (mode `0600`), starts the service and ends with a first
 `leaf://` link and its QR code, made by `leaf-server device add`: open it on the device to
 link, or type its code there. It is valid ten minutes, once; run
