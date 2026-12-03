@@ -14478,15 +14478,14 @@ private slots:
             QTest::qWait(1000);
             const qreal from = y();
             swipe(window, across(view, 0.5), 20, -3);
-            // The strip goes on a little after the fingers lift: let it come to rest.
-            QTest::qWait(1500);
+            // Read as the fingers lift, before the strip coasts on: how far it coasts follows
+            // the speed of the strokes by the wall clock, and on a loaded CI runner the same
+            // twenty strokes came 7.3 times as far at the last step as at the first, not 6.
             return y() - from;
         };
-        const qreal slow = swiped(0);
-        const qreal fast = swiped(10);
-        QVERIFY2(slow > 100, qPrintable(u"slow moved %1"_s.arg(slow)));
-        QVERIFY2(fast > slow * 5 && fast < slow * 7,
-                 qPrintable(u"slow %1, fast %2"_s.arg(slow).arg(fast)));
+        QCOMPARE(swiped(0), 20 * 3);
+        QTRY_VERIFY(!strip->property("coasting").toReal());
+        QCOMPARE(swiped(10), 20 * 3 * 6);
     }
 
     /// A click held and dragged moves the strip by the sensitivity too: one for one at the
@@ -16535,8 +16534,15 @@ private slots:
         QVERIFY(oldCover.isNull());
         // Once: clearing the search and letting go of the wall were two requests, of which
         // the first was thrown away.
+        // Seen twice once on CI and never again in 32 runs alone nor 9 shares side by side:
+        // the request lines are said, so that the next failure names the one in excess.
         QTest::qWait(400);
-        QCOMPARE(pretend.heard.count("GET /series?"), 1);
+        QByteArrayList asked;
+        for (const QByteArray &line : pretend.heard.split('\n')) {
+            if (line.startsWith("GET ") || line.startsWith("PUT "))
+                asked << line.trimmed();
+        }
+        QVERIFY2(pretend.heard.count("GET /series?") == 1, asked.join(" | ").constData());
         QCOMPARE(textNamed(square, u"profile-square-face-initial"_s), u"L"_s);
         QTRY_VERIFY(square->hasActiveFocus());
     }
