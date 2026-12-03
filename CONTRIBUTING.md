@@ -72,12 +72,15 @@ is the exact recipe, from the packages to the installer.
 
 ## Branches
 
-- `main` holds released versions only; each release is a merge commit tagged `vX.Y.Z`.
 - `develop` is where work lands, through pull requests.
 - Work happens on `feature/…`, `fix/…`, `docs/…` or `chore/…` branches cut from `develop`,
   and merged back without fast-forward, so that each branch stays visible in the history.
-- A release is prepared on `release/X.Y.Z`, cut from `develop`; an urgent fix to a release is
-  a `hotfix/X.Y.Z` cut from `main`. Both are merged into `main` and back into `develop`.
+- `main` holds released versions only, and is never merged into: at a release it is moved
+  forward to the commit of `develop` being released, which is tagged `vX.Y.Z`. After a release
+  the two branches are the same commit; between releases `develop` is ahead, never behind.
+- An urgent fix to a release, when `develop` holds work that must not go out with it, is a
+  `hotfix/X.Y.Z` cut from `main`: `main` is moved forward to it and tagged, then `main` is
+  merged into `develop`.
 
 ## Versions and releases
 
@@ -91,18 +94,20 @@ the `VERSION` file at the root:
 
 To release `X.Y.Z`:
 
-1. On `release/X.Y.Z`, write `X.Y.Z` in `VERSION` and in `server/Cargo.toml` (then
-   `cargo update -p leaf-server` for `Cargo.lock`), and give `CHANGELOG.md` a section
-   `## X.Y.Z — YYYY-MM-DD`.
+1. On `release/X.Y.Z`, cut from `develop`, write `X.Y.Z` in `VERSION` and in
+   `server/Cargo.toml` (then `cargo update -p leaf-server` for `Cargo.lock`), and give
+   `CHANGELOG.md` a section `## X.Y.Z — YYYY-MM-DD`. Merge it into `develop` through a pull
+   request.
 2. `python3 tools/release_notes.py vX.Y.Z` must print that section: it is what the release
    page will say, and it refuses a tag that disagrees with `VERSION`.
-3. Merge into `main`, tag the merge `vX.Y.Z`, push the tag, and merge `main` back into
-   `develop`.
+3. Move `main` forward to that commit and tag it: `git push origin develop:main`, which
+   GitHub refuses unless it is a fast-forward, then `git tag -a vX.Y.Z -m "Leaf X.Y.Z"` on
+   `develop` and `git push origin vX.Y.Z`.
 4. The `release` workflow builds the Debian packages `leaf-server` and `leaf-desktop`
    (`tools/build_debs.sh`, on Ubuntu 24.04), installs them on the runner and opens the
    application, builds the Windows installer, writes `SHA256SUMS`, and opens a **draft**
-   release with the changelog section as its notes. Read it, then publish it: `install.sh` only ever installs
-   the latest published release.
+   release with the changelog section as its notes. Read it, then publish it: `install.sh`
+   only ever installs the latest published release.
 
 The `release` workflow can also be run by hand from the Actions tab: it builds everything and
 publishes nothing, which is how to know a tag would work before making one.
