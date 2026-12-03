@@ -1,50 +1,58 @@
 # Changelog
 
-This file records the visible changes made to Leaf. Until the first stable release, the
-current version may continue to receive compatible fixes.
+Every visible change to Leaf, by release. Leaf follows [Semantic Versioning](https://semver.org/):
+the server, the application and the API share one version.
 
-## 0.1.0 — Unreleased
+## 1.0.0 — 2026-12-03
 
-- Add separate one-command installers for the server and Ubuntu client.
-- Add an `all` installation that connects a local client to a local server.
-- End the server installation with a first `leaf://` link and its QR code, made by
-  `leaf-server device add`, instead of a client key to copy. The installer asks for the
-  public address and writes it as `LEAF_PUBLIC_URL`; an update adds that line only when it
-  is missing and a terminal can ask. No key is written into `LEAF_KEYS` any more, and the
-  keys already there keep working.
-- `install.sh client` asks for nothing: the client links itself from its own screen and
-  opens `leaf://` links. `--address` and `--key-file` remain, optional. `all` links the
-  client of the same machine by itself.
-- Leaf speaks https everywhere but the loopback. The clients of an installation that
-  listened over plain http on the network must be linked again, to learn the fingerprint
-  of its certificate.
-- Link a device with a one-time code: `leaf-server device add` prints a `leaf://` link per
-  address and the QR code of one; the client links from its own screen, with the link or the
-  code, and keeps its key in the keychain. `device list`, `device revoke` and `device enroll`
-  complete it. The library closes as soon as a device is linked.
-- The client's Bond tab renames the device, moves it to another server or unlinks it, and
-  « Relier un autre appareil » makes a code and its QR code for the next one.
-- The link « Relier un autre appareil » shows is built by the server, from `LEAF_PUBLIC_URL`
-  or else one of its network addresses, never from the address the client uses. A library
-  nobody else can reach offers neither relaying nor unlinking, and says so in one sentence.
-  Every sentence about linking is written for anyone: the commands moved to the README.
-- A client and a server installed on one machine link themselves in whichever order they
-  arrive, not only with `all`.
-- The database now also holds the reading progress and the linked devices: back it up with
-  the library, a rescan cannot rebuild them.
-- Document linking, https off the loopback, and the Traefik transport a proxy on another
-  machine needs to trust Leaf's certificate.
-- Install the Leaf icon and application launcher with the Ubuntu client.
-- Expose the application version from both binaries and record installed component versions.
-- Add `leaf-install update server|client|all` for component-specific updates.
-- Run a new server installation as a dedicated `leaf` system account; updates keep the
-  account already in use, and `--user` still names another one.
-- Add `--share-with USER` to give a person read and write access to the library files
-  through the `leaf` group and default ACLs; `all` shares with the person installing.
-- Ask where the library goes when no `--library` is given at a terminal, and refuse paths
-  under `/home`, `/root` and `/run/user`, which the service cannot see.
-- Add `--binary PATH` to install a server built elsewhere, with no toolchain on the machine.
-- Harden the generated unit: `ProtectHome=yes`, `ProtectClock`, `ProtectHostname`, a
-  shared `UMask=0002` for the library, and state and cache directories closed to the group
-  (`0700`).
-- Refuse a library whose parent folders another account than root could write.
+The first release.
+
+### Library
+
+- A library is universes, works and editions; an edition holds volumes and loose chapters,
+  numbered by `number` and ordered by `position`, and arcs that are ranges of chapters.
+- Metadata lives in `universe.json`, `work.json`, `edition.json` beside the archives and in
+  `entry.json` inside each CBZ; `ComicInfo.xml` fills what they leave empty, so an untouched
+  library is read as it is.
+- The scan reports every folder it could not classify and every identity that disagrees with
+  where its file sits, and refuses nothing.
+- Universes carry named reading orders across their works.
+
+### Server
+
+- One Linux binary with SQLite compiled in; the index is rebuilt from the files, while
+  reading progress, profiles and devices are kept in the database.
+- Pages resized to the width asked, as WebP, cached; archives served whole for offline
+  reading.
+- Imports received from the application, checked before they reach the library: archives and
+  cover images only.
+- Profiles with their own progress, an optional age limit and an optional household code.
+- Devices linked with a one-time code, a `leaf://` link and its QR code; each device keeps a
+  key of its own, of which the server keeps a digest.
+- https everywhere but the loopback, with a certificate the application pins; wrong keys
+  throttled; silent connections cut.
+- The common library can be sealed on disk (`leaf-server library encrypt`) and its key
+  changed (`library rotate`); each profile can keep a personal library that opens with its
+  own password.
+
+### Application
+
+- For Ubuntu and Windows, in French, English, German, Spanish, Italian, Dutch, Japanese and
+  Portuguese (Brazil and Portugal).
+- A shelf with search and filters, series pages with editions, arcs and what is missing.
+- A reader for one page or two, left to right or right to left, and a continuous strip for
+  webtoons, with automatic scrolling.
+- An import that reads a folder before sending anything, proposes what each file is, and
+  lets every title, number, credit and arc be corrected.
+- Light and dark themes, which follow the system's on Windows, and keyboard navigation
+  throughout.
+
+### Installation
+
+- `install.sh server`, `client` or `all` installs from the latest release on Ubuntu 24.04 or
+  later, checks the bundle against `SHA256SUMS`, and builds nothing;
+  `leaf-install update` brings an installation to the latest release.
+- The server runs as a dedicated `leaf` account under a hardened systemd unit; `--share-with`
+  gives a person access to the library files.
+- A client and a server on the same machine link themselves.
+- An unsigned installer for Windows, per user, without administrator rights.

@@ -3143,7 +3143,7 @@ components:
             nowhere to link back from.
         version:
           type: string
-          examples: ["0.1.0"]
+          examples: ["1.0.0"]
           description: |
             Only to a key the server recognises, like `relay`: the release that answers, as
             the repository's `VERSION` file spells it. Withheld from a stranger, to whom a
