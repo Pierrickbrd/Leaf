@@ -13,7 +13,10 @@ set -Eeuo pipefail
 root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 out=$(realpath -m -- "${1:?usage: tools/build_rpm.sh <output-folder> <leaf-server>}")
 binary=$(realpath -- "${2:?usage: tools/build_rpm.sh <output-folder> <leaf-server>}")
-version=$(tr -d '[:space:]' < "$root/VERSION")
+# LEAF_PACKAGE_VERSION gives the package another version than VERSION, and the binary is then
+# not asked to agree: the way tools/updates_follow.sh makes the release after this one, to
+# know that a machine with this one moves to it.
+version=${LEAF_PACKAGE_VERSION:-$(tr -d '[:space:]' < "$root/VERSION")}
 export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git -C "$root" log -1 --format=%ct 2>/dev/null || date +%s)}
 
 "$root/tools/is_static.sh" "$binary"
@@ -23,7 +26,8 @@ case "$(file -b -- "$binary")" in
     *) printf 'no RPM architecture for %s\n' "$binary" >&2; exit 1 ;;
 esac
 # Checked where it can run: a binary of the other architecture is checked on its own runner.
-if said=$("$binary" --version 2>/dev/null) && [[ "$said" != "leaf-server $version" ]]; then
+if [[ -z ${LEAF_PACKAGE_VERSION:-} ]] && said=$("$binary" --version 2>/dev/null) \
+    && [[ "$said" != "leaf-server $version" ]]; then
     printf '%s reports %s, not %s\n' "$binary" "$said" "$version" >&2
     exit 1
 fi

@@ -218,6 +218,27 @@ jobs:
           $sddl = (Get-Acl "$env:ProgramData\Leaf").Sddl
           Write-Output $sddl
           if ($sddl -notmatch 'D:P') { Write-Error "the folder still inherits its parent's access list"; exit 1 }
+          # The next release's installer run over this one, as a person updating does: the
+          # service is stopped, replaced and started again, and keeps the settings it had.
+          $version = (Get-Content ../VERSION -TotalCount 1).Trim()
+          $parts = $version.Split('.'); $next = "$($parts[0]).$($parts[1]).$([int]$parts[2] + 1)"
+          $settings = Get-FileHash "$env:ProgramData\Leaf\server.env"
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc "/DAppVersion=$next" "/DSourceDir=$PWD\dist" "/O$PWD\installer-next" windows\leaf-server.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $update = Get-ChildItem installer-next/*.exe | Select-Object -First 1
+          Start-Process $update.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait
+          $answered = $null
+          foreach ($try in 1..60) {
+            try { $answered = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8081/health).StatusCode; break } catch { Start-Sleep 1 }
+          }
+          if ($answered -ne 200) { Write-Error "/health did not answer after the update"; exit 1 }
+          $listed = Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*' |
+            Where-Object DisplayName -like 'Leaf Server*'
+          Write-Output "$($listed.DisplayName) $($listed.DisplayVersion)"
+          if (@($listed).Count -ne 1 -or $listed.DisplayVersion -ne $next) { Write-Error "not one Leaf Server at $next"; exit 1 }
+          if ((Get-FileHash "$env:ProgramData\Leaf\server.env").Hash -ne $settings.Hash) { Write-Error "the update rewrote the settings"; exit 1 }
           & "${env:ProgramFiles}\Leaf Server\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
           Start-Sleep 5
           if (Get-Service Leaf -ErrorAction SilentlyContinue) { Write-Error "the service outlived its uninstaller"; exit 1 }
@@ -290,6 +311,26 @@ jobs:
             out/*.deb
             out/*.rpm
           if-no-files-found: error
+
+  updates:
+    # A machine that installed this release, the way install.sh installs it, moves to the next
+    # by apt, dnf or zypper alone: the next is this binary packaged as the following patch,
+    # published to signed repositories served on the loopback.
+    needs: server-static
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      # cargo reads the dependency graph the licences are gathered from.
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v8
+        with:
+          name: leaf-server-x86_64
+          path: dist
+      - run: |
+          chmod +x dist/leaf-server
+          sudo apt-get update -q
+          sudo apt-get install -yq --no-install-recommends apt-utils createrepo-c rpm
+      - run: tools/updates_follow.sh dist/leaf-server debian:12 ubuntu:24.04 fedora:latest opensuse/tumbleweed
 
   flatpak:
     # The application for every Linux whose packages are not Debian's, built in Flathub's own

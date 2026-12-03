@@ -21,7 +21,10 @@ root=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
 out=$(realpath -m -- "${1:?usage: tools/build_debs.sh <output-folder> [server] [client]}")
 shift
 (($#)) || set -- server client
-version=$(tr -d '[:space:]' < "$root/VERSION")
+# LEAF_PACKAGE_VERSION gives the package another version than VERSION, and the binary is then
+# not asked to agree: the way tools/updates_follow.sh makes the release after this one, to
+# know that a machine with this one moves to it.
+version=${LEAF_PACKAGE_VERSION:-$(tr -d '[:space:]' < "$root/VERSION")}
 arch=$(dpkg --print-architecture)
 maintainer="Pierrick Breaud <149166886+Pierrickbrd@users.noreply.github.com>"
 homepage=https://github.com/Pierrickbrd/Leaf
@@ -80,6 +83,7 @@ make_package() {
 # name is refused here rather than found out on someone's machine.
 check_version() {
     local binary=$1 name=$2
+    [[ -z ${LEAF_PACKAGE_VERSION:-} ]] || return 0
     [[ "$("$binary" --version)" == "$name $version" ]] \
         || { printf '%s does not report %s\n' "$name" "$version" >&2; exit 1; }
 }
