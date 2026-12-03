@@ -567,14 +567,11 @@ async fn a_library_left_open_stops_answering_when_the_right_to_import_is_taken_a
 
 #[tokio::test]
 async fn the_envelopes_are_readable_by_their_owner_alone() {
-    use std::os::unix::fs::PermissionsExt;
     let h = Household::new();
     h.make(&h.liseuse).await;
     let folder = h.server.dir.path().join("personal").join(&h.camille);
-    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(&folder.join("keys.leaf")), 0o600, "keys.leaf");
-    for inside in ["objects", "tmp"] {
-        assert_eq!(mode(&folder.join(inside)), 0o700, "{inside}");
+    for inside in ["keys.leaf", "objects", "tmp"] {
+        assert!(common::private_to_owner(&folder.join(inside)), "{inside}");
     }
 }
 
@@ -780,6 +777,11 @@ fn every_byte_under(root: &std::path::Path) -> Vec<(String, Vec<u8>)> {
                     .unwrap()
                     .to_string_lossy()
                     .to_string();
+                // The lock is held, and Windows lets nobody else read a locked file; it is empty.
+                if name.ends_with(".lock") {
+                    assert_eq!(0, std::fs::metadata(&path).unwrap().len());
+                    continue;
+                }
                 found.push((name, std::fs::read(&path).unwrap()));
             }
         }
@@ -1482,6 +1484,7 @@ async fn a_library_that_was_made_and_could_not_be_opened_still_gives_its_recover
 async fn a_server_with_nowhere_to_keep_personal_libraries_makes_none() {
     let mut h = Household::new();
     h.state = AppState::new(Arc::clone(&h.server.db), common::keys())
+        .with_cache_on_disk(cfg!(windows))
         .with_library(vec![h.server.library()], true);
     let (status, _) = h
         .call(

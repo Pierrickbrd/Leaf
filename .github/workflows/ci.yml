@@ -145,6 +145,77 @@ jobs:
           path: server/target/${{ env.TARGET }}/release/leaf-server
           if-no-files-found: error
 
+  server-windows:
+    # The server on Windows, where it runs as a service: the same tests, on the system where a
+    # key file is closed by an access list rather than a mode and a stop comes from the service
+    # manager rather than a signal. The C runtime is linked in (`crt-static`), so the binary the
+    # installer carries needs no Visual C++ package beside it.
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: server
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      # Every test file run, not the ones before the first that fails: a Windows difference
+      # found one file per run is a run per file.
+      - run: cargo test --locked --no-fail-fast
+      - run: cargo build --locked --release
+      # Linked with nothing a fresh Windows does not have: the libraries it asks for are the
+      # system's own.
+      - name: the binary stands alone
+        shell: pwsh
+        run: |
+          & target/release/leaf-server.exe --version
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      - name: installer
+        shell: pwsh
+        run: |
+          $version = (Get-Content ../VERSION -TotalCount 1).Trim()
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Copy-Item target/release/leaf-server.exe, ../LICENSE, ../THIRD-PARTY-NOTICES.md dist/
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)
+          if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" } else { $iscc = $iscc.Source }
+          & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\dist" "/O$PWD\installer" windows\leaf-server.iss
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+      # Installed as a person would, without the network task (the loopback, in plain http): the
+      # service is registered, starts, reads its settings and answers; uninstalled, it is gone.
+      - name: installed, it serves; uninstalled, it is gone
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer/*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/TASKS=""' -Wait
+          Get-Content "$env:ProgramData\Leaf\server.env"
+          $answered = $null
+          foreach ($try in 1..60) {
+            try { $answered = (Invoke-WebRequest -UseBasicParsing http://127.0.0.1:8081/health).StatusCode; break } catch { Start-Sleep 1 }
+          }
+          Get-Service Leaf | Format-List Name, Status, StartType
+          Get-Content "$env:ProgramData\Leaf\logs\server.log" -ErrorAction SilentlyContinue
+          if ($answered -ne 200) { Write-Error "/health did not answer"; exit 1 }
+          # Closed to everybody but the system and the administrators.
+          $sddl = (Get-Acl "$env:ProgramData\Leaf").Sddl
+          Write-Output $sddl
+          if ($sddl -notmatch 'D:P') { Write-Error "the folder still inherits its parent's access list"; exit 1 }
+          & "${env:ProgramFiles}\Leaf Server\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
+          Start-Sleep 5
+          if (Get-Service Leaf -ErrorAction SilentlyContinue) { Write-Error "the service outlived its uninstaller"; exit 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: leaf-server-windows
+          path: |
+            server/target/release/leaf-server.exe
+            server/installer/*.exe
+          if-no-files-found: error
+
   contract:
     # The contract is what both clients will be generated from, so a divergence between it
     # and the server is not a documentation problem — it is a client that will not compile,

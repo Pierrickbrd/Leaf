@@ -773,13 +773,23 @@ fn collisions(
     let mut collisions: Vec<PathBuf> = Vec::new();
     for (_, _, to) in files {
         let today = unrebase(to, folders);
-        if taken[to] > 1 || (super::vfs::exists(&today) && !leaving.contains(&today)) {
+        // A name that only changes case finds itself « there » on a disk that ignores case.
+        let elsewhere = || {
+            !leaving.contains(&today)
+                && !leaving
+                    .iter()
+                    .any(|from| super::vfs::same_place(from, &today))
+        };
+        if taken[to] > 1 || (super::vfs::exists(&today) && elsewhere()) {
             collisions.push(to.clone());
         }
     }
     for (n, m) in moves.iter().enumerate() {
-        if let Move::Folder { to, .. } = m {
-            if super::vfs::exists(unrebase(to, &folders[..n])) {
+        if let Move::Folder { from, to, .. } = m {
+            let target = unrebase(to, &folders[..n]);
+            if super::vfs::exists(&target)
+                && !super::vfs::same_place(unrebase(from, &folders[..n]), &target)
+            {
                 collisions.push(to.clone());
             }
         }
@@ -912,9 +922,10 @@ fn follow_folder(cx: &super::db::Cx<'_>, from: &Path, to: &Path) -> Result<()> {
         cx.execute(
             &format!(
                 "UPDATE {table} SET {column} = ?2 || substr({column}, length(?1) + 1)
-                 WHERE {column} = ?1 OR substr({column}, 1, length(?1) + 1) = ?1 || '/'"
+                 WHERE {column} = ?1 OR substr({column}, 1, length(?1) + 1) = ?1 || ?3"
             ),
-            rusqlite::params![from, to],
+            // The separator the index wrote, `\` on Windows, where `/` followed no child.
+            rusqlite::params![from, to, std::path::MAIN_SEPARATOR_STR],
         )?;
     }
     Ok(())
@@ -970,6 +981,8 @@ fn apply(db: &super::db::Db, plan: i64, step: &Step) -> Result<Outcome> {
         "FOLDER" | "FILE" => {
             let to = step.to.as_deref().context("a move without a destination")?;
             let (from_here, to_here) = (super::vfs::exists(&step.from), super::vfs::exists(to));
+            // `Bleach` to `BLEACH` on a disk that ignores case: the one folder, renamed.
+            let to_here = to_here && !(from_here && super::vfs::same_place(&step.from, to));
             match (from_here, to_here) {
                 (true, false) => {
                     if let Some(parent) = to.parent() {

@@ -162,10 +162,7 @@ impl Commune {
         ));
         // Made here, private and new: `/dev/shm` is shared by every account, and the pages of a
         // sealed library are images of it. A folder that already exists is not ours.
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            std::fs::DirBuilder::new().mode(0o700).create(&cache)?;
-        }
+        crate::private::create_dir(&cache)?;
         Ok(Commune {
             sealed: Some(Sealed {
                 folder: folder.to_path_buf(),

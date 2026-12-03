@@ -127,7 +127,9 @@ impl Server {
     }
 
     pub fn state(&self) -> AppState {
+        // Windows has no folder in memory for a sealed library's pages: `LEAF_SEALED_CACHE_ON_DISK`.
         AppState::new(Arc::clone(&self.db), keys())
+            .with_cache_on_disk(cfg!(windows))
             .with_library(vec![self.library()], true)
             .trusting_proxy(self.trust_proxy)
             .with_personal(self.dir.path().join("personal"))
@@ -206,12 +208,9 @@ pub fn json_body(value: serde_json::Value) -> Body {
 /// back a mode looser than the one already there — the mistake a literal `from_mode` risks
 /// the moment the starting mode is not the one somebody assumed.
 pub fn read_only(path: &std::path::Path) {
-    #[cfg(unix)]
-    {
-        let mut permissions = std::fs::metadata(path).unwrap().permissions();
-        permissions.set_readonly(true);
-        std::fs::set_permissions(path, permissions).unwrap();
-    }
+    let mut permissions = std::fs::metadata(path).unwrap().permissions();
+    permissions.set_readonly(true);
+    std::fs::set_permissions(path, permissions).unwrap();
 }
 
 /// The inverse of [`read_only`], and the only reason it exists: a directory closed by
@@ -233,6 +232,14 @@ pub fn writable(path: &std::path::Path) {
         let mut permissions = std::fs::metadata(path).unwrap().permissions();
         let mode = permissions.mode() | 0o700;
         permissions.set_mode(mode);
+        std::fs::set_permissions(path, permissions).unwrap();
+    }
+    // Windows has one read-only attribute and no classes to grant it to.
+    #[cfg(windows)]
+    {
+        let mut permissions = std::fs::metadata(path).unwrap().permissions();
+        #[allow(clippy::permissions_set_readonly_false)]
+        permissions.set_readonly(false);
         std::fs::set_permissions(path, permissions).unwrap();
     }
 }
@@ -322,5 +329,59 @@ impl Server {
             .read(|cx| cx.query_one("SELECT id FROM entry", [], |r| r.get::<_, String>(0)))
             .unwrap()
             .expect("an entry")
+    }
+}
+
+/// Whether `path` is the server's alone: `0700` for a folder and `0600` for a file on Unix; on
+/// Windows, the protected access list `private` sets — the system, the administrators and the
+/// owner, nothing inherited — read as SDDL, which no language of the system translates.
+pub fn private_to_owner(path: &std::path::Path) -> bool {
+    let folder = path.is_dir();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        mode == if folder { 0o700 } else { 0o600 }
+    }
+    #[cfg(windows)]
+    {
+        // The list, and the account this test runs as: the third entry names it by its SID.
+        // Through the environment: after `-Command`, an argument is more command, not `$args`.
+        let said = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "(Get-Acl -LiteralPath $env:LEAF_ACL_OF).Sddl; \
+                 [Security.Principal.WindowsIdentity]::GetCurrent().User.Value",
+            ])
+            .env("LEAF_ACL_OF", path)
+            // Inherited from a PowerShell 7 shell, the module path hides Windows PowerShell's
+            // own `Get-Acl`, which then says nothing at all.
+            .env_remove("PSModulePath")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&said.stdout).into_owned();
+        let mut lines = said.lines();
+        let (sddl, me) = (
+            lines.next().unwrap_or(""),
+            lines.next().unwrap_or("").trim(),
+        );
+        let dacl = sddl.trim().split("D:").nth(1).unwrap_or_default();
+        let flags = if folder { "OICI" } else { "" };
+        // The service's own account is the system, which SDDL writes as SY.
+        // And the built-in administrator, the account a CI runner is, as LA.
+        let me = if me == "S-1-5-18" {
+            "SY"
+        } else if me.starts_with("S-1-5-21-") && me.ends_with("-500") {
+            "LA"
+        } else {
+            me
+        };
+        let wanted = format!("P(A;{flags};FA;;;SY)(A;{flags};FA;;;BA)(A;{flags};FA;;;{me})");
+        if dacl != wanted {
+            // A list read in another order or with another account says which, rather than false.
+            eprintln!("{}: {sddl} — wanted {wanted}", path.display());
+        }
+        dacl == wanted
     }
 }

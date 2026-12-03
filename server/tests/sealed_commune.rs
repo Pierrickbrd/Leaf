@@ -78,7 +78,9 @@ impl Sealed {
     }
 
     pub fn state(&self) -> AppState {
+        // Windows has no folder in memory for a sealed library's pages: `LEAF_SEALED_CACHE_ON_DISK`.
         AppState::new(Arc::clone(&self.db), common::keys())
+            .with_cache_on_disk(cfg!(windows))
             .with_library(vec![self.root()], true)
             .with_import(self.inbox.root(), self.library.root(), None, 4 * 1024)
     }

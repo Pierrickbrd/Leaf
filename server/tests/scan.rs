@@ -78,13 +78,21 @@ impl Library {
     }
 
     fn folder(&self, path: &str) -> std::path::PathBuf {
-        let full = self.dir.path().join("library").join(path);
+        let full = self
+            .dir
+            .path()
+            .join("library")
+            .join(path.replace('/', std::path::MAIN_SEPARATOR_STR));
         std::fs::create_dir_all(&full).unwrap();
         full
     }
 
     fn write(&self, path: &str, body: &str) {
-        let full = self.dir.path().join("library").join(path);
+        let full = self
+            .dir
+            .path()
+            .join("library")
+            .join(path.replace('/', std::path::MAIN_SEPARATOR_STR));
         std::fs::create_dir_all(full.parent().unwrap()).unwrap();
         std::fs::write(full, body).unwrap();
     }
@@ -1911,16 +1919,18 @@ fn the_same_person_spelled_twice_is_credited_once() {
 
 /// The names a volume is credited with, as the index holds them, in the order they were met.
 fn credited(library: &Library, table: &str, file: &str) -> Vec<String> {
+    let sep = std::path::MAIN_SEPARATOR;
     library.all(&format!(
         "SELECT c.name FROM {table} c JOIN entry x ON x.id = c.entry_id
-         WHERE x.file LIKE '%/{file}' ORDER BY c.rowid"
+         WHERE x.file LIKE '%{sep}{file}' ORDER BY c.rowid"
     ))
 }
 
 fn inherited(library: &Library, column: &str, file: &str) -> i64 {
+    let sep = std::path::MAIN_SEPARATOR;
     library
         .one::<i64>(&format!(
-            "SELECT {column} FROM entry WHERE file LIKE '%/{file}'"
+            "SELECT {column} FROM entry WHERE file LIKE '%{sep}{file}'"
         ))
         .expect("the volume is indexed")
 }

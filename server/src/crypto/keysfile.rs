@@ -58,15 +58,9 @@ pub fn write(folder: &Path, envelopes: &[Envelope]) -> Result<()> {
     private_folder(folder)?;
     let temporary = folder.join(format!("{NAME}.{}.tmp", std::process::id()));
     let put = || -> Result<()> {
-        use std::os::unix::fs::OpenOptionsExt;
         // The password envelope is what an offline guess works on: readable by this account
         // only, whatever umask the service runs under.
-        let mut out = std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&temporary)?;
+        let mut out = crate::private::open(&temporary, crate::private::Mode::Replace)?;
         out.write_all(&serde_json::to_vec_pretty(&file)?)?;
         out.sync_all()?;
         std::fs::rename(&temporary, folder.join(NAME))?;
@@ -121,9 +115,5 @@ pub fn read(folder: &Path, library: &str) -> Result<Option<Vec<Envelope>>> {
 /// private to this account. A shared umask (the service runs under 0002) would otherwise let
 /// a group read what the envelopes are next to.
 pub(crate) fn private_folder(folder: &Path) -> std::io::Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(folder)
+    crate::private::create_dir_all(folder)
 }

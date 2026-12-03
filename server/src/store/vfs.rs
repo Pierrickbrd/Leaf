@@ -169,10 +169,17 @@ fn mount_root(path: &Path) -> Option<PathBuf> {
         .cloned()
 }
 
+/// Whether `path` is written under a mount point. On Windows a path rebuilt from its parts —
+/// `normalise`, `join` — begins `\\u{1}`, and was opened on the disk as a name it refuses.
+fn sentinel(path: &Path) -> bool {
+    let text = path.to_string_lossy();
+    text.starts_with("/\u{1}") || (cfg!(windows) && text.starts_with("\\\u{1}"))
+}
+
 /// The store a path is in, and the logical path inside it (`""` for the mount itself).
 fn resolve(path: &Path) -> Option<(Arc<Store>, String)> {
     // A path not starting with the sentinel is nearly every path: no lock is taken for it.
-    if !path.to_string_lossy().starts_with("/\u{1}") {
+    if !sentinel(path) {
         return None;
     }
     let mounts = mounts()
@@ -703,13 +710,44 @@ pub fn sync_folder(path: impl AsRef<Path>) -> io::Result<()> {
     Ok(())
 }
 
+/// Whether two paths that both exist are one file or folder: on a disk that ignores case —
+/// Windows' — `Bleach` and `BLEACH` are, and renaming one to the other changes only its case.
+/// A sealed library tells case apart, as Linux does.
+pub fn same_place(a: impl AsRef<Path>, b: impl AsRef<Path>) -> bool {
+    let (a, b) = (a.as_ref(), b.as_ref());
+    if a == b {
+        return true;
+    }
+    if resolve(a).is_some() || resolve(b).is_some() {
+        return false;
+    }
+    matches!((std::fs::canonicalize(a), std::fs::canonicalize(b)), (Ok(x), Ok(y)) if x == y)
+}
+
+/// The path made absolute against the working folder. A sealed library's path is left as it
+/// is: on Windows `/\u{1}sealed-…` has a root and no drive, and was given the current one,
+/// after which nothing recognised it as sealed and it was opened on the disk.
+pub fn absolute(path: impl AsRef<Path>) -> PathBuf {
+    let path = path.as_ref();
+    if sentinel(path) {
+        return path.to_path_buf();
+    }
+    std::path::absolute(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
 /// A file's bytes written down. A sealed file is sealed whole before it is listed: nothing to do.
 pub fn sync_file(path: impl AsRef<Path>) -> io::Result<()> {
     let path = path.as_ref();
     if resolve(path).is_some() {
         return Ok(());
     }
-    File::open(path)?.sync_data()
+    // Windows flushes only through a handle that may write (`FlushFileBuffers`): opened to
+    // read, every import commit was refused « Access is denied ».
+    #[cfg(windows)]
+    let file = std::fs::OpenOptions::new().write(true).open(path)?;
+    #[cfg(not(windows))]
+    let file = File::open(path)?;
+    file.sync_data()
 }
 
 /// The path with its links resolved. A sealed library holds no links: the path is its own.

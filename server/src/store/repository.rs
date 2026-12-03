@@ -1378,8 +1378,11 @@ fn to_entry(r: &Row<'_>) -> rusqlite::Result<EntryDto> {
         page_count: r.get("page_count")?,
         chapter_count: r.get("chapter_count")?,
         // The file name alone, never a path: the client has no use for where it sits on
-        // this machine, and it is not a thing to hand out.
-        file: file.rsplit('/').next().unwrap_or(&file).to_string(),
+        // this machine, and it is not a thing to hand out. Cut by the system's own separators:
+        // on Windows, cut at `/`, it was the whole path `C:\Users\…` that went out.
+        file: std::path::Path::new(&file)
+            .file_name()
+            .map_or_else(|| file.clone(), |n| n.to_string_lossy().into_owned()),
         download_name: {
             let universe: Option<String> = r.get("n_universe")?;
             let work: String = r.get("n_work")?;

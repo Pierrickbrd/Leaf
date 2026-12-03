@@ -139,24 +139,7 @@ pub(crate) fn digest_of(mut source: impl Read) -> io::Result<[u8; 32]> {
 
 /// Free bytes where `folder` is, or where its nearest parent that exists is.
 pub(crate) fn free_bytes(folder: &Path) -> Result<u64> {
-    use std::os::unix::ffi::OsStrExt;
-    let mut at = folder;
-    while !at.exists() {
-        at = at.parent().ok_or_else(|| anyhow!("no folder to measure"))?;
-    }
-    let path = std::ffi::CString::new(at.as_os_str().as_bytes())?;
-    let mut stat = std::mem::MaybeUninit::<libc::statvfs>::zeroed();
-    // SAFETY: `path` is a NUL-terminated string that outlives the call, and `stat` is a buffer of
-    // the size the call writes into.
-    let rc = unsafe { libc::statvfs(path.as_ptr(), stat.as_mut_ptr()) };
-    if rc != 0 {
-        return Err(io::Error::last_os_error()).context("measuring the free space");
-    }
-    // SAFETY: the call succeeded, so it filled the buffer.
-    let stat = unsafe { stat.assume_init() };
-    // `u64` on Linux, `u32` where `statvfs` counts blocks in fewer bits.
-    #[allow(clippy::useless_conversion)]
-    Ok(u64::from(stat.f_bavail).saturating_mul(u64::from(stat.f_frsize)))
+    crate::private::free_bytes(folder).context("measuring the free space")
 }
 
 /// Puts every file of `library` into the sealed store at `sealed`, and reads each back.

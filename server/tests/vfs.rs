@@ -131,6 +131,11 @@ fn a_file_arriving_in_chunks_is_not_a_file_until_it_is_whole_and_is_never_on_a_d
 
     // Nothing but sealed objects on the disk: no file holds a byte of it in the clear.
     for entry in walk(dir.path()) {
+        // The lock is held, and Windows lets nobody else read a locked file; it holds nothing.
+        if entry.file_name().is_some_and(|n| n == ".lock") {
+            assert_eq!(0, std::fs::metadata(&entry).unwrap().len());
+            continue;
+        }
         let bytes = std::fs::read(&entry).unwrap();
         assert!(!bytes.windows(9).any(|w| w == b"un volume"), "{entry:?}");
     }

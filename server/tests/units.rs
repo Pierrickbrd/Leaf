@@ -264,6 +264,10 @@ fn a_whole_file_is_written_beside_and_then_renamed_over() {
     assert_eq!(left, vec!["work.json".to_string()]);
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[test]
 fn a_write_that_cannot_start_leaves_nothing_behind() {
     // A folder nobody may write in: the temporary is never created, so there is nothing to
@@ -481,6 +485,10 @@ fn a_cache_already_under_its_ceiling_keeps_everything() {
     assert!(dir.path().join("a").is_file());
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[test]
 fn a_cache_that_cannot_be_read_is_said_and_left() {
     use leaf_server::api::cache_budget::enforce;
@@ -1064,6 +1072,8 @@ fn an_archive_that_cannot_be_opened_says_which_archive_and_which_member() {
     assert!(refused.contains("Tome 1.cbz"), "{refused}");
 }
 
+// Mode bits on a folder, which Windows does not have.
+#[cfg(unix)]
 #[test]
 fn a_cache_folder_that_cannot_be_walked_is_said_and_left_alone() {
     use leaf_server::api::cache_budget::enforce;

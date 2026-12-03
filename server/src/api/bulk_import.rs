@@ -660,12 +660,8 @@ fn readable_rewrites(files: &[ManifestFile]) -> Result<()> {
 /// is inside the archive, where an announcement cannot show it. The scan opens the archive:
 /// it files the book, and reports the archives there that declare nothing.
 fn coherent_declarations(sidecars: &[ManifestSidecar]) -> Result<()> {
-    let folder_of = |path: &str| -> String {
-        Path::new(path)
-            .parent()
-            .map(|p| p.to_string_lossy().into_owned())
-            .unwrap_or_default()
-    };
+    let folder_of =
+        |path: &str| -> String { Path::new(path).parent().map(slashed).unwrap_or_default() };
     let named = |folder: &str| -> String {
         if folder.is_empty() {
             "the root folder".to_string()
@@ -1436,7 +1432,7 @@ impl BulkImport {
                 return at;
             }
             match Path::new(&at).strip_prefix(&landed.under) {
-                Ok(rest) => rest.to_string_lossy().into_owned(),
+                Ok(rest) => slashed(rest),
                 Err(_) => at,
             }
         };
@@ -1646,7 +1642,7 @@ impl BulkImport {
                 .filter_map(|(s, at)| {
                     let folder = Path::new(at).parent().unwrap_or(Path::new(""));
                     let id = declared_identity(s)?;
-                    (!vfs::exists(base.join(folder))).then(|| (folder.to_string_lossy().into(), id))
+                    (!vfs::exists(base.join(folder))).then(|| (slashed(folder), id))
                 })
                 .collect()
         };
@@ -1689,7 +1685,7 @@ impl BulkImport {
                     .ok_or_else(|| absent(format!("unknown target: {}", target.id)))?;
                 let inside = normalise(&volume.file)
                     .strip_prefix(normalise(&base))
-                    .map(|p| p.to_string_lossy().into_owned())
+                    .map(slashed)
                     .map_err(|_| invalid("the volume is not under its root"))?;
                 under(&base, &inside)?;
                 laying.splice_into(request, &target.id, &volume, &inside)?;
@@ -1840,7 +1836,7 @@ impl BulkImport {
                 files[i] = answer
                     .lands
                     .as_ref()
-                    .map(|lands| inside.join(lands).to_string_lossy().into_owned());
+                    .map(|lands| slashed(&inside.join(lands)));
                 outcomes[i] = Some(answer.outcome);
                 volumes.push((i, answer));
             }
@@ -2241,7 +2237,7 @@ impl BulkImport {
             }
             // A work the library already holds elsewhere is a move, not a creation — saying
             // both would have the dialog announce the same folder twice, under two verbs.
-            if kind == "WORK" && known.contains_key(folder.to_string_lossy().as_ref()) {
+            if kind == "WORK" && known.contains_key(slashed(folder).as_str()) {
                 continue;
             }
             let named: Option<String> = serde_json::from_str::<serde_json::Value>(&sidecar.json)
@@ -2262,7 +2258,7 @@ impl BulkImport {
                         .unwrap_or_default()
                         .to_string()
                 }),
-                at: folder.to_string_lossy().to_string(),
+                at: slashed(folder),
             });
         }
         // Down the model, not across the disk. The walk meets sidecars in whatever order the
@@ -3287,7 +3283,9 @@ impl BulkImport {
             return Ok(None);
         };
         let wanted = vfs::canonicalize(file)?;
-        let suffix = format!("/{name}");
+        // The separator the index wrote: a `/` looked for in `C:\…\Tome 1.cbz` found no
+        // volume, and every replacement on Windows waited for a scan.
+        let suffix = format!("{}{name}", std::path::MAIN_SEPARATOR);
         let named: Vec<(String, i64, String)> = self.db.read(|cx| {
             cx.query(
                 "SELECT id, page_count, file FROM entry
@@ -3721,9 +3719,8 @@ fn already_home(
 /// and `Extras/./Bonus.cbz` and `Extras/Bonus.cbz` — one file on the disk — were two origins,
 /// so a second import spelling the path the other way did not find the file it converted.
 fn origin_key(root: &str, path: &str) -> String {
-    normalise(&Path::new(root).join(path))
-        .to_string_lossy()
-        .into_owned()
+    // Written like `origin_key_of`, whatever the system: the two are compared.
+    slashed(&normalise(&Path::new(root).join(path)))
 }
 
 /// The origin key of a file the library holds, from its path on the disk; `None` when it
@@ -3735,7 +3732,7 @@ pub fn origin_key_of(library: &Path, file: &Path) -> Option<String> {
     normalise(file)
         .strip_prefix(normalise(library))
         .ok()
-        .map(|relative| relative.to_string_lossy().into_owned())
+        .map(slashed)
 }
 
 /// What a rewrite was asked to do, as one digest: its `entry.json`, then the names it
@@ -4361,7 +4358,7 @@ fn absent_from(
                 entry_id: h.entry_id.clone(),
                 number: h.number,
                 title: h.title.clone(),
-                file: file.to_string_lossy().into_owned(),
+                file: slashed(&file),
                 size: h.size,
                 pages: h.pages,
                 chapters: h.chapters.clone(),
@@ -4525,7 +4522,7 @@ fn renamed(path: &str, renames: &[(PathBuf, PathBuf)]) -> Option<String> {
             Some((from.components().count(), to.join(rest)))
         })
         .max_by_key(|(depth, _)| *depth)
-        .map(|(_, to)| to.to_string_lossy().into_owned())
+        .map(|(_, to)| slashed(&to))
 }
 
 /// The series a drop without a target would create — a folder that declares a work, or one
@@ -4568,7 +4565,7 @@ fn new_series(base: &Path, root: &str, request: &ImportRequest) -> Vec<(String, 
                 .and_then(|(_, _, s)| text_of(s, "title"))
                 .or_else(|| folder.file_name().map(|n| n.to_string_lossy().into_owned()))
                 .unwrap_or_else(|| root.to_string());
-            (folder.to_string_lossy().into_owned(), title)
+            (slashed(&folder), title)
         })
         .collect()
 }
@@ -4807,6 +4804,17 @@ fn under(base: &Path, relative: &str) -> Result<PathBuf> {
     Ok(resolved)
 }
 
+/// A path under a root written the way a manifest writes one, `Extras/Bonus.cbz`: what it is
+/// compared with and answered as. Windows' own `Extras\Bonus.cbz` matched no announced
+/// file and no origin, and went out to the client in a form the contract does not have.
+pub(crate) fn slashed(relative: &Path) -> String {
+    relative
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
+}
+
 /// Resolves `.` and `..` textually, without touching the filesystem — the path may not
 /// exist yet, which is the whole point of checking it before writing.
 pub(crate) fn normalise(path: &Path) -> PathBuf {
@@ -4829,7 +4837,14 @@ fn plain_name(root: &str) -> Result<String> {
     // string rather than of a substring — `contains("..")` refused `Terres d'Arran..2`,
     // which is a name, while letting nothing more through than this does.
     let climbs = name.split('/').any(|part| part == ".." || part == ".");
-    if name.is_empty() || name.contains('/') || climbs {
+    // And one name to the system itself: on Windows `C:\Users\…` and `a\..\b` hold no `/`,
+    // and passed for a folder name until the path was asked what it is made of.
+    let mut parts = Path::new(&name).components();
+    let one = matches!(
+        (parts.next(), parts.next()),
+        (Some(std::path::Component::Normal(_)), None)
+    );
+    if name.is_empty() || name.contains('/') || climbs || !one {
         return Err(invalid(format!("invalid root: {root}")));
     }
     Ok(name)
@@ -4864,7 +4879,7 @@ fn walk_to(dir: &Path, base: &Path, left: usize) -> Vec<String> {
         if vfs::is_dir(&path) {
             out.extend(walk_to(&path, base, left - 1));
         } else if let Ok(relative) = path.strip_prefix(base) {
-            out.push(relative.to_string_lossy().to_string());
+            out.push(slashed(relative));
         }
     }
     out

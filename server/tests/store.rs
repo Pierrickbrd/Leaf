@@ -1524,7 +1524,10 @@ mod held {
         }
 
         fn at(&self, path: &str) -> PathBuf {
-            self.dir.path().join("library").join(path)
+            self.dir
+                .path()
+                .join("library")
+                .join(path.replace('/', std::path::MAIN_SEPARATOR_STR))
         }
 
         fn write(&self, path: &str, body: &str) {

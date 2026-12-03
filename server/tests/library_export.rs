@@ -3,6 +3,8 @@
 
 use std::sync::Arc;
 
+mod common;
+
 use leaf_server::cli::library::export_personal;
 use leaf_server::crypto::keys::{Argon, Envelope, Kind, MasterKey, RecoveryKey, Secret};
 use leaf_server::crypto::objects::Store;
@@ -135,15 +137,20 @@ fn an_unknown_profile_is_named_as_unknown_and_not_taken_for_a_bad_secret() {
 
 #[test]
 fn what_is_written_out_is_readable_by_its_owner_alone() {
-    use std::os::unix::fs::PermissionsExt;
     let m = made();
     export_personal(&m.db, &m.personal, "Marie", "un mot de passe long", &m.out).unwrap();
-    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
-    assert_eq!(mode(&m.out), 0o700);
-    assert_eq!(mode(&m.out.join("Serie")), 0o700);
-    assert_eq!(mode(&m.out.join("Serie/Tome 1.cbz")), 0o600);
+    for written in [
+        m.out.clone(),
+        m.out.join("Serie"),
+        m.out.join("Serie").join("Tome 1.cbz"),
+    ] {
+        assert!(common::private_to_owner(&written), "{}", written.display());
+    }
 }
 
+// A link is made by any account on Unix, and only by an administrator or in developer mode on
+// Windows, where the runner's account cannot.
+#[cfg(unix)]
 #[test]
 fn a_staging_folder_planted_at_the_predictable_name_is_refused_not_written_through() {
     let m = made();

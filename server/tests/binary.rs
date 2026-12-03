@@ -286,15 +286,25 @@ impl rustls::client::danger::ServerCertVerifier for AnyCertificate {
 
 #[test]
 fn an_address_that_cannot_be_bound_is_named_rather_than_panicked_over() {
+    // A port this test holds, not port 1: a privileged port is refused only to an ordinary
+    // account on Linux, and root, a container (`ip_unprivileged_port_start=0`) and Windows
+    // all bound it — the server then served, and the test waited on it for ever.
+    let held = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = held.local_addr().unwrap().port();
     let dir = a_library();
     let done = leaf(&dir)
         .arg("serve")
         .env("LEAF_HOST", "127.0.0.1")
-        .env("LEAF_PORT", "1")
+        .env("LEAF_PORT", port.to_string())
         .output()
         .unwrap();
-    assert!(!done.status.success());
-    assert!(String::from_utf8_lossy(&done.stderr).contains("binding 127.0.0.1:1"));
+    drop(held);
+    let said = String::from_utf8_lossy(&done.stderr);
+    assert!(!done.status.success(), "{said}");
+    assert!(
+        said.contains(&format!("binding 127.0.0.1:{port}")),
+        "{said}"
+    );
 }
 
 #[test]
@@ -379,6 +389,12 @@ fn a_sealed_library_serves_closed_makes_no_inbox_in_the_clear_and_stops_cleanly(
     let mut server = leaf(&dir)
         .arg("serve")
         .env("LEAF_SEALED", dir.path().join("sealed"))
+        // Windows has no memory-backed folder: a sealed library starts there only where the
+        // operator lets its rendered pages reach the disk, and this test is that operator.
+        .env(
+            "LEAF_SEALED_CACHE_ON_DISK",
+            if cfg!(windows) { "1" } else { "" },
+        )
         .env("LEAF_HOST", "127.0.0.1")
         .env("LEAF_PORT", port.to_string())
         .stdout(Stdio::null())
@@ -452,22 +468,32 @@ fn stop(server: &mut std::process::Child, ask: Ask) {
             },
         );
     }
+    // Windows has no signal to send another process: a graceful stop there is the service
+    // manager's, which the installer's own check in CI stops and starts. Here, the server is
+    // only ended, and what each test asserts before that is what it checks.
     #[cfg(not(unix))]
-    let _ = ask;
-    let deadline = Instant::now() + Duration::from_secs(30);
-    loop {
-        if let Some(status) = server.try_wait().unwrap() {
-            assert!(
-                status.success(),
-                "the server was killed rather than stopping when it was asked to: {status}"
-            );
-            return;
+    {
+        let _ = ask;
+        let _ = server.kill();
+        let _ = server.wait();
+    }
+    #[cfg(unix)]
+    {
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            if let Some(status) = server.try_wait().unwrap() {
+                assert!(
+                    status.success(),
+                    "the server was killed rather than stopping when it was asked to: {status}"
+                );
+                return;
+            }
+            if Instant::now() > deadline {
+                let _ = server.kill();
+                panic!("the server did not stop when it was asked to");
+            }
+            std::thread::sleep(Duration::from_millis(20));
         }
-        if Instant::now() > deadline {
-            let _ = server.kill();
-            panic!("the server did not stop when it was asked to");
-        }
-        std::thread::sleep(Duration::from_millis(20));
     }
 }
 
@@ -523,6 +549,8 @@ fn serve_scans_behind_itself_unless_it_is_told_not_to() {
 /// that the handlers are registered before the certificate work begins, and the log says that
 /// in two lines whose order is the whole property. `Stopping::armed` prints the first one
 /// itself, so the two cannot drift apart.
+// The two signals, and the line their handlers log: Unix's.
+#[cfg(unix)]
 #[test]
 fn a_tls_server_listens_for_a_stop_before_it_starts_generating() {
     let dir = a_library();
@@ -917,6 +945,8 @@ fn device_add_after_the_last_device_is_revoked_still_links_and_does_not_promise_
     assert!(!said.contains("la bibliothèque sera fermée"), "{said}");
 }
 
+// `script`, a pseudo-terminal: see `on_a_terminal`.
+#[cfg(unix)]
 #[test]
 fn device_enroll_refuses_to_print_a_key_on_a_terminal() {
     // `script` gives the command a pseudo-terminal for its output, which is what a person
@@ -1123,6 +1153,9 @@ fn profile_reset_code_with_two_different_entries_exits_non_zero_and_changes_noth
     );
 }
 
+// A pseudo-terminal and its echo flag. A console on Windows is another API, and a runner has
+// no console to hand a child.
+#[cfg(unix)]
 /// The command on the slave side of a pseudo-terminal, and the master to watch it from.
 ///
 /// The child is its own session leader with the slave as controlling terminal, which is what
@@ -1167,6 +1200,7 @@ fn on_a_terminal(dir: &tempfile::TempDir) -> (std::process::Child, std::fs::File
     (child, master)
 }
 
+#[cfg(unix)]
 fn echo_is_on(master: &std::fs::File) -> bool {
     use std::os::fd::AsRawFd;
     // SAFETY: tcgetattr into a zeroed struct on a live fd.
@@ -1177,6 +1211,7 @@ fn echo_is_on(master: &std::fs::File) -> bool {
     }
 }
 
+#[cfg(unix)]
 /// Waits for the command to have turned echo off, which is when it is reading.
 fn until_silent(master: &std::fs::File) {
     for _ in 0..500 {
@@ -1188,6 +1223,7 @@ fn until_silent(master: &std::fs::File) {
     panic!("the command never turned echo off");
 }
 
+#[cfg(unix)]
 #[test]
 fn profile_reset_code_turns_echo_off_while_reading_and_back_on_after() {
     use std::io::Write;
@@ -1200,6 +1236,7 @@ fn profile_reset_code_turns_echo_off_while_reading_and_back_on_after() {
     assert!(echo_is_on(&master), "echo is back after a normal entry");
 }
 
+#[cfg(unix)]
 #[test]
 fn profile_reset_code_puts_echo_back_when_interrupted_or_terminated() {
     for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {

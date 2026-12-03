@@ -44,6 +44,10 @@ webp = { version = "0.3", default-features = false }
 # reading width. Measured on a 1936×1400 page: 6.3 ms to encode against 18.4 for the one in
 # `image`, in Rust with SIMD, for the same size and fidelity.
 jpeg-encoder = { version = "0.7", features = ["simd"] }
+# A body that arrives in pieces: a volume of a sealed library is unsealed a chunk at a time and
+# sent as each one is ready. Already in the tree by way of axum; the tests use it for the other
+# direction, a route handed a body in pieces.
+futures-util = "=0.3.31"
 # The local time `device list` prints. It reads the machine's time zone itself, on Linux and
 # Windows alike, where `localtime_r` is one platform's call and deprecated on musl. The zone
 # database is bundled too, used only when the system has none: an Alpine without `tzdata`, or
@@ -133,10 +137,19 @@ mimalloc = { version = "0.1", default-features = false }
 # binary the signal a unit file would.
 libc = "0.2"
 
-# A body that arrives in pieces: a volume of a sealed library is unsealed a chunk at a time and
-# sent as each one is ready. Already in the tree by way of axum; the tests use it for the other
-# direction, a route handed a body in pieces.
-futures-util = "=0.3.31"
+[target.'cfg(windows)'.dependencies]
+# What `private` asks of Windows: a protected access list on a key file or a private folder,
+# the free space of a disk, and echo turned off for a code typed at the console.
+windows-sys = { version = "0.61", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+] }
+# `leaf-server service`, run by the service manager: registering the handler that hears a stop,
+# and saying running and stopped.
+windows-service = "0.8"
 
 [dev-dependencies]
 tempfile = "3"

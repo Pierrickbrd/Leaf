@@ -99,6 +99,11 @@ fn a_disk_holds_no_title_no_tree_and_none_of_the_content() {
         for word in clear {
             assert!(!name.contains(word), "a file is named {name}");
         }
+        // The lock is held, and Windows lets nobody else read a locked file; it holds nothing.
+        if name.ends_with(".lock") {
+            assert_eq!(0, std::fs::metadata(&file).unwrap().len());
+            continue;
+        }
         let bytes = std::fs::read(&file).unwrap();
         assert!(
             !bytes.windows(marker.len()).any(|w| w == marker),

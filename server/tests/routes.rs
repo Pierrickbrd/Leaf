@@ -9,9 +9,7 @@ use axum::body::Body;
 use axum::http::StatusCode;
 
 mod common;
-use common::{
-    a_named_edition, a_volume, archive_bytes, request, writable, Server, IMPORTER, READ_ONLY,
-};
+use common::{a_named_edition, a_volume, archive_bytes, request, Server, IMPORTER, READ_ONLY};
 
 async fn get(server: &Server, uri: &str) -> (StatusCode, serde_json::Value) {
     server
@@ -281,7 +279,12 @@ async fn a_downloaded_file_keeps_its_name_across_a_header_that_cannot_hold_it() 
     // has been made a file name: its letters, in a header that holds only ASCII.
     let folder = server.library().join("進撃の巨人");
     std::fs::create_dir_all(&folder).unwrap();
-    let file = folder.join("Tome 1 — L'\"Été\".cbz");
+    // Windows refuses a `"` in a file name; the rest of what a header cannot hold is still there.
+    let file = folder.join(if cfg!(windows) {
+        "Tome 1 — L'Été.cbz"
+    } else {
+        "Tome 1 — L'\"Été\".cbz"
+    });
     std::fs::write(&file, archive_bytes(None)).unwrap();
     server.scan();
     let entry = server.entry();
@@ -1516,6 +1519,8 @@ async fn a_chunk_bigger_than_what_is_left_of_the_ceiling_is_refused() {
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
 
+// Mode bits: Windows has no way for a file's owner to lock itself out of it that a test can set.
+#[cfg(unix)]
 #[tokio::test]
 async fn an_index_that_cannot_be_read_answers_internal_error_and_says_no_more() {
     // An error message can carry a path, a query, a piece of the schema. What crosses the
@@ -1538,7 +1543,7 @@ async fn an_index_that_cannot_be_read_answers_internal_error_and_says_no_more() 
                     .unwrap(),
             )
             .await;
-        writable(&index);
+        common::writable(&index);
 
         if status == StatusCode::INTERNAL_SERVER_ERROR {
             assert_eq!(body["error"], "internal error");

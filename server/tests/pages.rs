@@ -1418,6 +1418,10 @@ fn nothing_is_read_ahead_when_no_queue_was_ever_started() {
     assert_eq!(pages.pending(), 0);
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[test]
 fn a_cache_that_cannot_be_made_is_said_and_the_pages_still_serve() {
     // The cache is an optimisation. A server that cannot write one still answers, it just
@@ -1474,6 +1478,10 @@ fn a_page_the_index_thinks_is_wider_than_it_is_comes_back_untouched() {
     });
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[test]
 fn a_cover_file_that_cannot_be_read_is_nothing_rather_than_an_error() {
     // It is there and shut. A tile that does not draw, not a shelf that fails.

@@ -81,11 +81,13 @@ pub fn reset_code(db: Arc<Db>, mut read: impl FnMut(&str) -> io::Result<String>)
     }
 }
 
+#[cfg(unix)]
 /// The terminal attributes to put back, readable from a signal handler, which can touch
 /// nothing but statics. Written before the handlers are installed and read only by them: one
 /// read at a time, in a process that is a single command.
 static mut SAVED_TERMIOS: std::mem::MaybeUninit<libc::termios> = std::mem::MaybeUninit::uninit();
 
+#[cfg(unix)]
 /// Restores the terminal and dies of the signal it was sent.
 ///
 /// The incident this answers: Ctrl-C or `kill` during the prompt ends the process before any
@@ -104,8 +106,10 @@ extern "C" fn restore_and_die(signal: libc::c_int) {
     }
 }
 
+#[cfg(unix)]
 const SIGNALS: [libc::c_int; 3] = [libc::SIGINT, libc::SIGTERM, libc::SIGHUP];
 
+#[cfg(unix)]
 /// Puts the terminal's echo back on every way out of the read: normally and on an error by
 /// `Drop`, on Ctrl-C, SIGTERM and SIGHUP by [`restore_and_die`], which `Drop` cannot do
 /// because a process killed by a signal runs no destructor. Only SIGKILL leaves the echo off,
@@ -115,6 +119,7 @@ struct Echo {
     previous: Vec<(libc::c_int, libc::sigaction)>,
 }
 
+#[cfg(unix)]
 impl Echo {
     /// Turns echo off on stdin, or `None` when stdin is not a terminal (a pipe, a test) and
     /// there is nothing to turn off.
@@ -153,6 +158,7 @@ impl Echo {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Echo {
     fn drop(&mut self) {
         // SAFETY: restores the attributes and the handlers read in `off`. Not TCSAFLUSH:
@@ -162,6 +168,73 @@ impl Drop for Echo {
             for (signal, old) in &self.previous {
                 libc::sigaction(*signal, old, std::ptr::null_mut());
             }
+        }
+    }
+}
+
+/// Echo turned off on the console's input, and put back on every way out of the read: by
+/// `Drop`, and on Ctrl+C or the console closing by a handler, which Windows runs on a thread of
+/// its own before ending the process — the same incident as on Linux, a console left typing
+/// blind. The handler answers "not handled", so the process still ends as it would have.
+#[cfg(windows)]
+struct Echo {
+    input: windows_sys::Win32::Foundation::HANDLE,
+    saved: u32,
+}
+
+/// The console and its mode, for the handler, which can be handed nothing else.
+#[cfg(windows)]
+static SAVED_CONSOLE: std::sync::Mutex<Option<(usize, u32)>> = std::sync::Mutex::new(None);
+
+#[cfg(windows)]
+unsafe extern "system" fn restore_on_ctrl(_: u32) -> windows_sys::core::BOOL {
+    if let Ok(saved) = SAVED_CONSOLE.lock() {
+        if let Some((input, mode)) = *saved {
+            // SAFETY: the handle and the mode read in `off`, for as long as the guard lives.
+            unsafe { windows_sys::Win32::System::Console::SetConsoleMode(input as _, mode) };
+        }
+    }
+    0
+}
+
+#[cfg(windows)]
+impl Echo {
+    /// Turns echo off on the console's input, or `None` when the input is not a console (a
+    /// pipe, a test) and there is nothing to turn off.
+    fn off() -> Option<Echo> {
+        use windows_sys::Win32::System::Console::{
+            GetConsoleMode, GetStdHandle, SetConsoleCtrlHandler, SetConsoleMode, ENABLE_ECHO_INPUT,
+            STD_INPUT_HANDLE,
+        };
+        // SAFETY: plain calls on the process's own input handle and a mode it fills in.
+        unsafe {
+            let input = GetStdHandle(STD_INPUT_HANDLE);
+            let mut saved = 0u32;
+            if input.is_null() || GetConsoleMode(input, &mut saved) == 0 {
+                return None;
+            }
+            *SAVED_CONSOLE.lock().ok()? = Some((input as usize, saved));
+            SetConsoleCtrlHandler(Some(restore_on_ctrl), 1);
+            let guard = Echo { input, saved };
+            if SetConsoleMode(input, saved & !ENABLE_ECHO_INPUT) == 0 {
+                return None; // dropped: handler taken off
+            }
+            Some(guard)
+        }
+    }
+}
+
+#[cfg(windows)]
+impl Drop for Echo {
+    fn drop(&mut self) {
+        use windows_sys::Win32::System::Console::{SetConsoleCtrlHandler, SetConsoleMode};
+        // SAFETY: restores the mode read in `off`, then takes the handler off.
+        unsafe {
+            SetConsoleMode(self.input, self.saved);
+            SetConsoleCtrlHandler(Some(restore_on_ctrl), 0);
+        }
+        if let Ok(mut saved) = SAVED_CONSOLE.lock() {
+            *saved = None;
         }
     }
 }

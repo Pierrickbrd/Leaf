@@ -156,13 +156,7 @@ fn header_salt(file: &mut File) -> Result<String> {
 
 /// The exclusive lock on `<root>/.lock`, waiting up to `patience` for whoever holds it.
 fn lock_folder(root: &Path, patience: Duration) -> Result<File> {
-    use std::os::unix::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new()
-        .create(true)
-        .truncate(false)
-        .write(true)
-        .mode(0o600)
-        .open(root.join(LOCK))
+    let file = crate::private::open(&root.join(LOCK), crate::private::Mode::Keep)
         .context("opening the lock of the library")?;
     let until = Instant::now() + patience;
     loop {

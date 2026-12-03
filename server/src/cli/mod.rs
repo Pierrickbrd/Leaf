@@ -36,7 +36,33 @@ pub fn open_store(
 }
 
 /// Where install.sh writes the service's settings.
-pub const ENV_FILE: &str = "/etc/leaf/server.env";
+#[cfg(unix)]
+pub fn env_file() -> std::path::PathBuf {
+    "/etc/leaf/server.env".into()
+}
+
+/// Where the installer writes the service's settings: `%ProgramData%\Leaf\server.env`.
+#[cfg(windows)]
+pub fn env_file() -> std::path::PathBuf {
+    program_data().join("server.env")
+}
+
+/// `%ProgramData%\Leaf`, the Windows service's folder: its settings, and its index unless they
+/// name another place.
+#[cfg(windows)]
+pub fn program_data() -> std::path::PathBuf {
+    std::env::var_os("ProgramData")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| r"C:\ProgramData".into())
+        .join("Leaf")
+}
+
+/// What to do when the settings cannot be read: they are the service's, readable by an
+/// administrator.
+#[cfg(unix)]
+const AS_ADMINISTRATOR: &str = "lancez la commande avec sudo";
+#[cfg(windows)]
+const AS_ADMINISTRATOR: &str = "lancez la commande depuis un terminal administrateur";
 
 /// The unit's `StateDirectory`, where install.sh puts the index.
 pub const STATE_DIRECTORY: &str = "/var/lib/leaf";
@@ -48,7 +74,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// Reads `$LEAF_ENV_FILE`, or [`ENV_FILE`], if it is there.
+    /// Reads `$LEAF_ENV_FILE`, or [`env_file`], if it is there.
     ///
     /// Absent is fine — a server installed by hand is configured by its environment alone.
     /// Present and unreadable is not: it means the command was typed without sudo, and going
@@ -56,17 +82,13 @@ impl Settings {
     pub fn read() -> Result<Settings> {
         let path = std::env::var_os("LEAF_ENV_FILE")
             .map(std::path::PathBuf::from)
-            .unwrap_or_else(|| ENV_FILE.into());
+            .unwrap_or_else(env_file);
         let file = match std::fs::read_to_string(&path) {
             Ok(text) => env_file::read_env_file(&text),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
             Err(e) => {
-                return Err(e).with_context(|| {
-                    format!(
-                        "lecture de {} — lancez la commande avec sudo",
-                        path.display()
-                    )
-                })
+                return Err(e)
+                    .with_context(|| format!("lecture de {} — {AS_ADMINISTRATOR}", path.display()))
             }
         };
         Ok(Settings { file })

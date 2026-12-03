@@ -33,6 +33,12 @@ fn main() -> Result<ExitCode> {
     // this, or a typo in how it was asked to, must not start anything on its way to an
     // answer.
     let arguments: Vec<String> = std::env::args().skip(1).collect();
+    // Before anything else: the service manager starts the process with this argument and
+    // waits for it to say it is running, and gives up on it after thirty seconds.
+    #[cfg(windows)]
+    if arguments.as_slice() == ["service"] {
+        return service::run();
+    }
     if arguments.as_slice() == ["--version"] {
         println!("leaf-server {}", env!("LEAF_VERSION"));
         return Ok(ExitCode::SUCCESS);
@@ -117,6 +123,9 @@ fn main() -> Result<ExitCode> {
             EnvFilter::try_from_env("LEAF_LOG").unwrap_or_else(|_| EnvFilter::new("info")),
         )
         .with_target(false)
+        // Colours for a person at a terminal; a journal or `docker logs` kept the escape
+        // codes as text around every level.
+        .with_ansi(std::io::IsTerminal::is_terminal(&std::io::stdout()))
         .init();
 
     tokio::runtime::Builder::new_multi_thread()
@@ -374,7 +383,10 @@ impl Stopping {
             armed
         }
         #[cfg(not(unix))]
-        Stopping {}
+        {
+            tracing::info!("Stopping on Ctrl+C or when the service is stopped");
+            Stopping {}
+        }
     }
 
     async fn wait(self) {
@@ -395,10 +407,200 @@ impl Stopping {
                 _ = heard(self.terminated) => {}
             }
         }
-        #[cfg(not(unix))]
+        #[cfg(windows)]
         {
-            let _ = tokio::signal::ctrl_c().await;
+            tokio::select! {
+                _ = tokio::signal::ctrl_c() => {}
+                _ = service::STOP.notified() => {}
+            }
         }
         tracing::info!("Shutting down");
+    }
+}
+
+/// `leaf-server service`: the server run by Windows' service manager, which is what the
+/// installer registers. What systemd does for the unit on Linux is done here by hand: the
+/// settings file is read into the environment, the working folder is the service's own
+/// (`%ProgramData%\Leaf`, where `library` and the index land when the settings name no other
+/// place, rather than `System32`), and the log goes to a file, there being no terminal.
+#[cfg(windows)]
+mod service {
+    use std::ffi::OsString;
+    use std::process::ExitCode;
+    use std::time::Duration;
+
+    use anyhow::{Context, Result};
+    use tracing_subscriber::EnvFilter;
+    use windows_service::service::{
+        ServiceControl, ServiceControlAccept, ServiceExitCode, ServiceState, ServiceStatus,
+        ServiceType,
+    };
+    use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
+    use windows_service::{define_windows_service, service_dispatcher};
+
+    use leaf_server::boot::{Invocation, Outcome};
+
+    /// The name the installer registers the service under.
+    const NAME: &str = "Leaf";
+
+    /// Told when the service manager asks the server to stop; [`super::Stopping`] waits on it.
+    /// `notify_one` keeps the permit when nobody waits yet, so a stop asked during the start
+    /// is not lost.
+    pub static STOP: tokio::sync::Notify = tokio::sync::Notify::const_new();
+
+    /// A log past this is moved aside at the next start, so that a server left running for
+    /// years does not fill the disk with it; the one before is kept, the one before that is
+    /// not.
+    const LOG_CEILING: u64 = 10 * 1024 * 1024;
+
+    define_windows_service!(ffi_service_main, service_main);
+
+    /// Why the service refused to start, for `service_main` to report: the dispatcher must
+    /// be running before the service manager can be told anything.
+    static REFUSED: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
+
+    /// The exit code `sc query Leaf` shows when `%ProgramData%\Leaf` or its settings could
+    /// have been written by somebody other than the system or an administrator.
+    const UNTRUSTED: u32 = 2;
+
+    /// The exit code when the server stopped on an error, which `logs\server.log` names.
+    const FAILED: u32 = 1;
+
+    pub fn run() -> Result<ExitCode> {
+        if let Err(refusal) = prepare() {
+            // Not logged to the folder: it is the thing not trusted. Said in the status.
+            let _ = REFUSED.set(UNTRUSTED);
+            eprintln!("{refusal:#}");
+        }
+        service_dispatcher::start(NAME, ffi_service_main)
+            .context("this command is the service's: Windows starts it, a terminal cannot")?;
+        Ok(ExitCode::SUCCESS)
+    }
+
+    /// The folder and the settings, checked before either is used. `%ProgramData%` lets any
+    /// local user make a folder in it: one made before the installer ran, with a settings
+    /// file in it, would be read by a service that runs as the system — a library path, a
+    /// listening address, a place to write, all chosen by that user.
+    fn prepare() -> Result<()> {
+        use leaf_server::private::{read_trusted, trusted_folder, Trusted};
+        let folder = leaf_server::cli::program_data();
+        if folder.exists()
+            && !trusted_folder(&folder)
+                .with_context(|| format!("reading who may write {}", folder.display()))?
+        {
+            anyhow::bail!(
+                "{} can be written by others than the system and the administrators, or is a \
+                 link: not used",
+                folder.display()
+            );
+        }
+        leaf_server::private::create_dir_all(&folder.join("logs"))
+            .with_context(|| format!("creating {}", folder.display()))?;
+        std::env::set_current_dir(&folder)
+            .with_context(|| format!("entering {}", folder.display()))?;
+        let settings = leaf_server::cli::env_file();
+        // Checked and read through one handle: a name resolved twice can point elsewhere the
+        // second time.
+        let text = match read_trusted(&settings)
+            .with_context(|| format!("reading {}", settings.display()))?
+        {
+            Trusted::Missing => return Ok(()),
+            Trusted::Refused => anyhow::bail!(
+                "{} was not written by the system or an administrator: not read",
+                settings.display()
+            ),
+            Trusted::Read(text) => text,
+        };
+        // While this is still the only thread. The process environment wins over the file, as
+        // it does for the commands (`cli::Settings`).
+        for (name, value) in leaf_server::cli::env_file::read_env_file(&text) {
+            if std::env::var_os(&name).is_none() {
+                std::env::set_var(name, value);
+            }
+        }
+        Ok(())
+    }
+
+    fn service_main(_: Vec<OsString>) {
+        // Nowhere to say it but the service's own status, which `serve_as_service` sets.
+        let _ = serve_as_service();
+    }
+
+    fn serve_as_service() -> Result<()> {
+        let status = service_control_handler::register(NAME, |control| match control {
+            ServiceControl::Stop | ServiceControl::Shutdown => {
+                STOP.notify_one();
+                ServiceControlHandlerResult::NoError
+            }
+            ServiceControl::Interrogate => ServiceControlHandlerResult::NoError,
+            _ => ServiceControlHandlerResult::NotImplemented,
+        })?;
+        let report = |state, accepted, code| {
+            status.set_service_status(ServiceStatus {
+                service_type: ServiceType::OWN_PROCESS,
+                current_state: state,
+                controls_accepted: accepted,
+                exit_code: code,
+                checkpoint: 0,
+                wait_hint: Duration::from_secs(30),
+                process_id: None,
+            })
+        };
+        if let Some(code) = REFUSED.get() {
+            report(
+                ServiceState::Stopped,
+                ServiceControlAccept::empty(),
+                ServiceExitCode::ServiceSpecific(*code),
+            )?;
+            return Ok(());
+        }
+        report(
+            ServiceState::Running,
+            ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
+            ServiceExitCode::Win32(0),
+        )?;
+
+        let served = log_to_file().and_then(|()| {
+            let Outcome::Run(asked) = Invocation::of(vec!["serve".to_string()])? else {
+                anyhow::bail!("`serve` was read as something else");
+            };
+            tokio::runtime::Builder::new_multi_thread()
+                .enable_all()
+                .build()
+                .context("starting the runtime")?
+                .block_on(super::serve(asked))
+        });
+        if let Err(e) = &served {
+            tracing::error!("{e:#}");
+        }
+        report(
+            ServiceState::Stopped,
+            ServiceControlAccept::empty(),
+            if served.is_err() {
+                ServiceExitCode::ServiceSpecific(FAILED)
+            } else {
+                ServiceExitCode::Win32(0)
+            },
+        )?;
+        Ok(())
+    }
+
+    fn log_to_file() -> Result<()> {
+        let folder = std::path::Path::new("logs");
+        let path = folder.join("server.log");
+        if std::fs::metadata(&path).is_ok_and(|m| m.len() > LOG_CEILING) {
+            let _ = std::fs::rename(&path, folder.join("server.log.old"));
+        }
+        let file = leaf_server::private::open(&path, leaf_server::private::Mode::Append)
+            .with_context(|| format!("opening {}", path.display()))?;
+        tracing_subscriber::fmt()
+            .with_env_filter(
+                EnvFilter::try_from_env("LEAF_LOG").unwrap_or_else(|_| EnvFilter::new("info")),
+            )
+            .with_target(false)
+            .with_ansi(false)
+            .with_writer(std::sync::Mutex::new(file))
+            .init();
+        Ok(())
     }
 }

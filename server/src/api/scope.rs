@@ -300,14 +300,8 @@ impl Runtimes {
         ));
         // The rendered pages of a personal library are images of it in the clear: the folder is
         // made here, private to this process's user, and a name that already exists is not ours.
-        {
-            use std::os::unix::fs::DirBuilderExt;
-            std::fs::DirBuilder::new()
-                .recursive(true)
-                .mode(0o700)
-                .create(&parent)?;
-            std::fs::DirBuilder::new().mode(0o700).create(&cache)?;
-        }
+        crate::private::create_dir_all(&parent)?;
+        crate::private::create_dir(&cache)?;
         // A modest budget: this is memory.
         let pages = Pages::new(Arc::clone(&db), cache.clone(), 85, 256 * 1024 * 1024);
         pages.prepare();

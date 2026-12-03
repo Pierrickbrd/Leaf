@@ -50,6 +50,8 @@ impl Home {
             "LEAF_LIBRARY" => Some(root.join("library").display().to_string()),
             "LEAF_DB" => Some(root.join("data/leaf.sqlite").display().to_string()),
             "LEAF_SEALED" => Some(root.join("sealed").display().to_string()),
+            // Windows has no folder in memory for the pages: the operator says the disk will do.
+            "LEAF_SEALED_CACHE_ON_DISK" if cfg!(windows) => Some("1".into()),
             _ => None,
         });
         std::fs::create_dir_all(config.library.join("Bleach")).unwrap();
@@ -90,6 +92,7 @@ impl Home {
             64 * 1024 * 1024,
         );
         let state = AppState::with_pages(Arc::clone(&db), common::keys(), pages)
+            .with_cache_on_disk(self.config.sealed_cache_on_disk)
             .with_library(vec![self.config.library.clone()], true)
             .with_personal(self.config.personal.clone())
             .with_import(

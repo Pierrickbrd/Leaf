@@ -2468,6 +2468,8 @@ fn a_commit_cut_after_the_set_aside_finishes_on_the_next() {
 }
 
 /// The file to install cannot even be prepared beside the old one: its folder is closed.
+// Mode bits on a folder, which Windows does not have.
+#[cfg(unix)]
 #[test]
 fn a_commit_that_cannot_prepare_its_file_leaves_the_old_volume_whole() {
     use std::os::unix::fs::PermissionsExt;
@@ -2604,7 +2606,10 @@ fn nothing_is_set_aside_or_recorded_for_an_identical_file() {
 #[test]
 fn the_rescan_after_a_series_reimport_is_aimed_at_its_work() {
     let (library, _) = Library::terres_d_arran();
-    let elfes = library.id("SELECT id FROM edition WHERE path LIKE '%/Elfes'");
+    let elfes = library.id(&format!(
+        "SELECT id FROM edition WHERE path LIKE '%{}Elfes'",
+        std::path::MAIN_SEPARATOR
+    ));
     let bulk = library.bulk();
     let one = volume_bytes(1, 3, None);
     let opened = library
@@ -2638,6 +2643,7 @@ fn the_rescan_after_a_series_reimport_is_aimed_at_its_work() {
 }
 
 /// Whether this test runs as root, which no folder permission stops.
+#[cfg(unix)]
 fn as_root() -> bool {
     // SAFETY: geteuid has no preconditions and cannot fail.
     unsafe { libc::geteuid() == 0 }
@@ -2862,6 +2868,8 @@ fn a_commit_cut_after_the_rename_and_abandoned_is_still_recorded() {
 /// The library reached through a link: the index holds its files under the path it was
 /// scanned by, and a comparison of text found no entry — the old file set aside, nothing
 /// recorded, nobody's place settled.
+// A link: see `a_staging_folder_planted_at_the_predictable_name_is_refused_not_written_through`.
+#[cfg(unix)]
 #[test]
 fn a_volume_reached_through_a_linked_library_is_recorded() {
     let (library, _) = a_long_fourth();
@@ -3359,7 +3367,9 @@ impl Library {
     fn work_at(&self, folder: &str) -> String {
         self.id(&format!(
             "SELECT id FROM work WHERE path = '{}'",
-            self.root().join(folder).display()
+            self.root()
+                .join(folder.replace('/', std::path::MAIN_SEPARATOR_STR))
+                .display()
         ))
     }
 }
@@ -3571,6 +3581,10 @@ fn a_series_matched_by_identity_is_never_matched_by_title_instead() {
 
 /// « blue period » beside « Blue Period » is two folders on the disk and, almost always, one
 /// series typed twice. Said before a byte moves, because afterwards it is two series.
+#[cfg_attr(
+    windows,
+    ignore = "on a disk that ignores case, a name differing only in case is the same folder"
+)]
 #[test]
 fn a_new_series_named_like_one_the_library_holds_is_said_to_resemble_it() {
     let (library, series) = Library::blue_period();
@@ -3659,6 +3673,10 @@ fn an_edition_dropped_under_another_folder_name_is_found_by_the_name_it_declares
 
 /// A series the library hides from a child is not one a child's drop resembles: named back,
 /// it would tell the child what the library does not show it.
+#[cfg_attr(
+    windows,
+    ignore = "on a disk that ignores case, a name differing only in case is the same folder"
+)]
 #[test]
 fn a_new_series_never_resembles_one_hidden_from_who_drops_it() {
     let library = Library::new();

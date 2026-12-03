@@ -12,6 +12,7 @@ pub mod config;
 pub mod crypto;
 pub mod metadata;
 pub mod net;
+pub mod private;
 pub mod scan;
 pub mod serving;
 pub mod store;

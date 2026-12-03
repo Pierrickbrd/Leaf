@@ -157,12 +157,12 @@ pub fn export_personal(
 /// A folder only its owner can enter. `single` refuses one that exists; otherwise the missing
 /// parents are made too, each private.
 fn private_dir(path: &Path, single: bool) -> Result<()> {
-    use std::os::unix::fs::DirBuilderExt;
-    let mut builder = std::fs::DirBuilder::new();
-    builder.mode(0o700).recursive(!single);
-    builder
-        .create(path)
-        .with_context(|| format!("création de {}", path.display()))
+    if single {
+        crate::private::create_dir(path)
+    } else {
+        crate::private::create_dir_all(path)
+    }
+    .with_context(|| format!("création de {}", path.display()))
 }
 
 fn partial_name(dest: &Path) -> PathBuf {
@@ -200,16 +200,9 @@ fn write_all(store: &Store, folder: &Path) -> Result<Exported> {
         let mut opened = store
             .open_read(&logical)
             .with_context(|| format!("lecture de {logical}"))?;
-        // `create_new` and no following of a final link; readable by the owner alone.
-        let mut out = {
-            use std::os::unix::fs::OpenOptionsExt;
-            std::fs::OpenOptions::new()
-                .write(true)
-                .create_new(true)
-                .mode(0o600)
-                .custom_flags(libc::O_NOFOLLOW)
-                .open(&target)?
-        };
+        // `create_new`, which a final link already there fails like any other name, and
+        // readable by the owner alone.
+        let mut out = crate::private::open(&target, crate::private::Mode::New)?;
         let mut digest = Sha256::new();
         let mut buffer = vec![0u8; 64 * 1024];
         let mut size = 0u64;

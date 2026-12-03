@@ -1193,16 +1193,10 @@ pub fn modified_at(meta: &std::fs::Metadata) -> i64 {
 pub fn token() -> String {
     // Not a secret, but it must not collide: two uploads landing in the same folder would
     // file each other's bytes.
+    // The system's source, whatever the system: `/dev/urandom` is not a path on Windows.
     let mut bytes = [0u8; 8];
-    getrandom(&mut bytes);
+    getrandom::fill(&mut bytes).expect("the system random source");
     bytes.iter().map(|b| format!("{b:02x}")).collect()
-}
-
-fn getrandom(buffer: &mut [u8]) {
-    use std::io::Read;
-    std::fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(buffer))
-        .expect("the system random source");
 }
 
 fn short(value: f64) -> String {

@@ -39,7 +39,10 @@ impl Library {
     }
 
     fn path(&self, relative: &str) -> PathBuf {
-        self.dir.path().join("library").join(relative)
+        self.dir
+            .path()
+            .join("library")
+            .join(relative.replace('/', std::path::MAIN_SEPARATOR_STR))
     }
 
     fn volume(&self, relative: &str, number: u32) {
@@ -281,6 +284,10 @@ fn a_folder_that_already_says_its_identity_needs_no_rewrite() {
     assert!(plan.rewrites.is_empty());
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[test]
 fn a_folder_whose_identity_cannot_be_written_refuses_the_plan() {
     let library = Library::new();
@@ -299,6 +306,10 @@ fn a_folder_whose_identity_cannot_be_written_refuses_the_plan() {
     );
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[test]
 fn a_read_only_library_refuses_a_rename() {
     let library = Library::new();

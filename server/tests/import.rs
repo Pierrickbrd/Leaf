@@ -1471,7 +1471,11 @@ fn a_retouched_volume_is_still_that_volume_however_its_title_reads_now() {
         filed.replacement,
         "a file was written over, whichever way that was decided"
     );
-    assert!(filed.path.ends_with("Bleach/Tome 1.cbz"), "{}", filed.path);
+    assert!(
+        Path::new(&filed.path).ends_with("Bleach/Tome 1.cbz"),
+        "{}",
+        filed.path
+    );
     world.scan();
     assert_eq!(
         Some("L'agonie du soleil".to_string()),
@@ -2153,6 +2157,8 @@ fn a_tree_deeper_than_the_sweep_follows_stops_rather_than_walking_for_ever() {
     );
 }
 
+// Mode bits on a folder, which Windows does not have.
+#[cfg(unix)]
 #[test]
 fn a_target_that_cannot_be_read_sweeps_to_nothing_rather_than_failing() {
     use leaf_server::api::bulk_import::{ImportRequest, Scope};
@@ -3011,6 +3017,10 @@ fn a_failure_between_the_rewrite_and_the_move_leaves_the_inbox_copy_as_it_was_an
 
 /// A disk that refuses the rewrite says nothing about the file. Called corrupt, the copy
 /// would be dropped and sent again, and refused again, for a fault that was never in it.
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[test]
 fn a_disk_that_refuses_the_rewrite_is_an_error_and_not_a_corrupt_archive() {
     let world = World::new();
@@ -3939,11 +3949,14 @@ fn imported_files(request: &ImportRequest) -> Vec<String> {
             if path.is_dir() {
                 stack.push(path);
             } else if path.extension().is_some_and(|e| e == "cbz") {
+                // As a manifest writes it, whatever the system's separator.
+                let relative = path.strip_prefix(&library).unwrap();
                 out.push(
-                    path.strip_prefix(&library)
-                        .unwrap()
-                        .to_string_lossy()
-                        .into_owned(),
+                    relative
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy())
+                        .collect::<Vec<_>>()
+                        .join("/"),
                 );
             }
         }

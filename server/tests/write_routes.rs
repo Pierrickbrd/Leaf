@@ -243,6 +243,10 @@ async fn erasing_the_last_series_of_a_universe_takes_the_universe_off_the_list()
 /// The disk first and the row second. A file that will not go keeps its row, because the
 /// other order leaves a library claiming to have lost something it still holds — and a
 /// rescan would put it back, which is a deletion that undoes itself.
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[tokio::test]
 async fn a_file_that_will_not_go_keeps_its_row_and_is_named() {
     let server = Server::new();
@@ -1987,9 +1991,7 @@ async fn moving_a_work_into_a_universe_moves_the_folder_and_keeps_the_reading_po
     assert_eq!(StatusCode::OK, status, "{body}");
     assert_eq!(true, body["moved"]);
     assert!(
-        body["path"]
-            .as_str()
-            .unwrap_or_default()
+        std::path::Path::new(body["path"].as_str().unwrap_or_default())
             .ends_with("Terres d’Arran/Bleach"),
         "{body}"
     );
@@ -3473,6 +3475,10 @@ async fn a_name_that_collides_is_a_409_that_names_the_files() {
     assert!(!sidecar.contains("Deluxe"), "{sidecar}");
 }
 
+#[cfg_attr(
+    windows,
+    ignore = "Windows has no permission that closes a folder or file to its owner"
+)]
 #[tokio::test]
 async fn a_read_only_library_refuses_a_rename_and_writes_nothing() {
     let server = Server::new();

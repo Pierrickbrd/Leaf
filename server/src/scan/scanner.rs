@@ -2091,7 +2091,11 @@ impl Scanner {
         )?;
         let known: HashSet<&str> = held.iter().map(|(id, _, _)| id.as_str()).collect();
 
-        let base = |path: &str| path.rsplit('/').next().unwrap_or(path).to_string();
+        let base = |path: &str| {
+            Path::new(path)
+                .file_name()
+                .map_or_else(|| path.to_string(), |n| n.to_string_lossy().into_owned())
+        };
         let mut gone: Vec<(&str, i64, String)> = Vec::new();
         for (id, size, file) in &held {
             if !listed.contains(id.as_str()) {
@@ -3043,8 +3047,7 @@ pub fn short(of: &str) -> String {
 }
 
 fn absolute(path: &Path) -> String {
-    std::path::absolute(path)
-        .unwrap_or_else(|_| path.to_path_buf())
+    crate::store::vfs::absolute(path)
         .to_string_lossy()
         .to_string()
 }

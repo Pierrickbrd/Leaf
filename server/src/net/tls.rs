@@ -148,6 +148,9 @@ fn write_private(path: &Path, bytes: &[u8]) -> Result<()> {
         file.set_permissions(std::fs::Permissions::from_mode(0o600))
             .with_context(|| format!("closing {} to everybody else", path.display()))?;
     }
+    #[cfg(windows)]
+    crate::private::restrict_file(path)
+        .with_context(|| format!("closing {} to everybody else", path.display()))?;
     file.write_all(bytes)?;
     Ok(())
 }
