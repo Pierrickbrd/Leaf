@@ -175,7 +175,7 @@ void Series::reload()
 
     m_loading = true;
     // Nothing is cleared here: what is on screen stays until the answer arrives. Emptying to
-    // wait is the blank screen the artifact refuses, and the page has nothing to gain by it.
+    // wait is the blank screen the design refuses, and the page has nothing to gain by it.
     emit changed();
 
     const int mine = m_generation;

@@ -203,7 +203,7 @@ void Filters::tookFiles(const Server::Answer &answer)
         return;
 
     // The same floor and ceiling as the series row: an axis holding one value filters
-    // nothing, and past four the artifact asks for a menu, which is not drawn yet.
+    // nothing, and past four the design asks for a menu, which is not drawn yet.
     const QVariantList statuses = readStatusPills(read.value->readStatuses);
     const QVariantList kinds = mediumPills(read.value->media);
     const auto offered = [](const QVariantList &pills) {

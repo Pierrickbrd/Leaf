@@ -1,15 +1,16 @@
-# Build — each block builds with its own tool, none of them share a root.
-.gradle/
+# Build output: cargo, CMake, and the client's instrumented build for coverage.
+target/
 build/
-target/          # cargo
-.cargo/
-cmake-build-*/   # qt / cmake
+cmake-build-*/
+desktop/coverage/
 compile_commands.json
 
-# The index is rebuildable by rescanning: the files are the truth.
+# Release bundles assembled locally.
+dist/
+
+# The index is rebuilt by a scan: the files on disk are the truth.
 data/
-# Except the client's test certificates, which are fixtures and not an index: ignored, a
-# fresh checkout would build a TLS test with no certificate to serve.
+# Except the client's fixtures, which a fresh checkout needs to build its tests.
 !desktop/tests/data/
 !desktop/data/
 *.sqlite
@@ -20,16 +21,7 @@ data/
 # Keys never belong in a repository.
 .env
 
-.idea/
-
-# Python bytecode and coverage data from the tools.
+# Python bytecode and the tools' coverage data.
 __pycache__/
 *.pyc
 .coverage
-
-# Qt et CMake — chaque bloc construit avec son outil.
-desktop/build/
-
-# The analyser's own instrumented build, rebuilt by one `cmake`/`ctest`/`gcovr` sequence — not
-# part of the tree any more than `desktop/build/` above is.
-desktop/coverage/

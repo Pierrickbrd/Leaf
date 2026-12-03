@@ -5,7 +5,7 @@
 // does not cut the library in two never reaches this file, so a row that draws nothing is a
 // library with nothing to filter by, not a bug.
 //
-// **Sticky, where the band is not.** The artifact separates them in one line each: the band
+// **Sticky, where the band is not.** The design separates them in one line each: the band
 // "part au défilement", the pills are "collantes sous la barre — elles disent ce qu'on
 // regarde". A statement about what you are seeing has to stay visible while you scroll
 // through what it selected. So the band slides *under* this row and out, and this row climbs
@@ -268,7 +268,7 @@ PageStrip {
             }
         }
 
-        // The trait of the artifact: two axes, and nothing suggesting they are one list.
+        // The trait of the design: two axes, and nothing suggesting they are one list.
         Rectangle {
             objectName: "filter-separator"
             width: 1

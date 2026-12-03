@@ -6,7 +6,7 @@
 // The transparent source is 80 × 104. Its 48 × 72 centre has the cover's 2:3 shape; the
 // borders below keep its rounded corners and blurred edges fixed while stretching only the
 // quiet middle. Sixteen pixels on either side, twelve above and twenty below are left for
-// the two elevations measured in the artifact.
+// the two elevations measured in the design.
 
 import QtQuick
 import Leaf
