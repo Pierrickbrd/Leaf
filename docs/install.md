@@ -164,7 +164,7 @@ for a machine with no network: `flatpak install ./leaf-<version>-x86_64.flatpak`
 ## The server with Docker
 
 The image `ghcr.io/pierrickbrd/leaf-server` holds the same static binary as the packages, for
-x86-64 and ARM64, tagged with each version (`1.0.1`), its minor (`1.0`), its major (`1`) and
+x86-64 and ARM64, tagged with each version (`1.0.0`), its minor (`1.0`), its major (`1`) and
 `latest`. [`packaging/docker/compose.yaml`](../packaging/docker/compose.yaml) runs it:
 
 ```bash

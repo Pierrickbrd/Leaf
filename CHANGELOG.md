@@ -20,8 +20,10 @@ The first release.
 
 ### Server
 
-- One Linux binary with SQLite compiled in; the index is rebuilt from the files, while
-  reading progress, profiles and devices are kept in the database.
+- One program with SQLite compiled in, for Linux — a static binary that runs on any
+  distribution, x86-64 and ARM64 — and for Windows, where it runs as a service. The index is
+  rebuilt from the files, while reading progress, profiles and devices are kept in the
+  database.
 - Pages resized to the width asked, as WebP, cached; archives served whole for offline
   reading.
 - Imports received from the application, checked before they reach the library: archives and
@@ -34,10 +36,13 @@ The first release.
 - The common library can be sealed on disk (`leaf-server library encrypt`) and its key
   changed (`library rotate`); each profile can keep a personal library that opens with its
   own password.
+- Once a day it asks GitHub which release is the latest, and says a later one to the
+  principal profile (`LEAF_UPDATE_CHECK=off` never asks). Every answer names the version of
+  the API it speaks, in the header `Leaf-Api`.
 
 ### Application
 
-- For Ubuntu and Windows, in French, English, German, Spanish, Italian, Dutch, Japanese and
+- For Linux and Windows, in French, English, German, Spanish, Italian, Dutch, Japanese and
   Portuguese (Brazil and Portugal).
 - A shelf with search and filters, series pages with editions, arcs and what is missing.
 - A reader for one page or two, left to right or right to left, and a continuous strip for
@@ -46,15 +51,22 @@ The first release.
   lets every title, number, credit and arc be corrected.
 - Light and dark themes, which follow the system's on Windows, and keyboard navigation
   throughout.
+- Settings › About says when a later release is out, and on Windows installs it; a server
+  of another API is refused with the one of the two to update.
 
 ### Installation
 
-- Debian packages for Ubuntu 24.04 or later, `leaf-server` and `leaf-desktop`; the
-  application installs alone like any package, with `apt`.
-- `install.sh server`, `client` or `all` downloads the packages of the latest release, checks
-  them against `SHA256SUMS`, installs them with `apt` and builds nothing;
-  `leaf-install update` brings an installation to the latest release.
+- `install.sh server`, `client` or `all` installs on Debian 12, Ubuntu 22.04, Fedora,
+  openSUSE and later, x86-64 and ARM64: it downloads the packages of the latest release,
+  checks them against `SHA256SUMS`, installs them with `apt`, `dnf` or `zypper`, and
+  registers Leaf's signed repository, from which the system's own updates bring the next
+  release.
+- The server as Debian and RPM packages, a static binary for any Linux, a container image
+  (`ghcr.io/pierrickbrd/leaf-server`, with `compose.yaml`) and a Windows installer that sets
+  it up as a service.
+- The application as a Debian package for Ubuntu 24.04 or later, a Flatpak from Leaf's own
+  repository for every Linux, and an unsigned Windows installer, per user, without
+  administrator rights.
 - The server runs as a dedicated `leaf` account under a hardened systemd unit; `--share-with`
   gives a person access to the library files.
 - A client and a server on the same machine link themselves.
-- An unsigned installer for Windows, per user, without administrator rights.

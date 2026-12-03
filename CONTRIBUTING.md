@@ -72,15 +72,11 @@ is the exact recipe, from the packages to the installer.
 
 ## Branches
 
-- `develop` is where work lands, through pull requests.
-- Work happens on `feature/…`, `fix/…`, `docs/…` or `chore/…` branches cut from `develop`,
-  and merged back without fast-forward, so that each branch stays visible in the history.
-- `main` holds released versions only, and is never merged into: at a release it is moved
-  forward to the commit of `develop` being released, which is tagged `vX.Y.Z`. After a release
-  the two branches are the same commit; between releases `develop` is ahead, never behind.
-- An urgent fix to a release, when `develop` holds work that must not go out with it, is a
-  `hotfix/X.Y.Z` cut from `main`: `main` is moved forward to it and tagged, then `main` is
-  merged into `develop`.
+- `main` is the one branch: work lands there through pull requests, and a release is a tag on
+  it. SonarCloud's free plan analyses `main` alone, so every merge is graded as it lands, not
+  at the release.
+- Work happens on `feature/…`, `fix/…`, `docs/…` or `chore/…` branches cut from `main`, and
+  merged back without fast-forward, so that each branch stays visible in the history.
 
 ## Versions and releases
 
@@ -95,19 +91,17 @@ the `VERSION` file at the root:
 
 To release `X.Y.Z`:
 
-1. On `release/X.Y.Z`, cut from `develop`, write `X.Y.Z` in `VERSION` and in
+1. On `release/X.Y.Z`, cut from `main`, write `X.Y.Z` in `VERSION` and in
    `server/Cargo.toml` (then `cargo update -p leaf-server` for `Cargo.lock`), and give
    `CHANGELOG.md` a section `## X.Y.Z — YYYY-MM-DD`, and the Flatpak metainfo
    (`packaging/flatpak/io.github.pierrickbrd.Leaf.metainfo.xml`) a first `<release>` of the
-   same version and date. Merge it into `develop` through a pull request.
+   same version and date. Merge it into `main` through a pull request.
 2. `python3 tools/release_notes.py vX.Y.Z` must print that section: it is what the release
    page will say, and it refuses a tag that disagrees with `VERSION` or a metainfo that
    lists another release last.
-3. Move `main` forward to that commit: `git push origin develop:main`, which GitHub refuses
-   unless it is a fast-forward. The `ci` run of that push is SonarCloud's analysis of the
-   whole branch — the free plan shows no other branch than `main` — and its quality gate must
-   pass. If it does not, nothing is released: fix it on `develop` and move `main` again.
-4. Once that run has ended, tag the commit: `git tag -a vX.Y.Z -m "Leaf X.Y.Z"` on `main`,
+3. The `ci` run of that merge is SonarCloud's analysis of `main`, and its quality gate must
+   pass. If it does not, nothing is released: fix it through another pull request.
+4. Once that run has ended, tag the merge: `git tag -a vX.Y.Z -m "Leaf X.Y.Z"` on `main`,
    and `git push origin vX.Y.Z`. The `release` workflow asks SonarCloud first
    (`tools/sonar_gate.py`), and refuses a commit its analysis of `main` has not passed.
 5. The `release` workflow runs `ci` whole — every test, every package built and installed
@@ -125,7 +119,7 @@ To release `X.Y.Z`:
 
 The `release` workflow can also be run by hand from the Actions tab: it builds everything and
 publishes nothing, and does not ask SonarCloud: it is how to know everything builds before
-`main` moves.
+the release is merged.
 
 ## History
 
