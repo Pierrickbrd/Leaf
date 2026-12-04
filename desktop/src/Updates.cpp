@@ -166,8 +166,8 @@ void Updates::fetch(const QUrl &url, std::function<void(const QByteArray &)> the
     QNetworkReply *reply = m_network.get(request);
     connect(reply, &QNetworkReply::finished, this, [this, reply, then = std::move(then)] {
         reply->deleteLater();
-        const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
-        if (reply->error() != QNetworkReply::NoError || status != 200) {
+        if (const int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+            reply->error() != QNetworkReply::NoError || status != 200) {
             failed(Words::updateFailed(reply->errorString()));
             return;
         }
@@ -202,31 +202,33 @@ void Updates::install()
             return;
         }
         fetch(files.resolved(QUrl(name)), [this, expected, name](const QByteArray &installer) {
-            // Checked before it touches the disk: a file that is not the release's is never
-            // written where it could be run.
-            if (QCryptographicHash::hash(installer, QCryptographicHash::Sha256).toHex()
-                != expected) {
-                failed(Words::updateUnverified());
-                return;
-            }
-            const QString folder =
-                QStandardPaths::writableLocation(QStandardPaths::TempLocation)
-                + u"/leaf-update-"_s + m_newer;
-            QSaveFile file(folder + u'/' + name);
-            if (!QDir().mkpath(folder) || !file.open(QIODevice::WriteOnly)
-                || file.write(installer) != installer.size() || !file.commit()) {
-                failed(Words::updateFailed(file.errorString()));
-                return;
-            }
-            // Silent, and told to open the new application once it is in place: this one
-            // quits now so that its files can be replaced.
-            if (!QProcess::startDetached(file.fileName(),
-                                         {u"/VERYSILENT"_s, u"/SUPPRESSMSGBOXES"_s,
-                                          u"/NORESTART"_s, u"/RELAUNCH=1"_s})) {
-                failed(Words::updateFailed(file.fileName()));
-                return;
-            }
-            QCoreApplication::quit();
+            run(installer, expected, name);
         });
     });
+}
+
+void Updates::run(const QByteArray &installer, const QByteArray &expected, const QString &name)
+{
+    // Checked before it touches the disk: a file that is not the release's is never written
+    // where it could be run.
+    if (QCryptographicHash::hash(installer, QCryptographicHash::Sha256).toHex() != expected) {
+        failed(Words::updateUnverified());
+        return;
+    }
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::TempLocation)
+                           + u"/leaf-update-"_s + m_newer;
+    QSaveFile file(folder + u'/' + name);
+    if (!QDir().mkpath(folder) || !file.open(QIODevice::WriteOnly)
+        || file.write(installer) != installer.size() || !file.commit()) {
+        failed(Words::updateFailed(file.errorString()));
+        return;
+    }
+    // Silent, and told to open the new application once it is in place: this one quits now so
+    // that its files can be replaced.
+    if (!QProcess::startDetached(file.fileName(), {u"/VERYSILENT"_s, u"/SUPPRESSMSGBOXES"_s,
+                                                   u"/NORESTART"_s, u"/RELAUNCH=1"_s})) {
+        failed(Words::updateFailed(file.fileName()));
+        return;
+    }
+    QCoreApplication::quit();
 }

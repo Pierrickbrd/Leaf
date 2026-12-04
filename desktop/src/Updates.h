@@ -43,7 +43,6 @@ class Updates : public QObject
 
 public:
     explicit Updates(QObject *parent = nullptr);
-    static Updates *create(QQmlEngine *, QJSEngine *) { return new Updates; }
 
     QString notice() const;
     QString arrives() const;
@@ -73,6 +72,8 @@ private:
     void heard(QNetworkReply *reply);
     void fetch(const QUrl &url, std::function<void(const QByteArray &)> then);
     void failed(const QString &why);
+    /// Checks the downloaded installer against the release's sum, writes it and starts it.
+    void run(const QByteArray &installer, const QByteArray &expected, const QString &name);
 
     QNetworkAccessManager m_network;
     bool m_asked = false;
