@@ -932,25 +932,13 @@ impl<'a> Repository<'a> {
         query: &str,
         ceiling: &Ceiling,
     ) -> Result<Vec<FacetDto>> {
-        let (narrowed, wanted) = Self::file_narrowing(query);
-        let visible = ceiling.and_work("w");
-        let sql = format!(
-            "SELECT MIN(t.name) AS value, COUNT(*) AS n
-             FROM search
-             JOIN edition e ON e.id = search.edition_id
-             JOIN work w ON w.id = e.work_id
-             JOIN {table} t ON t.work_id = w.id
-             WHERE search.kind IN ('ENTRY', 'CHAPTER') {narrowed}{visible}
-             GROUP BY t.key
-             ORDER BY n DESC, LOWER(value)"
-        );
-        self.db.read(|cx| {
-            let rows = match wanted.as_deref() {
-                None => cx.query(&sql, [], read_facet)?,
-                Some(expression) => cx.query(&sql, [expression], read_facet)?,
-            };
-            Ok(rows)
-        })
+        self.count_files(
+            "MIN(t.name)",
+            &format!("JOIN {table} t ON t.work_id = w.id"),
+            "GROUP BY t.key",
+            query,
+            ceiling,
+        )
     }
 
     /// The `AND search MATCH ?` a query adds, and the expression it binds — or neither, when
@@ -977,17 +965,35 @@ impl<'a> Repository<'a> {
         // A file is an ENTRY or a CHAPTER; an EDITION hit is the series itself and is
         // counted by the other row. Both kinds carry the entry they live in, which is what
         // makes a chapter's read status the status of the volume holding it.
+        self.count_files(
+            expression,
+            join,
+            &format!("AND TRIM(COALESCE({expression}, '')) <> '' GROUP BY value"),
+            query,
+            ceiling,
+        )
+    }
+
+    /// Files counted by `value`, the query both kinds of facet share: `select` names the
+    /// value, `join` reaches it, `group` ends the WHERE and groups. Most frequent first.
+    fn count_files(
+        &self,
+        select: &str,
+        join: &str,
+        group: &str,
+        query: &str,
+        ceiling: &Ceiling,
+    ) -> Result<Vec<FacetDto>> {
         let (narrowed, wanted) = Self::file_narrowing(query);
         let visible = ceiling.and_work("w");
         let sql = format!(
-            "SELECT {expression} AS value, COUNT(*) AS n
+            "SELECT {select} AS value, COUNT(*) AS n
              FROM search
              JOIN edition e ON e.id = search.edition_id
              JOIN work w ON w.id = e.work_id
              {join}
              WHERE search.kind IN ('ENTRY', 'CHAPTER') {narrowed}{visible}
-               AND TRIM(COALESCE({expression}, '')) <> ''
-             GROUP BY value
+             {group}
              ORDER BY n DESC, LOWER(value)"
         );
         self.db.read(|cx| {

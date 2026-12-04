@@ -348,20 +348,9 @@ impl<'a> Records<'a> {
     /// cover it replaces is **not kept**: the archive is the volume, and it holds the cover
     /// now. `false` when there is no such volume.
     pub fn set_cover_page(&self, entry_id: &str, extension: &str, image: &[u8]) -> Result<bool> {
-        let row = self.db.read(|cx| {
-            cx.query_one(
-                "SELECT file, edition_id FROM entry WHERE id = ?1",
-                [entry_id],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-            )
-        })?;
-        let Some((file, edition_id)) = row else {
+        let Some((file, _, where_)) = self.entry_places(entry_id)? else {
             return Ok(false);
         };
-        let Some(where_) = self.places(&edition_id)? else {
-            return Ok(false);
-        };
-        let file = PathBuf::from(file);
         let held = cbz::read(&file, false)?.pages;
         let Some(first) = held.first() else {
             return Err(crate::api::invalid("the volume has no pages"));
@@ -560,17 +549,7 @@ impl<'a> Records<'a> {
     }
 
     pub fn patch_entry(&self, entry_id: &str, patch: &EntryPatch) -> Result<bool> {
-        let row = self.db.read(|cx| {
-            cx.query_one(
-                "SELECT file, edition_id FROM entry WHERE id = ?1",
-                [entry_id],
-                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
-            )
-        })?;
-        let Some((file, edition_id)) = row else {
-            return Ok(false);
-        };
-        let Some(where_) = self.places(&edition_id)? else {
+        let Some((file, edition_id, where_)) = self.entry_places(entry_id)? else {
             return Ok(false);
         };
 
@@ -609,7 +588,6 @@ impl<'a> Records<'a> {
             }
         }
 
-        let file = PathBuf::from(file);
         let mut current = read_entry_json(&file).unwrap_or_default();
         current.leaf = Some(FORMAT_VERSION);
         current.work = Some(where_.work_name);
@@ -701,6 +679,24 @@ impl<'a> Records<'a> {
         current.id = Some(entry_id.to_string());
 
         self.write_entry_json(file, &current)
+    }
+
+    /// A volume's archive, its edition and the folders around it; `None` when either the volume
+    /// or its edition is gone.
+    fn entry_places(&self, entry_id: &str) -> Result<Option<(PathBuf, String, Places)>> {
+        let row = self.db.read(|cx| {
+            cx.query_one(
+                "SELECT file, edition_id FROM entry WHERE id = ?1",
+                [entry_id],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)),
+            )
+        })?;
+        let Some((file, edition_id)) = row else {
+            return Ok(None);
+        };
+        Ok(self
+            .places(&edition_id)?
+            .map(|where_| (PathBuf::from(file), edition_id, where_)))
     }
 
     fn places(&self, edition_id: &str) -> Result<Option<Places>> {
