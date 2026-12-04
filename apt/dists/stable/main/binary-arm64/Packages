@@ -1,0 +1,20 @@
+Package: leaf-server
+Architecture: arm64
+Version: 1.0.0
+Priority: optional
+Section: misc
+Maintainer: Pierrick Breaud <149166886+Pierrickbrd@users.noreply.github.com>
+Installed-Size: 20940
+Filename: pool/leaf-server_1.0.0_arm64.deb
+Size: 5078568
+MD5sum: 3ae020aef9b42120a5427aafb36eca27
+SHA1: dda08fc3400d947bc480e14d065164b5c73d8165
+SHA256: a5c7f2391976260b63474b344a328a86061edb5f3aa27bae5004a05c87e5e8a6
+SHA512: b0e4b32d272706656df6ea97b0330ddfa9b0f5165ee5ebbc7353aae76a9d05f65a5f8cc6ddbabc1706f2f16b8d0f21763b4375295f215486f2da3988fed6158d
+Homepage: https://github.com/Pierrickbrd/Leaf
+Description: comics library server
+ The Leaf server reads a library of comics archives (CBZ), indexes it,
+ and serves it to the Leaf application: pages, reading progress,
+ profiles and linked devices. Its library, account and service are set
+ up by install.sh, the installer attached to each release.
+
