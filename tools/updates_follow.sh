@@ -90,6 +90,7 @@ update() {
     case "$1" in
         deb) echo 'apt-get update -q >/dev/null && apt-get install -yq --only-upgrade leaf-server >/dev/null' ;;
         rpm) echo 'if command -v dnf >/dev/null; then dnf -yq upgrade leaf-server; else zypper -q --non-interactive update leaf-server; fi >/dev/null' ;;
+        *) printf 'no package format %s\n' "$1" >&2; return 2 ;;
     esac
 }
 

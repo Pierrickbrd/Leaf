@@ -487,9 +487,12 @@ mod service {
     fn prepare() -> Result<()> {
         use leaf_server::private::{read_trusted, trusted_folder, Trusted};
         let folder = leaf_server::cli::program_data();
-        if folder.exists()
-            && !trusted_folder(&folder)
-                .with_context(|| format!("reading who may write {}", folder.display()))?
+        // Made first, then checked whatever happened: checked only when it was already there,
+        // a folder another user made between the look and the making was taken as made here.
+        leaf_server::private::create_dir_all(&folder)
+            .with_context(|| format!("creating {}", folder.display()))?;
+        if !trusted_folder(&folder)
+            .with_context(|| format!("reading who may write {}", folder.display()))?
         {
             anyhow::bail!(
                 "{} can be written by others than the system and the administrators, or is a \
@@ -497,8 +500,9 @@ mod service {
                 folder.display()
             );
         }
+        // Inside, once it is known that nobody else could have put anything there.
         leaf_server::private::create_dir_all(&folder.join("logs"))
-            .with_context(|| format!("creating {}", folder.display()))?;
+            .with_context(|| format!("creating {}", folder.join("logs").display()))?;
         std::env::set_current_dir(&folder)
             .with_context(|| format!("entering {}", folder.display()))?;
         let settings = leaf_server::cli::env_file();

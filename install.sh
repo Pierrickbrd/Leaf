@@ -89,7 +89,7 @@ download_release() {
 # again, except in a git checkout, which pulls instead (main).
 bootstrap_from_github() {
     if is_leaf_tree "$LEAF_ROOT"; then
-        [[ ${1:-} == update && ! -d "$LEAF_ROOT/.git" ]] || return 0
+        [[ ${1:-} == update && ! -e "$LEAF_ROOT/.git" ]] || return 0
     fi
     # Packages handed over with --packages are what to install: nothing to fetch.
     [[ " $* " != *" --packages "* ]] || return 0
