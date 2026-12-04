@@ -18,6 +18,7 @@ for arch in "$@"; do
     esac
     rm -rf -- "$folder/licenses-$arch"
     # Run from the folder it writes in, the one place the script may write.
-    (cd "$folder" && LEAF_TARGET=$target python3 "$root/tools/crate_licenses.py" "licenses-$arch/server-crates")
+    mkdir -p "$folder/licenses-$arch/server-crates"
+    (cd "$folder/licenses-$arch/server-crates" && LEAF_TARGET=$target python3 "$root/tools/crate_licenses.py")
     install -m 0644 "$root/packaging/licenses/musl.txt" "$folder/licenses-$arch/"
 done

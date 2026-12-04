@@ -40,8 +40,9 @@ cp -- "$root/LICENSE" "$root/THIRD-PARTY-NOTICES.md" "$root/README.md" "$work/SO
 # The C library, linked in with the crates: its notice travels with every copy as theirs do.
 cp -- "$root/packaging/licenses/musl.txt" "$work/SOURCES/licenses/"
 # Run from inside the folder it writes, as the Debian package's build does.
-(cd "$work/SOURCES" && LEAF_TARGET="$arch-unknown-linux-musl" \
-    python3 "$root/tools/crate_licenses.py" licenses/server-crates)
+mkdir -p "$work/SOURCES/licenses/server-crates"
+(cd "$work/SOURCES/licenses/server-crates" && LEAF_TARGET="$arch-unknown-linux-musl" \
+    python3 "$root/tools/crate_licenses.py")
 
 cat > "$work/leaf-server.spec" <<EOF
 Name:           leaf-server

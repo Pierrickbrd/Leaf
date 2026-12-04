@@ -101,9 +101,10 @@ build_server() {
     install -D -m 0755 -s "$binary" "$stage/usr/bin/leaf-server"
     check_version "$stage/usr/bin/leaf-server" leaf-server
     add_documents "$stage" leaf-server
-    # Run from the package tree, the one folder it may write in.
-    (cd "$stage" && LEAF_TARGET="$(uname -m)-unknown-linux-musl" \
-        python3 "$root/tools/crate_licenses.py" usr/share/doc/leaf-server/licenses/server-crates)
+    # Run from the folder it writes in, the one place the script may write.
+    mkdir -p "$stage/usr/share/doc/leaf-server/licenses/server-crates"
+    (cd "$stage/usr/share/doc/leaf-server/licenses/server-crates" \
+        && LEAF_TARGET="$(uname -m)-unknown-linux-musl" python3 "$root/tools/crate_licenses.py")
     # The C library, linked in with the crates: its notice travels with every copy as theirs do.
     install -m 0644 "$root/packaging/licenses/musl.txt" "$stage/usr/share/doc/leaf-server/licenses/"
 

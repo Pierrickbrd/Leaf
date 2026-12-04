@@ -195,8 +195,11 @@ jobs:
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item target/release/leaf-server.exe, ../LICENSE, ../THIRD-PARTY-NOTICES.md dist/
           # The crates linked into the program travel with it, as in the Linux packages.
-          python ../tools/crate_licenses.py dist/licenses/server-crates
+          New-Item -ItemType Directory -Force dist/licenses/server-crates | Out-Null
+          Push-Location dist/licenses/server-crates
+          python ../../../../tools/crate_licenses.py
           if ($LASTEXITCODE -ne 0) { exit 1 }
+          Pop-Location
           $iscc = (Get-Command iscc -ErrorAction SilentlyContinue)
           if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" } else { $iscc = $iscc.Source }
           & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\dist" "/O$PWD\installer" windows\leaf-server.iss
