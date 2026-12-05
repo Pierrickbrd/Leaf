@@ -335,7 +335,7 @@ impl Scanner {
             // empty library, and pruning against it would take every series — and the progress
             // that goes with them, which a rescan cannot bring back — for a drive that is not
             // mounted at the moment.
-            if std::fs::read_dir(root).is_err() {
+            if crate::store::vfs::read_dir(root).is_err() {
                 tracing::warn!(root = %root.display(), "root not readable");
                 report
                     .errors
