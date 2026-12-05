@@ -183,6 +183,9 @@ public:
     /// `Series::forget`: what is kept is kept for a page being replaced under the eye, and a
     /// page one has left is not that.
     Q_INVOKABLE void forget();
+    /// Forgets every series kept for the next opening: what is kept holds the reading states of
+    /// the profile that was reading, and another one must not be shown them.
+    Q_INVOKABLE void dropCache();
 
     /// Narrows what is shown to the lines whose number or title match. Blank is not a search:
     /// a cleared field is the whole list back, the way a cleared chip is the whole shelf.
@@ -226,8 +229,24 @@ private:
     QTimer m_settling;
     QString m_query;
     bool m_loading = false;
+    bool m_entriesPending = false;
     bool m_progressPending = false;
     bool m_arcsPending = false;
+    /// The reading states, which may arrive before the entries they belong to.
+    QHash<QString, Api::Progress> m_states;
+    bool m_haveStates = false;
+
+    /// What a series showed when it was last complete, so that opening it again draws that at
+    /// once and asks the server again behind it. Raw data, a few lines per volume: it costs
+    /// nothing next to the covers, and a series opened twice paid three round trips twice.
+    struct Kept {
+        QList<Listing::Line> files;
+        QList<Api::Arc> arcs;
+        bool mixed = false;
+    };
+    QHash<QString, Kept> m_kept;
+    void remember();
+    void applyStates();
     QString m_trouble;
     int m_generation = 0;
 };

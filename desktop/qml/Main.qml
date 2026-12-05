@@ -186,6 +186,7 @@ ApplicationWindow {
         // The question typed and the pills lit belonged to the other profile's shelf, and so
         // did the tiles kept until an answer — covers and all.
         Shelf.startOver()
+        Entries.dropCache()
         Filters.reload()
         Resume.forget()
         Resume.reload()

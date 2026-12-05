@@ -860,6 +860,72 @@ private slots:
 
     // ——— Les arcs ————————————————————————————————————————————————————————————
 
+    /// The states are asked for with the list and not after it, so they can land first. A list
+    /// that waited for its own answer before asking for them paid a round trip more on every
+    /// series; one that took them out of order must still draw them on the right lines.
+    void the_states_may_land_before_the_list_and_still_mark_its_lines()
+    {
+        serve(rows({volume(1, u"Un"_s), volume(2, u"Deux"_s)}), rows({standing(u"v1"_s, 53, true, 1)}));
+        m_pretend->holdBack = [](const QByteArray &request) { return request.contains("/entries "); };
+        m_pretend->heard.clear();
+        m_list->point(u"albums"_s, {}, 0);
+        for (int i = 0; i < 200 && !m_pretend->heard.contains("/progress "); ++i)
+            QTest::qWait(10);
+        QVERIFY(m_pretend->heard.contains("/entries "));
+        QVERIFY(m_pretend->heard.contains("/progress "));
+        QCOMPARE(m_list->count(), 0);
+
+        m_pretend->holdBack = nullptr;
+        m_pretend->release();
+        settle();
+
+        QCOMPARE(m_list->count(), 2);
+        QCOMPARE(at(0, "state").value<Entries::State>(), Entries::State::Read);
+    }
+
+    /// A series opened a second time shows what it showed at once and asks again behind it: the
+    /// page that waited three round trips each time it was opened was the complaint.
+    void a_series_seen_before_is_drawn_while_the_server_has_not_answered()
+    {
+        m_list->point(u"albums"_s, {}, 0);
+        settle();
+        QCOMPARE(m_list->count(), 2);
+        m_list->forget();
+        QCOMPARE(m_list->count(), 0);
+
+        m_pretend->holdBack = [](const QByteArray &) { return true; };
+        m_list->point(u"albums"_s, {}, 0);
+        QTest::qWait(60);
+        QCOMPARE(m_list->count(), 2);
+        QVERIFY(!m_list->loading());
+
+        serve(rows({volume(1, u"Un"_s), volume(2, u"Deux"_s), volume(3, u"Trois"_s)}), rows({}));
+        m_pretend->holdBack = nullptr;
+        m_pretend->release();
+        settle();
+        QCOMPARE(m_list->count(), 3);
+    }
+
+    /// What is kept holds the reading states of whoever was reading: another profile is shown
+    /// nothing of it, and waits for its own answer.
+    void another_profile_is_not_shown_what_the_last_one_had_read()
+    {
+        m_list->point(u"albums"_s, {}, 0);
+        settle();
+        m_list->forget();
+        m_list->dropCache();
+
+        m_pretend->holdBack = [](const QByteArray &) { return true; };
+        m_list->point(u"albums"_s, {}, 0);
+        QTest::qWait(60);
+        QCOMPARE(m_list->count(), 0);
+        QVERIFY(m_list->loading());
+        m_pretend->holdBack = nullptr;
+        m_pretend->release();
+        settle();
+        QCOMPARE(m_list->count(), 2);
+    }
+
     /// A screen knows before it asks: no arc declared is no request, which is the guard the
     /// contract puts on the count for exactly this.
     void a_series_with_no_arc_asks_for_none()
