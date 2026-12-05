@@ -448,7 +448,7 @@ QString Preferences::languageTitle() const
 QVariantList Preferences::languageOptions() const
 {
     // The system, said in the language it comes to: « Système (English) » on an English one,
-    // and « Système (Français) » when Leaf has no catalogue for it, since French is what it
+    // and « Système (English) » too when Leaf has no catalogue for it, since English is what it
     // is then shown in.
     const QString system = Words::languageNamed(Words::systemLanguage(QLocale::system().name()));
     QVariantList said{QVariantMap{{u"value"_s, 0}, {u"label"_s, Words::languageOfTheSystem(system)}}};

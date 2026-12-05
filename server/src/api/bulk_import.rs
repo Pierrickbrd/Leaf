@@ -46,8 +46,10 @@ const MANIFEST: &str = "_manifest.json";
 /// How many imports may be open at once. Each is a folder in the inbox that a client fills,
 /// and the only limit was the size of one file: a profile allowed to import could open
 /// sessions without end, each holding up to what the disk had left. Far more than a person
-/// has waiting — a drop of fifty series is one session — and finite.
-pub const MAX_OPEN_IMPORTS: usize = 64;
+/// has waiting, and finite. A hundred: the desktop opens one session per series, so this is
+/// also the most series it can import at once, and says so under its drop zone — the two
+/// numbers are one number (`DropCaptions::MOST_AT_ONCE`).
+pub const MAX_OPEN_IMPORTS: usize = 100;
 
 /// Where each announced file and declaration lands, beside the manifest that keeps the
 /// paths as announced. See [`Landings`].

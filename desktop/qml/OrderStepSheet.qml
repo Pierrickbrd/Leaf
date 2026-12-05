@@ -49,6 +49,10 @@ Item {
     Flickable {
         id: flick
 
+        WheelBoost {
+            flickable: flick
+        }
+
         anchors.fill: parent
         anchors.margins: Widths.space.card
         contentHeight: column.height

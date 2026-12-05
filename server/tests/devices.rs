@@ -520,7 +520,7 @@ fn the_list_names_who_linked_each_device() {
     assert_eq!(devices.len(), 3);
     assert_eq!(by("PC du salon").as_deref(), Some("terminal"));
     assert_eq!(by("Tablette").as_deref(), Some("PC du salon"));
-    assert_eq!(by("Liseuse").as_deref(), Some("ancienne clé desktop"));
+    assert_eq!(by("Liseuse").as_deref(), Some("old key desktop"));
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id, waiting.id);
     assert_eq!(pending[0].created_by, "terminal");

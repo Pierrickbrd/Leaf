@@ -155,6 +155,9 @@ Item {
         id: head
 
         objectName: "series-strip"
+        // Over the page that scrolls under it: declared first, it was drawn last, and a cover
+        // carried up by the scroll went across the way back.
+        z: 1
         anchors.left: parent.left
         anchors.right: parent.right
         // The button's own condition and not `back.visible`, which is false for as long as this
@@ -167,10 +170,31 @@ Item {
         }
     }
 
+    // Every file of the edition picked at once; a hole in a collection has no id and is left.
+    Shortcut {
+        sequences: [StandardKey.SelectAll]
+        context: Qt.WindowShortcut
+        enabled: view.visible && Navigation.destination === Navigation.Series
+                 && view.volumes.rowCount() > 0
+        onActivated: {
+            Selection.clear()
+            for (let row = 0; row < view.volumes.rowCount(); ++row) {
+                const at = view.volumes.index(row, 0)
+                Selection.toggle(view.volumes.data(at, Entries.Role.EntryId), view.page.identifier,
+                                 view.page.entryNoun(view.volumes.data(at, Entries.Role.IsChapter)))
+            }
+        }
+    }
+
     Flickable {
         id: scroll
 
+        WheelBoost {
+            flickable: scroll
+        }
+
         anchors.fill: parent
+        clip: true
         anchors.topMargin: head.visible ? head.height : 0
         anchors.leftMargin: Widths.shelfMargin
         anchors.rightMargin: Widths.shelfMargin
@@ -451,6 +475,7 @@ Item {
                                 coverNumber: cell.coverNumber
                                 kindWord: cell.kindWord
                                 readPercent: cell.readPercent
+                                neverReadWord: SeriesCaptions.neverRead
                                 webtoon: view.page.webtoon
                                 numberLight: tone.light
                                 pages: cell.pages

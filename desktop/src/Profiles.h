@@ -73,7 +73,7 @@ class ProfilesSeating : public ProfilesWords
     Q_OBJECT
     QML_ANONYMOUS
 
-    /// Every profile as `{id, name, initial, color, kind, note, current, maxAge, rights}`,
+    /// Every profile as `{id, name, initial, color, kind, note, current, maxAge, born, rights}`,
     /// the principal first. `kind` is `principal`, `reader`, `restricted` or `other` — the
     /// last for a word this client was not taught.
     Q_PROPERTY(QVariantList list READ list NOTIFY changed)
@@ -197,7 +197,7 @@ public:
     /// Read as `id`. `code` only when the change asks for it — an empty one is a wrong one —
     /// and `keep` makes this device open on it next time.
     Q_INVOKABLE void switchTo(const QString &id, const QString &code, bool keep);
-    /// `{name, color, kind, maxAge, rights: {import, edit, erase}, code, codeAgain,
+    /// `{name, color, kind, maxAge, born, rights: {import, edit, erase}, code, codeAgain,
     /// principalCode}`; what is absent is not sent.
     Q_INVOKABLE void add(const QVariantMap &profile);
     /// The same keys, and only what changes.

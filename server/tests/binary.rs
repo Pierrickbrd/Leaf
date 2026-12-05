@@ -788,12 +788,9 @@ fn device_add_with_an_address_prints_a_link_and_a_qr_code() {
     );
     assert!(said.contains("leaf://leaf.example.net/lier/"), "{said}");
     assert!(said.contains('█'), "{said}");
-    assert!(
-        said.contains("Valable 10 minutes, une seule fois."),
-        "{said}"
-    );
+    assert!(said.contains("Valid for 10 minutes, once only."), "{said}");
     // Nothing is linked and nothing in LEAF_KEYS: the first device closes the library.
-    assert!(said.contains("la bibliothèque sera fermée"), "{said}");
+    assert!(said.contains("the library will be closed"), "{said}");
     assert_eq!(count(&dir, "link_code"), 1);
 }
 
@@ -817,7 +814,7 @@ fn device_add_past_the_loopback_carries_the_fingerprint_of_leafs_own_certificate
     );
     let link = said
         .lines()
-        .find_map(|l| l.split_once(" : leaf://").map(|(_, rest)| rest))
+        .find_map(|l| l.split_once(": leaf://").map(|(_, rest)| rest))
         .unwrap_or_else(|| panic!("no link in {said}"));
     let (address, fingerprint) = link.split_once("?empreinte=").unwrap();
     assert!(address.starts_with("127.0.0.2:8443/lier/"), "{link}");
@@ -846,11 +843,11 @@ fn device_list_shows_old_keys_as_such() {
         "{said}{}",
         String::from_utf8_lossy(&done.stderr)
     );
-    for column in ["NOM", "RELIÉ LE", "PAR", "VU LE"] {
+    for column in ["NAME", "LINKED ON", "BY", "SEEN ON"] {
         assert!(said.contains(column), "{column}: {said}");
     }
     let phone = said.lines().find(|l| l.starts_with("phone")).unwrap();
-    assert!(phone.contains("ancienne clé de LEAF_KEYS"), "{said}");
+    assert!(phone.contains("old key from LEAF_KEYS"), "{said}");
     let salon = said.lines().find(|l| l.starts_with("PC du salon")).unwrap();
     assert!(salon.contains("terminal"), "{said}");
     // The key itself is never printed, old or new.
@@ -896,8 +893,8 @@ fn device_list_shows_a_waiting_code_and_how_long_it_has_left() {
         .unwrap();
     let said =
         String::from_utf8_lossy(&device(&dir).arg("list").output().unwrap().stdout).into_owned();
-    assert!(said.contains("CODES EN ATTENTE"), "{said}");
-    assert!(said.contains("expire dans 10 min"), "{said}");
+    assert!(said.contains("PENDING CODES"), "{said}");
+    assert!(said.contains("expires in 10 min"), "{said}");
 }
 
 #[test]
@@ -942,7 +939,7 @@ fn device_add_after_the_last_device_is_revoked_still_links_and_does_not_promise_
     assert!(done.status.success(), "{said}");
     assert!(said.contains("leaf://leaf.example.net/lier/"), "{said}");
     // Closed once, closed for good: there is nothing left for this device to close.
-    assert!(!said.contains("la bibliothèque sera fermée"), "{said}");
+    assert!(!said.contains("the library will be closed"), "{said}");
 }
 
 // `script`, a pseudo-terminal: see `on_a_terminal`.
@@ -1002,7 +999,7 @@ fn an_address_that_does_not_answer_gets_leafs_own_fingerprint_and_a_warning() {
     let said = String::from_utf8_lossy(&done.stdout);
     assert!(done.status.success(), "{said}");
     assert!(
-        said.contains("Cette adresse ne répond pas depuis le serveur : l'empreinte est celle du certificat de Leaf."),
+        said.contains("This address does not answer from the server: the fingerprint is that of Leaf's certificate."),
         "{said}"
     );
     assert!(said.contains("?empreinte="), "{said}");
@@ -1046,8 +1043,8 @@ fn a_certificate_that_is_not_leafs_own_is_pinned_with_its_fingerprint_shown_to_c
         .unwrap();
     stop(&mut server, Ask::Interrupt);
 
-    let renewal = "Ce certificat n'est pas signé par une autorité publique : quand il sera renouvelé, il faudra relier les appareils à nouveau.";
-    let not_leafs = "Le certificat présenté à cette adresse n'est pas celui de Leaf.";
+    let renewal = "This certificate is not signed by a public authority: when it is renewed, the devices will have to be linked again.";
+    let not_leafs = "The certificate presented at this address is not Leaf's.";
     let foreign = String::from_utf8_lossy(&foreign.stdout);
     let own = String::from_utf8_lossy(&own.stdout);
     let fingerprint = |said: &str| {
@@ -1062,14 +1059,14 @@ fn a_certificate_that_is_not_leafs_own_is_pinned_with_its_fingerprint_shown_to_c
     assert!(foreign.contains(not_leafs), "{foreign}");
     assert!(
         foreign.contains(&format!(
-            "Son empreinte SHA-256 est {}.",
+            "Its SHA-256 fingerprint is {}.",
             fingerprint(&foreign)
         )),
         "{foreign}"
     );
     assert!(
         foreign.contains(
-            "Vérifiez que c'est bien celle du certificat de votre proxy avant de donner ce lien"
+            "Check that it is the fingerprint of your proxy's certificate before handing out this link"
         ),
         "{foreign}"
     );
@@ -1131,7 +1128,7 @@ fn profile_reset_code_sets_the_code_typed_twice_on_a_pipe() {
     // The prompts are on stderr and the code is nowhere in what was printed.
     let said =
         String::from_utf8_lossy(&done.stdout).to_string() + &String::from_utf8_lossy(&done.stderr);
-    assert!(said.contains("Nouveau code"), "{said}");
+    assert!(said.contains("New code"), "{said}");
     assert!(!said.contains("fresh9"), "{said}");
 }
 
@@ -1141,7 +1138,7 @@ fn profile_reset_code_with_two_different_entries_exits_non_zero_and_changes_noth
     let done = reset_code_with(&dir, "fresh9\nfresh8\n");
     assert_eq!(done.status.code(), Some(1), "{done:?}");
     let said = String::from_utf8_lossy(&done.stderr);
-    assert!(said.contains("pas identiques"), "{said}");
+    assert!(said.contains("not identical"), "{said}");
     let db = std::sync::Arc::new(
         leaf_server::store::Db::open(&dir.path().join("index.sqlite")).unwrap(),
     );

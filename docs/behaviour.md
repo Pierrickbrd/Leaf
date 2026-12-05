@@ -9,6 +9,19 @@ number (« Mature 17+ » is 17) or one of the usual words (`Teen`, `T`, `Tout pu
 series with no rating, or one that is not recognised, is hidden rather than guessed. A
 restricted profile's age changes what it sees from its next request.
 
+**At most a hundred imports are open at once.** The desktop opens one per series, so a hundred
+series is the most one import takes, and the import screen says so. Past it the server answers `400`
+(« 100 imports are already open ») and the series that did not fit fail. The limit is there so that a device allowed to import cannot open sessions without end, each holding
+what the disk has left.
+
+**A restricted profile can be given a birth month instead of an age, and then it is let go.**
+`born` is `YYYY-MM`, never a day. The age is worked out each time the profile is read, so it
+changes by itself. From 18 — or from the highest age any work of the library asks for, if that
+is later — the profile reads as an ordinary reader, with no code to leave it and nothing hidden.
+Nothing is written when that happens: a work rated above its age, added tomorrow, holds it again
+for that work and for what it hides, and the code comes back with it. A profile with only a
+fixed age stays restricted until someone changes it.
+
 **A series' `work.json` names its default, and the series is credited with everyone its volumes
 are.** A volume's `entry.json` may carry its own `authors` (the script) and `artists` (the
 drawing); field by field, a volume without them is credited from the `Writer` and `Penciller` of

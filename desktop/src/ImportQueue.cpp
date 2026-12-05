@@ -94,6 +94,14 @@ void ImportQueue::prepare() const
 void ImportQueue::clearFiled()
 {
     QList<Card> &rows = m_imports->m_rows;
+    // Kept while anything is still to do: sixty series sent at once leave the window one at a
+    // time, and a reader who shut it and came back found the lines that had finished gone from
+    // under the ones still going — the sixty became forty, then twenty, and nobody could say
+    // how many there had been. They leave together, when the last one has arrived.
+    for (const Card &card : std::as_const(rows)) {
+        if (card.stage != Stage::Filed && card.stage != Stage::Failed)
+            return;
+    }
     bool any = false;
     for (int row = int(rows.size()) - 1; row >= 0; --row) {
         if (rows.at(row).stage != Stage::Filed)

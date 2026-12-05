@@ -47,6 +47,7 @@ impl Household {
                         color: color.into(),
                         restricted,
                         max_age: restricted.then_some(10),
+                        born: None,
                         rights: Rights::default(),
                     },
                     NOW,
@@ -634,6 +635,7 @@ async fn a_reader_cannot_restrict_anyone() {
                 color: "rose".into(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights::default(),
             },
             NOW,
@@ -668,6 +670,7 @@ async fn the_principal_restricting_a_reader_with_no_code_is_told_the_code_is_req
                 color: "bleu".into(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights::default(),
             },
             NOW,
@@ -709,6 +712,46 @@ async fn an_age_that_is_not_a_small_whole_number_is_a_bad_age() {
         Some(10),
         home.profiles().get(&home.leo).unwrap().unwrap().max_age
     );
+}
+
+/// A month that is not `YYYY-MM`, or lies ahead, is a 400 on both routes, and a good one is read
+/// back as the age it gives and as itself.
+#[tokio::test]
+async fn a_birth_month_is_read_back_as_itself_and_as_the_age_it_gives() {
+    let home = Household::new(CodeScope::Restricted);
+    for born in [
+        json!("2016-3"),
+        json!("mars"),
+        json!("2999-01"),
+        json!(2016),
+    ] {
+        let body = json!({"name": "Anna", "color": "rose", "kind": "restricted", "born": born});
+        let (status, said) = home
+            .call("POST", "/profiles", &home.principal, Some(body))
+            .await;
+        assert!(
+            status == StatusCode::BAD_REQUEST || status == StatusCode::UNPROCESSABLE_ENTITY,
+            "POST {born}: {status} {said}"
+        );
+    }
+    let now = leaf_server::store::profiles::this_month();
+    let born = format!("{:04}-{:02}", now.year - 9, now.month);
+    let body = json!({"name": "Anna", "color": "rose", "kind": "restricted", "born": born});
+    let (status, said) = home
+        .call("POST", "/profiles", &home.principal, Some(body))
+        .await;
+    assert_eq!(StatusCode::CREATED, status, "{said}");
+    assert_eq!(json!(born), said["born"]);
+    assert_eq!(9, said["maxAge"]);
+    let (status, said) = home
+        .call(
+            "PATCH",
+            &format!("/profiles/{}", said["id"].as_str().unwrap()),
+            &home.principal,
+            Some(json!({"born": "2999-01"})),
+        )
+        .await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{said}");
 }
 
 /// With a code already there, `code` and `codeAgain` are ignored — refusing them for not

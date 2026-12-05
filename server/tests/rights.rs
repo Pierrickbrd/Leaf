@@ -76,6 +76,7 @@ fn a_household(server: &Server) -> Household {
                     color: color.into(),
                     restricted,
                     max_age: restricted.then_some(10),
+                    born: None,
                     rights,
                 },
                 NOW,

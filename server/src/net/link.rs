@@ -85,24 +85,24 @@ impl Address {
     pub fn parse(typed: &str) -> Result<Address> {
         let typed = typed.trim();
         let Some((scheme, rest)) = typed.split_once("://") else {
-            bail!("« {typed} » n'est pas une adresse : elle commence par https://.");
+            bail!("\"{typed}\" is not an address: it starts with https://.");
         };
         let scheme = scheme.to_ascii_lowercase();
         if !matches!(scheme.as_str(), "https" | "http" | "leaf") {
-            bail!("« {typed} » n'est pas une adresse https.");
+            bail!("\"{typed}\" is not an https address.");
         }
         let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
         let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
             let Some((host, after)) = bracketed.split_once(']') else {
-                bail!("« {typed} » : un crochet n'est pas refermé.");
+                bail!("\"{typed}\": a bracket is not closed.");
             };
             (host, after.strip_prefix(':'))
         } else if authority.matches(':').count() > 1 {
             // Split at its last colon, `fd00::2` became host `fd00:` and port 2 — a link to
             // nowhere, printed as though it were fine.
             bail!(
-                "« {typed} » : une adresse IPv6 s'écrit entre crochets, comme [{authority}], \
-                 suivie au besoin de :port."
+                "\"{typed}\": an IPv6 address is written in brackets, like [{authority}], \
+                 followed by :port if needed."
             );
         } else {
             match authority.rsplit_once(':') {
@@ -111,19 +111,19 @@ impl Address {
             }
         };
         if host.is_empty() {
-            bail!("« {typed} » ne nomme aucune machine.");
+            bail!("\"{typed}\" names no machine.");
         }
         let loopback = is_loopback(host);
         if scheme == "http" && !loopback {
             bail!(
-                "« {typed} » : Leaf ne parle qu'en https hors de cette machine ; \
-                 écrivez https://."
+                "\"{typed}\": Leaf only speaks https outside this machine; \
+                 write https://."
             );
         }
         let port = match port {
             Some(port) => port
                 .parse::<u16>()
-                .map_err(|_| anyhow::anyhow!("« {typed} » : « {port} » n'est pas un port."))?,
+                .map_err(|_| anyhow::anyhow!("\"{typed}\": \"{port}\" is not a port."))?,
             None if scheme == "http" => 80,
             None => 443,
         };
@@ -538,7 +538,7 @@ pub fn local_network(address: IpAddr) -> bool {
     }
 }
 
-const LOCAL: &str = "réseau local";
+const LOCAL: &str = "local network";
 const TAILSCALE: &str = "Tailscale";
 
 fn rank(label: &str) -> u8 {

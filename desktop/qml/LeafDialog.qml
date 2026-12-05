@@ -88,6 +88,10 @@ Popup {
         Flickable {
             id: scroller
 
+            WheelBoost {
+                flickable: scroller
+            }
+
             objectName: dialog.objectName.length > 0 ? dialog.objectName + "-scroll" : ""
             x: -dialog.ringRoom
             y: -dialog.ringRoom

@@ -88,9 +88,9 @@ Popup {
     // Escape is the × — it means the same thing and a reader reaches for it first.
     closePolicy: Popup.CloseOnEscape
 
-    // What arrived leaves the queue with the window, however it was shut: it reopens on what is
-    // still to do, and on the drop zone when nothing is. A reader who launched two of four and
-    // shut it for a while finds the other two where they were.
+    // What arrived leaves the queue with the window once nothing is left to send, however it was
+    // shut: it reopens on the drop zone. While a line still goes, the ones that arrived stay
+    // beside it, so a reader who launched sixty finds all sixty, the finished ones marked so.
     onClosed: {
         ImportQueue.clearFiled()
         if (Imports.count === 0)
@@ -510,7 +510,7 @@ Popup {
             anchors.right: well.right
             anchors.top: well.bottom
             anchors.topMargin: Widths.space.row
-            text: DropCaptions.reassuranceLabel
+            text: DropCaptions.reassuranceLabel + " " + DropCaptions.importLimitLabel
             textFormat: Text.PlainText
             color: Theme.inkSoft
             font.family: Theme.textFamily
@@ -701,6 +701,10 @@ Popup {
                 // is clipped square inside it and the corners stay the box's.
                 ListView {
                     id: lines
+
+                    WheelBoost {
+                        flickable: lines
+                    }
 
                     objectName: "import-lines"
                     anchors.fill: parent

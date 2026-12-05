@@ -139,7 +139,7 @@ pub fn ask(url: &str, current: &str) -> Result<String> {
         .nth(1)
         .is_some_and(|c| c.starts_with('3'))
     {
-        bail!("{url} answered « {status} » rather than pointing at a release");
+        bail!("{url} answered '{status}' rather than pointing at a release");
     }
     let location = lines
         .filter_map(|line| line.split_once(':'))

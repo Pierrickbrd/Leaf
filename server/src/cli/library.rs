@@ -45,18 +45,18 @@ pub fn adopt_personal(db: &Arc<Db>, personal_root: &Path, profile: &str, now: i6
     let profile = known
         .iter()
         .find(|p| p.id == profile || p.name == profile)
-        .ok_or_else(|| anyhow!("aucun profil ne s'appelle « {profile} »."))?;
+        .ok_or_else(|| anyhow!("no profile is named \"{profile}\"."))?;
     let folder = personal_root.join(&profile.id);
     let id = personal_id(&profile.id);
     let envelopes = crate::crypto::keysfile::read(&folder, &id)?.ok_or_else(|| {
         anyhow!(
-            "{} ne contient pas de {} : rien à rattacher.",
+            "{} does not contain a {}: nothing to attach.",
             folder.display(),
             crate::crypto::keysfile::NAME
         )
     })?;
     if !envelopes.iter().any(|e| e.kind == Kind::Password) {
-        bail!("le fichier de clés ne contient pas d'enveloppe de mot de passe.");
+        bail!("the key file contains no password envelope.");
     }
     match Libraries::new(Arc::clone(db)).create_personal(
         profile,
@@ -66,9 +66,9 @@ pub fn adopt_personal(db: &Arc<Db>, personal_root: &Path, profile: &str, now: i6
     )? {
         Ok(_) => Ok(()),
         Err(crate::store::personal::Refusal::AlreadyHasOne) => {
-            bail!("ce profil a déjà une bibliothèque perso : rien n'a été changé.")
+            bail!("this profile already has a personal library: nothing was changed.")
         }
-        Err(_) => bail!("ce profil n'a pas droit à une bibliothèque perso."),
+        Err(_) => bail!("this profile is not allowed a personal library."),
     }
 }
 
@@ -76,13 +76,13 @@ pub fn run(profile: &str, folder: &Path, console: &mut Console) -> Result<ExitCo
     let settings = Settings::read()?;
     let config = Config::read(|name| settings.get(name));
     become_owner(&config.db)?;
-    let db = Arc::new(Db::open(&config.db).context("ouverture de l'index")?);
-    let typed = read_without_echo("Mot de passe, ou clé de secours : ").context("lecture")?;
+    let db = Arc::new(Db::open(&config.db).context("opening the index")?);
+    let typed = read_without_echo("Password, or recovery key: ").context("reading")?;
     let done = export_personal(&db, &config.personal, profile, &typed, folder)?;
     drop(typed);
     writeln!(
         console.out,
-        "{} fichier(s), {} octets, écrits dans {}. La bibliothèque n'a pas été modifiée.",
+        "{} file(s), {} bytes, written to {}. The library was not modified.",
         done.files,
         done.bytes,
         folder.display()
@@ -101,7 +101,7 @@ pub fn export_personal(
 ) -> Result<Exported> {
     if dest.exists() {
         bail!(
-            "{} existe déjà : rien n'a été écrit. Donnez un dossier qui n'existe pas.",
+            "{} already exists: nothing was written. Give a folder that does not exist.",
             dest.display()
         );
     }
@@ -111,12 +111,12 @@ pub fn export_personal(
         .iter()
         .find(|p| p.id == profile || p.name == profile)
         .map(|p| p.id.clone())
-        .ok_or_else(|| anyhow!("aucun profil ne s'appelle « {profile} »."))?;
+        .ok_or_else(|| anyhow!("no profile is named \"{profile}\"."))?;
     let profile = profile.as_str();
     let id = personal_id(profile);
     let libraries = Libraries::new(Arc::clone(db));
     if libraries.get(&id)?.is_none() {
-        bail!("ce profil n'a pas de bibliothèque perso.");
+        bail!("this profile has no personal library.");
     }
     let envelopes = libraries.envelopes(&id)?;
     let by_password = envelopes
@@ -133,7 +133,7 @@ pub fn export_personal(
                     .find(|e| e.kind == Kind::Recovery)
                     .and_then(|e| e.open(&Secret::Recovery(&key.show())).ok())
             })
-            .ok_or_else(|| anyhow!("ce n'est ni le mot de passe ni la clé de secours."))?
+            .ok_or_else(|| anyhow!("this is neither the password nor the recovery key."))?
         }
     };
     let store = super::open_store(&personal_root.join(profile), &master)?;
@@ -144,7 +144,7 @@ pub fn export_personal(
     match outcome {
         Ok(done) => {
             std::fs::rename(&partial, dest)
-                .with_context(|| format!("déplacement vers {}", dest.display()))?;
+                .with_context(|| format!("moving to {}", dest.display()))?;
             Ok(done)
         }
         Err(e) => {
@@ -162,7 +162,7 @@ fn private_dir(path: &Path, single: bool) -> Result<()> {
     } else {
         crate::private::create_dir_all(path)
     }
-    .with_context(|| format!("création de {}", path.display()))
+    .with_context(|| format!("creating {}", path.display()))
 }
 
 fn partial_name(dest: &Path) -> PathBuf {
@@ -189,7 +189,7 @@ fn write_all(store: &Store, folder: &Path) -> Result<Exported> {
                 .components()
                 .any(|c| !matches!(c, std::path::Component::Normal(_)))
         {
-            bail!("{logical} n'est pas un nom de fichier sûr : l'export est abandonné.");
+            bail!("{logical} is not a safe file name: the export is abandoned.");
         }
         let target = folder.join(relative);
         if let Some(parent) = target.parent() {
@@ -199,7 +199,7 @@ fn write_all(store: &Store, folder: &Path) -> Result<Exported> {
         }
         let mut opened = store
             .open_read(&logical)
-            .with_context(|| format!("lecture de {logical}"))?;
+            .with_context(|| format!("reading {logical}"))?;
         // `create_new`, which a final link already there fails like any other name, and
         // readable by the owner alone.
         let mut out = crate::private::open(&target, crate::private::Mode::New)?;
@@ -223,7 +223,7 @@ fn write_all(store: &Store, folder: &Path) -> Result<Exported> {
             .collect();
         if found != item.digest || size != item.size {
             return Err(io::Error::other(format!(
-                "{logical} ne correspond pas à son empreinte : l'export est abandonné."
+                "{logical} does not match its fingerprint: the export is abandoned."
             ))
             .into());
         }
@@ -238,7 +238,7 @@ pub fn adopt(profile: &str, console: &mut Console) -> Result<ExitCode> {
     let settings = Settings::read()?;
     let config = Config::read(|name| settings.get(name));
     become_owner(&config.db)?;
-    let db = Arc::new(Db::open(&config.db).context("ouverture de l'index")?);
+    let db = Arc::new(Db::open(&config.db).context("opening the index")?);
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
@@ -246,7 +246,7 @@ pub fn adopt(profile: &str, console: &mut Console) -> Result<ExitCode> {
     adopt_personal(&db, &config.personal, profile, now)?;
     writeln!(
         console.out,
-        "La bibliothèque perso est rattachée. Son mot de passe, ou sa clé de secours, l'ouvre comme avant."
+        "The personal library is attached. Its password, or its recovery key, opens it as before."
     )?;
     Ok(ExitCode::SUCCESS)
 }

@@ -82,7 +82,7 @@ fn on_every_interface_each_address_gets_a_label() {
     // A precise host is the one address, whatever the machine has.
     let one = listening_addresses("192.168.1.20");
     assert_eq!(one.len(), 1, "{one:?}");
-    assert_eq!(one[0].0, "réseau local");
+    assert_eq!(one[0].0, "local network");
     assert_eq!(listening_addresses("100.101.102.103")[0].0, "Tailscale");
 }
 
@@ -335,7 +335,7 @@ fn two_different_codes_change_nothing() {
     let seen = Default::default();
     let refused = leaf_server::cli::profile::reset_code(db, typing(&["fresh9", "fresh8"], &seen))
         .unwrap_err();
-    assert!(refused.to_string().contains("identiques"), "{refused}");
+    assert!(refused.to_string().contains("identical"), "{refused}");
     assert!(profiles.check_code("old1").unwrap());
     assert!(!profiles.check_code("fresh9").unwrap());
 }
@@ -355,7 +355,7 @@ fn a_code_outside_four_to_eight_characters_changes_nothing() {
         let refused =
             leaf_server::cli::profile::reset_code(db.clone(), typing(&[typed, typed], &seen))
                 .unwrap_err();
-        assert!(refused.to_string().contains("4 à 8"), "{typed}: {refused}");
+        assert!(refused.to_string().contains("4 to 8"), "{typed}: {refused}");
     }
     assert!(profiles.check_code("old1").unwrap());
 }
@@ -369,7 +369,7 @@ fn a_read_that_fails_changes_nothing_and_says_so() {
             |_| Err(std::io::ErrorKind::UnexpectedEof.into()),
         )
         .unwrap_err();
-    assert!(refused.to_string().contains("lecture"), "{refused}");
+    assert!(refused.to_string().contains("reading"), "{refused}");
 }
 
 /// What this covers, and no more: the account `profile reset-code` would take is the one

@@ -99,6 +99,10 @@ Item {
     Flickable {
         id: flick
 
+        WheelBoost {
+            flickable: flick
+        }
+
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: heading.bottom

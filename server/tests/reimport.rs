@@ -2245,6 +2245,7 @@ fn a_reader(library: &Library, name: &str, color: &str) -> String {
                 color: color.to_string(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights::default(),
             },
             NOW,
