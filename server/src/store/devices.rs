@@ -52,7 +52,7 @@ pub struct Device {
     pub name: String,
     pub linked_at: i64,
     /// Who made the code, as it was called at the time: « terminal », a device's name, or
-    /// « ancienne clé NOM ». Text rather than a reference, so that revoking the device that
+    /// "old key NAME". Text rather than a reference, so that revoking the device that
     /// linked this one does not erase the record of how it came in.
     pub linked_by: String,
     pub seen_at: Option<i64>,
@@ -187,7 +187,7 @@ impl Devices {
 
             let (created_by, creator_device) = match by {
                 Creator::Terminal => (TERMINAL.to_string(), None),
-                Creator::OldKey(name) => (format!("ancienne clé {name}"), None),
+                Creator::OldKey(name) => (format!("old key {name}"), None),
                 Creator::Device(id) => {
                     let name: Option<String> = cx.query_one(
                         "SELECT name FROM device WHERE id = ?1",

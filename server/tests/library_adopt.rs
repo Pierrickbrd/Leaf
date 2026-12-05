@@ -101,7 +101,7 @@ fn adopting_without_keys_or_twice_changes_nothing() {
     let again = adopt_personal(&db, &root, "Marie", NOW)
         .unwrap_err()
         .to_string();
-    assert!(again.contains("déjà"), "{again}");
+    assert!(again.contains("already"), "{again}");
 }
 
 #[test]

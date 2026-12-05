@@ -133,7 +133,7 @@ fn a_folder_that_exists_is_never_written_into() {
 fn an_unknown_profile_is_named_as_unknown_and_not_taken_for_a_bad_secret() {
     let m = made();
     let unknown = export_personal(&m.db, &m.personal, "Personne", "x", &m.out).unwrap_err();
-    assert!(unknown.to_string().contains("aucun profil"), "{unknown}");
+    assert!(unknown.to_string().contains("no profile"), "{unknown}");
 }
 
 #[test]

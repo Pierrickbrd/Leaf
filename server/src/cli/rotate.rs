@@ -117,15 +117,15 @@ pub fn start(sealed: &Path, new: &MasterKey, recovery: &RecoveryKey) -> Result<(
     let retired = retired_of(sealed);
     if retired.exists() {
         bail!(
-            "{} existe déjà : c'est l'arbre d'une rotation précédente. Vérifiez-le, supprimez-le \
-             vous-même, puis relancez la commande.",
+            "{} already exists: it is the tree of a previous rotation. Check it, delete it \
+             yourself, then run the command again.",
             retired.display()
         );
     }
     let next = next_of(sealed);
     if next.exists() {
         bail!(
-            "{} existe déjà : une rotation est en cours.",
+            "{} already exists: a rotation is in progress.",
             next.display()
         );
     }
@@ -133,7 +133,7 @@ pub fn start(sealed: &Path, new: &MasterKey, recovery: &RecoveryKey) -> Result<(
     // What a cut left here holds one envelope that was never accepted by anybody.
     if partial.exists() {
         std::fs::remove_dir_all(&partial)
-            .with_context(|| format!("nettoyage de {}", partial.display()))?;
+            .with_context(|| format!("cleaning up {}", partial.display()))?;
     }
     let envelope = Envelope::seal(
         COMMON,
@@ -144,7 +144,7 @@ pub fn start(sealed: &Path, new: &MasterKey, recovery: &RecoveryKey) -> Result<(
         DEFAULT_ARGON,
     )?;
     crate::crypto::keysfile::write(&partial, &[envelope])?;
-    std::fs::rename(&partial, &next).with_context(|| format!("création de {}", next.display()))?;
+    std::fs::rename(&partial, &next).with_context(|| format!("creating {}", next.display()))?;
     sync_parent(&next);
     Ok(())
 }
@@ -154,7 +154,7 @@ fn envelopes_of_next(sealed: &Path) -> Result<Vec<Envelope>> {
         .filter(|found| !found.is_empty())
         .ok_or_else(|| {
             anyhow!(
-                "{} ne contient pas ses enveloppes : supprimez ce dossier et recommencez.",
+                "{} does not contain its envelopes: delete this folder and start again.",
                 next_of(sealed).display()
             )
         })
@@ -162,13 +162,12 @@ fn envelopes_of_next(sealed: &Path) -> Result<Vec<Envelope>> {
 
 /// The new key, from the new recovery key shown when the rotation began.
 pub fn new_key(sealed: &Path, typed: &str) -> Result<MasterKey> {
-    let key =
-        RecoveryKey::parse(typed).ok_or_else(|| anyhow!("ce n'est pas une clé de secours."))?;
+    let key = RecoveryKey::parse(typed).ok_or_else(|| anyhow!("this is not a recovery key."))?;
     envelopes_of_next(sealed)?
         .iter()
         .filter(|e| e.kind == Kind::Recovery)
         .find_map(|e| e.open(&Secret::Recovery(&key.show())).ok())
-        .ok_or_else(|| anyhow!("cette clé de secours n'ouvre pas la nouvelle bibliothèque."))
+        .ok_or_else(|| anyhow!("this recovery key does not open the new library."))
 }
 
 /// Whether the index already holds the new envelopes: the copy was finished and what is left is
@@ -198,17 +197,19 @@ fn copy_store(old: &Store, new: &Store, done: &mut Copied) -> Result<()> {
         }
         let mut source = old
             .open_read(&path)
-            .with_context(|| format!("lecture de {path}"))?;
+            .with_context(|| format!("reading {path}"))?;
         let put = new.put(&path, &mut source, item.modified)?;
         // The digest of what was read from the old tree: an object that no longer says what its
         // directory says is not carried over as if it did.
         if put.digest != item.digest || put.size != item.size {
-            bail!("{path} ne correspond plus à son empreinte dans l'ancienne bibliothèque : rien n'est changé.");
+            bail!(
+                "{path} no longer matches its fingerprint in the old library: nothing is changed."
+            );
         }
-        let back =
-            digest_of(new.open_read(&path)?).with_context(|| format!("{path} ne se relit pas"))?;
+        let back = digest_of(new.open_read(&path)?)
+            .with_context(|| format!("{path} cannot be read back"))?;
         if hex(&back) != item.digest {
-            bail!("{path} ne se relit pas à l'identique : la bibliothèque n'a pas changé de clé.");
+            bail!("{path} does not read back identically: the library has not changed key.");
         }
         done.files += 1;
         done.bytes += item.size;
@@ -249,16 +250,16 @@ pub fn commit(db: &Arc<Db>, sealed: &Path) -> Result<PathBuf> {
     if sealed.exists() {
         if retired.exists() {
             bail!(
-                "{} existe déjà : supprimez-le vous-même, puis relancez la commande.",
+                "{} already exists: delete it yourself, then run the command again.",
                 retired.display()
             );
         }
         std::fs::rename(sealed, &retired)
-            .with_context(|| format!("déplacement de {}", sealed.display()))?;
+            .with_context(|| format!("moving {}", sealed.display()))?;
         sync_parent(sealed);
     }
     std::fs::rename(&next, sealed)
-        .with_context(|| format!("mise en place de {}", next.display()))?;
+        .with_context(|| format!("putting {} in place", next.display()))?;
     sync_parent(sealed);
     Ok(retired)
 }
@@ -268,18 +269,18 @@ pub fn run(console: &mut Console) -> Result<ExitCode> {
     let settings = Settings::read()?;
     let config = Config::read(|name| settings.get(name));
     become_owner(&config.db)?;
-    let db = Arc::new(Db::open(&config.db).context("ouverture de l'index")?);
+    let db = Arc::new(Db::open(&config.db).context("opening the index")?);
     let libraries = Libraries::new(Arc::clone(&db));
     let sealed = &config.sealed;
 
     match libraries.common_phase()? {
         Phase::Sealed => {}
-        Phase::Clear => bail!(
-            "la bibliothèque commune n'est pas scellée : `leaf-server library encrypt` d'abord."
-        ),
+        Phase::Clear => {
+            bail!("the shared library is not sealed: run `leaf-server library encrypt` first.")
+        }
         Phase::Sealing => bail!(
-            "le scellement de la bibliothèque commune n'est pas fini : relancez \
-             `leaf-server library encrypt`."
+            "sealing the shared library is not finished: run \
+             `leaf-server library encrypt` again."
         ),
     }
 
@@ -287,47 +288,47 @@ pub fn run(console: &mut Console) -> Result<ExitCode> {
     if resumed && switched(&db, sealed)? {
         writeln!(
             console.out,
-            "Une rotation avait copié toute la bibliothèque : il reste à mettre le nouvel arbre en place."
+            "A rotation had copied the whole library: the new tree still has to be put in place."
         )?;
     } else {
         let (old, new, copied) = if resumed {
             writeln!(
                 console.out,
-                "Une rotation avait été commencée. Elle reprend où elle s'était arrêtée."
+                "A rotation had been started. It resumes where it stopped."
             )?;
-            let typed = read_without_echo("Nouvelle clé de secours : ").context("lecture")?;
+            let typed = read_without_echo("New recovery key: ").context("reading")?;
             let new = new_key(sealed, &typed)?;
-            let typed = read_without_echo("Ancienne clé de secours : ").context("lecture")?;
+            let typed = read_without_echo("Old recovery key: ").context("reading")?;
             let old = resume_key(&db, &typed)?;
             let copied = copy(&old, &new, sealed)?;
             (old, new, copied)
         } else {
-            let typed = read_without_echo("Clé de secours actuelle : ").context("lecture")?;
+            let typed = read_without_echo("Current recovery key: ").context("reading")?;
             let old = resume_key(&db, &typed)?;
             let wanted = needed(&old, sealed)?;
             let free = free_bytes(sealed)?;
             let wanted = wanted + wanted / 50 + (64 << 20);
             if free < wanted {
                 bail!(
-                    "il faut environ {wanted} octets libres à côté de la bibliothèque, il en reste \
-                     {free} : rien n'a été écrit."
+                    "about {wanted} free bytes are needed next to the library, {free} \
+                     remain: nothing was written."
                 );
             }
             let new = MasterKey::generate()?;
             let recovery = RecoveryKey::generate()?;
-            writeln!(console.out, "Nouvelle clé de secours :")?;
+            writeln!(console.out, "New recovery key:")?;
             writeln!(console.out)?;
             writeln!(console.out, "    {}", recovery.show())?;
             writeln!(console.out)?;
             writeln!(
                 console.out,
-                "Elle n'est montrée qu'une fois, et elle remplace l'ancienne : l'ancienne n'ouvrira \
-                 plus la bibliothèque. Notez-la, puis retapez-la."
+                "It is shown only once, and it replaces the old one: the old one will no longer \
+                 open the library. Write it down, then type it again."
             )?;
             let typed =
-                read_without_echo("Retapez la nouvelle clé de secours : ").context("lecture")?;
+                read_without_echo("Type the new recovery key again: ").context("reading")?;
             if RecoveryKey::parse(&typed).map(|k| k.show()) != Some(recovery.show()) {
-                bail!("la clé retapée n'est pas la bonne : rien n'a été écrit.");
+                bail!("the key typed again is not the right one: nothing was written.");
             }
             start(sealed, &new, &recovery)?;
             let copied = copy(&old, &new, sealed)?;
@@ -336,7 +337,7 @@ pub fn run(console: &mut Console) -> Result<ExitCode> {
         drop((old, new));
         writeln!(
             console.out,
-            "{} fichier(s) scellé(s) de nouveau ({} octets), {} déjà refait(s) et vérifié(s).",
+            "{} file(s) sealed again ({} bytes), {} already redone and verified.",
             copied.files, copied.bytes, copied.kept
         )?;
     }
@@ -344,14 +345,14 @@ pub fn run(console: &mut Console) -> Result<ExitCode> {
     let retired = commit(&db, sealed)?;
     writeln!(
         console.out,
-        "La bibliothèque est scellée sous la nouvelle clé. L'ancien arbre est dans {} : il s'ouvre \
-         encore avec l'ancienne clé de secours. Vérifiez la bibliothèque, puis supprimez-le vous-même.",
+        "The library is sealed under the new key. The old tree is in {}: it still opens \
+         with the old recovery key. Check the library, then delete it yourself.",
         retired.display()
     )?;
     writeln!(
         console.out,
-        "Au premier démarrage, un appareil ouvre la bibliothèque avec la nouvelle clé de secours ; \
-         les suivants s'ouvrent seuls."
+        "At first start, one device opens the library with the new recovery key; \
+         the following ones open on their own."
     )?;
     Ok(ExitCode::SUCCESS)
 }

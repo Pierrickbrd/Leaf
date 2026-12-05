@@ -24,14 +24,14 @@ use crate::store::Db;
 use super::{become_owner, printable, Settings};
 
 const UNREACHABLE: &str =
-    "Cette adresse ne répond pas depuis le serveur : l'empreinte est celle du certificat de Leaf.";
+    "This address does not answer from the server: the fingerprint is that of Leaf's certificate.";
 /// The same answer when Leaf itself serves plain http on the loopback and has no certificate
 /// to offer in its place.
 const UNREACHABLE_NO_CERTIFICATE: &str =
-    "Cette adresse ne répond pas depuis le serveur, et Leaf n'a pas de certificat à sa place : \
-     le lien ne porte pas d'empreinte.";
-const PRIVATE_AUTHORITY: &str = "Ce certificat n'est pas signé par une autorité publique : \
-     quand il sera renouvelé, il faudra relier les appareils à nouveau.";
+    "This address does not answer from the server, and Leaf has no certificate to put in its \
+     place: the link carries no fingerprint.";
+const PRIVATE_AUTHORITY: &str = "This certificate is not signed by a public authority: \
+     when it is renewed, the devices will have to be linked again.";
 
 /// What is said of a certificate that is neither Leaf's nor publicly signed, before the
 /// renewal sentence. The link pins it whatever it is — so if something sits between this
@@ -39,17 +39,17 @@ const PRIVATE_AUTHORITY: &str = "Ce certificat n'est pas signé par une autorit�
 /// one who can tell is the operator, by comparing the fingerprint with the proxy's own.
 fn not_leafs(fingerprint: &str) -> String {
     format!(
-        "Le certificat présenté à cette adresse n'est pas celui de Leaf. Son empreinte \
-         SHA-256 est {fingerprint}. Vérifiez que c'est bien celle du certificat de votre \
-         proxy avant de donner ce lien : sinon, l'appareil ferait confiance à ce qui \
-         s'interpose."
+        "The certificate presented at this address is not Leaf's. Its SHA-256 fingerprint \
+         is {fingerprint}. Check that it is the fingerprint of your proxy's certificate \
+         before handing out this link: otherwise the device would trust whatever sits in \
+         between."
     )
 }
-const CLOSES_THE_LIBRARY: &str = "Dès que cet appareil sera relié, la bibliothèque sera fermée : \
-     ce qui la lisait sans clé devra se relier.";
-const KEY_ON_A_TERMINAL: &str = "device enroll écrit la clé d'un appareil sur sa sortie, et \
-     cette sortie est un terminal : une clé ne s'affiche jamais à l'écran. Redirigez-la vers \
-     un fichier ou un programme.";
+const CLOSES_THE_LIBRARY: &str = "As soon as this device is linked, the library will be closed: \
+     whatever read it without a key will have to be linked.";
+const KEY_ON_A_TERMINAL: &str = "device enroll writes a device's key to its output, and \
+     this output is a terminal: a key is never shown on screen. Redirect it to a file or \
+     a program.";
 
 /// Where a command writes: the standard streams `main` hands in, and whether its output is a
 /// terminal.
@@ -105,7 +105,7 @@ fn now() -> i64 {
 }
 
 fn devices(config: &Config) -> Result<Devices> {
-    let db = Db::open(&config.db).context("ouverture de l'index")?;
+    let db = Db::open(&config.db).context("opening the index")?;
     Ok(Devices::new(Arc::new(db)))
 }
 
@@ -126,16 +126,16 @@ fn add(
             Targets::OnlyHere => {
                 writeln!(
                     console.out,
-                    "Leaf n'écoute que sur cette machine ({}) : aucun autre appareil ne peut le \
-                     joindre par cette adresse. Indiquez l'adresse publique dans LEAF_PUBLIC_URL \
-                     (/etc/leaf/server.env), ou passez --address URL pour cette fois.",
+                    "Leaf only listens on this machine ({}): no other device can reach it \
+                     at this address. Set the public address in LEAF_PUBLIC_URL \
+                     (/etc/leaf/server.env), or pass --address URL for this once.",
                     config.host
                 )?;
                 return Ok(ExitCode::from(2));
             }
             Targets::NoneListening => bail!(
-                "aucune adresse de cette machine ne répond à LEAF_HOST={} : indiquez \
-                 l'adresse publique dans LEAF_PUBLIC_URL, ou passez --address URL.",
+                "no address of this machine answers for LEAF_HOST={}: set the public \
+                 address in LEAF_PUBLIC_URL, or pass --address URL.",
                 config.host
             ),
         };
@@ -152,10 +152,10 @@ fn add(
             .with_context(|| {
                 let labels: Vec<&str> = targets.iter().filter_map(|t| t.label.as_deref()).collect();
                 if labels.is_empty() {
-                    format!("--qr {wanted} : il n'y a qu'un lien, sans étiquette")
+                    format!("--qr {wanted}: there is only one link, and it has no label")
                 } else {
                     format!(
-                        "--qr {wanted} : aucun lien ne porte cette étiquette ({})",
+                        "--qr {wanted}: no link carries this label ({})",
                         labels.join(", ")
                     )
                 }
@@ -171,8 +171,8 @@ fn add(
     let links: Vec<Link> = targets.iter().map(|t| t.link(&issued.code)).collect();
     for (target, link) in targets.iter().zip(&links) {
         match &target.label {
-            Some(label) => writeln!(console.out, "Lien ({}) : {link}", printable(label))?,
-            None => writeln!(console.out, "Lien : {link}")?,
+            Some(label) => writeln!(console.out, "Link ({}): {link}", printable(label))?,
+            None => writeln!(console.out, "Link: {link}")?,
         }
     }
     for target in &targets {
@@ -195,7 +195,7 @@ fn add(
     writeln!(console.out)?;
     writeln!(
         console.out,
-        "Valable {} minutes, une seule fois.",
+        "Valid for {} minutes, once only.",
         CODE_LIFETIME / 60_000
     )?;
     if open {
@@ -228,7 +228,8 @@ fn qr_code(link: &str, terminal: bool) -> Result<String> {
     use qrcode::render::unicode::Dense1x2;
     use qrcode::render::Renderer;
 
-    let code = qrcode::QrCode::new(link.as_bytes()).context("le lien ne tient pas en QR code")?;
+    let code =
+        qrcode::QrCode::new(link.as_bytes()).context("the link does not fit in a QR code")?;
     let colors = code.to_colors();
     let mut renderer = Renderer::<Dense1x2>::new(&colors, code.width(), 2);
     if terminal {
@@ -246,10 +247,10 @@ fn list(config: &Config, settings: &Settings, console: &mut Console) -> Result<E
 
     let never = || "—".to_string();
     let mut rows: Vec<[String; 4]> = vec![[
-        "NOM".into(),
-        "RELIÉ LE".into(),
-        "PAR".into(),
-        "VU LE".into(),
+        "NAME".into(),
+        "LINKED ON".into(),
+        "BY".into(),
+        "SEEN ON".into(),
     ]];
     // Every text read from the index through `printable`: names come from the devices.
     rows.extend(devices.iter().map(|d| {
@@ -264,7 +265,7 @@ fn list(config: &Config, settings: &Settings, console: &mut Console) -> Result<E
         [
             printable(&k.name),
             never(),
-            "ancienne clé de LEAF_KEYS".into(),
+            "old key from LEAF_KEYS".into(),
             never(),
         ]
     }));
@@ -272,14 +273,14 @@ fn list(config: &Config, settings: &Settings, console: &mut Console) -> Result<E
 
     if !pending.is_empty() {
         writeln!(console.out)?;
-        writeln!(console.out, "CODES EN ATTENTE")?;
+        writeln!(console.out, "PENDING CODES")?;
         for code in &pending {
-            // Rounded up: « expire dans 0 min » for a code that still has fifty seconds
+            // Rounded up: "expires in 0 min" for a code that still has fifty seconds
             // would send someone to make another one for nothing.
             let minutes = (code.expires_at - now + 59_999) / 60_000;
             writeln!(
                 console.out,
-                "{}  expire dans {minutes} min",
+                "{}  expires in {minutes} min",
                 printable(&code.created_by)
             )?;
         }
@@ -327,13 +328,13 @@ fn local_time(millis: i64) -> String {
 fn revoke(config: &Config, name_or_code: &str, console: &mut Console) -> Result<ExitCode> {
     match devices(config)?.revoke(name_or_code)? {
         Ok(removed) => {
-            writeln!(console.out, "« {} » est retiré.", printable(&removed))?;
+            writeln!(console.out, "\"{}\" has been removed.", printable(&removed))?;
             Ok(ExitCode::SUCCESS)
         }
         Err(_) => {
             writeln!(
                 console.err,
-                "Aucun appareil ni code en attente ne répond à « {} ».",
+                "No device or pending code answers to \"{}\".",
                 printable(name_or_code)
             )?;
             Ok(ExitCode::FAILURE)
@@ -354,7 +355,7 @@ pub fn enroll(config: &Config, name: &str, console: &mut Console) -> Result<Exit
                 writeln!(console.out, "{}", linked.key).and_then(|()| console.out.flush());
             if let Err(e) = written {
                 devices.unlink(&linked.device.id)?;
-                return Err(e).context("écriture de la clé — l'appareil n'a pas été gardé");
+                return Err(e).context("writing the key failed: the device was not kept");
             }
             Ok(ExitCode::SUCCESS)
         }
@@ -368,13 +369,11 @@ pub fn enroll(config: &Config, name: &str, console: &mut Console) -> Result<Exit
 fn refused(refusal: &Refusal) -> String {
     match refusal {
         Refusal::NameTaken(holder) => {
-            format!("Le nom « {} » est déjà pris.", printable(holder))
+            format!("The name \"{}\" is already taken.", printable(holder))
         }
-        Refusal::NameEmpty => "Un appareil a besoin d'un nom.".into(),
-        Refusal::NameTooLong => "Un nom d'appareil tient en 40 caractères au plus.".into(),
-        Refusal::NameInvalid => {
-            "Un nom d'appareil ne peut pas contenir de caractère de contrôle.".into()
-        }
+        Refusal::NameEmpty => "A device needs a name.".into(),
+        Refusal::NameTooLong => "A device name is at most 40 characters long.".into(),
+        Refusal::NameInvalid => "A device name cannot contain a control character.".into(),
         Refusal::CodeNotValid | Refusal::NoSuchDevice => format!("{refusal:?}"),
     }
 }
