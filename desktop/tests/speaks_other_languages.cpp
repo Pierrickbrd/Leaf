@@ -53,9 +53,9 @@ private slots:
         QCOMPARE(Words::systemLanguage(u"pt_AO"_s), u"pt_BR"_s);
         QCOMPARE(Words::systemLanguage(u"ja_JP"_s), u"ja"_s);
         QCOMPARE(Words::systemLanguage(u"fr_CA"_s), u"fr"_s);
-        QCOMPARE(Words::systemLanguage(u"zh_CN"_s), u"fr"_s);
-        QCOMPARE(Words::systemLanguage(u"C"_s), u"fr"_s);
-        QCOMPARE(Words::systemLanguage(QString()), u"fr"_s);
+        QCOMPARE(Words::systemLanguage(u"zh_CN"_s), u"en"_s);
+        QCOMPARE(Words::systemLanguage(u"C"_s), u"en"_s);
+        QCOMPARE(Words::systemLanguage(QString()), u"en"_s);
     }
 
     void a_language_the_build_did_not_compile_changes_nothing()

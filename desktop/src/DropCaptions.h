@@ -26,6 +26,7 @@ class DropCaptions final : public QObject
     Q_PROPERTY(QString dropHowLabel READ dropHowLabel CONSTANT)
     Q_PROPERTY(QString dropWhatLabel READ dropWhatLabel CONSTANT)
     Q_PROPERTY(QString reassuranceLabel READ reassuranceLabel CONSTANT)
+    Q_PROPERTY(QString importLimitLabel READ importLimitLabel CONSTANT)
     Q_PROPERTY(QString chooseLeadLabel READ chooseLeadLabel CONSTANT)
     Q_PROPERTY(QString chooseFilesLabel READ chooseFilesLabel CONSTANT)
     Q_PROPERTY(QString chooseFilesTitle READ chooseFilesTitle CONSTANT)
@@ -47,6 +48,9 @@ public:
     QString dropHowLabel() const;
     QString dropWhatLabel() const;
     QString reassuranceLabel() const;
+    /// Mirrors `MAX_OPEN_IMPORTS` of the server: one session per series, a hundred at most.
+    static constexpr int MOST_AT_ONCE = 100;
+    QString importLimitLabel() const;
     QString chooseLeadLabel() const;
     QString chooseFilesLabel() const;
     QString chooseFilesTitle() const;

@@ -49,8 +49,10 @@ public:
     /// is confirmed as it goes in: let go, it waits its turn and is no longer corrected.
     Q_INVOKABLE void send();
 
-    /// The lines that arrived leave the queue; the others stay where they are. Said when the
-    /// window is shut, so that it reopens on what is left and not on a send that is over.
+    /// The lines that arrived leave the queue — once nothing is left to send. While one line
+    /// still goes, the ones that arrived stay beside it, validated, so that a whole import is
+    /// one list from its first line to its last. Said when the window is shut, so that it
+    /// reopens on what is left and not on a send that is over.
     Q_INVOKABLE void clearFiled();
 
     /// Lets one line go, the round button of the third step: whatever its state asks.

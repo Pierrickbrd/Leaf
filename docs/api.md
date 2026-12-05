@@ -144,7 +144,7 @@ notifications stay on the machine). There are three kinds:
 | Link a device, see and seat the devices | yes | no | no |
 
 The principal is the first profile, the one that existed before profiles did: the reading
-progress already there stays with it. A scan, and the library's address, are the principal's
+progress already there stays with it. The library's address is the principal's
 alone, whatever rights a reader has been given. The server enforces all of it; a client only
 declines to show what it would refuse.
 

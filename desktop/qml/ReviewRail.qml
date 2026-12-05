@@ -168,6 +168,10 @@ Item {
     Flickable {
         id: flick
 
+        WheelBoost {
+            flickable: flick
+        }
+
         visible: !rail.ordering
         anchors.left: parent.left
         anchors.right: parent.right
@@ -347,7 +351,8 @@ Item {
                         anchors.verticalCenter: parent.verticalCenter
                         visible: !role.visible
                         textFormat: Text.PlainText
-                        text: line.node.count
+                        // Said by the review for the nodes it builds from a drop; any other rail node has the bare count.
+                        text: line.node.countSaid !== undefined ? line.node.countSaid : line.node.count
                         color: line.selected ? Theme.accent : Theme.inkSoft
                         font.family: Theme.textFamily
                         font.pixelSize: Widths.scale.caption(12)
@@ -381,6 +386,10 @@ Item {
 
     Flickable {
         id: universe
+
+        WheelBoost {
+            flickable: universe
+        }
 
         readonly property var words: SheetCaptions.orderWords
         readonly property var tabs: rail.ordering ? OrderEditor.tabs : []

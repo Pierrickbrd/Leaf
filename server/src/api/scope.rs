@@ -33,6 +33,7 @@ use crate::api::bulk_import::BulkImport;
 use crate::crypto::keys::MasterKey;
 use crate::crypto::objects::{Anchor, Store};
 use crate::crypto::vault::Vault;
+use crate::scan::readings::Readings;
 use crate::scan::runner::ScanRunner;
 use crate::scan::scanner::Scanner;
 use crate::store::personal::{may_have, personal_id, COMMON};
@@ -76,7 +77,13 @@ const READS: &[(&str, &str)] = &[
     ("GET", "/entries/{id}/pages/{number}"),
     ("GET", "/entries/{id}/cover"),
     ("GET", "/filters"),
+    // The search of a personal library reads its own index: answered from the common one, it would
+    // list the series of a library the reader is not in.
+    ("GET", "/search"),
     ("GET", "/universes"),
+    // What the last scan of the library read, and so what it holds: the counts the settings show.
+    // Answered from the common library's runner it would show the counts of a library not being read.
+    ("GET", "/scan"),
 ];
 
 /// Routes the header is no business of, by prefix: the libraries, the profiles and the devices
@@ -111,6 +118,7 @@ pub struct Personal {
     /// The second sealed store of the library, beside its files: the staging of an import, and
     /// where its owner's places are written down.
     aside: Arc<Store>,
+    readings: Arc<Readings>,
     mount: Mount,
     _inbox: Mount,
     cache: PathBuf,
@@ -118,6 +126,9 @@ pub struct Personal {
 
 /// Its name in the second store.
 const STATE: &str = "state.json";
+
+/// What the archives said when they were read, beside it.
+const READINGS: &str = crate::scan::readings::FILE;
 
 impl Personal {
     pub fn root(&self) -> &std::path::Path {
@@ -131,6 +142,24 @@ impl Personal {
 
     /// Writes down what the owner keeps, sealed. The index is in memory and rebuilt from the
     /// files at each opening, so this is the only copy of it that outlives one.
+    /// Writes down what the archives said, sealed, when there is something new in it. It is a cache:
+    /// a write that fails costs the next opening a read of what it did not keep, and nothing else.
+    /// `prune` drops what this session did not see, which is right only after a whole scan.
+    pub fn save_readings(&self, prune: bool) {
+        let Some(bytes) = self.readings.to_bytes(prune) else {
+            return;
+        };
+        let put = self.aside.put(
+            READINGS,
+            &mut std::io::Cursor::new(bytes),
+            crate::store::state::now_ms(),
+        );
+        if let Err(e) = put {
+            tracing::warn!(error = %e, "could not keep what the archives said");
+            self.readings.unwritten();
+        }
+    }
+
     pub fn save_state(&self) -> anyhow::Result<()> {
         let owner = self.owner();
         let kept = self.db.read(|cx| crate::store::state::export(cx, &owner))?;
@@ -140,6 +169,7 @@ impl Personal {
             &mut std::io::Cursor::new(bytes),
             crate::store::state::now_ms(),
         )?;
+        self.save_readings(false);
         Ok(())
     }
 }
@@ -285,8 +315,21 @@ impl Runtimes {
                 [&owner],
             )
         })?;
-        let scanner = Arc::new(Scanner::new(Arc::clone(&db), true));
-        scanner.scan(&[mount.root().to_path_buf()])?;
+        // What the archives said the last time is read first, so that an archive that has not changed
+        // is not opened again through the decryption: that was most of the wait at every unlock.
+        let readings = Arc::new(match aside.open_read(READINGS) {
+            Ok(mut file) => {
+                let mut bytes = Vec::new();
+                match std::io::Read::read_to_end(&mut file, &mut bytes) {
+                    Ok(_) => Readings::load(mount.root(), &bytes),
+                    Err(_) => Readings::new(mount.root()),
+                }
+            }
+            Err(_) => Readings::new(mount.root()),
+        });
+        let scanner =
+            Arc::new(Scanner::new(Arc::clone(&db), true).with_readings(Arc::clone(&readings)));
+        let scanned = scanner.scan(&[mount.root().to_path_buf()])?;
         restore_state(&db, &aside, &owner)?;
 
         let mut random = [0u8; 8];
@@ -306,12 +349,15 @@ impl Runtimes {
         let pages = Pages::new(Arc::clone(&db), cache.clone(), 85, 256 * 1024 * 1024);
         pages.prepare();
         let bulk = Arc::new(BulkImport::new(inbox.root(), mount.root(), Arc::clone(&db)));
+        let runner = Arc::new(ScanRunner::default());
+        runner.record(&scanned);
         let made = Arc::new(Personal {
             db,
             bulk,
-            runner: Arc::new(ScanRunner::default()),
+            runner,
             owner,
             aside,
+            readings,
             _inbox: inbox,
             scanner,
             pages: Arc::new(pages),
@@ -322,6 +368,7 @@ impl Runtimes {
         // What the scan has just set aside carries the time it was set aside: written now, or
         // the ninety days would start over at every opening and never end.
         made.save_state()?;
+        made.save_readings(true);
         self.lock().insert(id.to_string(), Arc::clone(&made));
         Ok(made)
     }

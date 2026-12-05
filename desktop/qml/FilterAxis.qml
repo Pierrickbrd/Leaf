@@ -192,6 +192,10 @@ Item {
         ListView {
             id: rows
 
+            WheelBoost {
+                flickable: rows
+            }
+
             objectName: "filter-axis-rows-" + axisItem.axis
             width: body.width
             height: Math.min(axisItem.showing.length, axisItem.atMostOnScreen)

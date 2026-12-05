@@ -59,6 +59,10 @@ pub struct HealthDto {
 pub struct LinkRequest {
     pub code: String,
     pub name: String,
+    /// What the client is: `desktop` or `phone`. Absent is a desktop; a word not known is a
+    /// phone.
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 /// A device as the one that holds it may see it.
@@ -66,6 +70,9 @@ pub struct LinkRequest {
 pub struct DeviceDto {
     pub id: String,
     pub name: String,
+    /// Absent for a device that has not said what it is yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<&'static str>,
 }
 
 /// The answer to a code: the key, which is shown this once and never again.
@@ -134,6 +141,9 @@ pub struct ProfileDto {
     /// Only for a restricted profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_age: Option<u8>,
+    /// « YYYY-MM »: only for a restricted profile that was given a birth month.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub born: Option<String>,
     pub rights: RightsDto,
 }
 
@@ -162,6 +172,8 @@ pub struct NewProfileDto {
     pub kind: String,
     /// Any number, judged by the route: see `profiles::age_from`.
     pub max_age: Option<serde_json::Number>,
+    /// « YYYY-MM », judged by the route like `maxAge`; wins over it when both are given.
+    pub born: Option<String>,
     pub rights: Option<RightsDto>,
     pub code: Option<String>,
     pub code_again: Option<String>,
@@ -176,6 +188,8 @@ pub struct ProfilePatchDto {
     pub kind: Option<String>,
     /// Any number, judged by the route: see `profiles::age_from`.
     pub max_age: Option<serde_json::Number>,
+    /// « YYYY-MM »: replaces the fixed age.
+    pub born: Option<String>,
     pub rights: Option<RightsDto>,
 }
 

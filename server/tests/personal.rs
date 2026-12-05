@@ -41,6 +41,7 @@ impl Fixture {
                     color: color.into(),
                     restricted,
                     max_age: restricted.then_some(8),
+                    born: None,
                     rights: Rights {
                         import,
                         edit: false,

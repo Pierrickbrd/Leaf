@@ -25,12 +25,12 @@ use super::dto::{
 };
 use super::linking::{say, Answer};
 use super::routes::{
-    blocking, is_principal, now_in_millis, AppState, Caller, Principal, Unseated, Who,
+    blocking, is_principal, now_in_millis, AppState, Caller, Itself, Principal, Unseated, Who,
 };
 use crate::store::devices::Device;
 use crate::store::profiles::{
-    CodeScope, Kind, NewProfile, Profile, ProfilePatch, ProfileRefusal, RecoveryRefusal, Rights,
-    SwitchRefusal,
+    Born, CodeScope, Kind, NewProfile, Profile, ProfilePatch, ProfileRefusal, RecoveryRefusal,
+    Rights, SwitchRefusal,
 };
 use crate::store::schema::DEFAULT_PROFILE;
 
@@ -79,6 +79,7 @@ fn profile_dto(profile: Profile) -> ProfileDto {
         name: profile.name,
         color: profile.color,
         max_age: profile.max_age,
+        born: profile.born.map(Born::text),
         rights: RightsDto {
             import: profile.rights.import,
             edit: profile.rights.edit,
@@ -130,6 +131,12 @@ fn age_from(age: Option<&serde_json::Number>) -> Result<Option<u8>, Answer> {
     }
 }
 
+/// A birth month as sent, or the 400 that says what it should look like.
+fn born_from(born: Option<&str>) -> Result<Option<Born>, Answer> {
+    born.map(|text| Born::parse(text).ok_or_else(|| refused(ProfileRefusal::BadBorn)))
+        .transpose()
+}
+
 fn refused(refusal: ProfileRefusal) -> Answer {
     let (status, message) = match refusal {
         ProfileRefusal::NameTaken => (StatusCode::CONFLICT, "name taken"),
@@ -138,6 +145,10 @@ fn refused(refusal: ProfileRefusal) -> Answer {
         ProfileRefusal::BadAge => (
             StatusCode::BAD_REQUEST,
             "a restricted profile is given an age from 3 to 17",
+        ),
+        ProfileRefusal::BadBorn => (
+            StatusCode::BAD_REQUEST,
+            "a birth month is written YYYY-MM, in the past, for an age of 3 to 30",
         ),
         ProfileRefusal::NotFound => (StatusCode::NOT_FOUND, "no such profile"),
         ProfileRefusal::PrincipalIsFixed => (
@@ -347,6 +358,7 @@ pub async fn create_profile(
 ) -> Result<(StatusCode, Json<ProfileDto>), Answer> {
     let restricted = restricted_from(&request.kind)?;
     let max_age = age_from(request.max_age.as_ref())?;
+    let born = born_from(request.born.as_deref())?;
     let role = role(&who);
     if role == Role::Restricted {
         return Err(say(
@@ -373,6 +385,7 @@ pub async fn create_profile(
                 color: request.color,
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights::default(),
             }
         }
@@ -381,6 +394,7 @@ pub async fn create_profile(
             color: request.color,
             restricted,
             max_age,
+            born,
             rights: request.rights.map(rights_of).unwrap_or_default(),
         },
     };
@@ -422,10 +436,15 @@ pub async fn patch_profile(
             color: request.color,
             restricted: request.kind.as_deref().map(restricted_from).transpose()?,
             max_age: age_from(request.max_age.as_ref())?,
+            born: born_from(request.born.as_deref())?,
             rights: request.rights.map(rights_of),
         },
         Role::Reader if matches!(&who, Who::Device(_, own) if own.id == id) => {
-            if request.kind.is_some() || request.max_age.is_some() || request.rights.is_some() {
+            if request.kind.is_some()
+                || request.max_age.is_some()
+                || request.born.is_some()
+                || request.rights.is_some()
+            {
                 return Err(say(
                     StatusCode::FORBIDDEN,
                     "a profile changes only its own name and colour",
@@ -646,7 +665,9 @@ fn here_of(who: &Who) -> Option<String> {
 }
 
 pub async fn list_devices(
-    Principal(who): Principal,
+    // The principal's, and a phone's too: seeing the devices is reading, and what a phone is
+    // kept from is removing or moving one — `Principal` still guards those.
+    Itself(who): Itself,
     State(state): State<AppState>,
 ) -> Result<Json<DevicesDto>, Answer> {
     let devices = Arc::clone(&state.devices);

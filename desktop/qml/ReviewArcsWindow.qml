@@ -200,6 +200,10 @@ LeafDialog {
     Flickable {
         id: scroller
 
+        WheelBoost {
+            flickable: scroller
+        }
+
         width: parent.width
         height: Math.min(contentHeight, Widths.scale.fit(420))
         contentHeight: lines.height

@@ -71,6 +71,7 @@ fn a_household() -> Household {
                 color: "bleu".into(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights::default(),
             },
             NOW,

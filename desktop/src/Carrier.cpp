@@ -342,8 +342,13 @@ void Carrier::settle(int row, Stage stage, const QString &trouble) const
     // the drop's cards it refused every role changed beside it and kept the drop for ever.
     // Only a card that leaves one forgets drops: a refused card `addCard` poses had none,
     // and in the middle of a regroup the drop is briefly without cards on purpose.
-    if (stage == Failed && std::exchange(model()->m_rows[row].road.drop, 0) != 0)
-        model()->forgetDropsWithoutCards();
+    if (stage == Failed) {
+        Card::Road &road = model()->m_rows[row].road;
+        if (const quint64 was = std::exchange(road.drop, 0); was != 0) {
+            road.satIn = was;
+            model()->forgetDropsWithoutCards();
+        }
+    }
     announce(row);
 
     // The end of the road, and only the end: a card is settled into `Filing` and `Sending` on

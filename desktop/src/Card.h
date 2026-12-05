@@ -220,6 +220,11 @@ public:
         /// change to the drop, and it is by these two that the cards it touches are found.
         quint64 drop = 0;
         QString within;
+        /// The drop a card that failed was read out of, kept after `drop` is let go so that the
+        /// list still shows it under its shelf: a series refused by the server stayed in its
+        /// folder on disk, and a list that moved it under « Sans univers » said it never was.
+        /// Read by the list's placement and nothing else.
+        quint64 satIn = 0;
         /// `Shape::rolesOf` the drop at `within`: what `Facts::read` reads the sheets by.
         Shape::Roles roles;
         /// What `Manifest::found` saw, before a single checksum. The card is this node —

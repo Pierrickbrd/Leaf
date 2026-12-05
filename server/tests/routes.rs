@@ -469,7 +469,7 @@ async fn the_scan_says_where_it_has_got_to_and_can_be_started() {
 }
 
 #[tokio::test]
-async fn starting_a_scan_needs_the_import_right() {
+async fn a_key_that_only_reads_may_still_start_a_scan() {
     let (server, _, _) = a_library().await;
     let (status, _) = server
         .send(
@@ -479,7 +479,7 @@ async fn starting_a_scan_needs_the_import_right() {
                 .unwrap(),
         )
         .await;
-    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(status.is_success(), "{status}");
 }
 
 // -------------------------------------------------------------------- the door

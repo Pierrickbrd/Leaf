@@ -175,6 +175,10 @@ Item {
     Flickable {
         id: overview
 
+        WheelBoost {
+            flickable: overview
+        }
+
         objectName: "search-overview"
         x: 0
         y: seriesFilters.y + (seriesFilters.visible ? seriesFilters.height : 0)

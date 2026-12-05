@@ -46,6 +46,80 @@ pub const COLORS: [&str; 16] = [
 /// and eighteen is the rating that hides everything a restriction exists to hide.
 const AGES: std::ops::RangeInclusive<u8> = 3..=17;
 
+/// The ages a birth month may give a restricted profile *when it is set*. It is not the ceiling:
+/// the age goes on growing, and a profile is released only at [`ADULT`] or at the highest age any
+/// work asks for, whichever is later.
+const BORN_AGES: std::ops::RangeInclusive<u32> = 3..=30;
+
+/// The age from which nothing a restriction exists to hide is rated above.
+const ADULT: u32 = 18;
+
+/// A month, « YYYY-MM »: all a profile's birth is asked for. The day would be a detail about a
+/// child that nothing here uses — the age changes at the month.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Born {
+    pub year: u32,
+    pub month: u32,
+}
+
+impl Born {
+    pub fn parse(text: &str) -> Option<Born> {
+        let (year, month) = text.split_once('-')?;
+        if year.len() != 4 || month.len() != 2 {
+            return None;
+        }
+        let (year, month) = (year.parse::<u32>().ok()?, month.parse::<u32>().ok()?);
+        (1900..=9999)
+            .contains(&year)
+            .then_some(())
+            .filter(|()| (1..=12).contains(&month))
+            .map(|()| Born { year, month })
+    }
+
+    pub fn text(self) -> String {
+        format!("{:04}-{:02}", self.year, self.month)
+    }
+
+    /// Whole years on the first day of the month `today` names, `None` before the birth.
+    pub fn age_in(self, today: Born) -> Option<u32> {
+        let (then, now) = (self.year * 12 + self.month, today.year * 12 + today.month);
+        now.checked_sub(then).map(|months| months / 12)
+    }
+
+    pub fn age(self) -> Option<u32> {
+        self.age_in(this_month())
+    }
+}
+
+/// The month it is, in UTC: a profile's age does not change at the hour.
+pub fn this_month() -> Born {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| since.as_secs());
+    month_of(seconds)
+}
+
+/// The month a count of seconds since 1970 falls in, by the civil calendar.
+pub fn month_of(seconds: u64) -> Born {
+    let days = (seconds / 86_400) as i64 + 719_468;
+    let era = days.div_euclid(146_097);
+    let day_of_era = days.rem_euclid(146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted = (5 * day_of_year + 2) / 153;
+    let month = if shifted < 10 {
+        shifted + 3
+    } else {
+        shifted - 9
+    };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    Born {
+        year: year as u32,
+        month: month as u32,
+    }
+}
+
 /// In characters and not bytes, as for a device name: « é€ » is five bytes and two characters,
 /// and a code typed on a French keyboard would otherwise be held to a shorter length than
 /// the one the screen says.
@@ -75,8 +149,15 @@ pub struct Profile {
     pub name: String,
     pub color: String,
     pub kind: Kind,
-    /// Only a restricted profile has one.
+    /// Only a restricted profile has one: the age it reads under now — worked out from `born`
+    /// when it has one, the fixed age it was given otherwise.
     pub max_age: Option<u8>,
+    /// The month it was born, as stored (and kept while the profile is released, since a work
+    /// rated above its age may be added tomorrow).
+    pub born: Option<Born>,
+    /// Restricted in the table but past every age the library asks for: it reads as a reader,
+    /// with no code to leave it and no ceiling, until a work asks for more than it is.
+    pub released: bool,
     /// All true for the principal, all false for a restricted profile, whatever the
     /// columns say: the table of rights is the reference, not what was once stored.
     pub rights: Rights,
@@ -96,6 +177,8 @@ pub struct NewProfile {
     pub color: String,
     pub restricted: bool,
     pub max_age: Option<u8>,
+    /// Wins over `max_age` when both are given.
+    pub born: Option<Born>,
     pub rights: Rights,
 }
 
@@ -105,6 +188,8 @@ pub struct ProfilePatch {
     pub color: Option<String>,
     pub restricted: Option<bool>,
     pub max_age: Option<u8>,
+    /// Given, it replaces the fixed age; `max_age` given replaces the birth month.
+    pub born: Option<Born>,
     pub rights: Option<Rights>,
 }
 
@@ -115,6 +200,8 @@ pub enum ProfileRefusal {
     ColorTaken,
     UnknownColor,
     BadAge,
+    /// A birth month that is not « YYYY-MM », is in the future, or gives an age outside 3 to 30.
+    BadBorn,
     NotFound,
     PrincipalIsFixed,
     /// A restricted profile cannot exist without the code that lets it out.
@@ -156,7 +243,8 @@ pub enum SwitchRefusal {
     NoSuchDevice,
 }
 
-const COLUMNS: &str = "id, name, color, restricted, max_age, can_import, can_edit, can_delete";
+const COLUMNS: &str =
+    "id, name, color, restricted, max_age, can_import, can_edit, can_delete, born";
 
 /// The same columns under a table alias, for a query that joins the profile to something
 /// else — the device that recognises a key reads its profile in the same statement.
@@ -192,18 +280,52 @@ pub(crate) fn profile_at(r: &Row<'_>, first: usize) -> rusqlite::Result<Profile>
             delete: r.get(first + 7)?,
         },
     };
+    let born = r
+        .get::<_, Option<String>>(first + 8)?
+        .and_then(|text| Born::parse(&text));
+    let max_age = match (kind, born) {
+        (Kind::Restricted, Some(born)) => born.age().map(|age| age.min(255) as u8),
+        (Kind::Restricted, None) => r.get::<_, Option<u8>>(first + 4)?,
+        _ => None,
+    };
     Ok(Profile {
         id,
         name: r.get(first + 1)?,
         color: r.get(first + 2)?,
         kind,
-        max_age: if kind == Kind::Restricted {
-            r.get::<_, Option<u8>>(first + 4)?
-        } else {
-            None
-        },
+        max_age,
+        born: if kind == Kind::Restricted { born } else { None },
+        released: false,
         rights,
     })
+}
+
+/// A restricted profile with a birth month is let go at [`ADULT`], or at the highest age a work
+/// of the library asks for if that is later: it comes back as a reader, with no rights until
+/// someone ticks them. Done where the profile is read, with the library as it is now, so that a
+/// work added tomorrow restricts it again without anything having been written in between.
+pub(crate) fn settle(cx: &Cx<'_>, mut profile: Profile) -> Result<Profile> {
+    let (Kind::Restricted, Some(age)) = (profile.kind, profile.max_age) else {
+        return Ok(profile);
+    };
+    // A child never costs the question: it is asked only of one old enough to be let go.
+    if profile.born.is_none() || u32::from(age) < ADULT {
+        return Ok(profile);
+    }
+    let highest: u32 = cx
+        .query_one("SELECT COALESCE(MAX(age), 0) FROM work", [], |r| r.get(0))?
+        .unwrap_or(0);
+    if u32::from(age) >= highest.max(ADULT) {
+        profile.kind = Kind::Reader;
+        profile.max_age = None;
+        profile.released = true;
+    }
+    Ok(profile)
+}
+
+/// A birth month that is not in the future and gives an age a restricted profile may have.
+fn born_is_fit(born: Born) -> bool {
+    born.age().is_some_and(|age| BORN_AGES.contains(&age))
 }
 
 fn find(cx: &Cx<'_>, id: &str) -> Result<Option<Profile>> {
@@ -211,7 +333,9 @@ fn find(cx: &Cx<'_>, id: &str) -> Result<Option<Profile>> {
         &format!("SELECT {COLUMNS} FROM profile WHERE id = ?1"),
         [id],
         profile_of,
-    )
+    )?
+    .map(|profile| settle(cx, profile))
+    .transpose()
 }
 
 /// The form a name is compared in. Accents are folded as well as case, so « Inès » and
@@ -268,7 +392,10 @@ impl Profiles {
                 ),
                 [DEFAULT_PROFILE],
                 profile_of,
-            )
+            )?
+            .into_iter()
+            .map(|profile| settle(cx, profile))
+            .collect()
         })
     }
 
@@ -308,13 +435,18 @@ impl Profiles {
             if !COLORS.contains(&new.color.as_str()) {
                 return Ok(Err(ProfileRefusal::UnknownColor));
             }
-            let age = match (new.restricted, new.max_age) {
-                (true, Some(age)) if AGES.contains(&age) => Some(age),
-                (true, _) => return Ok(Err(ProfileRefusal::BadAge)),
-                (false, Some(age)) if !AGES.contains(&age) => {
+            let (age, born) = match (new.restricted, new.born, new.max_age) {
+                (true, Some(born), _) => match born_is_fit(born) {
+                    true => (None, Some(born)),
+                    false => return Ok(Err(ProfileRefusal::BadBorn)),
+                },
+                (true, None, Some(age)) if AGES.contains(&age) => (Some(age), None),
+                (true, None, _) => return Ok(Err(ProfileRefusal::BadAge)),
+                (false, _, Some(age)) if !AGES.contains(&age) => {
                     return Ok(Err(ProfileRefusal::BadAge))
                 }
-                (false, _) => None,
+                (false, Some(_), _) => return Ok(Err(ProfileRefusal::BadBorn)),
+                (false, _, _) => (None, None),
             };
             let code_to_make = match (new.restricted, &phc) {
                 (true, phc) if !has_code(cx)? => match phc {
@@ -347,8 +479,8 @@ impl Profiles {
             cx.execute(
                 "INSERT INTO profile
                    (id, name, name_key, restricted, max_age, created_at,
-                    color, can_import, can_edit, can_delete)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    color, can_import, can_edit, can_delete, born)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
                 rusqlite::params![
                     id,
                     name,
@@ -359,7 +491,8 @@ impl Profiles {
                     new.color,
                     rights.import,
                     rights.edit,
-                    rights.delete
+                    rights.delete,
+                    born.map(Born::text)
                 ],
             )?;
             Ok(Ok(find(cx, &id)?.context("the profile just inserted")?))
@@ -383,18 +516,32 @@ impl Profiles {
             if !COLORS.contains(&color.as_str()) {
                 return Ok(Err(ProfileRefusal::UnknownColor));
             }
-            let restricted = patch.restricted.unwrap_or(current.kind == Kind::Restricted);
-            let age = match (restricted, patch.max_age.or(current.max_age)) {
-                (true, Some(age)) if AGES.contains(&age) => Some(age),
-                (true, _) => return Ok(Err(ProfileRefusal::BadAge)),
-                (false, _) => {
-                    if patch.max_age.is_some_and(|age| !AGES.contains(&age)) {
-                        return Ok(Err(ProfileRefusal::BadAge));
-                    }
-                    None
-                }
+            // A released profile is still restricted in the table: a change of name must not
+            // let it go for good, since a work rated above its age may be added tomorrow.
+            let was_restricted = current.kind == Kind::Restricted || current.released;
+            let restricted = patch.restricted.unwrap_or(was_restricted);
+            // A birth month replaces the fixed age and the other way round; neither given keeps
+            // what is stored (`current.max_age` is the age worked out from a birth month, and
+            // must not be written back in its place).
+            let (age, born) = match (patch.born, patch.max_age) {
+                (Some(born), _) if !born_is_fit(born) => return Ok(Err(ProfileRefusal::BadBorn)),
+                (_, Some(age)) if !AGES.contains(&age) => return Ok(Err(ProfileRefusal::BadAge)),
+                (Some(born), _) => (None, Some(born)),
+                (None, Some(age)) => (Some(age), None),
+                (None, None) => match current.born {
+                    Some(born) => (None, Some(born)),
+                    None => (current.max_age, None),
+                },
             };
-            if restricted && current.kind != Kind::Restricted && !has_code(cx)? {
+            let (age, born) = if restricted {
+                if age.is_none() && born.is_none() {
+                    return Ok(Err(ProfileRefusal::BadAge));
+                }
+                (age, born)
+            } else {
+                (None, None)
+            };
+            if restricted && !was_restricted && !has_code(cx)? {
                 return Ok(Err(ProfileRefusal::CodeRequired));
             }
             let name = name.unwrap_or_else(|| current.name.clone());
@@ -406,7 +553,7 @@ impl Profiles {
             }
             // Crossing the line either way clears the rights: a restricted profile has none,
             // and a profile released from it comes back with none until someone ticks them.
-            let crossing = restricted != (current.kind == Kind::Restricted);
+            let crossing = restricted != was_restricted;
             let rights = if restricted || crossing {
                 Rights::default()
             } else {
@@ -416,7 +563,7 @@ impl Profiles {
             // left stale either.
             cx.execute(
                 "UPDATE profile SET name = ?2, name_key = ?3, color = ?4, restricted = ?5,
-                   max_age = ?6, can_import = ?7, can_edit = ?8, can_delete = ?9
+                   max_age = ?6, can_import = ?7, can_edit = ?8, can_delete = ?9, born = ?10
                  WHERE id = ?1",
                 rusqlite::params![
                     id,
@@ -427,7 +574,8 @@ impl Profiles {
                     age,
                     rights.import,
                     rights.edit,
-                    rights.delete
+                    rights.delete,
+                    born.map(Born::text)
                 ],
             )?;
             Ok(Ok(find(cx, id)?.context("the profile just updated")?))

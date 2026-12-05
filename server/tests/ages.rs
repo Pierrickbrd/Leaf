@@ -211,6 +211,7 @@ fn a_child_of_ten(server: &Server) -> String {
                 color: "corail".into(),
                 restricted: true,
                 max_age: Some(10),
+                born: None,
                 rights: Rights::default(),
             },
             NOW,

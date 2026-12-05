@@ -271,6 +271,12 @@ LeafDialog {
             border.color: summary.activeFocus ? Theme.accent : "transparent"
 
             Flickable {
+                id: textScroll
+
+                WheelBoost {
+                    flickable: textScroll
+                }
+
                 anchors.fill: parent
                 anchors.margins: 6
                 clip: true

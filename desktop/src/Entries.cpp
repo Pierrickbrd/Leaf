@@ -420,6 +420,7 @@ void Entries::forget()
 {
     m_settling.stop();
     ++m_generation;
+    m_entriesPending = false;
     m_progressPending = false;
     m_arcsPending = false;
     if (m_id.isEmpty() && m_all.isEmpty())
@@ -443,8 +444,11 @@ void Entries::forget()
 void Entries::reload()
 {
     ++m_generation;
+    m_entriesPending = false;
     m_progressPending = false;
     m_arcsPending = false;
+    m_haveStates = false;
+    m_states.clear();
     m_trouble.clear();
 
     if (m_id.isEmpty() || !m_server) {
@@ -459,27 +463,63 @@ void Entries::reload()
         return;
     }
 
-    m_loading = true;
-    // Nothing is cleared: the list on screen stays until the new one arrives.
+    // A series already seen is drawn from what it showed, at once, and the answer replaces it;
+    // one never seen waits for its answer as before. Nothing is cleared otherwise: the list on
+    // screen stays until the new one arrives.
+    const auto kept = m_kept.constFind(m_id);
+    const bool drawnAtOnce = kept != m_kept.constEnd();
+    if (drawnAtOnce) {
+        m_files = kept->files;
+        m_arcs = kept->arcs;
+        m_mixed = kept->mixed;
+        m_all = woven(m_files, m_arcs);
+        rebuild();
+    }
+    m_loading = !drawnAtOnce;
     emit changed();
 
+    // The three questions go out together: the states and the arcs do not depend on the list,
+    // they are keyed by the identifier of each volume. Asked one after the other, each waited
+    // for the one before it — three round trips before a line was drawn, which is the whole of
+    // the pause on a server that is not next door. The list is drawn once all three answered.
+    m_entriesPending = true;
+    m_progressPending = true;
+    m_arcsPending = m_arcCount > 0 && m_arcs.isEmpty();
     const int mine = m_generation;
     m_server->get(u"/series/"_s + m_id + u"/entries"_s, this,
                   [this, mine](const Server::Answer &answer) {
         if (mine == m_generation)
             tookEntries(answer);
     });
+    m_server->get(u"/series/"_s + m_id + u"/progress"_s, this,
+                  [this, mine](const Server::Answer &states) {
+        if (mine == m_generation)
+            tookProgress(states);
+    });
+    if (!m_arcsPending)
+        return;
+    m_server->get(u"/series/"_s + m_id + u"/arcs"_s, this,
+                  [this, mine](const Server::Answer &ranges) {
+        if (mine == m_generation)
+            tookArcs(ranges);
+    });
 }
 
 void Entries::tookEntries(const Server::Answer &answer)
 {
+    // A list that did not come leaves nothing to draw the states on: the other answers, still on
+    // their way, are dropped with this generation.
     if (!answer.went()) {
+        ++m_generation;
+        m_entriesPending = m_progressPending = m_arcsPending = false;
         m_loading = false;
         m_trouble = answer.trouble;
         emit changed();
         return;
     }
     if (!answer.body.isArray()) {
+        ++m_generation;
+        m_entriesPending = m_progressPending = m_arcsPending = false;
         m_loading = false;
         m_trouble = QStringLiteral("entries: expected an array");
         emit changed();
@@ -489,6 +529,8 @@ void Entries::tookEntries(const Server::Answer &answer)
     QList<Line> fresh;
     for (const QJsonValue &one : answer.body.array()) {
         if (!one.isObject()) {
+            ++m_generation;
+            m_entriesPending = m_progressPending = m_arcsPending = false;
             m_loading = false;
             m_trouble = QStringLiteral("entries: expected an object");
             emit changed();
@@ -496,6 +538,8 @@ void Entries::tookEntries(const Server::Answer &answer)
         }
         const Api::Read<Api::Entry> read = Api::entry(one.toObject());
         if (!read.ok()) {
+            ++m_generation;
+            m_entriesPending = m_progressPending = m_arcsPending = false;
             m_loading = false;
             m_trouble = read.trouble;
             emit changed();
@@ -528,53 +572,62 @@ void Entries::tookEntries(const Server::Answer &answer)
     m_mixed = holds(Api::Entry::Kind::Volume) && holds(Api::Entry::Kind::Chapter);
     m_trouble.clear();
 
-    // The reading states and the arcs are asked for together and the list is drawn when both
+    // The states and the arcs were asked for with the list, and the list is drawn when all three
     // have answered, once. Drawn as each came, every volume read « Non lu » and then the true
     // states, and the separators pushed the lines down after that: three resets of the model,
     // every row built three times. A refusal of either costs the marks or the separators and
     // not the list: a page of volumes with no ring on any line is still the page, and a banner
     // over it would say the series could not be read at all.
-    m_progressPending = true;
-    m_arcsPending = m_arcCount > 0 && m_arcs.isEmpty();
-    const int mine = m_generation;
-    m_server->get(u"/series/"_s + m_id + u"/progress"_s, this,
-                  [this, mine](const Server::Answer &states) {
-        if (mine == m_generation)
-            tookProgress(states);
-    });
-    if (!m_arcsPending)
-        return;
-    m_server->get(u"/series/"_s + m_id + u"/arcs"_s, this,
-                  [this, mine](const Server::Answer &ranges) {
-        if (mine == m_generation)
-            tookArcs(ranges);
-    });
+    m_entriesPending = false;
+    if (m_haveStates)
+        applyStates();
+    settle();
+}
+
+void Entries::applyStates()
+{
+    for (Line &line : m_files) {
+        if (line.missingNumber.has_value())
+            continue;
+        const auto found = m_states.constFind(line.file.id);
+        if (found != m_states.constEnd())
+            line.read = *found;
+    }
 }
 
 void Entries::tookProgress(const Server::Answer &answer)
 {
     m_progressPending = false;
     if (answer.went() && answer.body.isArray()) {
-        const QHash<QString, Api::Progress> where = statesIn(answer);
-
-        for (Line &line : m_files) {
-            if (line.missingNumber.has_value())
-                continue;
-            const auto found = where.constFind(line.file.id);
-            if (found != where.constEnd())
-                line.read = *found;
-        }
+        m_states = statesIn(answer);
+        m_haveStates = true;
+        // Before the list, they wait for it; after it, they go on the lines it made.
+        if (!m_entriesPending)
+            applyStates();
     }
     settle();
 }
 
 void Entries::settle()
 {
-    if (m_progressPending || m_arcsPending)
+    if (m_entriesPending || m_progressPending || m_arcsPending)
         return;
     m_loading = false;
     m_all = woven(m_files, m_arcs);
     rebuild();
+    remember();
+}
+
+void Entries::remember()
+{
+    if (m_id.isEmpty())
+        return;
+    m_kept.insert(m_id, Kept{m_files, m_arcs, m_mixed});
+}
+
+void Entries::dropCache()
+{
+    m_kept.clear();
 }
 
 QVariantMap Entries::describe(const QString &entryId) const
@@ -710,6 +763,8 @@ void Entries::tookProgressAgain(const Server::Answer &answer)
     for (Line &line : m_shown) {
         put(line);
     }
+
+    remember();
 
     // One signal over the whole list rather than a reset: the delegates stay, so no cover is
     // decoded again and the grid does not jump. A row whose state did not move re-reads the

@@ -339,6 +339,7 @@ set(LEAF_QML
     qml/CoverShadow.qml
     qml/ResumeBand.qml
     qml/ShelfView.qml
+    qml/WheelBoost.qml
     qml/ClosesTheGap.qml
     qml/ShelfNotice.qml
     qml/PageColumn.qml

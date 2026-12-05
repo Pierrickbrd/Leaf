@@ -266,6 +266,7 @@ private slots:
         m_linking->link();
         QTRY_VERIFY_WITH_TIMEOUT(m_settings->configured(), 5000);
 
+        QCOMPARE(sent().value(u"kind"_s).toString(), u"desktop"_s);
         QCOMPARE(sent().value(u"code"_s).toString(), u"K7QF2MXP"_s);
         QCOMPARE(sent().value(u"name"_s).toString(), u"Bureau"_s);
         QCOMPARE(m_settings->address(), address());

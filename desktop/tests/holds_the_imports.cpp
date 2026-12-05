@@ -653,10 +653,12 @@ private slots:
         QTRY_VERIFY(m_tally->completed());
     }
 
-    /// Closing the window keeps what has not gone and lets go of what has: the lines that
-    /// arrived are not the reader's business any more, and a queue that kept them reopened on
-    /// the third step, with the button of a send that was over.
-    void clearing_the_filed_lines_keeps_the_others()
+    /// Closing the window keeps every line while one is still to go, and lets go of the lot
+    /// when the last has arrived: a send of sixty series is one list from first to last, and
+    /// a queue that dropped the finished ones on each return showed forty, then twenty, and
+    /// never how many there had been. A queue that kept them for good reopened on the third
+    /// step, with the button of a send that was over.
+    void clearing_the_filed_lines_waits_for_the_last_one()
     {
         m_pretend->answerFor = [](const QByteArray &request) {
             if (request.startsWith("POST /preflight"))
@@ -670,13 +672,12 @@ private slots:
         m_queue->start(0);
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Filed));
 
-        const QString kept = cardAt(1).name;
         m_queue->clearFiled();
-        QCOMPARE(m_imports->count(), 1);
-        QCOMPARE(cardAt(0).name, kept);
-        QCOMPARE(stageOf(0), int(Imports::Stage::Ready));
+        QCOMPARE(m_imports->count(), 2);
+        QCOMPARE(stageOf(0), int(Imports::Stage::Filed));
+        QCOMPARE(stageOf(1), int(Imports::Stage::Ready));
 
-        m_queue->start(0);
+        m_queue->start(1);
         QTRY_VERIFY(m_tally->completed());
         m_queue->clearFiled();
         QCOMPARE(m_imports->count(), 0);

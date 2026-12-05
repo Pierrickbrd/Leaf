@@ -270,7 +270,7 @@ private slots:
         for (int i = 0; i < 10; ++i) {
             const auto again = ask();
             QVERIFY(!again.went());
-            QVERIFY2(again.trouble.contains(QStringLiteral("unknown key")),
+            QVERIFY2(again.trouble.contains(Words::serverSaid(QStringLiteral("unknown key"))),
                      qPrintable(again.trouble));
         }
         QCOMPARE(m_pretend->heard, afterOne);

@@ -431,8 +431,8 @@ fn assert_migrated_to_the_end_with_every_position(file: &std::path::Path) {
 /// migration 41, and there were thirty.
 #[test]
 fn the_version_is_the_number_of_the_last_migration() {
-    assert_eq!(46, MIGRATIONS.len());
-    assert_eq!(46, schema_version());
+    assert_eq!(48, MIGRATIONS.len());
+    assert_eq!(48, schema_version());
 }
 
 #[test]
@@ -441,7 +441,7 @@ fn a_fresh_database_is_stamped_with_the_marker_and_the_last_migration() {
     let file = dir.path().join("fresh.sqlite");
     drop(Db::open(&file).expect("opening"));
 
-    assert_eq!(46, user_version(&file));
+    assert_eq!(48, user_version(&file));
     assert_eq!(LEAF_APPLICATION_ID, application_id(&file));
 }
 
@@ -566,7 +566,7 @@ fn an_index_written_by_a_newer_leaf_is_refused() {
     drop(Db::open(&file).expect("creating"));
     rusqlite::Connection::open(&file)
         .expect("opening")
-        .execute_batch("PRAGMA user_version = 47;")
+        .execute_batch("PRAGMA user_version = 50;")
         .expect("pretending to be newer");
 
     let said = match Db::open(&file) {
@@ -575,7 +575,7 @@ fn an_index_written_by_a_newer_leaf_is_refused() {
     };
     assert!(said.contains("written by a newer Leaf"), "{said}");
     assert!(said.contains("must not run on it"), "{said}");
-    assert_eq!(47, user_version(&file), "and it is left as it was found");
+    assert_eq!(50, user_version(&file), "and it is left as it was found");
 }
 
 /// No release ever counted past 47 in the old numbering; a count beyond it comes from a
@@ -1276,6 +1276,32 @@ fn an_index_that_already_held_a_device_is_stamped_closed_by_the_migration() {
         .read(|cx| cx.query_one("SELECT closed_at FROM closed", [], |r| r.get(0)))
         .expect("reading");
     assert_eq!(Some(7), closed_at);
+}
+
+/// A device linked by a Leaf from before the word existed is not guessed at by the migration:
+/// it stays undeclared, and its client says what it is with its next request, the way a new
+/// device does when it links (`tests/linking.rs`).
+#[test]
+fn a_device_linked_before_the_kind_existed_is_left_undeclared_by_the_migration() {
+    let dir = temp();
+    let file = dir.path().join("before-kinds.sqlite");
+    drop(Db::open(&file).expect("creating"));
+    rusqlite::Connection::open(&file)
+        .expect("opening")
+        .execute_batch(
+            "ALTER TABLE device DROP COLUMN kind;
+             INSERT INTO device (id, name, name_key, key_digest, linked_at, linked_by)
+             VALUES ('d', 'PC du salon', 'pc du salon', x'00', 7, 'terminal');
+             PRAGMA user_version = 46;",
+        )
+        .expect("winding back");
+
+    let db = Db::open(&file).expect("migrating");
+    let kind: Option<String> = db
+        .read(|cx| cx.query_one("SELECT kind FROM device WHERE id = 'd'", [], |r| r.get(0)))
+        .expect("reading")
+        .expect("the device is still there");
+    assert_eq!(None, kind);
 }
 
 #[test]

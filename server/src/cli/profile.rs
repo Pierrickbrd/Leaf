@@ -22,8 +22,8 @@ use crate::store::Db;
 use super::device::Console;
 use super::{become_owner, Settings};
 
-const ASK: &str = "Nouveau code : ";
-const ASK_AGAIN: &str = "Une seconde fois : ";
+const ASK: &str = "New code: ";
+const ASK_AGAIN: &str = "Once more: ";
 
 /// Runs `profile reset-code`.
 ///
@@ -34,7 +34,7 @@ pub fn run(console: &mut Console) -> Result<ExitCode> {
     let settings = Settings::read()?;
     let config = Config::read(|name| settings.get(name));
     become_owner(&config.db)?;
-    let db = Arc::new(Db::open(&config.db).context("ouverture de l'index")?);
+    let db = Arc::new(Db::open(&config.db).context("opening the index")?);
     let said = reset_code(db, read_without_echo)?;
     writeln!(console.out, "{said}")?;
     Ok(ExitCode::SUCCESS)
@@ -54,10 +54,10 @@ pub fn reset_code(db: Arc<Db>, mut read: impl FnMut(&str) -> io::Result<String>)
     let profiles = Profiles::new(db);
     let scope = profiles.code()?.unwrap_or(CodeScope::Restricted);
 
-    let first = read(ASK).context("lecture du code")?;
-    let second = read(ASK_AGAIN).context("lecture du code")?;
+    let first = read(ASK).context("reading the code")?;
+    let second = read(ASK_AGAIN).context("reading the code")?;
     if first != second {
-        bail!("Les deux saisies ne sont pas identiques : le code n'a pas changé.");
+        bail!("The two entries are not identical: the code was not changed.");
     }
     let set = profiles.set_code(&first, scope);
     // The code is a secret: it does not outlive the call that needed it.
@@ -67,17 +67,17 @@ pub fn reset_code(db: Arc<Db>, mut read: impl FnMut(&str) -> io::Result<String>)
         Ok(()) => {
             profiles.forget_recovery()?;
             Ok(
-                "Le code a été remplacé, et l'ancien code de secours ne marche plus : \
-                tirez-en un nouveau depuis les réglages."
+                "The code has been replaced, and the old recovery code no longer works: \
+                get a new one from the settings."
                     .to_string(),
             )
         }
         Err(ProfileRefusal::BadCode) => {
-            bail!("Le code doit faire de 4 à 8 caractères : il n'a pas changé.")
+            bail!("The code must be 4 to 8 characters long: it was not changed.")
         }
         // `set_code` answers nothing else; if it ever does, the sentence still says the one
         // thing the person needs, that nothing was written.
-        Err(_) => bail!("Le code n'a pas été accepté : il n'a pas changé."),
+        Err(_) => bail!("The code was not accepted: it was not changed."),
     }
 }
 

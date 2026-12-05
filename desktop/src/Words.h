@@ -1131,6 +1131,8 @@ QString noSuchThing();
 
 /// « Le serveur a répondu 500. », with its own sentence after the code when it sent one.
 QString serverAnswered(int status, const QString &said);
+/// The server's English sentence in French, or nothing when it is not one this table knows.
+QString serverSaid(const QString &english);
 
 /// « Encore 12 secondes avant de redemander. » — Leaf stopped asking on purpose, and says
 /// so, because a screen that has simply gone quiet reads as a screen that is broken.
@@ -1258,6 +1260,8 @@ QString dropHow();
 QString dropWhat();
 /// Under the drop zone: nothing leaves the machine on the choosing step.
 QString chooseReassurance();
+QString importLimit(int most);
+QString folderCount(int series);
 /// « Déjà lu, 3 éléments » — over the cards of what was dropped.
 QString readSoFar(int cards);
 /// The footer's sentence while the cards are shown: nothing is written before it was seen.
@@ -1972,8 +1976,9 @@ QString firstCodeHint();
 QString principalManages(const QString &principal);
 
 /// The two halves of the age stepper, for whoever reads the screen aloud.
-QString fewerYears();
-QString moreYears();
+QString bornIn();
+QString monthHint();
+QString yearHint();
 
 /// A swatch, for whoever reads the screen aloud: its palette name from the id `Theme` keeps
 /// (`emeraude` → « Émeraude »), and the profile that wears it when it is taken.

@@ -7,6 +7,7 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QHash>
+#include <QRegularExpression>
 #include <QLocale>
 #include <QPointer>
 #include <QTranslator>
@@ -2123,8 +2124,9 @@ QString keyRefused(const QString &said)
     if (said.isEmpty())
         //: Words::keyRefused() — « La clé a été refusée. », and what the server said after it when it said anything.
         return say("La clé a été refusée.");
-    //: Words::keyRefused() — « La clé a été refusée : <ce que le serveur a dit> ». %1 is the server's own sentence.
-    return say("La clé a été refusée : %1").arg(said);
+    const QString french = serverSaid(said);
+    //: Words::keyRefused() — « La clé a été refusée : <ce que le serveur a dit> ». %1 is the server's sentence, in French when the table knows it and as it came otherwise.
+    return say("La clé a été refusée : %1").arg(french.isEmpty() ? said : french);
 }
 
 QString certificateMismatch()
@@ -2248,12 +2250,111 @@ QString noSuchThing()
     return say("Il n’y a rien de tel ici.");
 }
 
+/// What the server says in English, in French. The server's sentences are for its log and for
+/// whoever reads a response by hand; a person using the application reads French, and met
+/// « Le serveur a répondu 400 : 64 imports are already open » on an import of sixty-seven series.
+/// A sentence this table does not know is shown as the server wrote it, after the number of the
+/// answer: every sentence the server can send belongs in this table, so that this is never needed.
+QString serverSaid(const QString &english)
+{
+    using Said = QString (*)();
+    static const QHash<QString, Said> known{
+        {u"name taken"_s, [] { return say("Un autre profil porte déjà ce nom."); }},
+        {u"colour taken"_s, [] { return say("Un autre profil porte déjà cette couleur."); }},
+        {u"unknown colour"_s, [] { return say("Cette couleur n’existe pas."); }},
+        {u"a restricted profile is given an age from 3 to 17"_s, [] { return say("Un profil restreint a un âge de 3 à 17 ans."); }},
+        {u"the principal profile is neither deleted nor restricted"_s, [] { return say("Le profil principal ne peut être ni supprimé ni restreint."); }},
+        {u"code required"_s, [] { return say("Il faut d’abord créer le code de la bibliothèque."); }},
+        {u"a profile is restricted"_s, [] { return say("Le code ne peut pas être retiré tant qu’un profil est restreint."); }},
+        {u"the code is 4 to 8 characters"_s, [] { return say("Le code fait de 4 à 8 caractères."); }},
+        {u"a name cannot be empty"_s, [] { return say("Le nom ne peut pas être vide."); }},
+        {u"a name is 40 characters at most"_s, [] { return say("Un nom fait 40 caractères au plus."); }},
+        {u"a birth month is written YYYY-MM, in the past, for an age of 3 to 30"_s, [] { return say("Le mois de naissance s’écrit AAAA-MM, dans le passé, pour un âge de 3 à 30 ans."); }},
+        {u"no such profile"_s, [] { return say("Ce profil n’existe pas."); }},
+        {u"no such device"_s, [] { return say("Cet appareil n’existe pas."); }},
+        {u"the code is typed twice"_s, [] { return say("Le code se saisit deux fois."); }},
+        {u"the two codes differ"_s, [] { return say("Les deux codes ne sont pas identiques."); }},
+        {u"code"_s, [] { return say("Ce code n’est pas le bon."); }},
+        {u"a restricted profile adds no profile"_s, [] { return say("Un profil restreint n’ajoute aucun profil."); }},
+        {u"only the principal profile may restrict a profile"_s, [] { return say("Seul le profil principal peut restreindre un profil."); }},
+        {u"only the principal profile has a device keep a restricted profile"_s, [] { return say("Seul le profil principal peut faire garder un profil restreint à un appareil."); }},
+        {u"a profile changes only its own name and colour"_s, [] { return say("Un profil ne change que son propre nom et sa propre couleur."); }},
+        {u"only the principal profile may do this"_s, [] { return say("Seul le profil principal peut faire cela."); }},
+        {u"no personal library"_s, [] { return say("Il n’y a pas de bibliothèque perso."); }},
+        {u"no personal library for you"_s, [] { return say("Vous n’avez pas de bibliothèque perso."); }},
+        {u"no such personal library"_s, [] { return say("Cette bibliothèque perso n’existe pas."); }},
+        {u"not your library"_s, [] { return say("Cette bibliothèque n’est pas la vôtre."); }},
+        {u"the personal library is locked"_s, [] { return say("La bibliothèque perso est verrouillée."); }},
+        {u"password"_s, [] { return say("Ce mot de passe n’est pas le bon."); }},
+        {u"that is not a recovery key"_s, [] { return say("Ce n’est pas une clé de récupération."); }},
+        {u"a cover is a jpeg, png or webp image"_s, [] { return say("Une couverture est une image JPEG, PNG ou WebP."); }},
+        {u"the image cannot be read"_s, [] { return say("L’image ne peut pas être lue."); }},
+        {u"the image is empty"_s, [] { return say("L’image est vide."); }},
+        {u"the image is too large to be a cover"_s, [] { return say("L’image est trop grande pour une couverture."); }},
+        {u"an image placed beside this file already covers it: remove it first"_s, [] { return say("Une image placée à côté de ce fichier la couvre déjà : retirez-la d’abord."); }},
+        {u"invalid id"_s, [] { return say("Identifiant invalide."); }},
+        {u"the local drop is not configured"_s, [] { return say("Le dossier de dépôt local n’est pas configuré."); }},
+        {u"this import was opened by an earlier server, which kept its files elsewhere: abandon it and import again"_s, [] { return say("Cet import a été ouvert par un ancien serveur, qui gardait ses fichiers ailleurs : abandonnez-le et importez de nouveau."); }},
+        {u"the target is not in this library"_s, [] { return say("La cible n’est pas dans cette bibliothèque."); }},
+        {u"the target is the library itself"_s, [] { return say("La cible est la bibliothèque elle-même."); }},
+        {u"a scan is running: the library is opened when it is over"_s, [] { return say("Une analyse est en cours : la bibliothèque s’ouvrira quand elle sera terminée."); }},
+        {u"the common library is opening, ask again in a moment"_s, [] { return say("La bibliothèque commune s’ouvre : réessayez dans un instant."); }},
+        {u"unknown code"_s, [] { return say("Ce code de liaison est inconnu."); }},
+        {u"another file of this edition already has that number"_s, [] { return say("Un autre fichier de cette édition porte déjà ce numéro."); }},
+        {u"the volume cannot be given that cover: its pages would not read in order"_s, [] { return say("Ce tome ne peut pas recevoir cette couverture : ses pages ne se liraient plus dans l’ordre."); }},
+        {u"the volume has no pages"_s, [] { return say("Ce tome n’a aucune page."); }},
+        {u"this edition has no folder of its own, so it has no description of its own — the work\u0027s is the one it shows"_s, [] { return say("Cette édition n’a pas de dossier à elle, donc pas de description à elle : c’est celle de la série qui s’affiche."); }},
+        {u"this edition has no folder of its own, so it has no name to hold — give it one by putting its volumes in a folder with an edition.json in it"_s, [] { return say("Cette édition n’a pas de dossier à elle, donc pas de nom à garder : donnez-lui-en un en rangeant ses tomes dans un dossier qui contient un edition.json."); }},
+        {u"choose a profile"_s, [] { return say("Choisissez d’abord un profil."); }},
+        {u"internal error"_s, [] { return say("Erreur interne du serveur."); }},
+        {u"this entry\u0027s file is not there any more"_s, [] { return say("Le fichier de ce tome n’est plus là."); }},
+        {u"unknown entry"_s, [] { return say("Ce tome n’existe pas."); }},
+        {u"unknown file"_s, [] { return say("Ce fichier n’existe pas."); }},
+        {u"unknown key"_s, [] { return say("Cette clé n’existe pas."); }},
+        {u"unknown page"_s, [] { return say("Cette page n’existe pas."); }},
+        {u"a work cannot be moved into a folder that sits inside it"_s, [] { return say("Une série ne peut pas être déplacée dans un dossier qui se trouve à l’intérieur d’elle-même."); }},
+        {u"the chapter aimed at is not in its volume"_s, [] { return say("Le chapitre visé n’est pas dans ce tome."); }},
+        {u"the chapter aimed at does not say which page it starts on"_s, [] { return say("Le chapitre visé n’indique pas à quelle page il commence."); }},
+    };
+    if (const auto at = known.constFind(english); at != known.cend())
+        return at.value()();
+    // « 64 imports are already open: … » — the one that carries a number.
+    static const QRegularExpression open(u"^(\\d+) imports are already open"_s);
+    if (const QRegularExpressionMatch match = open.match(english); match.hasMatch())
+        //: Words::serverSaid() — The server refuses to open another import: %1 are already open, the most it keeps.
+        return say("%1 imports sont déjà ouverts : terminez-en ou abandonnez-en avant d’en ouvrir un autre.")
+            .arg(match.captured(1));
+    // The sentences that carry a name or a number, each by the shape of its English.
+    struct Shaped {
+        QRegularExpression shape;
+        QString (*say)(const QString &);
+    };
+    static const QList<Shaped> shaped{
+        {QRegularExpression(u"^\"(.+)\" is already there — rename one of the two first$"_s), [](const QString &one) { return say("« %1 » est déjà là : renommez d’abord l’un des deux.").arg(one); }},
+        {QRegularExpression(u"^file larger than the (\\d+) MB limit$"_s), [](const QString &one) { return say("Ce fichier dépasse la limite de %1 Mo.").arg(one); }},
+        {QRegularExpression(u"^(.+) is larger than this server accepts in one upload$"_s), [](const QString &one) { return say("%1 dépasse ce que ce serveur accepte en un seul envoi.").arg(one); }},
+        {QRegularExpression(u"^the image is larger than (\\d+) MB$"_s), [](const QString &one) { return say("L’image dépasse %1 Mo.").arg(one); }},
+        {QRegularExpression(u"^this key does not carry the \"(.+)\" right$"_s), [](const QString &one) { return say("Cette clé n’a pas le droit « %1 ».").arg(one); }},
+        {QRegularExpression(u"^the series has no volume (.+)$"_s), [](const QString &one) { return say("Cette série n’a pas de tome %1.").arg(one); }},
+        {QRegularExpression(u"^too many wrong (?:codes|passwords|keys)[^a-z]*try again later$"_s), [](const QString &) { return say("Trop d’essais ratés : réessayez plus tard."); }},
+        {QRegularExpression(u"^an edition has no name or one already taken, so nothing was installed: (.+)$"_s), [](const QString &one) { return say("Une édition n’a pas de nom, ou en a un déjà pris : rien n’a été installé (%1).").arg(one); }},
+        {QRegularExpression(u"^the folder of an edition already exists, so nothing was installed: (.+)$"_s), [](const QString &one) { return say("Le dossier d’une édition existe déjà : rien n’a été installé (%1).").arg(one); }},
+    };
+    for (const Shaped &one : shaped) {
+        if (const QRegularExpressionMatch match = one.shape.match(english); match.hasMatch())
+            return one.say(match.lastCapturedIndex() >= 1 ? match.captured(1) : QString());
+    }
+    return {};
+}
+
 QString serverAnswered(int status, const QString &said)
 {
     if (said.isEmpty())
-        //: Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.
+        //: Words::serverAnswered() — « Le serveur a répondu 500. », when the server sent no sentence.
         return say("Le serveur a répondu %1.").arg(status);
-    //: Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.
+    if (const QString french = serverSaid(said); !french.isEmpty())
+        return french;
+    //: Words::serverAnswered() — « Le serveur a répondu 400 : <sa phrase> » — a sentence the table above does not know is shown as the server wrote it, after the number.
     return say("Le serveur a répondu %1 : %2").arg(status).arg(said);
 }
 
@@ -2930,6 +3031,18 @@ QString dropHow()
 {
     //: Words::dropHow()
     return say("Depuis votre gestionnaire de fichiers, n’importe où sur la fenêtre");
+}
+
+QString folderCount(int series)
+{
+    //: Words::folderCount() — At the end of a folder's line in the list of an import: it is a folder of the drop, not a universe, and holds %1 series.
+    return say("dossier · %1").arg(series);
+}
+
+QString importLimit(int most)
+{
+    //: Words::importLimit() — Under the drop zone: the most series one import takes. %1 is the number, the server's limit of imports open at once.
+    return say("On importe %1 séries au plus à la fois.").arg(most);
 }
 
 QString chooseReassurance()
@@ -3888,7 +4001,7 @@ QString arcs(int count)
 
 QString neverRead()
 {
-    //: Words::neverRead() — « Non lu ». Written in full on a line, where an empty cell reads as an information that is missing rather than as a state — and never on a cover, where thirty of them over thirty illustrations would be thirty stains.
+    //: Words::neverRead() — « Non lu ». Written in full on a line, where an empty cell reads as an information that is missing rather than as a state, and under a cover in the grid, in the line of its size — never over the picture, where thirty of them would be thirty stains.
     return say("Non lu");
 }
 
@@ -5186,8 +5299,8 @@ QString seriesUpTo()
 
 QString ageLimitNote()
 {
-    //: Words::ageLimitNote() — Under the age picker: why it stops at seventeen. Eighteen is the rating a restriction exists to hide, so a profile allowed to see it would be a reader that merely cannot edit — and the “Lecteur” role is already that. Tried by hand on …
-    return say("De 3 à 17 ans. À 18 ans le profil verrait aussi les séries réservées aux adultes, et le rôle Lecteur le fait déjà.");
+    //: Words::ageLimitNote() — Under the birth month: the age is worked out from it, and the profile is let go at eighteen, or later if a series asks more.
+    return say("L’âge se met à jour tout seul. Le profil cesse d’être restreint à 18 ans, ou plus tard si une série de la bibliothèque demande un âge plus élevé.");
 }
 
 QString yearsOld(int age)
@@ -5438,16 +5551,22 @@ QString principalManages(const QString &principal)
     return say("Ce profil pourra changer son nom et sa couleur, comme vous. Les droits et les profils restreints, c’est le profil principal, %1, qui les gère.").arg(principal);
 }
 
-QString fewerYears()
+QString bornIn()
 {
-    //: Words::fewerYears() — The two halves of the age stepper, for whoever reads the screen aloud.
-    return say("Un an de moins");
+    //: Words::bornIn() — Label of the two fields that take a restricted profile's birth month.
+    return say("Mois de naissance");
 }
 
-QString moreYears()
+QString monthHint()
 {
-    //: Words::moreYears()
-    return say("Un an de plus");
+    //: Words::monthHint() — What the month field is waiting for: two digits.
+    return say("MM");
+}
+
+QString yearHint()
+{
+    //: Words::yearHint() — What the year field is waiting for: four digits.
+    return say("AAAA");
 }
 
 QString colourName(const QString &id, const QString &owner)
@@ -8654,15 +8773,20 @@ QString languageNamed(const QString &code)
 QString systemLanguage(const QString &localeName)
 {
     const QString wanted = normalised(localeName);
-    // « C » and « POSIX » are what a bare terminal answers: nobody's language, so the source.
+    // « C » and « POSIX » are what a bare terminal answers: nobody's language, so the one
+    // everybody has a little of.
     if (wanted.isEmpty() || wanted == u"c"_s || wanted == u"posix"_s)
-        return u"fr"_s;
+        return u"en"_s;
     for (const QString &name : candidatesFor(wanted)) {
         if (const QString known = knownLanguage(name); !known.isEmpty())
             return known;
     }
     // Any French — « fr_CA », « fr_BE » — is the source, which the catalogues never name.
-    return u"fr"_s;
+    if (wanted == u"fr"_s || wanted.startsWith(u"fr_"_s))
+        return u"fr"_s;
+    // A language the application does not speak is read in English, not in the author's:
+    // a reader of Russian or Chinese finds English far more often than French.
+    return u"en"_s;
 }
 
 bool chooseLanguage(const QString &code, const QString &folder)
