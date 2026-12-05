@@ -4539,9 +4539,9 @@ Words::seriesChangedChip()</extracomment>
         <translation>YYYY</translation>
     </message>
     <message>
-        <source>L’âge se calcule tout seul. À 18 ans, ou à l’âge de la série la plus limitée de la bibliothèque si elle l’est plus haut, le profil n’est plus restreint.</source>
+        <source>L’âge se met à jour tout seul. Le profil cesse d’être restreint à 18 ans, ou plus tard si une série de la bibliothèque demande un âge plus élevé.</source>
         <extracomment>Words::ageLimitNote() — Under the birth month: the age is worked out from it, and the profile is let go at eighteen, or later if a series asks more.</extracomment>
-        <translation>年齢は自動で計算されます。18歳になると、またはライブラリで最も年齢制限の高いシリーズの年齢のほうが高ければその年齢になると、このプロフィールは制限されなくなります。</translation>
+        <translation>年齢は自動で更新されます。このプロフィールは18歳で制限されなくなります。ライブラリに、より高い年齢を求めるシリーズがある場合は、その年齢からです。</translation>
     </message>
     <message numerus="yes">
         <source>%n an(s)</source>
