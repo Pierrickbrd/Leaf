@@ -104,5 +104,45 @@ class PublishesTheAptRepository(unittest.TestCase):
         self.assertTrue((self.site / ".nojekyll").exists())
 
 
+class PublishesTheFlatpakRepositoryRestoredFromPages(unittest.TestCase):
+    """The repository is rebuilt from the Pages branch, where git has dropped every empty
+    folder. flatpak and ostree are replaced by stubs that behave as the real ones did on the
+    release of 1.0.1: `build-update-repo` fails on a repository with no `refs/remotes`."""
+
+    def test_the_folders_git_does_not_keep_are_made_again_before_the_repository_is_updated(self):
+        with tempfile.TemporaryDirectory() as folder:
+            work = pathlib.Path(folder)
+            tools = work / "bin"
+            tools.mkdir()
+            for name, body in {
+                "flatpak": 'case "$1" in\n'
+                           '  build-update-repo) for d in refs/remotes tmp state; do\n'
+                           '    [ -d "${@: -1}/$d" ] || { echo "error: opendir($d)" >&2; exit 1; }\n'
+                           '  done ;;\nesac\n',
+                "ostree": "exit 0\n",
+            }.items():
+                (tools / name).write_text("#!/bin/bash\n" + body)
+                (tools / name).chmod(0o755)
+            site = work / "site"
+            (site / "flatpak" / "repo" / "refs" / "heads").mkdir(parents=True)
+            (site / "flatpak" / "repo" / "config").write_text("[core]\n")
+            packages = work / "packages"
+            packages.mkdir()
+            (packages / "leaf-1.0.1-x86_64.flatpak").write_text("")
+            gnupg = work / "gnupg"
+            gnupg.mkdir(mode=0o700)
+            env = dict(os.environ, GNUPGHOME=str(gnupg), PATH=f"{tools}:{os.environ['PATH']}")
+            subprocess.run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key",
+                            "Leaf test <test@example.invalid>", "ed25519", "sign", "never"],
+                           env=env, check=True, capture_output=True)
+            listed = subprocess.run(["gpg", "--batch", "--with-colons", "--list-keys"], env=env,
+                                    check=True, capture_output=True, text=True)
+            key = next(line.split(":")[9] for line in listed.stdout.splitlines()
+                       if line.startswith("fpr:"))
+            result = subprocess.run([str(SCRIPT), str(site), str(packages)],
+                                    env=dict(env, LEAF_GPG_KEY=key), capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()
