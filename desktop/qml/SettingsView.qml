@@ -128,6 +128,10 @@ Item {
             flickable: sheet
         }
 
+        FollowsFocus {
+            flick: sheet
+        }
+
         objectName: "settings-sheet"
 
         anchors.left: parent.left
