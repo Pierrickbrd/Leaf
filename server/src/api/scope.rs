@@ -77,6 +77,9 @@ const READS: &[(&str, &str)] = &[
     ("GET", "/entries/{id}/pages/{number}"),
     ("GET", "/entries/{id}/cover"),
     ("GET", "/filters"),
+    // The search of a personal library reads its own index: answered from the common one, it would
+    // list the series of a library the reader is not in.
+    ("GET", "/search"),
     ("GET", "/universes"),
 ];
 

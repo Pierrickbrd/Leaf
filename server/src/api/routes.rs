@@ -1694,7 +1694,7 @@ fn image_response(served: Option<Served>) -> Response {
 /// hand back series the shelf behind it is hiding.
 async fn search(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
     query: ListQuery,
 ) -> Result<Response, Failure> {
     // A client opts into the page envelope by naming either page coordinate. With neither,

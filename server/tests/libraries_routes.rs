@@ -673,7 +673,7 @@ async fn a_route_that_is_not_scoped_refuses_a_personal_library_rather_than_answe
     let h = Household::new();
     h.make(&h.liseuse).await;
     let library = camille_library(&h);
-    for uri in ["/search?q=a", "/entries/x/file", "/scan", "/intake"] {
+    for uri in ["/entries/x/file", "/scan", "/intake"] {
         let (status, _) = h.call_in(uri, &h.liseuse, &library).await;
         assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{uri}");
     }
@@ -896,6 +896,31 @@ async fn locking_lets_go_of_the_mount_and_unlocking_reads_the_same_library_again
     assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
     let (_, said) = h.call_in("/series", &h.liseuse, &library).await;
     assert_eq!(said["total"], 1, "rebuilt from what was sealed");
+}
+
+#[tokio::test]
+async fn the_search_of_a_personal_library_finds_what_it_holds_and_not_what_the_common_one_does() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    put_a_volume(&h);
+    let library = camille_library(&h);
+    let find = |library: String, word: &'static str| {
+        let h = &h;
+        async move {
+            let (status, said) = h
+                .call_in(
+                    &format!("/search?q={word}&page=0&size=40&kind=EDITION"),
+                    &h.liseuse,
+                    &library,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{said}");
+            said["total"].as_i64().unwrap()
+        }
+    };
+    // « Bleach » is only in the personal library, and answered 501 before the search was scoped.
+    assert!(find(library.clone(), "Bleach").await >= 1);
+    assert_eq!(0, find("common".to_string(), "Bleach").await);
 }
 
 async fn pages_of(h: &Household, library: &str) -> i64 {
