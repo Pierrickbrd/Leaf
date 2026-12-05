@@ -331,6 +331,18 @@ impl Scanner {
         let mut complete = true;
         for root in roots {
             tracing::info!(root = %root.display(), "Scanning");
+            // A root that is not there, or cannot be listed, has no shelf to fail: it reads as an
+            // empty library, and pruning against it would take every series — and the progress
+            // that goes with them, which a rescan cannot bring back — for a drive that is not
+            // mounted at the moment.
+            if std::fs::read_dir(root).is_err() {
+                tracing::warn!(root = %root.display(), "root not readable");
+                report
+                    .errors
+                    .push(format!("{}: not readable", name_of(root)));
+                complete = false;
+                continue;
+            }
             for folder in layout::sub_folders(root) {
                 // One shelf that cannot be read must not stop the two hundred behind it.
                 // A folder whose permissions changed, a mount that went away mid-scan: the

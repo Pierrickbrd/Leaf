@@ -4524,3 +4524,20 @@ fn a_position_missing_for_ninety_days_is_forgotten_and_one_missing_for_less_is_n
         .unwrap();
     assert_eq!(0, library.count("progress_orphan"), "91 days: forgotten");
 }
+
+#[test]
+fn a_root_that_is_not_there_removes_nothing_from_the_index() {
+    let library = Library::new();
+    archive(&library.folder("Blacksad").join("Tome 1.cbz"), 2, None);
+    library.scan();
+    assert_eq!(1, library.count("entry"));
+
+    // A drive that is not mounted at the moment: no shelf fails, there is none to read, and the
+    // scan used to take that for a library emptied — and the reading progress with it.
+    let gone = library.dir.path().join("not-mounted");
+    let report = Scanner::new(Arc::clone(&library.db), true)
+        .scan(&[gone])
+        .expect("scanning");
+    assert_eq!(1, library.count("entry"));
+    assert!(!report.errors.is_empty(), "and it says so");
+}
