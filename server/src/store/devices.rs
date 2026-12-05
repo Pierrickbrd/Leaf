@@ -17,7 +17,7 @@ use rusqlite::{params, Row};
 use sha2::{Digest, Sha256};
 
 use super::db::{Cx, Db};
-use super::profiles::{columns_of, profile_at, Profile};
+use super::profiles::{columns_of, profile_at, settle, Profile};
 use super::schema::DEFAULT_PROFILE;
 
 /// How long a code can be typed: long enough to fetch the other device and find the
@@ -303,7 +303,7 @@ impl Devices {
         let found = self.db.read(|cx| {
             // An inner join: `device.profile_id` is a foreign key, and a device whose profile
             // vanished anyway is safer unrecognised than read as somebody.
-            cx.query_one(
+            let found = cx.query_one(
                 &format!(
                     "SELECT {}, {} FROM device d JOIN profile p ON p.id = d.profile_id
                      WHERE d.key_digest = ?1",
@@ -312,7 +312,10 @@ impl Devices {
                 ),
                 [&key_digest[..]],
                 |r| Ok((device_row(r)?, profile_at(r, DEVICE_COLUMN_COUNT)?)),
-            )
+            )?;
+            found
+                .map(|(device, profile)| Ok((device, settle(cx, profile)?)))
+                .transpose()
         })?;
         let Some((mut device, profile)) = found else {
             return Ok(None);

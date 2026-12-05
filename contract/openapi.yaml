@@ -370,7 +370,9 @@ paths:
         "400":
           description: |
             An unknown colour, an age that is not a whole number from 3 to 17 (for a
-            restricted profile; any `maxAge` sent must be one), an empty name, a `kind` other
+            restricted profile; any `maxAge` sent must be one), a `born` that is not
+            `YYYY-MM`, is in the future or gives an age outside 3 to 30, or is sent for a
+            reader, an empty name, a `kind` other
             than `reader` or `restricted`, or — when there is no code yet — a code outside 4
             to 8 characters, or `code` and `codeAgain` that differ or come one without the
             other. With a code already there, `code` and `codeAgain` are ignored.
@@ -3286,8 +3288,18 @@ components:
         maxAge:
           type: integer
           minimum: 3
-          maximum: 17
-          description: Only for a restricted profile. A series rated above it, or not rated, is hidden.
+          description: |
+            Only for a restricted profile: the age it reads under now. A series rated above it,
+            or not rated, is hidden. Worked out from `born` when there is one, so it changes by
+            itself; the fixed age it was given otherwise, 3 to 17.
+        born:
+          type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'
+          description: |
+            The month a restricted profile was born, `YYYY-MM`. A restricted profile that has one
+            is let go — it reads as a `reader`, with no code to leave it — once its age reaches 18
+            or the highest age any work of the library asks for, whichever is later, and is held
+            again the day a work asks for more.
         rights: { $ref: "#/components/schemas/ProfileRights" }
       required: [id, name, color, kind, rights]
 
@@ -3319,7 +3331,8 @@ components:
         name: { type: string }
         color: { type: string }
         kind: { type: string, enum: [reader, restricted] }
-        maxAge: { type: integer, description: Required for a restricted profile, 3 to 17. }
+        maxAge: { type: integer, description: A restricted profile's fixed age, 3 to 17. Ignored when `born` is sent. }
+        born: { type: string, description: "A restricted profile's birth month, `YYYY-MM`: its age is worked out from it. One of `born` and `maxAge` is required for a restricted profile." }
         rights:
           $ref: "#/components/schemas/ProfileRights"
           description: The principal's to give. Ignored from a reader.
@@ -3337,7 +3350,8 @@ components:
         name: { type: string }
         color: { type: string }
         kind: { type: string, enum: [reader, restricted] }
-        maxAge: { type: integer }
+        maxAge: { type: integer, description: Replaces the birth month with a fixed age. }
+        born: { type: string, description: "`YYYY-MM`. Replaces the fixed age." }
         rights: { $ref: "#/components/schemas/ProfileRights" }
 
     Seat:

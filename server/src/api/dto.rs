@@ -134,6 +134,9 @@ pub struct ProfileDto {
     /// Only for a restricted profile.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub max_age: Option<u8>,
+    /// « YYYY-MM »: only for a restricted profile that was given a birth month.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub born: Option<String>,
     pub rights: RightsDto,
 }
 
@@ -162,6 +165,8 @@ pub struct NewProfileDto {
     pub kind: String,
     /// Any number, judged by the route: see `profiles::age_from`.
     pub max_age: Option<serde_json::Number>,
+    /// « YYYY-MM », judged by the route like `maxAge`; wins over it when both are given.
+    pub born: Option<String>,
     pub rights: Option<RightsDto>,
     pub code: Option<String>,
     pub code_again: Option<String>,
@@ -176,6 +181,8 @@ pub struct ProfilePatchDto {
     pub kind: Option<String>,
     /// Any number, judged by the route: see `profiles::age_from`.
     pub max_age: Option<serde_json::Number>,
+    /// « YYYY-MM »: replaces the fixed age.
+    pub born: Option<String>,
     pub rights: Option<RightsDto>,
 }
 

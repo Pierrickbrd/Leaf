@@ -23,6 +23,7 @@ fn server_with_a_profile(dir: &std::path::Path) -> (Arc<Db>, String) {
                 color: COLORS[1].into(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights {
                     import: true,
                     edit: false,

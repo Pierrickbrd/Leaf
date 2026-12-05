@@ -33,6 +33,7 @@ fn made() -> Made {
                 color: COLORS[1].into(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights {
                     import: true,
                     edit: false,

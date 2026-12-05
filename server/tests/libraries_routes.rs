@@ -56,6 +56,7 @@ impl Household {
                         color: color.into(),
                         restricted: false,
                         max_age: None,
+                        born: None,
                         rights: Rights {
                             import,
                             edit: false,
@@ -548,6 +549,7 @@ async fn a_library_left_open_stops_answering_when_the_right_to_import_is_taken_a
                 color: None,
                 restricted: None,
                 max_age: None,
+                born: None,
                 rights: Some(Rights {
                     import: false,
                     edit: false,
