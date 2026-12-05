@@ -2884,6 +2884,9 @@ paths:
       description: |
         Answers at once and scans behind: a full library takes tens of seconds, which no
         client should hold a connection open for. One at a time.
+
+        Any recognised caller may ask, a phone included: it only reads. With `X-Leaf-Library` naming
+        a personal library, it scans that library and writes down what it found.
       responses:
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }

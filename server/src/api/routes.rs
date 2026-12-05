@@ -1241,12 +1241,19 @@ async fn scan_status(
 /// than queued, because the second would read the same disk. Any recognised caller may ask,
 /// a phone included: it only reads the disk, and a phone that could not would have no way to
 /// find a volume just put there.
-async fn start_scan(_: Reader, State(state): State<AppState>) -> Response {
+async fn start_scan(_: Reader, Scoped(state): Scoped) -> Response {
     let scanner = Arc::clone(&state.scanner);
     let roots = Arc::clone(&state.roots);
     let pages = Arc::clone(&state.pages);
+    let personal = state.personal.clone();
     let started = state.runner.start("Scan", move || {
         let report = scanner.scan(&roots)?;
+        // A personal library's index is in memory and rebuilt at every opening: what this scan found, and what
+        // the archives said, are written down now or the next opening reads them all again.
+        if let Some(personal) = personal {
+            personal.save_state()?;
+            personal.save_readings(true);
+        }
         // The covers of whatever it found are prepared afterwards, once the library is
         // already browsable — the scan stays the fast thing.
         pages.warm_covers();

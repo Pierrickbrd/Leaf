@@ -84,6 +84,8 @@ const READS: &[(&str, &str)] = &[
     // What the last scan of the library read, and so what it holds: the counts the settings show.
     // Answered from the common library's runner it would show the counts of a library not being read.
     ("GET", "/scan"),
+    // Any recognised caller may ask for one, a phone included; in a personal library it reads that library.
+    ("POST", "/scan"),
 ];
 
 /// Routes the header is no business of, by prefix: the libraries, the profiles and the devices
