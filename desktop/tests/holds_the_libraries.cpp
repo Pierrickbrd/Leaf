@@ -409,6 +409,18 @@ private slots:
         QCOMPARE(m_libraries->personalState(), u"locked"_s);
     }
 
+    /// The window waits for this before it closes: a library left open on the server by an
+    /// application that has gone is unlocked for thirty minutes with nobody in front of it.
+    void leaving_says_so_once_the_server_has_answered_the_lock()
+    {
+        entered();
+        QSignalSpy left(m_libraries, &Libraries::left);
+        m_libraries->leave();
+        QCOMPARE(left.size(), 0);
+        QVERIFY(left.wait(5000));
+        QVERIFY(m_pretend->heard.contains("POST /libraries/personal/lock "));
+    }
+
     void leaving_changes_the_cover_stamp_so_no_picture_of_the_other_library_is_kept()
     {
         entered();

@@ -40,6 +40,10 @@ ApplicationWindow {
     /// The window was closed with a page still held by the reader's delay, and waits for the
     /// write that close sent; see `onClosing`.
     property bool closingAfterWrite: false
+    /// The window was closed from inside the personal library: the lock is sent first and the
+    /// window waits for its answer — kept open on the server, the library would stay unlocked
+    /// for thirty minutes after the application was gone.
+    property bool closingAfterLock: false
 
     // Closed less than a second after a page was turned, the window waits for that page to
     // be written (spec §08). The write was left to the reader's destructor, which runs once
@@ -47,6 +51,13 @@ ApplicationWindow {
     // off until the server answered — kept or refused — and `lastWrite` is a ceiling on a
     // server that does not answer, not the way to know the write went.
     onClosing: close => {
+        if (!window.closingAfterLock && Libraries.inPersonal && !Libraries.held) {
+            window.closingAfterLock = true
+            Libraries.leave()
+            close.accepted = false
+            lockCeiling.start()
+            return
+        }
         // How it stood, for the next time: a window that opened at 1100 × 760 whatever the
         // reader had made of it was one to resize at every start.
         Preferences.rememberWindow(window.width, window.height,
@@ -56,6 +67,25 @@ ApplicationWindow {
         close.accepted = false
         window.closingAfterWrite = true
         lastWrite.start()
+    }
+
+    // A server that does not answer must not keep the window open: it locks by itself in thirty minutes.
+    Timer {
+        id: lockCeiling
+
+        interval: 1500
+        onTriggered: window.close()
+    }
+
+    Connections {
+        target: Libraries
+
+        function onLeft() {
+            if (window.closingAfterLock) {
+                lockCeiling.stop()
+                window.close()
+            }
+        }
     }
 
     Timer {

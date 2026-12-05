@@ -104,6 +104,9 @@ signals:
     void panicked();
     /// The server closed the personal library by itself — thirty minutes without a sign.
     void lockedByServer();
+    /// `leave()`'s lock request has been answered, or has failed: the server is done with this
+    /// device's session, or will be within the thirty minutes. What waits to quit hangs on it.
+    void left();
     /// A personal library was made, or its password recovered: it is open, and the key is to
     /// be shown.
     void keyToShow();
