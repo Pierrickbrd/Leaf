@@ -112,13 +112,18 @@ build_server() {
     # and its service is disabled: left enabled, it would fail at every boot on a program
     # that is gone. The service itself is install.sh's, so it may not exist: no error then.
     install -d -m 0755 "$stage/DEBIAN"
-    cat > "$stage/DEBIAN/postinst" <<'EOF'
-#!/bin/sh
-set -e
+    {
+        printf '#!/bin/sh\nset -e\n'
+        cat "$root/packaging/personal-folder.sh"
+        cat <<'EOF'
+if [ "$1" = configure ]; then
+    make_personal_folder
+fi
 if [ "$1" = configure ] && [ -d /run/systemd/system ]; then
     systemctl try-restart leaf-server.service || true
 fi
 EOF
+    } > "$stage/DEBIAN/postinst"
     cat > "$stage/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 set -e
