@@ -305,14 +305,13 @@ async fn only_the_principal_hears_of_a_newer_release() {
     assert!(said.get("update").is_none(), "{said}");
 }
 
-/// Scanning, cleaning up and linking belong to the principal alone: relinking a device or
+/// Cleaning up and linking belong to the principal alone: relinking a device or
 /// renaming this one lives in the Devices tab, which nobody else is shown.
 #[tokio::test]
-async fn only_the_principal_scans_and_links() {
+async fn only_the_principal_cleans_up_and_links() {
     let server = a_library();
     let household = a_household(&server);
     let routes = [
-        ("POST", "/scan", None),
         (
             "POST",
             "/cleanup",
@@ -588,8 +587,6 @@ async fn an_old_key_keeps_its_rights_and_reads_as_the_principal() {
         said["error"]
     );
 
-    let (status, said) = call(&server, "POST", "/scan", ERASER, None).await;
-    assert_eq!(StatusCode::FORBIDDEN, status, "{said}");
     let (status, said) = call(
         &server,
         "DELETE",

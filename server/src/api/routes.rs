@@ -506,7 +506,7 @@ enum Need {
     Import,
     Edit,
     Delete,
-    /// The principal profile: scanning, cleaning up, linking and the devices.
+    /// The principal profile: cleaning up, linking and the devices.
     Principal,
     /// What a device does about its own bond: renames itself, leaves, and links another — the
     /// codes it makes, follows and withdraws. The principal profile's, like the routes above,
@@ -1238,8 +1238,10 @@ async fn scan_status(
 ///
 /// Answers at once and scans behind: a full library takes tens of seconds, which no client
 /// should hold a connection open for. One at a time — a second request is told so rather
-/// than queued, because the second would read the same disk.
-async fn start_scan(_: Principal, State(state): State<AppState>) -> Response {
+/// than queued, because the second would read the same disk. Any recognised caller may ask,
+/// a phone included: it only reads the disk, and a phone that could not would have no way to
+/// find a volume just put there.
+async fn start_scan(_: Reader, State(state): State<AppState>) -> Response {
     let scanner = Arc::clone(&state.scanner);
     let roots = Arc::clone(&state.roots);
     let pages = Arc::clone(&state.pages);
@@ -1908,11 +1910,18 @@ async fn choose_reading_direction(
         // A series above this profile's age is not there for it, to be told or to be chosen:
         // the same 404 as for one that does not exist.
         let ceiling = who.ceiling();
-        if repository
-            .one_series(&id, who.profile(), &ceiling)?
-            .is_none()
-            || !repository.choose_reading_direction(who.profile(), &id, chosen)?
-        {
+        let Some(series) = repository.one_series(&id, who.profile(), &ceiling)? else {
+            return Ok(None);
+        };
+        // A webtoon is a strip cut into pieces and read from top to bottom: there is no way
+        // round to choose, and the desktop does not offer one. Going back to the default
+        // (`null`) stays allowed, so that a choice made before the medium was known can be taken back.
+        if chosen.is_some() && series.medium.as_deref() == Some("webtoon") {
+            return Err(crate::api::invalid(
+                "a webtoon has no reading direction: it is read from top to bottom",
+            ));
+        }
+        if !repository.choose_reading_direction(who.profile(), &id, chosen)? {
             return Ok(None);
         }
         repository.one_series(&id, who.profile(), &ceiling)

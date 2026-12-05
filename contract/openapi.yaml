@@ -1593,6 +1593,9 @@ paths:
         it. A series above the profile's age answers 404, as it does everywhere.
 
         `null` removes the caller's choice, and `Series.readingDirectionChosen` is then absent.
+
+        A **webtoon** has no direction to choose — it is a strip read from top to bottom — so a
+        word for one answers 400; `null` is still accepted, to take back a choice made earlier.
       requestBody:
         required: true
         content:
@@ -1607,7 +1610,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Series" }
         "400":
-          description: A word that is not one of the three, named with the three.
+          description: A word that is not one of the three, named with the three, or any word for a webtoon.
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }

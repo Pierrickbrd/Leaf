@@ -256,7 +256,7 @@ async fn an_old_key_keeps_exactly_the_rights_it_had() {
     let (status, body) = server
         .send_to(
             state,
-            request("POST", "/scan", READ_ONLY)
+            request("POST", "/import", READ_ONLY)
                 .body(Body::empty())
                 .unwrap(),
         )
@@ -1175,10 +1175,9 @@ async fn a_phone_reads_and_keeps_its_place_but_does_nothing_else_even_as_the_pri
         .await;
     assert_eq!(StatusCode::OK, status, "{body}");
 
-    // What it never does, on the principal profile it sits on: scan, import, erase, list the
+    // What it never does, on the principal profile it sits on: import, erase, list the
     // devices.
     for (method, uri) in [
-        ("POST", "/scan"),
         ("POST", "/import"),
         ("DELETE", "/series/nope"),
         ("GET", "/devices"),
@@ -1322,7 +1321,7 @@ async fn a_device_linked_before_the_kind_existed_says_it_with_its_next_request_a
 
     // Not yet said — an old client, or the first request after the update: it still imports.
     let (status, body) = server
-        .send_to(state.clone(), empty("POST", "/scan", &key))
+        .send_to(state.clone(), empty("POST", "/import", &key))
         .await;
     assert_ne!(StatusCode::FORBIDDEN, status, "{body}");
     assert_eq!(None, kind_kept(&server));
@@ -1340,7 +1339,7 @@ async fn a_device_linked_before_the_kind_existed_says_it_with_its_next_request_a
         .await;
     assert_eq!(Some("desktop".to_string()), kind_kept(&server));
     let (status, body) = server
-        .send_to(state, declaring("phone", "POST", "/scan", &key))
+        .send_to(state, declaring("phone", "POST", "/import", &key))
         .await;
     assert_ne!(StatusCode::FORBIDDEN, status, "{body}");
 }
@@ -1360,6 +1359,6 @@ async fn a_phone_that_says_so_after_the_update_is_held_to_it_from_then_on() {
         .await;
     assert_eq!(StatusCode::OK, status);
     // Without the header, from now on: it was kept.
-    let (status, body) = server.send_to(state, empty("POST", "/scan", &key)).await;
+    let (status, body) = server.send_to(state, empty("GET", "/devices", &key)).await;
     assert_eq!(StatusCode::FORBIDDEN, status, "{body}");
 }

@@ -431,7 +431,7 @@ async fn a_device_lacking_a_right_keeps_being_refused_and_never_throttled() {
     for attempt in 0..12 {
         let (status, said) = home.get("/devices", &home.reader).await;
         assert_eq!(StatusCode::FORBIDDEN, status, "attempt {attempt}: {said}");
-        let (status, said) = home.call("POST", "/scan", &home.child, None).await;
+        let (status, said) = home.call("POST", "/import", &home.child, None).await;
         assert_eq!(StatusCode::FORBIDDEN, status, "attempt {attempt}: {said}");
     }
 }

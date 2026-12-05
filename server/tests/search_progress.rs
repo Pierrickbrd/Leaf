@@ -1471,6 +1471,39 @@ async fn a_direction_chosen_for_a_series_comes_back_with_it_and_leaves_the_file_
     assert_eq!(before, std::fs::read(&sidecar).unwrap());
 }
 
+/// A webtoon is read from top to bottom whatever anyone says: the desktop does not offer a way
+/// round, and a phone that did would have written a choice nothing reads.
+#[tokio::test]
+async fn a_webtoon_refuses_a_reading_direction_but_lets_one_be_taken_back() {
+    let server = Server::new();
+    a_volume(&server);
+    std::fs::write(
+        server.library().join("Bleach/work.json"),
+        br#"{"leaf":1,"title":"Bleach","medium":"webtoon"}"#,
+    )
+    .unwrap();
+    server.scan();
+    let series = server.series();
+
+    let (status, body) = choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": "RIGHT_TO_LEFT"}),
+    )
+    .await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+    let got = the_series(&server, &series).await;
+    assert_eq!(serde_json::Value::Null, got["readingDirectionChosen"]);
+
+    let (status, body) = choose(
+        &server,
+        &series,
+        serde_json::json!({"readingDirection": null}),
+    )
+    .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+}
+
 #[tokio::test]
 async fn choosing_nothing_goes_back_to_what_the_series_declares() {
     let server = Server::new();
