@@ -50,6 +50,17 @@ its size when it is the only one of that size; two of a size are told apart by n
 second gets a new identifier. Delete the file and every volume is identified again by the index
 alone, as before.
 
+**A personal library also keeps what its archives said, sealed, in `readings.json`.** Its index
+is rebuilt at every opening, and rebuilding meant opening every archive through the decryption
+to read its page list and its sidecars again: 3.3 s for 300 volumes of 100 pages that are
+unchanged, against 0.2 s for the same files in the clear, growing linearly with the library.
+For each archive the file keeps the pages (name, media type, size, dimensions), the sidecars
+read as text and the duplicate names, under the archive's size and modification date. An
+archive whose size and date match is not opened; any other, and the whole file when it was
+written by another version of the server, is read in full as before. It is a cache and never a
+source: delete it and the next opening is slower and identical. Opening the same 300 volumes
+again takes 0.18 s.
+
 **The three folder files also carry the folder's identity**, under `id`. The scan writes one
 the first time it meets a folder without one, creating the file if there is none, and never
 touches it again. That is what makes a rename survivable: identifiers used to be the hash of

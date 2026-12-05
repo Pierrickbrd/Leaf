@@ -898,6 +898,32 @@ async fn locking_lets_go_of_the_mount_and_unlocking_reads_the_same_library_again
     assert_eq!(said["total"], 1, "rebuilt from what was sealed");
 }
 
+async fn pages_of(h: &Household, library: &str) -> i64 {
+    let (_, said) = h.call_in("/series", &h.liseuse, library).await;
+    let series = said["items"][0]["id"].as_str().unwrap().to_string();
+    let (_, entries) = h
+        .call_in(&format!("/series/{series}/entries"), &h.liseuse, library)
+        .await;
+    entries[0]["pageCount"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn a_library_opened_again_from_what_its_archives_said_has_the_same_pages() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    put_a_volume(&h);
+    let library = camille_library(&h);
+    let before = pages_of(&h, &library).await;
+    assert!(before > 0);
+    // Opened a second and a third time, the archives are no longer read: what they said is.
+    for _ in 0..2 {
+        h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+            .await;
+        assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+        assert_eq!(before, pages_of(&h, &library).await);
+    }
+}
+
 #[tokio::test]
 async fn deleting_the_library_or_the_profile_takes_the_sealed_files() {
     let h = Household::new();

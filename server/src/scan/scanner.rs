@@ -33,6 +33,7 @@ use crate::scan::identity;
 use crate::scan::layout::{self, Kind};
 use crate::scan::ledger;
 use crate::scan::orders;
+use crate::scan::readings::Readings;
 use crate::scan::report::ScanReport;
 use crate::store::text::{search_key, tag_case};
 use crate::store::{Cx, Db};
@@ -47,6 +48,9 @@ pub const ONESHOT_JSON: &str = "oneshot.json";
 pub struct Scanner {
     db: std::sync::Arc<Db>,
     all_dimensions: bool,
+    /// What archives said when they were last read, for a library whose index is rebuilt at every
+    /// opening: an archive of the same size and date is not opened again. See [`Readings`].
+    readings: Option<std::sync::Arc<Readings>>,
     /// Held for the whole of a scan and for the whole of a rename: the two read and move the
     /// same files, and a scan that sees a rename half done prunes the volume that is between
     /// its old name and its new one, reading position and all. See [`Scanner::exclusive`].
@@ -272,8 +276,15 @@ impl Scanner {
         Scanner {
             db,
             all_dimensions,
+            readings: None,
             exclusive: std::sync::Mutex::new(()),
         }
+    }
+
+    /// This scanner asks `readings` before it opens an archive, and tells it what it read.
+    pub fn with_readings(mut self, readings: std::sync::Arc<Readings>) -> Self {
+        self.readings = Some(readings);
+        self
     }
 
     /// Runs `f` while no scan and no other `exclusive` runs, and keeps them out until it ends.
@@ -1716,7 +1727,29 @@ impl Scanner {
             .map(|(held, _, _)| held)
             .filter(|held| *held != id);
 
-        let content = cbz::read(file, self.all_dimensions && !unchanged)?;
+        // Asked of the readings first: the index of a personal library is empty at every opening, so
+        // nothing there says the file is unchanged, and every archive would be opened and read
+        // through a decryption. Only what was read with every dimension is kept, since that is what
+        // an empty index needs.
+        let content = match self
+            .readings
+            .as_ref()
+            .filter(|_| self.all_dimensions)
+            .and_then(|r| r.recall(file, size, modified_at))
+        {
+            Some(content) => content,
+            None => {
+                let content = cbz::read(file, self.all_dimensions && !unchanged)?;
+                if let Some(readings) = self
+                    .readings
+                    .as_ref()
+                    .filter(|_| self.all_dimensions && !unchanged)
+                {
+                    readings.remember(file, size, modified_at, &content);
+                }
+                content
+            }
+        };
         let one_shot: Option<OneShotJson> = content
             .sidecar(ONESHOT_JSON)
             .and_then(crate::metadata::sidecars::read);
