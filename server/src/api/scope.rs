@@ -81,6 +81,9 @@ const READS: &[(&str, &str)] = &[
     // list the series of a library the reader is not in.
     ("GET", "/search"),
     ("GET", "/universes"),
+    // What the last scan of the library read, and so what it holds: the counts the settings show.
+    // Answered from the common library's runner it would show the counts of a library not being read.
+    ("GET", "/scan"),
 ];
 
 /// Routes the header is no business of, by prefix: the libraries, the profiles and the devices
@@ -326,7 +329,7 @@ impl Runtimes {
         });
         let scanner =
             Arc::new(Scanner::new(Arc::clone(&db), true).with_readings(Arc::clone(&readings)));
-        scanner.scan(&[mount.root().to_path_buf()])?;
+        let scanned = scanner.scan(&[mount.root().to_path_buf()])?;
         restore_state(&db, &aside, &owner)?;
 
         let mut random = [0u8; 8];
@@ -346,10 +349,12 @@ impl Runtimes {
         let pages = Pages::new(Arc::clone(&db), cache.clone(), 85, 256 * 1024 * 1024);
         pages.prepare();
         let bulk = Arc::new(BulkImport::new(inbox.root(), mount.root(), Arc::clone(&db)));
+        let runner = Arc::new(ScanRunner::default());
+        runner.record(&scanned);
         let made = Arc::new(Personal {
             db,
             bulk,
-            runner: Arc::new(ScanRunner::default()),
+            runner,
             owner,
             aside,
             readings,

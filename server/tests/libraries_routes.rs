@@ -673,7 +673,7 @@ async fn a_route_that_is_not_scoped_refuses_a_personal_library_rather_than_answe
     let h = Household::new();
     h.make(&h.liseuse).await;
     let library = camille_library(&h);
-    for uri in ["/entries/x/file", "/scan", "/intake"] {
+    for uri in ["/entries/x/file", "/series/x/folders", "/intake"] {
         let (status, _) = h.call_in(uri, &h.liseuse, &library).await;
         assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{uri}");
     }
@@ -1614,4 +1614,28 @@ async fn a_server_with_no_memory_for_the_pages_does_not_open_a_personal_library(
     // Said by the operator, it opens.
     h.state.runtimes = Arc::new(Runtimes::with_cache(CacheParent::at(nowhere, true)));
     assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn the_scan_report_of_a_personal_library_counts_what_it_holds_and_not_the_common_one() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    put_a_volume(&h);
+    let library = camille_library(&h);
+    // Opened again, so that the scan it makes when it opens is the one that sees the volume.
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+    let (status, said) = h.call_in("/scan", &h.liseuse, &library).await;
+    // Answered 501 before the route was scoped: the settings showed no counts at all in it.
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert!(
+        said["report"]["counts"]["entries"].as_i64().unwrap_or(-1) >= 1,
+        "{said}"
+    );
+    let (_, common) = h.call_in("/scan", &h.liseuse, "common").await;
+    assert_ne!(
+        said["report"], common["report"],
+        "the common library's own report is not this one"
+    );
 }

@@ -2865,6 +2865,9 @@ paths:
       operationId: getScanStatus
       tags: [maintenance]
       summary: Where the scan is, and what the last one found.
+      description: >-
+        With `X-Leaf-Library` naming a personal library, the report is that library's: the scan made
+        when it was opened.
       responses:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/ChooseAProfile" }

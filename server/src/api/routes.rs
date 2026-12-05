@@ -1225,7 +1225,7 @@ async fn list_entry_pages(
 /// reading the shelf it is kept from.
 async fn scan_status(
     Caller(who): Caller,
-    State(state): State<AppState>,
+    Scoped(state): Scoped,
 ) -> Result<Json<ScanStatus>, Failure> {
     let mut status = state.runner.status();
     if who.ceiling() != Ceiling::NONE {
