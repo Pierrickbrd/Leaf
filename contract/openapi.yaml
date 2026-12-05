@@ -1006,7 +1006,7 @@ paths:
       tags: [profiles]
       summary: Every linked device, and the profile each one sits on.
       description: |
-        The principal only — the Devices tab nobody else is shown. A key from `LEAF_KEYS`
+        The principal only, a phone included: seeing the devices is reading. Removing or seating one is a computer's. A key from `LEAF_KEYS`
         counts as the principal when it carries the import right.
       responses:
         "200":

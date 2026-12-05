@@ -1175,18 +1175,23 @@ async fn a_phone_reads_and_keeps_its_place_but_does_nothing_else_even_as_the_pri
         .await;
     assert_eq!(StatusCode::OK, status, "{body}");
 
-    // What it never does, on the principal profile it sits on: import, erase, list the
-    // devices.
+    // What it never does, on the principal profile it sits on: import, erase, remove or move
+    // another device. Listing them is reading, and a phone's.
     for (method, uri) in [
         ("POST", "/import"),
         ("DELETE", "/series/nope"),
-        ("GET", "/devices"),
+        ("DELETE", "/devices/nope"),
+        ("PATCH", "/devices/nope"),
     ] {
         let (status, body) = server
             .send_to(state.clone(), empty(method, uri, &key))
             .await;
         assert_eq!(StatusCode::FORBIDDEN, status, "{method} {uri}: {body}");
     }
+    let (status, body) = server
+        .send_to(state.clone(), empty("GET", "/devices", &key))
+        .await;
+    assert_eq!(StatusCode::OK, status, "a phone sees the devices: {body}");
 }
 
 #[tokio::test]
@@ -1359,6 +1364,8 @@ async fn a_phone_that_says_so_after_the_update_is_held_to_it_from_then_on() {
         .await;
     assert_eq!(StatusCode::OK, status);
     // Without the header, from now on: it was kept.
-    let (status, body) = server.send_to(state, empty("GET", "/devices", &key)).await;
+    let (status, body) = server
+        .send_to(state, empty("DELETE", "/devices/nope", &key))
+        .await;
     assert_eq!(StatusCode::FORBIDDEN, status, "{body}");
 }

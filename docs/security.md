@@ -130,8 +130,8 @@ another server, or unlinks it. Any other profile gets `403` from `POST /link/cod
 
 **What sort of device it is.** A client says `desktop` or `phone` once, in the `kind` of its
 link request, and the server keeps it for that device. A phone reads and keeps its own place,
-renames itself and unlinks itself, and nothing else: it is refused importing, editing, erasing,
-taking a whole volume out and listing or moving the other devices, even on the principal profile,
+renames itself and unlinks itself, sees the list of the other devices, and nothing else: it is refused importing, editing, erasing,
+taking a whole volume out and removing or moving the other devices, even on the principal profile,
 so a key taken out of a phone reads comics and does not choose what is written to the disk. It
 may link another device, like any device on the principal profile, since someone with a phone
 and no computer at hand must be able to; the device it links says what it is itself, once, when

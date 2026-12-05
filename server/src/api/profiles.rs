@@ -25,7 +25,7 @@ use super::dto::{
 };
 use super::linking::{say, Answer};
 use super::routes::{
-    blocking, is_principal, now_in_millis, AppState, Caller, Principal, Unseated, Who,
+    blocking, is_principal, now_in_millis, AppState, Caller, Itself, Principal, Unseated, Who,
 };
 use crate::store::devices::Device;
 use crate::store::profiles::{
@@ -665,7 +665,9 @@ fn here_of(who: &Who) -> Option<String> {
 }
 
 pub async fn list_devices(
-    Principal(who): Principal,
+    // The principal's, and a phone's too: seeing the devices is reading, and what a phone is
+    // kept from is removing or moving one — `Principal` still guards those.
+    Itself(who): Itself,
     State(state): State<AppState>,
 ) -> Result<Json<DevicesDto>, Answer> {
     let devices = Arc::clone(&state.devices);
