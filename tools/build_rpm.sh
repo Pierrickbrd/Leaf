@@ -72,6 +72,8 @@ cp -a %{_sourcedir}/LICENSE %{_sourcedir}/THIRD-PARTY-NOTICES.md %{_sourcedir}/R
 # A newer server replacing the running one takes over at once; a server removed stops, and its
 # service is disabled, as the Debian package does. The service is install.sh's: it may not exist.
 %post
+$(cat "$root/packaging/personal-folder.sh")
+make_personal_folder
 if [ "\$1" -ge 2 ] && [ -d /run/systemd/system ]; then
     systemctl try-restart leaf-server.service || :
 fi
