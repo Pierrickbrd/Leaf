@@ -59,6 +59,10 @@ pub struct HealthDto {
 pub struct LinkRequest {
     pub code: String,
     pub name: String,
+    /// What the client is: `desktop` or `phone`. Absent is a desktop; a word not known is a
+    /// phone.
+    #[serde(default)]
+    pub kind: Option<String>,
 }
 
 /// A device as the one that holds it may see it.
@@ -66,6 +70,9 @@ pub struct LinkRequest {
 pub struct DeviceDto {
     pub id: String,
     pub name: String,
+    /// Absent for a device that has not said what it is yet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<&'static str>,
 }
 
 /// The answer to a code: the key, which is shown this once and never again.

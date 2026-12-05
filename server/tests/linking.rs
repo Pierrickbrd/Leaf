@@ -1125,3 +1125,241 @@ async fn a_wrong_key_on_health_hears_nothing_more_and_counts_against_the_throttl
         .await;
     assert_eq!(StatusCode::TOO_MANY_REQUESTS, status);
 }
+
+// ------------------------------------------------------------------ the kind of a device
+
+/// A device linked by a client that says what it is, and its key.
+async fn linked_as(server: &Server, kind: Option<&str>) -> (String, serde_json::Value) {
+    let name = format!("Appareil {}", kind.unwrap_or("sans type"));
+    let mut body = serde_json::json!({ "code": a_terminal_code(server), "name": name });
+    if let Some(kind) = kind {
+        body["kind"] = kind.into();
+    }
+    let (status, answer) = server
+        .send_to(
+            keyless(server),
+            Request::builder()
+                .method("POST")
+                .uri("/link")
+                .header("content-type", "application/json")
+                .body(json_body(body))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(StatusCode::CREATED, status, "{answer}");
+    (answer["key"].as_str().unwrap().to_string(), answer)
+}
+
+#[tokio::test]
+async fn a_phone_reads_and_keeps_its_place_but_does_nothing_else_even_as_the_principal() {
+    let server = Server::new();
+    a_volume(&server);
+    let entry = server.entry();
+    let (key, answer) = linked_as(&server, Some("phone")).await;
+    assert_eq!("phone", answer["device"]["kind"]);
+    let state = server.state();
+
+    // What a reader does: read, and mark a volume read.
+    let (status, body) = server
+        .send_to(state.clone(), empty("GET", "/series", &key))
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    let (status, body) = server
+        .send_to(
+            state.clone(),
+            request("PATCH", &format!("/entries/{entry}/progress"), &key)
+                .header("Content-Type", "application/json")
+                .body(Body::from(r#"{"page":0}"#))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+
+    // What it never does, on the principal profile it sits on: scan, import, erase, list the
+    // devices.
+    for (method, uri) in [
+        ("POST", "/scan"),
+        ("POST", "/import"),
+        ("DELETE", "/series/nope"),
+        ("GET", "/devices"),
+    ] {
+        let (status, body) = server
+            .send_to(state.clone(), empty(method, uri, &key))
+            .await;
+        assert_eq!(StatusCode::FORBIDDEN, status, "{method} {uri}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn a_phone_on_the_principal_links_another_device_and_follows_the_code() {
+    // Someone with a phone and no computer at hand links a second device from the phone: the
+    // code is made, followed and withdrawn there, and the device it links is a device like any.
+    let server = Server::new();
+    let (key, _) = linked_as(&server, Some("phone")).await;
+    let state = through_a_tunnel(server.state());
+
+    let (status, body) = server
+        .send_to(state.clone(), empty("POST", "/link/codes", &key))
+        .await;
+    assert_eq!(StatusCode::CREATED, status, "{body}");
+    let id = body["id"].as_str().unwrap();
+    assert!(
+        body["link"].as_str().unwrap().starts_with("leaf://"),
+        "{body}"
+    );
+
+    let (status, body) = server
+        .send_to(
+            state.clone(),
+            empty("GET", &format!("/link/codes/{id}"), &key),
+        )
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+
+    let (status, body) = server
+        .send_to(state, empty("DELETE", &format!("/link/codes/{id}"), &key))
+        .await;
+    assert_eq!(StatusCode::NO_CONTENT, status, "{body}");
+}
+
+#[tokio::test]
+async fn a_phone_renames_itself_and_leaves_without_a_computer() {
+    let server = Server::new();
+    let (key, _) = linked_as(&server, Some("phone")).await;
+    let state = server.state();
+
+    let (status, body) = server
+        .send_to(
+            state.clone(),
+            with_body(
+                "PATCH",
+                "/device",
+                &key,
+                serde_json::json!({ "name": "Liseuse" }),
+            ),
+        )
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!("phone", body["kind"]);
+
+    let (status, body) = server
+        .send_to(state.clone(), empty("DELETE", "/device", &key))
+        .await;
+    assert_eq!(StatusCode::NO_CONTENT, status, "{body}");
+    let (status, _) = server.send_to(state, empty("GET", "/series", &key)).await;
+    assert_eq!(StatusCode::FORBIDDEN, status, "its key stopped working");
+}
+
+#[tokio::test]
+async fn a_phone_cannot_take_a_whole_volume_out_of_the_library() {
+    let server = Server::new();
+    a_volume(&server);
+    let entry = server.entry();
+    let (key, _) = linked_as(&server, Some("phone")).await;
+    let (desktop, _) = linked_as(&server, Some("desktop")).await;
+    let state = server.state();
+    let uri = format!("/entries/{entry}/file");
+
+    let (status, body) = server
+        .send_to(state.clone(), empty("GET", &uri, &key))
+        .await;
+    assert_eq!(StatusCode::FORBIDDEN, status, "{body}");
+    let (status, _) = server.send_to(state, empty("GET", &uri, &desktop)).await;
+    assert_ne!(StatusCode::FORBIDDEN, status, "a desktop may");
+}
+
+#[tokio::test]
+async fn a_client_that_says_nothing_is_a_desktop_and_one_that_says_something_odd_is_a_phone() {
+    let server = Server::new();
+    for (said, kept) in [
+        (None, "desktop"),
+        (Some("desktop"), "desktop"),
+        (Some("phone"), "phone"),
+        (Some("tablet"), "phone"),
+    ] {
+        server
+            .db
+            .write(|cx| cx.execute("DELETE FROM device", []))
+            .unwrap();
+        let (_, answer) = linked_as(&server, said).await;
+        assert_eq!(kept, answer["device"]["kind"], "{said:?}");
+        let stored: String = server
+            .db
+            .read(|cx| cx.query_one("SELECT kind FROM device", [], |r| r.get(0)))
+            .unwrap()
+            .unwrap();
+        assert_eq!(kept, stored, "{said:?}: what is kept is what is answered");
+    }
+}
+
+/// What the client sends with every request, beside its key.
+fn declaring(kind: &str, method: &str, uri: &str, key: &str) -> Request<Body> {
+    request(method, uri, key)
+        .header("x-leaf-kind", kind)
+        .body(Body::empty())
+        .unwrap()
+}
+
+fn kind_kept(server: &Server) -> Option<String> {
+    server
+        .db
+        .read(|cx| cx.query_one("SELECT kind FROM device", [], |r| r.get(0)))
+        .unwrap()
+        .unwrap()
+}
+
+/// What an update does to a device linked before the word existed: nothing is guessed, and
+/// nothing is locked out. Its client says `desktop` with its next request, the server keeps it.
+#[tokio::test]
+async fn a_device_linked_before_the_kind_existed_says_it_with_its_next_request_and_is_held_to_it() {
+    let server = Server::new();
+    let key = server.linked_device("PC du salon");
+    server
+        .db
+        .write(|cx| cx.execute("UPDATE device SET kind = NULL", []))
+        .unwrap();
+    let state = server.state();
+
+    // Not yet said — an old client, or the first request after the update: it still imports.
+    let (status, body) = server
+        .send_to(state.clone(), empty("POST", "/scan", &key))
+        .await;
+    assert_ne!(StatusCode::FORBIDDEN, status, "{body}");
+    assert_eq!(None, kind_kept(&server));
+
+    // The updated client says what it is, and the server keeps it.
+    let (status, body) = server
+        .send_to(state.clone(), declaring("desktop", "GET", "/series", &key))
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(Some("desktop".to_string()), kind_kept(&server));
+
+    // Kept once: a later word, true or not, does not rewrite it.
+    let (_, _) = server
+        .send_to(state.clone(), declaring("phone", "GET", "/series", &key))
+        .await;
+    assert_eq!(Some("desktop".to_string()), kind_kept(&server));
+    let (status, body) = server
+        .send_to(state, declaring("phone", "POST", "/scan", &key))
+        .await;
+    assert_ne!(StatusCode::FORBIDDEN, status, "{body}");
+}
+
+#[tokio::test]
+async fn a_phone_that_says_so_after_the_update_is_held_to_it_from_then_on() {
+    let server = Server::new();
+    let key = server.linked_device("Liseuse");
+    server
+        .db
+        .write(|cx| cx.execute("UPDATE device SET kind = NULL", []))
+        .unwrap();
+    let state = server.state();
+
+    let (status, _) = server
+        .send_to(state.clone(), declaring("phone", "GET", "/series", &key))
+        .await;
+    assert_eq!(StatusCode::OK, status);
+    // Without the header, from now on: it was kept.
+    let (status, body) = server.send_to(state, empty("POST", "/scan", &key)).await;
+    assert_eq!(StatusCode::FORBIDDEN, status, "{body}");
+}

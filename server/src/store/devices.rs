@@ -46,6 +46,37 @@ pub struct Devices {
     db: Arc<Db>,
 }
 
+/// What sort of device this is, declared by its client once, when it links, and kept here:
+/// a key taken out of a phone stays a phone's. It decides what the device may ask of the
+/// server whatever profile it sits on — a phone reads, and never imports, edits, erases,
+/// or takes a whole file, even on the principal profile; it links another device, since someone
+/// with a phone and no computer at hand must be able to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DeviceKind {
+    Desktop,
+    Phone,
+}
+
+impl DeviceKind {
+    pub fn name(self) -> &'static str {
+        match self {
+            DeviceKind::Desktop => "desktop",
+            DeviceKind::Phone => "phone",
+        }
+    }
+
+    /// What a client said, or what the table holds. Nothing said is a desktop, which is what
+    /// every device linked before the word existed is; a word nobody knows is a phone, the
+    /// narrower of the two, so that a client from a later version asks for less and never
+    /// for more than the server can vouch for.
+    pub fn declared(word: Option<&str>) -> Self {
+        match word.map(str::trim) {
+            None | Some("desktop") => DeviceKind::Desktop,
+            Some(_) => DeviceKind::Phone,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Device {
     pub id: String,
@@ -67,6 +98,10 @@ pub struct Device {
     /// The profile it sat on was restricted when it was deleted, so leaving the seat it was
     /// parked on asks for the code like leaving the restricted profile would have.
     pub held: bool,
+    /// What its client declared, once. `None` for a device linked before the word existed,
+    /// until its client's next request says it: it is held to nothing meanwhile, so that an
+    /// update does not lock the computer it was linked from out of its own library.
+    pub kind: Option<DeviceKind>,
 }
 
 #[derive(Clone)]
@@ -230,6 +265,17 @@ impl Devices {
 
     /// Links a device against a code, under the name it chose.
     pub fn exchange(&self, code: &str, name: &str, now: i64) -> Result<Result<Linked, Refusal>> {
+        self.exchange_as(code, name, DeviceKind::Desktop, now)
+    }
+
+    /// [`Self::exchange`] for a client that said what it is.
+    pub fn exchange_as(
+        &self,
+        code: &str,
+        name: &str,
+        kind: DeviceKind,
+        now: i64,
+    ) -> Result<Result<Linked, Refusal>> {
         let Some(code) = normalise_code(code) else {
             return Ok(Err(Refusal::CodeNotValid));
         };
@@ -253,7 +299,7 @@ impl Devices {
                 Err(refusal) => return Ok(Err(refusal)),
             };
 
-            let linked = insert_device(cx, &name, &created_by, now)?;
+            let linked = insert_device(cx, &name, &created_by, kind, now)?;
             // The statement that serves the code is also the one that checks it is still
             // unserved, in the same transaction as the device. So "used once" holds by the
             // database's own serialisation of writers — the in-process lock covers this
@@ -280,7 +326,7 @@ impl Devices {
                 Ok(name) => name,
                 Err(refusal) => return Ok(Err(refusal)),
             };
-            let linked = insert_device(cx, &name, TERMINAL, now)?;
+            let linked = insert_device(cx, &name, TERMINAL, DeviceKind::Desktop, now)?;
             close_for_good(cx, now)?;
             Ok(Ok(linked))
         })
@@ -299,6 +345,19 @@ impl Devices {
     /// rights and the age the door decides on; and two reads are two moments, between which
     /// a parent's change of age or of rights could land.
     pub fn recognise(&self, key: &str, now: i64) -> Result<Option<(Device, Profile)>> {
+        self.recognise_declaring(key, None, now)
+    }
+
+    /// [`Self::recognise`] for a request whose client said what it is. A device linked before
+    /// the word existed keeps the first thing it says, in the same way a new one does when it
+    /// links; once kept it is not rewritten, so a key taken out of a phone cannot say
+    /// `desktop` the day it is tried.
+    pub fn recognise_declaring(
+        &self,
+        key: &str,
+        declared: Option<DeviceKind>,
+        now: i64,
+    ) -> Result<Option<(Device, Profile)>> {
         let key_digest = digest(key);
         let found = self.db.read(|cx| {
             // An inner join: `device.profile_id` is a foreign key, and a device whose profile
@@ -320,6 +379,17 @@ impl Devices {
         let Some((mut device, profile)) = found else {
             return Ok(None);
         };
+        if let (None, Some(kind)) = (device.kind, declared) {
+            let kept = self.db.write(|cx| {
+                cx.execute(
+                    "UPDATE device SET kind = ?1 WHERE id = ?2 AND kind IS NULL",
+                    params![kind.name(), device.id],
+                )
+            })?;
+            if kept == 1 {
+                device.kind = Some(kind);
+            }
+        }
         if device
             .seen_at
             .is_some_and(|seen| now - seen <= SEEN_REFRESH)
@@ -508,9 +578,9 @@ fn remove_device(cx: &Cx<'_>, id: &str) -> Result<()> {
 }
 
 const DEVICE_COLUMNS: &str =
-    "id, name, linked_at, linked_by, seen_at, profile_id, kept, choosing, held";
+    "id, name, linked_at, linked_by, seen_at, profile_id, kept, choosing, held, kind";
 /// Where the columns that follow [`DEVICE_COLUMNS`] in a joined row begin.
-const DEVICE_COLUMN_COUNT: usize = 9;
+const DEVICE_COLUMN_COUNT: usize = 10;
 
 pub(crate) fn aliased(columns: &str, alias: &str) -> String {
     columns
@@ -531,6 +601,9 @@ fn device_row(r: &Row<'_>) -> rusqlite::Result<Device> {
         kept: r.get(6)?,
         choosing: r.get(7)?,
         held: r.get(8)?,
+        kind: r
+            .get::<_, Option<String>>(9)?
+            .map(|word| DeviceKind::declared(Some(&word))),
     })
 }
 
@@ -574,13 +647,19 @@ fn close_for_good(cx: &Cx<'_>, now: i64) -> Result<()> {
     Ok(())
 }
 
-fn insert_device(cx: &Cx<'_>, name: &str, linked_by: &str, now: i64) -> Result<Linked> {
+fn insert_device(
+    cx: &Cx<'_>,
+    name: &str,
+    linked_by: &str,
+    kind: DeviceKind,
+    now: i64,
+) -> Result<Linked> {
     let key = URL_SAFE_NO_PAD.encode(random::<32>()?);
     let id = new_id()?;
     cx.execute(
-        "INSERT INTO device (id, name, name_key, key_digest, linked_at, linked_by, seen_at, profile_id)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7)",
-        params![id, name, name_key(name), &digest(&key)[..], now, linked_by, DEFAULT_PROFILE],
+        "INSERT INTO device (id, name, name_key, key_digest, linked_at, linked_by, seen_at, profile_id, kind)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, NULL, ?7, ?8)",
+        params![id, name, name_key(name), &digest(&key)[..], now, linked_by, DEFAULT_PROFILE, kind.name()],
     )?;
     Ok(Linked {
         device: Device {
@@ -593,6 +672,7 @@ fn insert_device(cx: &Cx<'_>, name: &str, linked_by: &str, now: i64) -> Result<L
             kept: false,
             choosing: false,
             held: false,
+            kind: Some(kind),
         },
         key,
     })

@@ -1000,6 +1000,9 @@ struct Installed {
 struct Device {
     QString id;
     QString name;
+    /// What the device declared when it linked: `desktop` or `phone`. Vocabulary, not
+    /// structure — a server from before the word, or one that learns a third, still reads.
+    QString kind;
 };
 
 /// What `POST /link` answers: the key this device will carry, and the device it now is.

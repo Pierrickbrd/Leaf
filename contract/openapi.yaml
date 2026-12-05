@@ -170,7 +170,7 @@ paths:
       tags: [linking]
       summary: Make a code for another device to link with.
       description: |
-        Needs the principal profile: a device sitting on it, or a key from `LEAF_KEYS` that
+        Needs the principal profile — a phone's included: a device sitting on it, or a key from `LEAF_KEYS` that
         carries read, import and delete — which is how a client linked that way links its
         first device. A new device sits on the principal, so a key with fewer rights may not
         make one: it would mint itself more. A library still open to everyone issues none:
@@ -3201,6 +3201,22 @@ components:
         name:
           type: string
           description: What this device is called, one to forty characters once trimmed.
+        kind:
+          type: string
+          enum: [desktop, phone]
+          description: |
+            What the client is, said once, here. The server keeps it for this device and applies it
+            to every later request: a `phone` reads, and is refused importing, editing, erasing,
+            taking a whole file and listing or moving the other devices, even on the principal profile.
+            It links another device (`POST /link/codes`) as any device on the principal profile
+            does. Left
+            out, a client is a `desktop`, which is what every device linked before this field was;
+            a word the server does not know is read as `phone`, the narrower of the two. A device
+            linked before this field existed says it the same way, with the `X-Leaf-Kind` header
+            of its requests until one is answered; the server keeps the first word and ignores
+            the others. A phone may still rename itself (`PATCH /device`), unlink itself
+            (`DELETE /device`) and link another device (`POST /link/codes`), on the principal
+            profile.
       required: [code, name]
 
     Device:
@@ -3208,6 +3224,12 @@ components:
       properties:
         id: { type: string }
         name: { type: string, description: "As stored: trimmed, in the case it was given." }
+        kind:
+          type: string
+          enum: [desktop, phone]
+          description: |
+            What the device declared, once: when it linked, or with its first request after the
+            server learned the word. Absent until then. A phone is refused what writes.
       required: [id, name]
 
     Linked:

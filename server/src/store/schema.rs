@@ -291,7 +291,8 @@ pub const SCHEMA: &[&str] = &[
       profile_id TEXT NOT NULL DEFAULT 'default' REFERENCES profile(id),
       kept       INTEGER NOT NULL DEFAULT 0,
       choosing   INTEGER NOT NULL DEFAULT 0,
-      held       INTEGER NOT NULL DEFAULT 0
+      held       INTEGER NOT NULL DEFAULT 0,
+      kind       TEXT CHECK (kind IN ('desktop','phone'))
     )
     "#,
     "CREATE INDEX IF NOT EXISTS ix_device_profile ON device(profile_id)",
@@ -1207,6 +1208,10 @@ pub const MIGRATIONS: &[&[&str]] = &[
     // each time it is read: an age typed once is wrong a year later. Null for a profile that has
     // only the fixed age it was given (`max_age`). Also in SCHEMA.
     &["ALTER TABLE profile ADD COLUMN born TEXT"],
+    // 48 — what sort of device a linked one is, said by its client. Empty for a device linked
+    // before this: the database does not guess what it was, the client says so with its next
+    // request and the server keeps the first word. Also in SCHEMA.
+    &["ALTER TABLE device ADD COLUMN kind TEXT CHECK (kind IN ('desktop','phone'))"],
 ];
 
 /// The statement that adds `work.age`. `db::after` follows the migration holding it with the

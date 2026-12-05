@@ -329,6 +329,8 @@ std::optional<Wire::Answer> Wire::unusableAddress(const QString &address) const
 void Wire::dress(QNetworkRequest &request, const Sending &what, const QString &library) const
 {
     request.setRawHeader(KeyHeader, m_settings->key().toUtf8());
+    if (!m_settings->kindKept())
+        request.setRawHeader(KindHeader, Kind);
     if (!library.isEmpty())
         request.setRawHeader(LibraryHeader, library.toUtf8());
     // Never followed: the key is on this request, and a redirect names an address the
@@ -520,6 +522,14 @@ Wire::Answer Wire::read(QNetworkReply *reply, Reading reading) const
     if (const QByteArray theirs = reply->rawHeader("Leaf-Api");
         !theirs.isEmpty() && theirs.toInt() != Api::Version) {
         return {0, {}, Words::otherApi(theirs.toInt(), Api::Version)};
+    }
+
+    // The server took the word this request carried, so it is not said again. Not for the
+    // routes that never ask who is calling: an answer from them says nothing about a key.
+    if (status >= 200 && status < 300 && reply->request().hasRawHeader(KindHeader)
+        && !reply->url().path().startsWith(u"/format"_s)
+        && !reply->url().path().startsWith(u"/link"_s)) {
+        m_settings->keepKind();
     }
 
     // Cut short on the way: the status was already 200 when the connection went, and the

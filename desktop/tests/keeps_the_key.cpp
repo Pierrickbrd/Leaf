@@ -412,6 +412,36 @@ private slots:
         QCOMPARE(again.linkedAt(), Linked);
     }
 
+    void a_new_link_has_said_what_it_is_and_an_older_one_says_it_once_and_is_remembered()
+    {
+        // Linked now: the link request said `desktop`, so nothing is said again.
+        {
+            Settings settings;
+            waitFor(settings);
+            link(settings, QStringLiteral("says-it-when-linking"));
+            QVERIFY(settings.kindKept());
+        }
+        // Linked before the server knew the word: the file has no such line, and the first
+        // answered request after the update says it and writes down that it was kept.
+        writeConfiguration(QStringLiteral("https://leaf.example:8081"),
+                           QStringLiteral("linked-before-the-word"),
+                           QFileDevice::ReadOwner | QFileDevice::WriteOwner);
+        {
+            Settings older;
+            waitFor(older);
+            QVERIFY(!older.kindKept());
+            older.keepKind();
+            QVERIFY(older.kindKept());
+        }
+        Settings restarted;
+        waitFor(restarted);
+        QVERIFY(restarted.kindKept());
+
+        // Unlinked, and linked to another server: it says it again.
+        restarted.forget();
+        QVERIFY(!restarted.kindKept());
+    }
+
     void partial_configuration_names_the_missing_value()
     {
         qputenv("LEAF_ADDRESS", "https://leaf.local");

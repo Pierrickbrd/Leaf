@@ -630,6 +630,7 @@ Read<Device> device(const QJsonObject &from)
 
     said.id = its.text(u"id"_s);
     said.name = its.text(u"name"_s);
+    said.kind = its.maybeText(u"kind"_s).value_or(u"desktop"_s);
     if (its.broken())
         return refused<Device>(QStringLiteral("device"), its.trouble());
     return {said, {}};

@@ -40,7 +40,7 @@ use super::dto::{
 use super::erase::Erase;
 use super::folders::Folders;
 use super::intake::{Collision, FileRequest, Intake, Proposal};
-use super::keys::{Key, Keys, Permission, HEADER};
+use super::keys::{Key, Keys, Permission, HEADER, KIND_HEADER};
 use super::libraries;
 use super::linking;
 use super::local_drop::{DropListing, DropRequest, LocalDrop};
@@ -58,7 +58,7 @@ use crate::net::link::Relay;
 use crate::scan::layout;
 use crate::scan::runner::{ScanRunner, ScanStatus};
 use crate::scan::scanner::Scanner;
-use crate::store::devices::{Device, Devices};
+use crate::store::devices::{Device, DeviceKind, Devices};
 use crate::store::personal::Libraries;
 use crate::store::profiles::{Kind, Profile, Profiles};
 use crate::store::repository::Ceiling;
@@ -508,6 +508,12 @@ enum Need {
     Delete,
     /// The principal profile: scanning, cleaning up, linking and the devices.
     Principal,
+    /// What a device does about its own bond: renames itself, leaves, and links another — the
+    /// codes it makes, follows and withdraws. The principal profile's, like the routes above,
+    /// but a phone's too: a phone that cannot unlink itself would have to be unlinked from a
+    /// computer it may not have at hand, and one that cannot link another would be no use to
+    /// someone with a phone and no computer within reach.
+    Itself,
     /// The whole file of a volume: any profile but a restricted one, whose limit and code a
     /// file outside Leaf would escape.
     Export,
@@ -541,6 +547,9 @@ pub struct Eraser(pub Who);
 /// could already scan before profiles existed.
 pub struct Principal(pub Who);
 
+/// The principal profile acting on its own device, a phone included.
+pub struct Itself(pub Who);
+
 /// Any profile but a restricted one; an old key that may read.
 pub struct Exporter(pub Who);
 
@@ -570,6 +579,7 @@ guard!(Importer, Need::Import, Seating::Required, Importer);
 guard!(Editor, Need::Edit, Seating::Required, Editor);
 guard!(Eraser, Need::Delete, Seating::Required, Eraser);
 guard!(Principal, Need::Principal, Seating::Required, Principal);
+guard!(Itself, Need::Itself, Seating::Required, Itself);
 guard!(Exporter, Need::Export, Seating::Required, Exporter);
 guard!(Unseated, Need::Read, Seating::Waived, Unseated);
 
@@ -629,7 +639,7 @@ fn grant(who: &Who, need: Need) -> Result<(), Refused> {
             // principal's routes were the import right's before profiles, and stay so.
             let permission = match need {
                 Need::Read | Need::Export => Permission::Read,
-                Need::Import | Need::Edit | Need::Principal => Permission::Import,
+                Need::Import | Need::Edit | Need::Principal | Need::Itself => Permission::Import,
                 Need::Delete => Permission::Delete,
             };
             if key.permissions.contains(&permission) {
@@ -640,14 +650,25 @@ fn grant(who: &Who, need: Need) -> Result<(), Refused> {
                 permission.name()
             )))
         }
-        Who::Device(_, profile) => {
+        Who::Device(device, profile) => {
+            // A phone reads, whatever profile it sits on, the principal's included: a key
+            // taken out of one must not be able to write to the disk, to take a volume out
+            // of the library, or to do what a computer does to the library. Asked before the profile's rights,
+            // which would have said yes. Marking a volume read or unread is progress, not a
+            // need of the library, and stays a phone's.
+            if device.kind == Some(DeviceKind::Phone) && !matches!(need, Need::Read | Need::Itself)
+            {
+                return Err(Refused::Forbidden(
+                    "a phone only reads: this is done from a computer".to_string(),
+                ));
+            }
             let rights = profile.rights;
             let (carried, refusal) = match need {
                 Need::Read => (true, String::new()),
                 Need::Import => (rights.import, lacking("import")),
                 Need::Edit => (rights.edit, lacking("edit")),
                 Need::Delete => (rights.delete, lacking("delete")),
-                Need::Principal => (
+                Need::Principal | Need::Itself => (
                     profile.kind == Kind::Principal,
                     "only the principal profile may do this".to_string(),
                 ),
@@ -734,11 +755,19 @@ pub(super) async fn door(parts: &Parts, state: &AppState) -> Result<Who, Refused
         return Ok(Who::OldKey(key.clone()));
     }
 
+    // What the client says it is, with every request: kept once for a device that had never
+    // said (see `Devices::recognise_declaring`), and ignored for one that has.
+    let declared = parts
+        .headers
+        .get(KIND_HEADER)
+        .and_then(|v| v.to_str().ok())
+        .filter(|word| !word.trim().is_empty())
+        .map(|word| DeviceKind::declared(Some(word)));
     let device = match offered.filter(|k| !k.trim().is_empty()) {
         Some(key) => {
             let devices = Arc::clone(&state.devices);
             let now = now_in_millis();
-            blocking(move || devices.recognise(&key, now)).await?
+            blocking(move || devices.recognise_declaring(&key, declared, now)).await?
         }
         None => None,
     };

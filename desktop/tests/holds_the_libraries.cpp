@@ -346,6 +346,26 @@ private slots:
         QCOMPARE(Server::activeLibrary(), u"personal:p1"_s);
     }
 
+    void a_device_says_what_it_is_until_the_server_has_answered_and_not_after()
+    {
+        // Linked before the server knew the word: the first request carries it, the answer
+        // says the server took it, and nothing after repeats it.
+        answering([](const QByteArray &) { return reply(200, QByteArray("{}")); });
+        QVERIFY(!m_settings->kindKept());
+        Server::Answer first;
+        m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { first = a; });
+        settle([&] { return first.status != 0; });
+        QVERIFY(m_pretend->heard.contains("X-Leaf-Kind: desktop"));
+        QVERIFY(m_settings->kindKept());
+
+        m_pretend->heard.clear();
+        Server::Answer second;
+        m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { second = a; });
+        settle([&] { return second.status != 0; });
+        QCOMPARE(second.status, 200);
+        QVERIFY(!m_pretend->heard.toLower().contains("x-leaf-kind"));
+    }
+
     void the_common_library_is_never_named()
     {
         answering([](const QByteArray &) { return reply(200, QByteArray("{}")); });

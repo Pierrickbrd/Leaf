@@ -344,6 +344,8 @@ void Bond::move(const QString &typed)
     probe.setQuery(QUrlQuery{{u"limit"_s, u"1"_s}});
     QNetworkRequest request = Pinning::request(probe);
     request.setRawHeader(Server::KeyHeader, m_settings->key().toUtf8());
+    if (!m_settings->kindKept())
+        request.setRawHeader(Server::KindHeader, Server::Kind);
     // The key goes to the address typed and to no other, whatever that address answers.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);

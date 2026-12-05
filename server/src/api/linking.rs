@@ -24,9 +24,9 @@ use super::dto::{
     NameTakenDto,
 };
 use super::keys::{Key, Permission};
-use super::routes::{blocking, caller, now_in_millis, AppState, Failure, Principal, Refused, Who};
+use super::routes::{blocking, caller, now_in_millis, AppState, Failure, Itself, Refused, Who};
 use crate::net::link::Relay;
-use crate::store::devices::{Creator, Device, Refusal};
+use crate::store::devices::{Creator, Device, DeviceKind, Refusal};
 
 /// What the old-key callers are told when a route is about a device and they are not one.
 const FROM_LEAF_KEYS: &str = "this key comes from LEAF_KEYS: rename or remove it in server.env";
@@ -139,7 +139,9 @@ pub async fn link(
         .map_err(|wait| Answer::from(Refused::TooMany(wait.as_secs().max(1))))?;
     let devices = Arc::clone(&state.devices);
     let now = now_in_millis();
-    let outcome = blocking(move || devices.exchange(&request.code, &request.name, now)).await?;
+    let kind = DeviceKind::declared(request.kind.as_deref());
+    let outcome =
+        blocking(move || devices.exchange_as(&request.code, &request.name, kind, now)).await?;
     match outcome {
         Ok(linked) => {
             attempt.succeeded();
@@ -150,6 +152,7 @@ pub async fn link(
                     device: DeviceDto {
                         id: linked.device.id,
                         name: linked.device.name,
+                        kind: linked.device.kind.map(DeviceKind::name),
                     },
                 }),
             ))
@@ -179,7 +182,7 @@ pub async fn link(
 /// « Relier un autre appareil » and got a link no other device could follow, explained by a
 /// sentence about 127.0.0.1, tunnels and sudo. Through an SSH tunnel it named the tunnel.
 pub async fn issue_code(
-    Principal(who): Principal,
+    Itself(who): Itself,
     State(state): State<AppState>,
 ) -> Result<(StatusCode, Json<IssuedCodeDto>), Answer> {
     let maker = match who {
@@ -250,7 +253,7 @@ enum Maker {
 
 /// Whether a code this device made has been used.
 pub async fn follow_code(
-    Principal(who): Principal,
+    Itself(who): Itself,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<Json<CodeStateDto>, Answer> {
@@ -267,7 +270,7 @@ pub async fn follow_code(
 
 /// Withdraws a code this device made.
 pub async fn cancel_code(
-    Principal(who): Principal,
+    Itself(who): Itself,
     State(state): State<AppState>,
     Path(id): Path<String>,
 ) -> Result<StatusCode, Answer> {
@@ -283,7 +286,7 @@ pub async fn cancel_code(
 
 /// The calling device takes another name.
 pub async fn rename_device(
-    Principal(who): Principal,
+    Itself(who): Itself,
     State(state): State<AppState>,
     Json(request): Json<DeviceRenameDto>,
 ) -> Result<Json<DeviceDto>, Answer> {
@@ -294,6 +297,7 @@ pub async fn rename_device(
         Ok(device) => Ok(Json(DeviceDto {
             id: device.id,
             name: device.name,
+            kind: device.kind.map(DeviceKind::name),
         })),
         Err(refusal) => Err(bad_name(refusal)),
     }
@@ -301,7 +305,7 @@ pub async fn rename_device(
 
 /// The calling device leaves: its key stops working with this answer.
 pub async fn unlink_device(
-    Principal(who): Principal,
+    Itself(who): Itself,
     State(state): State<AppState>,
 ) -> Result<StatusCode, Answer> {
     let device = a_device(who)?;

@@ -70,6 +70,13 @@ public:
     /// settings tab. Empty and invalid when it was configured by hand.
     QString deviceName() const { return m_deviceName; }
     QDateTime linkedAt() const { return m_linkedAt; }
+    /// Whether the server has the word for what this device is: said when it linked, or by the
+    /// first answered request after an update that came with the word. Until then every request
+    /// says it, beside the key; after, none does.
+    bool kindKept() const { return m_kindKept; }
+    /// The server has kept it. Written so the next start does not say it again; a refusal of
+    /// the file only costs one more word per start, so nothing is announced.
+    void keepKind();
     bool loaded() const { return m_loaded; }
     bool configured() const { return !m_address.isEmpty() && !m_key.isEmpty(); }
     Storage storage() const { return m_storage; }
@@ -148,6 +155,7 @@ private:
     QString m_fingerprint;
     QString m_deviceName;
     QDateTime m_linkedAt;
+    bool m_kindKept = false;
     /// Counts `remember` and `forget`, so that a keyring answering late to one that has
     /// since been overtaken writes nothing: linking and unlinking at once must end unlinked.
     quint64 m_generation = 0;

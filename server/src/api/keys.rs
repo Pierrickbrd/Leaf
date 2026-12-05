@@ -29,6 +29,10 @@ use sha2::{Digest, Sha256};
 
 pub const HEADER: &str = "X-Leaf-Key";
 
+/// What the client says it is — `desktop` or `phone` — beside its key. Only ever read for a
+/// device that has not said yet.
+pub const KIND_HEADER: &str = "X-Leaf-Kind";
+
 /// Sixteen characters of random is already far past guessing; below that is a word.
 pub const MINIMUM_SECRET: usize = 16;
 
