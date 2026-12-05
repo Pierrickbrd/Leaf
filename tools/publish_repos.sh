@@ -115,6 +115,11 @@ publish_flatpak() {
     local repo=$site/flatpak/repo bundle armoured
     mkdir -p "$site/flatpak"
     [[ -d "$repo" ]] || ostree init --mode=archive-z2 --repo="$repo"
+    # The repository comes back from the Pages branch, and git keeps no empty folder: the ones
+    # `ostree init` made are gone, and `build-update-repo` stops on the first it cannot open
+    # (`opendir(refs/remotes)`). That took the 1.0.1 repositories down after 1.0.0's, which was
+    # built on a fresh repository and had every folder.
+    mkdir -p "$repo"/{tmp,extensions,state,refs/remotes,refs/mirrors}
     for bundle in "$packages"/leaf-*.flatpak; do
         flatpak build-import-bundle --gpg-sign="$key" "$repo" "$bundle"
     done
