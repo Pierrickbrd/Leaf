@@ -440,6 +440,20 @@ prepare_library_dirs() {
             fi
         fi
     done
+    # The sealed personal libraries, one folder per profile. Not in owned_library_dirs: it is not
+    # shared with the person installing — what is in it is sealed under passwords nobody here
+    # holds — and the service alone reads it. Without it, the server could not make the folder
+    # itself (its parent belongs to root), and every personal library was refused with a 500.
+    local personal="$base/personal"
+    [[ ! -L "$personal" ]] || fail "$personal est un lien symbolique : remplacez-le par un vrai dossier."
+    if [[ ! -e "$personal" ]]; then
+        as_root install -d -m 0700 -o "$user" -g "$group" "$personal"
+    elif [[ "$(stat -c %U -- "$personal")" != "$user" ]]; then
+        printf 'Leaf: %s existe déjà et appartient à %s ; ses droits ne sont pas modifiés.\n' \
+            "$personal" "$(stat -c %U -- "$personal")" >&2
+        printf '      Pour le confier au service :  sudo chown -R %s:%s %s\n' \
+            "$user" "$group" "$personal" >&2
+    fi
     for dir in "${foreign[@]}"; do
         printf 'Leaf: %s existe déjà et appartient à %s ; ses droits ne sont pas modifiés.\n' \
             "$dir" "$(stat -c %U -- "$dir")" >&2
@@ -682,6 +696,7 @@ render_server_env() {
     printf 'LEAF_LIBRARY=%s\n' "$(quote_environment_value "$library")"
     printf 'LEAF_INBOX=%s\n' "$(quote_environment_value "$base/inbox")"
     printf 'LEAF_DROP=%s\n' "$(quote_environment_value "$base/drop")"
+    printf 'LEAF_PERSONAL=%s\n' "$(quote_environment_value "$base/personal")"
     printf 'LEAF_CACHE=/var/cache/leaf\n'
     printf 'LEAF_DB=/var/lib/leaf/leaf.sqlite\n'
     printf 'LEAF_KEYS=\n'

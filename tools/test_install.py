@@ -293,6 +293,9 @@ class RunsAsItsOwnAccount(unittest.TestCase):
                 f"install -d -m 2775 -o leaf -g leaf {folder}/lib",
                 f"install -d -m 2775 -o leaf -g leaf {folder}/inbox",
                 f"install -d -m 2775 -o leaf -g leaf {folder}/drop",
+                # The server cannot make it itself: the parent is root's. Closed to everybody
+                # but the service, and never shared with the person installing.
+                f"install -d -m 0700 -o leaf -g leaf {folder}/personal",
             ],
         )
 
@@ -311,7 +314,7 @@ class RunsAsItsOwnAccount(unittest.TestCase):
     def test_a_second_run_changes_nothing(self):
         user = subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
         with tempfile.TemporaryDirectory() as folder:
-            for name in ("lib", "inbox", "drop"):
+            for name in ("lib", "inbox", "drop", "personal"):
                 pathlib.Path(folder, name).mkdir()
             result = run(f"prepare_library_dirs {user} {user} '{folder}/lib' '{folder}'")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -591,7 +594,7 @@ class SharesWhatTheServiceOwns(unittest.TestCase):
         # folders exist, belong to the service, and still need their ACL.
         user = subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
         with tempfile.TemporaryDirectory() as folder:
-            for name in ("lib", "inbox", "drop"):
+            for name in ("lib", "inbox", "drop", "personal"):
                 pathlib.Path(folder, name).mkdir()
             result = run(
                 f"prepare_library_dirs {user} {user} '{folder}/lib' '{folder}'; "
@@ -599,6 +602,7 @@ class SharesWhatTheServiceOwns(unittest.TestCase):
             )
         self.assertEqual(
             result.stdout.splitlines(),
+            # Not `personal`: it is the service's alone, never shared with the person installing.
             [f"{folder}/lib", f"{folder}/inbox", f"{folder}/drop"],
         )
 
@@ -746,6 +750,7 @@ class RendersTheEnvironment(unittest.TestCase):
         for line in (
             'LEAF_LIBRARY="/srv/a\\"b"',
             'LEAF_INBOX="/srv/inbox"',
+            'LEAF_PERSONAL="/srv/personal"',
             "LEAF_KEYS=",
             'LEAF_PUBLIC_URL="https://leaf.example.net"',
             "LEAF_DB=/var/lib/leaf/leaf.sqlite",
