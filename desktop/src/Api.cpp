@@ -770,6 +770,7 @@ Read<Profile> profile(const QJsonObject &from)
 
     said.kind = kind(word);
     said.maxAge = field.maybeWhole(u"maxAge"_s);
+    said.born = field.maybeText(u"born"_s);
     const Read<ProfileRights> its = rights(inside);
     if (!its.ok())
         return refused<Profile>(QStringLiteral("profile"), its.trouble);

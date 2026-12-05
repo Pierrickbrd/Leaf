@@ -2060,16 +2060,6 @@ Words::readerSetting()</extracomment>
         <translation>Zoiets is hier niet.</translation>
     </message>
     <message>
-        <source>Le serveur a répondu %1.</source>
-        <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
-        <translation>De server antwoordde %1.</translation>
-    </message>
-    <message>
-        <source>Le serveur a répondu %1 : %2</source>
-        <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
-        <translation>De server antwoordde %1: %2</translation>
-    </message>
-    <message>
         <source>Encore %1 avant de redemander.</source>
         <extracomment>Words::waitingBeforeAsking() — « Encore 12 secondes avant de redemander. » — Leaf stopped asking on purpose, and says so, because a screen that has simply gone quiet reads as a screen that is broken.</extracomment>
         <translation>Nog %1 voordat Leaf opnieuw vraagt.</translation>
@@ -2616,6 +2606,16 @@ Words::reading() — « Lecture · 23/50 tomes » — the same count when no che
         <source>Aucun octet n’est envoyé à cette étape. Leaf lit d’abord, propose ensuite, et ne range qu’après votre accord.</source>
         <extracomment>Words::chooseReassurance() — Under the drop zone: nothing leaves the machine on the choosing step.</extracomment>
         <translation>In deze stap wordt geen enkele byte verstuurd. Leaf leest eerst, stelt dan voor en bergt pas op na jouw akkoord.</translation>
+    </message>
+    <message>
+        <source>On importe %1 séries au plus à la fois.</source>
+        <extracomment>Words::importLimit() — Under the drop zone: the most series one import takes. %1 is the number, the server's limit of imports open at once.</extracomment>
+        <translation>Er kunnen maximaal %1 series tegelijk worden geïmporteerd.</translation>
+    </message>
+    <message>
+        <source>dossier · %1</source>
+        <extracomment>Words::folderCount() — At the end of a folder's line in the list of an import: it is a folder of the drop, not a universe, and holds %1 series.</extracomment>
+        <translation>map · %1</translation>
     </message>
     <message>
         <source>Revenir en arrière</source>
@@ -3631,7 +3631,7 @@ Words::arcsCount() — « 3 sagas · 9 arcs » beside the window's title; the sa
     </message>
     <message>
         <source>Non lu</source>
-        <extracomment>Words::neverRead() — « Non lu ». Written in full on a line, where an empty cell reads as an information that is missing rather than as a state — and never on a cover, where thirty of them over thirty illustrations would be thirty stains.</extracomment>
+        <extracomment>Words::neverRead() — « Non lu ». Written in full on a line, where an empty cell reads as an information that is missing rather than as a state, and under a cover in the grid, in the line of its size — never over the picture, where thirty of them would be thirty stains.</extracomment>
         <translation>Ongelezen</translation>
     </message>
     <message>
@@ -4600,9 +4600,24 @@ Words::seriesChangedChip()</extracomment>
         <translation>Maximumleeftijd</translation>
     </message>
     <message>
-        <source>De 3 à 17 ans. À 18 ans le profil verrait aussi les séries réservées aux adultes, et le rôle Lecteur le fait déjà.</source>
-        <extracomment>Words::ageLimitNote() — Under the age picker: why it stops at seventeen. Eighteen is the rating a restriction exists to hide, so a profile allowed to see it would be a reader that merely cannot edit — and the “Lecteur” role is already that. Tried by hand on …</extracomment>
-        <translation>Van 3 tot 17 jaar. Bij 18 jaar zou het profiel ook de reeksen voor volwassenen zien, en de rol Lezer doet dat al.</translation>
+        <source>Mois de naissance</source>
+        <extracomment>Words::bornIn() — Label of the two fields that take a restricted profile's birth month.</extracomment>
+        <translation>Geboortemaand</translation>
+    </message>
+    <message>
+        <source>MM</source>
+        <extracomment>Words::monthHint() — What the month field is waiting for: two digits.</extracomment>
+        <translation>MM</translation>
+    </message>
+    <message>
+        <source>AAAA</source>
+        <extracomment>Words::yearHint() — What the year field is waiting for: four digits.</extracomment>
+        <translation>JJJJ</translation>
+    </message>
+    <message>
+        <source>L’âge se calcule tout seul. À 18 ans, ou à l’âge de la série la plus limitée de la bibliothèque si elle l’est plus haut, le profil n’est plus restreint.</source>
+        <extracomment>Words::ageLimitNote() — Under the birth month: the age is worked out from it, and the profile is let go at eighteen, or later if a series asks more.</extracomment>
+        <translation>De leeftijd wordt vanzelf berekend. Op 18 jaar, of op de leeftijd van de strengst beperkte serie van de bibliotheek als die hoger ligt, is het profiel niet meer beperkt.</translation>
     </message>
     <message numerus="yes">
         <source>%n an(s)</source>
@@ -4809,16 +4824,6 @@ Words::seriesChangedChip()</extracomment>
         <source>Ce profil pourra changer son nom et sa couleur, comme vous. Les droits et les profils restreints, c’est le profil principal, %1, qui les gère.</source>
         <extracomment>Words::principalManages() — The form a reader opens: what the new profile will be able to do, and who decides the rest.</extracomment>
         <translation>Dit profiel kan zijn naam en kleur wijzigen, net als jij. De rechten en de beperkte profielen beheert het hoofdprofiel, %1.</translation>
-    </message>
-    <message>
-        <source>Un an de moins</source>
-        <extracomment>Words::fewerYears() — The two halves of the age stepper, for whoever reads the screen aloud.</extracomment>
-        <translation>Een jaar minder</translation>
-    </message>
-    <message>
-        <source>Un an de plus</source>
-        <extracomment>Words::moreYears()</extracomment>
-        <translation>Een jaar meer</translation>
     </message>
     <message>
         <source>Émeraude</source>
@@ -7922,6 +7927,358 @@ Words::comicInfoLabel()</extracomment>
         <source>Deux fichiers prendraient le même nom : %1 et %2.</source>
         <extracomment>Words::namesMeet() — Two files of the import would end up with the same name once renamed. %1 and %2 are their names.</extracomment>
         <translation>Twee bestanden zouden dezelfde naam krijgen: %1 en %2.</translation>
+    </message>
+    <message>
+        <source>Un autre profil porte déjà ce nom.</source>
+        <translation>Een ander profiel heeft deze naam al.</translation>
+    </message>
+    <message>
+        <source>Un autre profil porte déjà cette couleur.</source>
+        <translation>Een ander profiel heeft deze kleur al.</translation>
+    </message>
+    <message>
+        <source>Cette couleur n’existe pas.</source>
+        <translation>Deze kleur bestaat niet.</translation>
+    </message>
+    <message>
+        <source>Un profil restreint a un âge de 3 à 17 ans.</source>
+        <translation>Een beperkt profiel heeft een leeftijd van 3 tot 17 jaar.</translation>
+    </message>
+    <message>
+        <source>Le profil principal ne peut être ni supprimé ni restreint.</source>
+        <translation>Het hoofdprofiel kan niet worden verwijderd of beperkt.</translation>
+    </message>
+    <message>
+        <source>Il faut d’abord créer le code de la bibliothèque.</source>
+        <translation>Eerst moet de code van de bibliotheek worden aangemaakt.</translation>
+    </message>
+    <message>
+        <source>Le code ne peut pas être retiré tant qu’un profil est restreint.</source>
+        <translation>De code kan niet worden verwijderd zolang een profiel beperkt is.</translation>
+    </message>
+    <message>
+        <source>Le code fait de 4 à 8 caractères.</source>
+        <translation>De code bestaat uit 4 tot 8 tekens.</translation>
+    </message>
+    <message>
+        <source>Le nom ne peut pas être vide.</source>
+        <translation>De naam mag niet leeg zijn.</translation>
+    </message>
+    <message>
+        <source>Un nom fait 40 caractères au plus.</source>
+        <translation>Een naam bestaat uit maximaal 40 tekens.</translation>
+    </message>
+    <message>
+        <source>Le mois de naissance s’écrit AAAA-MM, dans le passé, pour un âge de 3 à 30 ans.</source>
+        <translation>De geboortemaand wordt geschreven als JJJJ-MM, in het verleden, voor een leeftijd van 3 tot 30 jaar.</translation>
+    </message>
+    <message>
+        <source>Ce profil n’existe pas.</source>
+        <translation>Dit profiel bestaat niet.</translation>
+    </message>
+    <message>
+        <source>Cet appareil n’existe pas.</source>
+        <translation>Dit apparaat bestaat niet.</translation>
+    </message>
+    <message>
+        <source>Le code se saisit deux fois.</source>
+        <translation>De code wordt twee keer ingevoerd.</translation>
+    </message>
+    <message>
+        <source>Les deux codes ne sont pas identiques.</source>
+        <translation>De twee codes zijn niet hetzelfde.</translation>
+    </message>
+    <message>
+        <source>Un profil restreint n’ajoute aucun profil.</source>
+        <translation>Een beperkt profiel kan geen profiel toevoegen.</translation>
+    </message>
+    <message>
+        <source>Seul le profil principal peut restreindre un profil.</source>
+        <translation>Alleen het hoofdprofiel kan een profiel beperken.</translation>
+    </message>
+    <message>
+        <source>Seul le profil principal peut faire garder un profil restreint à un appareil.</source>
+        <translation>Alleen het hoofdprofiel kan een beperkt profiel op een apparaat laten bewaren.</translation>
+    </message>
+    <message>
+        <source>Un profil ne change que son propre nom et sa propre couleur.</source>
+        <translation>Een profiel kan alleen zijn eigen naam en kleur wijzigen.</translation>
+    </message>
+    <message>
+        <source>Seul le profil principal peut faire cela.</source>
+        <translation>Alleen het hoofdprofiel kan dit doen.</translation>
+    </message>
+    <message>
+        <source>Il n’y a pas de bibliothèque perso.</source>
+        <translation>Er is geen persoonlijke bibliotheek.</translation>
+    </message>
+    <message>
+        <source>Vous n’avez pas de bibliothèque perso.</source>
+        <translation>U hebt geen persoonlijke bibliotheek.</translation>
+    </message>
+    <message>
+        <source>Cette bibliothèque perso n’existe pas.</source>
+        <translation>Deze persoonlijke bibliotheek bestaat niet.</translation>
+    </message>
+    <message>
+        <source>Cette bibliothèque n’est pas la vôtre.</source>
+        <translation>Deze bibliotheek is niet van u.</translation>
+    </message>
+    <message>
+        <source>La bibliothèque perso est verrouillée.</source>
+        <translation>De persoonlijke bibliotheek is vergrendeld.</translation>
+    </message>
+    <message>
+        <source>Ce n’est pas une clé de récupération.</source>
+        <translation>Dit is geen herstelsleutel.</translation>
+    </message>
+    <message>
+        <source>Une couverture est une image JPEG, PNG ou WebP.</source>
+        <translation>Een omslag is een JPEG-, PNG- of WebP-afbeelding.</translation>
+    </message>
+    <message>
+        <source>L’image ne peut pas être lue.</source>
+        <translation>De afbeelding kan niet worden gelezen.</translation>
+    </message>
+    <message>
+        <source>L’image est vide.</source>
+        <translation>De afbeelding is leeg.</translation>
+    </message>
+    <message>
+        <source>L’image est trop grande pour une couverture.</source>
+        <translation>De afbeelding is te groot voor een omslag.</translation>
+    </message>
+    <message>
+        <source>Une image placée à côté de ce fichier la couvre déjà : retirez-la d’abord.</source>
+        <translation>Een afbeelding naast dit bestand dient er al als omslag voor: verwijder die eerst.</translation>
+    </message>
+    <message>
+        <source>Identifiant invalide.</source>
+        <translation>Ongeldige id.</translation>
+    </message>
+    <message>
+        <source>Le dossier de dépôt local n’est pas configuré.</source>
+        <translation>De lokale dropmap is niet ingesteld.</translation>
+    </message>
+    <message>
+        <source>Cet import a été ouvert par un ancien serveur, qui gardait ses fichiers ailleurs : abandonnez-le et importez de nouveau.</source>
+        <translation>Deze import is geopend door een eerdere server, die zijn bestanden elders bewaarde: breek hem af en importeer opnieuw.</translation>
+    </message>
+    <message>
+        <source>%1 imports sont déjà ouverts : terminez-en ou abandonnez-en avant d’en ouvrir un autre.</source>
+        <translation>%1 imports staan al open: rond er een af of breek er een af voordat u een nieuwe opent.</translation>
+    </message>
+    <message>
+        <source>Le serveur a refusé la demande (erreur %1).</source>
+        <translation>De server heeft het verzoek geweigerd (fout %1).</translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n série(s) ?</source>
+        <extracomment>Words::eraseSeveralSeriesQuestion() — « Supprimer 3 séries ? » — the question a deletion asks of a selection of editions: %n is how many are picked.</extracomment>
+        <translation>
+            <numerusform>%n serie verwijderen?</numerusform>
+            <numerusform>%n series verwijderen?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n chapitre(s) ?</source>
+        <extracomment>Words::eraseSeveralEntriesQuestion() — « Supprimer 3 chapitres ? » — the question a deletion asks of several chapters picked together: %n is how many.</extracomment>
+        <translation>
+            <numerusform>%n hoofdstuk verwijderen?</numerusform>
+            <numerusform>%n hoofdstukken verwijderen?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n album(s) ?</source>
+        <extracomment>Words::eraseSeveralEntriesQuestion() — « Supprimer 3 albums ? » — the question a deletion asks of several albums of a BD picked together: %n is how many.</extracomment>
+        <translation>
+            <numerusform>%n album verwijderen?</numerusform>
+            <numerusform>%n albums verwijderen?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n élément(s) ?</source>
+        <extracomment>Words::eraseSeveralEntriesQuestion() — « Supprimer 3 éléments ? » — the question a deletion asks of several files that are neither volumes nor chapters: %n is how many.</extracomment>
+        <translation>
+            <numerusform>%n item verwijderen?</numerusform>
+            <numerusform>%n items verwijderen?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n tome(s) ?</source>
+        <extracomment>Words::eraseSeveralEntriesQuestion() — « Supprimer 3 tomes ? » — the question a deletion asks of several volumes picked together: %n is how many.</extracomment>
+        <translation>
+            <numerusform>%n deel verwijderen?</numerusform>
+            <numerusform>%n delen verwijderen?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n fichier(s).</source>
+        <extracomment>Words::whatSeveralTake() — « 61 fichiers. » — the same when the weight is not known: %n is how many files.</extracomment>
+        <translation>
+            <numerusform>%n bestand.</numerusform>
+            <numerusform>%n bestanden.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Supprimer…</source>
+        <extracomment>Words::eraseSelection() — « Supprimer… » — the word of the selection bar's button that asks to delete what is picked.</extracomment>
+        <translation>Verwijderen…</translation>
+    </message>
+    <message>
+        <source>Le serveur a répondu %1.</source>
+        <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
+        <translation>De server antwoordde %1.</translation>
+    </message>
+    <message>
+        <source>Le serveur a répondu %1 : %2</source>
+        <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
+        <translation>De server antwoordde %1: %2</translation>
+    </message>
+    <message>
+        <source>La cible n’est pas dans cette bibliothèque.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Het doel staat niet in deze bibliotheek.</translation>
+    </message>
+    <message>
+        <source>La cible est la bibliothèque elle-même.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Het doel is de bibliotheek zelf.</translation>
+    </message>
+    <message>
+        <source>Une analyse est en cours : la bibliothèque s’ouvrira quand elle sera terminée.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Er loopt een scan: de bibliotheek opent zodra die klaar is.</translation>
+    </message>
+    <message>
+        <source>La bibliothèque commune s’ouvre : réessayez dans un instant.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>De gemeenschappelijke bibliotheek wordt geopend: probeer het zo opnieuw.</translation>
+    </message>
+    <message>
+        <source>Ce code de liaison est inconnu.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Deze koppelcode is onbekend.</translation>
+    </message>
+    <message>
+        <source>Un autre fichier de cette édition porte déjà ce numéro.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Een ander bestand van deze editie heeft dat nummer al.</translation>
+    </message>
+    <message>
+        <source>Ce tome ne peut pas recevoir cette couverture : ses pages ne se liraient plus dans l’ordre.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Dit deel kan die omslag niet krijgen: de pagina’s zouden niet meer in volgorde te lezen zijn.</translation>
+    </message>
+    <message>
+        <source>Ce tome n’a aucune page.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Dit deel heeft geen pagina’s.</translation>
+    </message>
+    <message>
+        <source>Cette édition n’a pas de dossier à elle, donc pas de description à elle : c’est celle de la série qui s’affiche.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Deze editie heeft geen eigen map en dus geen eigen beschrijving: die van de reeks wordt getoond.</translation>
+    </message>
+    <message>
+        <source>Cette édition n’a pas de dossier à elle, donc pas de nom à garder : donnez-lui-en un en rangeant ses tomes dans un dossier qui contient un edition.json.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Deze editie heeft geen eigen map en dus geen naam om te bewaren: geef er een door de delen in een map met een edition.json te zetten.</translation>
+    </message>
+    <message>
+        <source>Choisissez d’abord un profil.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Kies eerst een profiel.</translation>
+    </message>
+    <message>
+        <source>Erreur interne du serveur.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Interne serverfout.</translation>
+    </message>
+    <message>
+        <source>Le fichier de ce tome n’est plus là.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Het bestand van dit deel is er niet meer.</translation>
+    </message>
+    <message>
+        <source>Ce tome n’existe pas.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Dit deel bestaat niet.</translation>
+    </message>
+    <message>
+        <source>Ce fichier n’existe pas.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Dit bestand bestaat niet.</translation>
+    </message>
+    <message>
+        <source>Cette clé n’existe pas.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Deze sleutel bestaat niet.</translation>
+    </message>
+    <message>
+        <source>Cette page n’existe pas.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Deze pagina bestaat niet.</translation>
+    </message>
+    <message>
+        <source>Une série ne peut pas être déplacée dans un dossier qui se trouve à l’intérieur d’elle-même.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Een reeks kan niet worden verplaatst naar een map die erin zit.</translation>
+    </message>
+    <message>
+        <source>Le chapitre visé n’est pas dans ce tome.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Het bedoelde hoofdstuk zit niet in dit deel.</translation>
+    </message>
+    <message>
+        <source>Le chapitre visé n’indique pas à quelle page il commence.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Het bedoelde hoofdstuk geeft niet aan op welke pagina het begint.</translation>
+    </message>
+    <message>
+        <source>« %1 » est déjà là : renommez d’abord l’un des deux.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>“%1” bestaat al: geef eerst een van de twee een andere naam.</translation>
+    </message>
+    <message>
+        <source>Ce fichier dépasse la limite de %1 Mo.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Dit bestand overschrijdt de limiet van %1 MB.</translation>
+    </message>
+    <message>
+        <source>%1 dépasse ce que ce serveur accepte en un seul envoi.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>%1 is groter dan deze server in één upload accepteert.</translation>
+    </message>
+    <message>
+        <source>L’image dépasse %1 Mo.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>De afbeelding is groter dan %1 MB.</translation>
+    </message>
+    <message>
+        <source>Cette clé n’a pas le droit « %1 ».</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Deze sleutel heeft het recht “%1” niet.</translation>
+    </message>
+    <message>
+        <source>Cette série n’a pas de tome %1.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Deze reeks heeft geen deel %1.</translation>
+    </message>
+    <message>
+        <source>Trop d’essais ratés : réessayez plus tard.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Te veel foute pogingen: probeer het later opnieuw.</translation>
+    </message>
+    <message>
+        <source>Une édition n’a pas de nom, ou en a un déjà pris : rien n’a été installé (%1).</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Een editie heeft geen naam of een al bestaande: er is niets geïnstalleerd (%1).</translation>
+    </message>
+    <message>
+        <source>Le dossier d’une édition existe déjà : rien n’a été installé (%1).</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>De map van een editie bestaat al: er is niets geïnstalleerd (%1).</translation>
     </message>
 </context>
 </TS>

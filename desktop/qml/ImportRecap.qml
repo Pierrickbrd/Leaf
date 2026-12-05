@@ -228,6 +228,16 @@ Item {
             anchors.margins: 1
             height: headerSeries.implicitHeight + 2 * Widths.space.row
 
+            // Where the lines stop: without it a line scrolled half under the header showed its
+            // figures cut across the column titles, as if they were one row.
+            Rectangle {
+                anchors.left: parent.left
+                anchors.right: parent.right
+                anchors.bottom: parent.bottom
+                height: 1
+                color: Theme.rule
+            }
+
             Text {
                 id: headerSeries
 
@@ -285,6 +295,10 @@ Item {
         ListView {
             id: lines
 
+            WheelBoost {
+                flickable: lines
+            }
+
             objectName: "import-recap-lines"
             anchors.left: parent.left
             anchors.right: parent.right
@@ -295,6 +309,9 @@ Item {
             model: Imports
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height
+            // Laid out again when the step comes back into sight: what was built while it was
+            // hidden is placed from its real heights, not from the ones it had then.
+            onVisibleChanged: if (visible) forceLayout()
 
             delegate: Item {
                 id: line
@@ -326,9 +343,12 @@ Item {
                 objectName: "import-recap-line-" + line.name
                 width: lines.width
                 visible: line.shown
-                height: visible ? Math.max(texts.implicitHeight, box.buttonSide) + 2 * Widths.space.row
-                                  + Widths.space.tight
-                                : 0
+                // `shown` and not `visible`, which also goes false while the whole step is out
+                // of sight: lines built then were measured at nothing, stood on one another, and
+                // came back cut across by the one above with no way to scroll up to them.
+                height: line.shown ? Math.max(texts.implicitHeight, box.buttonSide) + 2 * Widths.space.row
+                                     + Widths.space.tight
+                                   : 0
 
                 Rectangle {
                     width: parent.width

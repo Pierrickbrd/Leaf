@@ -124,6 +124,10 @@ Item {
     Flickable {
         id: sheet
 
+        WheelBoost {
+            flickable: sheet
+        }
+
         objectName: "settings-sheet"
 
         anchors.left: parent.left

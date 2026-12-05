@@ -7,6 +7,10 @@ import Leaf
 ListView {
     id: list
 
+    WheelBoost {
+        flickable: list
+    }
+
     property var sourceModel: Search
     required property NavigationCursor navigationCursor
     property bool preview: false

@@ -222,6 +222,10 @@ Popup {
         Flickable {
             id: list
 
+            WheelBoost {
+                flickable: list
+            }
+
             objectName: "filter-panel-axes"
             anchors.left: parent.left
             anchors.right: parent.right

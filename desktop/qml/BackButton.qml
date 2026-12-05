@@ -14,6 +14,8 @@ BarButton {
     objectName: "back-button"
     visible: Navigation.canGoBack
     source: "assets/icons/arrow_back.svg"
+    // Full ink: in the soft grey of the bar's buttons the one way out of a page was easy to miss.
+    ink: Theme.ink
     label: Navigation.backLabel
     // As tall as the tabs it leads, and not as the bar's buttons: on a narrow window those
     // shrink with the bar, and centred on the settings' 34-pixel tabs this one stood 2 pixels

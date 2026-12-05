@@ -4305,6 +4305,31 @@ private slots:
         QCOMPARE(vrac.value(u"detail"_s).toString(), Words::foldersHeld({}, 2));
     }
 
+    /// A series the server refused is still in its folder on disk: the list keeps it under that
+    /// folder, with its error, and not in « Sans univers », which said it had never been there.
+    /// And the folder says it is one — « Webtoon » is no universe, and nothing said so.
+    void a_failed_card_stays_under_its_shelf_and_a_shelf_says_it_is_a_folder()
+    {
+        const auto fine = sessions();
+        m_pretend->answerFor = [fine](const QByteArray &request) {
+            if (request.startsWith("POST /import ") && request.contains("\"root\":\"Vrac\""))
+                return aReply(400, R"({"error":"64 imports are already open: finish or abandon some"})");
+            return fine(request);
+        };
+        m_offers->offer({aShelfOfUnsaidFolders()});
+        QTRY_COMPARE(stageOf(rowNamed(u"Vrac"_s)), int(Imports::Stage::Failed));
+
+        const QVariantMap shelf = railNamed(u"BD"_s);
+        QVERIFY(railIds().contains(idNamed(u"Vrac"_s)));
+        QVERIFY(railIds().indexOf(idNamed(u"Vrac"_s)) > railIds().indexOf(shelf.value(u"id"_s).toString()));
+        QVERIFY(railNamed(Words::withoutUniverse()).isEmpty());
+        QCOMPARE(shelf.value(u"countSaid"_s).toString(),
+                 Words::folderCount(shelf.value(u"count"_s).toInt()));
+        // A card is counted as a number, as before.
+        QCOMPARE(railNamed(u"Vrac"_s).value(u"countSaid"_s).toString(),
+                 QString::number(railNamed(u"Vrac"_s).value(u"count"_s).toInt()));
+    }
+
     /// Every folder of the rail says what it was read as and how surely, the shelf above its
     /// cards included: a role guessed « à confirmer » drawn like one a sidecar says is the
     /// one guess nobody looks at twice.

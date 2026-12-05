@@ -1064,6 +1064,9 @@ struct Profile {
     Kind kind = Kind::Other;
     /// Only a restricted profile has one.
     std::optional<int> maxAge;
+    /// « YYYY-MM »: only a restricted profile that was given a birth month. `maxAge` is then the
+    /// age it gives today, and moves by itself.
+    std::optional<QString> born;
     ProfileRights rights;
 };
 

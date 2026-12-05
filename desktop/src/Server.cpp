@@ -563,8 +563,10 @@ Wire::Answer Wire::read(QNetworkReply *reply, Reading reading) const
         const QString seconds = QString::fromUtf8(reply->rawHeader("Retry-After"));
         return {status, body, Words::tooManyWrongKeys(seconds), {}, seconds};
     }
-    case 404:
-        return {status, body, said.isEmpty() ? Words::noSuchThing() : said};
+    case 404: {
+        const QString french = Words::serverSaid(said);
+        return {status, body, !french.isEmpty() ? french : said.isEmpty() ? Words::noSuchThing() : said};
+    }
     case 423:
         return {status, body, Words::libraryClosed()};
     case 503:

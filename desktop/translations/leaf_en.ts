@@ -1266,11 +1266,6 @@ Words::shortcutDoes()</extracomment>
         <translation>There is nothing like that here.</translation>
     </message>
     <message>
-        <source>Le serveur a répondu %1.</source>
-        <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
-        <translation>The server answered %1.</translation>
-    </message>
-    <message>
         <source>Encore %1 avant de redemander.</source>
         <extracomment>Words::waitingBeforeAsking() — « Encore 12 secondes avant de redemander. » — Leaf stopped asking on purpose, and says so, because a screen that has simply gone quiet reads as a screen that is broken.</extracomment>
         <translation>%1 more before asking again.</translation>
@@ -1533,6 +1528,16 @@ Words::keyDone() — The button that closes the recovery key window.</extracomme
         <source>Aucun octet n’est envoyé à cette étape. Leaf lit d’abord, propose ensuite, et ne range qu’après votre accord.</source>
         <extracomment>Words::chooseReassurance() — Under the drop zone: nothing leaves the machine on the choosing step.</extracomment>
         <translation>No bytes are sent at this step. Leaf reads first, proposes next, and files only after you agree.</translation>
+    </message>
+    <message>
+        <source>On importe %1 séries au plus à la fois.</source>
+        <extracomment>Words::importLimit() — Under the drop zone: the most series one import takes. %1 is the number, the server's limit of imports open at once.</extracomment>
+        <translation>Up to %1 series can be imported at once.</translation>
+    </message>
+    <message>
+        <source>dossier · %1</source>
+        <extracomment>Words::folderCount() — At the end of a folder's line in the list of an import: it is a folder of the drop, not a universe, and holds %1 series.</extracomment>
+        <translation>folder · %1</translation>
     </message>
     <message>
         <source>Annuler</source>
@@ -2483,7 +2488,7 @@ Words::arcsCount() — « 3 sagas · 9 arcs » beside the window's title; the sa
     </message>
     <message>
         <source>Non lu</source>
-        <extracomment>Words::neverRead() — « Non lu ». Written in full on a line, where an empty cell reads as an information that is missing rather than as a state — and never on a cover, where thirty of them over thirty illustrations would be thirty stains.</extracomment>
+        <extracomment>Words::neverRead() — « Non lu ». Written in full on a line, where an empty cell reads as an information that is missing rather than as a state, and under a cover in the grid, in the line of its size — never over the picture, where thirty of them would be thirty stains.</extracomment>
         <translation>Unread</translation>
     </message>
     <message>
@@ -3769,9 +3774,24 @@ Words::seriesChangedChip()</extracomment>
         <translation>Maximum age</translation>
     </message>
     <message>
-        <source>De 3 à 17 ans. À 18 ans le profil verrait aussi les séries réservées aux adultes, et le rôle Lecteur le fait déjà.</source>
-        <extracomment>Words::ageLimitNote() — Under the age picker: why it stops at seventeen. Eighteen is the rating a restriction exists to hide, so a profile allowed to see it would be a reader that merely cannot edit — and the “Lecteur” role is already that. Tried by hand on …</extracomment>
-        <translation>From 3 to 17. At 18 the profile would also see series meant for adults, and the Reader role already does.</translation>
+        <source>Mois de naissance</source>
+        <extracomment>Words::bornIn() — Label of the two fields that take a restricted profile's birth month.</extracomment>
+        <translation>Birth month</translation>
+    </message>
+    <message>
+        <source>MM</source>
+        <extracomment>Words::monthHint() — What the month field is waiting for: two digits.</extracomment>
+        <translation>MM</translation>
+    </message>
+    <message>
+        <source>AAAA</source>
+        <extracomment>Words::yearHint() — What the year field is waiting for: four digits.</extracomment>
+        <translation>YYYY</translation>
+    </message>
+    <message>
+        <source>L’âge se calcule tout seul. À 18 ans, ou à l’âge de la série la plus limitée de la bibliothèque si elle l’est plus haut, le profil n’est plus restreint.</source>
+        <extracomment>Words::ageLimitNote() — Under the birth month: the age is worked out from it, and the profile is let go at eighteen, or later if a series asks more.</extracomment>
+        <translation>The age is worked out by itself. At 18, or at the age of the most restricted series in the library if that is higher, the profile is no longer restricted.</translation>
     </message>
     <message numerus="yes">
         <source>%n an(s)</source>
@@ -4625,11 +4645,6 @@ Words::creditsLine() — One line of the credits of a series in the checking fra
         <translation>The key was refused: %1</translation>
     </message>
     <message>
-        <source>Le serveur a répondu %1 : %2</source>
-        <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
-        <translation>The server answered %1: %2</translation>
-    </message>
-    <message>
         <source>Mettez une adresse et une clé dans %1, ou dans LEAF_ADDRESS et LEAF_KEY.</source>
         <extracomment>Words::nothingConfigured() — Second line of the message that says there is no library to open: where to put the address and the key. %1 is the settings file; LEAF_ADDRESS and LEAF_KEY are environment variables and keep their names.</extracomment>
         <translation>Put an address and a key in %1, or in LEAF_ADDRESS and LEAF_KEY.</translation>
@@ -5005,16 +5020,6 @@ Words::chaptersWindowTitle() — Title of the window that edits the chapters of 
         <source>Ce profil pourra changer son nom et sa couleur, comme vous. Les droits et les profils restreints, c’est le profil principal, %1, qui les gère.</source>
         <extracomment>Words::principalManages() — The form a reader opens: what the new profile will be able to do, and who decides the rest.</extracomment>
         <translation>This profile will be able to change its name and color, like you. Rights and restricted profiles are managed by the main profile, %1.</translation>
-    </message>
-    <message>
-        <source>Un an de moins</source>
-        <extracomment>Words::fewerYears() — The two halves of the age stepper, for whoever reads the screen aloud.</extracomment>
-        <translation>One year less</translation>
-    </message>
-    <message>
-        <source>Un an de plus</source>
-        <extracomment>Words::moreYears()</extracomment>
-        <translation>One year more</translation>
     </message>
     <message>
         <source>Émeraude</source>
@@ -7922,6 +7927,358 @@ Words::chapterNamed() — A chapter named by its number, as a tile's caption: «
         <source>Sera rangé sous %1</source>
         <extracomment>Words::filedUnder() — « Sera rangé sous Blue Period › Originale » — the folder as the server says it.</extracomment>
         <translation>Will be filed under %1</translation>
+    </message>
+    <message>
+        <source>Un autre profil porte déjà ce nom.</source>
+        <translation>Another profile already has this name.</translation>
+    </message>
+    <message>
+        <source>Un autre profil porte déjà cette couleur.</source>
+        <translation>Another profile already has this colour.</translation>
+    </message>
+    <message>
+        <source>Cette couleur n’existe pas.</source>
+        <translation>This colour does not exist.</translation>
+    </message>
+    <message>
+        <source>Un profil restreint a un âge de 3 à 17 ans.</source>
+        <translation>A restricted profile has an age from 3 to 17.</translation>
+    </message>
+    <message>
+        <source>Le profil principal ne peut être ni supprimé ni restreint.</source>
+        <translation>The main profile can be neither deleted nor restricted.</translation>
+    </message>
+    <message>
+        <source>Il faut d’abord créer le code de la bibliothèque.</source>
+        <translation>The library’s code must be created first.</translation>
+    </message>
+    <message>
+        <source>Le code ne peut pas être retiré tant qu’un profil est restreint.</source>
+        <translation>The code cannot be removed while a profile is restricted.</translation>
+    </message>
+    <message>
+        <source>Le code fait de 4 à 8 caractères.</source>
+        <translation>The code is 4 to 8 characters long.</translation>
+    </message>
+    <message>
+        <source>Le nom ne peut pas être vide.</source>
+        <translation>The name cannot be empty.</translation>
+    </message>
+    <message>
+        <source>Un nom fait 40 caractères au plus.</source>
+        <translation>A name is 40 characters at most.</translation>
+    </message>
+    <message>
+        <source>Le mois de naissance s’écrit AAAA-MM, dans le passé, pour un âge de 3 à 30 ans.</source>
+        <translation>The birth month is written YYYY-MM, in the past, for an age of 3 to 30.</translation>
+    </message>
+    <message>
+        <source>Ce profil n’existe pas.</source>
+        <translation>This profile does not exist.</translation>
+    </message>
+    <message>
+        <source>Cet appareil n’existe pas.</source>
+        <translation>This device does not exist.</translation>
+    </message>
+    <message>
+        <source>Le code se saisit deux fois.</source>
+        <translation>The code is typed twice.</translation>
+    </message>
+    <message>
+        <source>Les deux codes ne sont pas identiques.</source>
+        <translation>The two codes are not the same.</translation>
+    </message>
+    <message>
+        <source>Un profil restreint n’ajoute aucun profil.</source>
+        <translation>A restricted profile cannot add a profile.</translation>
+    </message>
+    <message>
+        <source>Seul le profil principal peut restreindre un profil.</source>
+        <translation>Only the main profile can restrict a profile.</translation>
+    </message>
+    <message>
+        <source>Seul le profil principal peut faire garder un profil restreint à un appareil.</source>
+        <translation>Only the main profile can have a restricted profile kept on a device.</translation>
+    </message>
+    <message>
+        <source>Un profil ne change que son propre nom et sa propre couleur.</source>
+        <translation>A profile can only change its own name and colour.</translation>
+    </message>
+    <message>
+        <source>Seul le profil principal peut faire cela.</source>
+        <translation>Only the main profile can do this.</translation>
+    </message>
+    <message>
+        <source>Il n’y a pas de bibliothèque perso.</source>
+        <translation>There is no personal library.</translation>
+    </message>
+    <message>
+        <source>Vous n’avez pas de bibliothèque perso.</source>
+        <translation>You have no personal library.</translation>
+    </message>
+    <message>
+        <source>Cette bibliothèque perso n’existe pas.</source>
+        <translation>This personal library does not exist.</translation>
+    </message>
+    <message>
+        <source>Cette bibliothèque n’est pas la vôtre.</source>
+        <translation>This library is not yours.</translation>
+    </message>
+    <message>
+        <source>La bibliothèque perso est verrouillée.</source>
+        <translation>The personal library is locked.</translation>
+    </message>
+    <message>
+        <source>Ce n’est pas une clé de récupération.</source>
+        <translation>This is not a recovery key.</translation>
+    </message>
+    <message>
+        <source>Une couverture est une image JPEG, PNG ou WebP.</source>
+        <translation>A cover is a JPEG, PNG or WebP image.</translation>
+    </message>
+    <message>
+        <source>L’image ne peut pas être lue.</source>
+        <translation>The image cannot be read.</translation>
+    </message>
+    <message>
+        <source>L’image est vide.</source>
+        <translation>The image is empty.</translation>
+    </message>
+    <message>
+        <source>L’image est trop grande pour une couverture.</source>
+        <translation>The image is too large to be a cover.</translation>
+    </message>
+    <message>
+        <source>Une image placée à côté de ce fichier la couvre déjà : retirez-la d’abord.</source>
+        <translation>An image placed beside this file already covers it: remove it first.</translation>
+    </message>
+    <message>
+        <source>Identifiant invalide.</source>
+        <translation>Invalid identifier.</translation>
+    </message>
+    <message>
+        <source>Le dossier de dépôt local n’est pas configuré.</source>
+        <translation>The local drop folder is not configured.</translation>
+    </message>
+    <message>
+        <source>Cet import a été ouvert par un ancien serveur, qui gardait ses fichiers ailleurs : abandonnez-le et importez de nouveau.</source>
+        <translation>This import was opened by an earlier server, which kept its files elsewhere: abandon it and import again.</translation>
+    </message>
+    <message>
+        <source>%1 imports sont déjà ouverts : terminez-en ou abandonnez-en avant d’en ouvrir un autre.</source>
+        <translation>%1 imports are already open: finish or abandon some before opening another.</translation>
+    </message>
+    <message>
+        <source>Le serveur a refusé la demande (erreur %1).</source>
+        <translation>The server refused the request (error %1).</translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n série(s) ?</source>
+        <extracomment>Words::eraseSeveralSeriesQuestion() — « Supprimer 3 séries ? » — the question a deletion asks of a selection of editions: %n is how many are picked.</extracomment>
+        <translation>
+            <numerusform>Delete %n series?</numerusform>
+            <numerusform>Delete %n series?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n chapitre(s) ?</source>
+        <extracomment>Words::eraseSeveralEntriesQuestion() — « Supprimer 3 chapitres ? » — the question a deletion asks of several chapters picked together: %n is how many.</extracomment>
+        <translation>
+            <numerusform>Delete %n chapter?</numerusform>
+            <numerusform>Delete %n chapters?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n album(s) ?</source>
+        <extracomment>Words::eraseSeveralEntriesQuestion() — « Supprimer 3 albums ? » — the question a deletion asks of several albums of a BD picked together: %n is how many.</extracomment>
+        <translation>
+            <numerusform>Delete %n album?</numerusform>
+            <numerusform>Delete %n albums?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n élément(s) ?</source>
+        <extracomment>Words::eraseSeveralEntriesQuestion() — « Supprimer 3 éléments ? » — the question a deletion asks of several files that are neither volumes nor chapters: %n is how many.</extracomment>
+        <translation>
+            <numerusform>Delete %n item?</numerusform>
+            <numerusform>Delete %n items?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>Supprimer %n tome(s) ?</source>
+        <extracomment>Words::eraseSeveralEntriesQuestion() — « Supprimer 3 tomes ? » — the question a deletion asks of several volumes picked together: %n is how many.</extracomment>
+        <translation>
+            <numerusform>Delete %n volume?</numerusform>
+            <numerusform>Delete %n volumes?</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>%n fichier(s).</source>
+        <extracomment>Words::whatSeveralTake() — « 61 fichiers. » — the same when the weight is not known: %n is how many files.</extracomment>
+        <translation>
+            <numerusform>%n file.</numerusform>
+            <numerusform>%n files.</numerusform>
+        </translation>
+    </message>
+    <message>
+        <source>Supprimer…</source>
+        <extracomment>Words::eraseSelection() — « Supprimer… » — the word of the selection bar's button that asks to delete what is picked.</extracomment>
+        <translation>Delete…</translation>
+    </message>
+    <message>
+        <source>Le serveur a répondu %1.</source>
+        <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
+        <translation>The server answered %1.</translation>
+    </message>
+    <message>
+        <source>Le serveur a répondu %1 : %2</source>
+        <extracomment>Words::serverAnswered() — « Le serveur a répondu 500. », with its own sentence after the code when it sent one.</extracomment>
+        <translation>The server answered %1: %2</translation>
+    </message>
+    <message>
+        <source>La cible n’est pas dans cette bibliothèque.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>The target is not in this library.</translation>
+    </message>
+    <message>
+        <source>La cible est la bibliothèque elle-même.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>The target is the library itself.</translation>
+    </message>
+    <message>
+        <source>Une analyse est en cours : la bibliothèque s’ouvrira quand elle sera terminée.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>A scan is running: the library will open when it is over.</translation>
+    </message>
+    <message>
+        <source>La bibliothèque commune s’ouvre : réessayez dans un instant.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>The common library is opening: try again in a moment.</translation>
+    </message>
+    <message>
+        <source>Ce code de liaison est inconnu.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This linking code is unknown.</translation>
+    </message>
+    <message>
+        <source>Un autre fichier de cette édition porte déjà ce numéro.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Another file of this edition already has that number.</translation>
+    </message>
+    <message>
+        <source>Ce tome ne peut pas recevoir cette couverture : ses pages ne se liraient plus dans l’ordre.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This volume cannot be given that cover: its pages would no longer read in order.</translation>
+    </message>
+    <message>
+        <source>Ce tome n’a aucune page.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This volume has no pages.</translation>
+    </message>
+    <message>
+        <source>Cette édition n’a pas de dossier à elle, donc pas de description à elle : c’est celle de la série qui s’affiche.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This edition has no folder of its own, so no description of its own: the series’ description is the one shown.</translation>
+    </message>
+    <message>
+        <source>Cette édition n’a pas de dossier à elle, donc pas de nom à garder : donnez-lui-en un en rangeant ses tomes dans un dossier qui contient un edition.json.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This edition has no folder of its own, so it has no name to keep: give it one by putting its volumes in a folder that contains an edition.json.</translation>
+    </message>
+    <message>
+        <source>Choisissez d’abord un profil.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Choose a profile first.</translation>
+    </message>
+    <message>
+        <source>Erreur interne du serveur.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Internal server error.</translation>
+    </message>
+    <message>
+        <source>Le fichier de ce tome n’est plus là.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This volume’s file is no longer there.</translation>
+    </message>
+    <message>
+        <source>Ce tome n’existe pas.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This volume does not exist.</translation>
+    </message>
+    <message>
+        <source>Ce fichier n’existe pas.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This file does not exist.</translation>
+    </message>
+    <message>
+        <source>Cette clé n’existe pas.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This key does not exist.</translation>
+    </message>
+    <message>
+        <source>Cette page n’existe pas.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This page does not exist.</translation>
+    </message>
+    <message>
+        <source>Une série ne peut pas être déplacée dans un dossier qui se trouve à l’intérieur d’elle-même.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>A series cannot be moved into a folder that sits inside it.</translation>
+    </message>
+    <message>
+        <source>Le chapitre visé n’est pas dans ce tome.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>The chapter aimed at is not in this volume.</translation>
+    </message>
+    <message>
+        <source>Le chapitre visé n’indique pas à quelle page il commence.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>The chapter aimed at does not say which page it starts on.</translation>
+    </message>
+    <message>
+        <source>« %1 » est déjà là : renommez d’abord l’un des deux.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>“%1” is already there: rename one of the two first.</translation>
+    </message>
+    <message>
+        <source>Ce fichier dépasse la limite de %1 Mo.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This file is over the %1 MB limit.</translation>
+    </message>
+    <message>
+        <source>%1 dépasse ce que ce serveur accepte en un seul envoi.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>%1 is larger than this server accepts in one upload.</translation>
+    </message>
+    <message>
+        <source>L’image dépasse %1 Mo.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>The image is over %1 MB.</translation>
+    </message>
+    <message>
+        <source>Cette clé n’a pas le droit « %1 ».</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This key does not have the “%1” right.</translation>
+    </message>
+    <message>
+        <source>Cette série n’a pas de tome %1.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>This series has no volume %1.</translation>
+    </message>
+    <message>
+        <source>Trop d’essais ratés : réessayez plus tard.</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>Too many wrong attempts: try again later.</translation>
+    </message>
+    <message>
+        <source>Une édition n’a pas de nom, ou en a un déjà pris : rien n’a été installé (%1).</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>An edition has no name, or one already taken: nothing was installed (%1).</translation>
+    </message>
+    <message>
+        <source>Le dossier d’une édition existe déjà : rien n’a été installé (%1).</source>
+        <extracomment>Words::serverSaid() — A sentence the server sends in English, said in the reader's language.</extracomment>
+        <translation>An edition’s folder already exists: nothing was installed (%1).</translation>
     </message>
 </context>
 </TS>

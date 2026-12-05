@@ -11,6 +11,8 @@ Rectangle {
     required property string label
     property string value
     property bool held: false
+    /// The glyph's and the word's colour at rest; a button that must not be missed says `Theme.ink`.
+    property color ink: Theme.inkSoft
     property bool toolTipSuppressed: false
     /// The popup this button opens, when it opens one. Given here rather than toggled by the
     /// caller so that no button can get the gesture wrong.
@@ -106,7 +108,7 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         side: Widths.scale.icon(24)
         source: button.source
-        tint: button.held ? Theme.accent : Theme.inkSoft
+        tint: button.held ? Theme.accent : button.ink
     }
 
     Text {
@@ -118,7 +120,7 @@ Rectangle {
         textFormat: Text.PlainText
         text: button.value
         visible: text.length > 0
-        color: button.held ? Theme.accent : Theme.inkSoft
+        color: button.held ? Theme.accent : button.ink
         font.family: Theme.textFamily
         font.pixelSize: 14
         font.weight: Font.Medium

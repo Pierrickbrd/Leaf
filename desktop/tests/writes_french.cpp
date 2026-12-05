@@ -1409,8 +1409,28 @@ private slots:
         QCOMPARE(Words::unreachable(u"Connexion refusée"_s),
                  u"Le serveur est injoignable — Connexion refusée"_s);
         QCOMPARE(Words::serverAnswered(404, {}), u"Le serveur a répondu 404."_s);
-        QCOMPARE(Words::keyRefused(u"périmée"_s),
-                 u"La clé a été refusée"_s + Words::Nbsp + u": périmée"_s);
+        // What the server says in English is said in French when the table knows the sentence,
+        // and a sentence it does not know is shown as the server wrote it, after the number.
+        QCOMPARE(Words::serverAnswered(400, u"name taken"_s), u"Un autre profil porte déjà ce nom."_s);
+        QCOMPARE(Words::serverAnswered(400, u"64 imports are already open: finish or abandon some before opening another"_s),
+                 u"64 imports sont déjà ouverts"_s + Words::Nbsp
+                         + u": terminez-en ou abandonnez-en avant d’en ouvrir un autre."_s);
+        QCOMPARE(Words::serverAnswered(418, u"the kettle is not a teapot"_s),
+                 u"Le serveur a répondu 418"_s + Words::Nbsp + u": the kettle is not a teapot"_s);
+        // The sentences that carry a name or a number are read by their shape.
+        QCOMPARE(Words::serverSaid(u"\"Tome 3.cbz\" is already there — rename one of the two first"_s),
+                 u"«"_s + Words::Nbsp + u"Tome 3.cbz"_s + Words::Nbsp
+                         + u"» est déjà là"_s + Words::Nbsp + u": renommez d’abord l’un des deux."_s);
+        QCOMPARE(Words::serverSaid(u"file larger than the 512 MB limit"_s),
+                 u"Ce fichier dépasse la limite de 512 Mo."_s);
+        QCOMPARE(Words::serverSaid(u"unknown entry"_s), u"Ce tome n’existe pas."_s);
+        QCOMPARE(Words::serverSaid(u"this entry's file is not there any more"_s),
+                 u"Le fichier de ce tome n’est plus là."_s);
+        QCOMPARE(Words::serverSaid(u"the kettle is not a teapot"_s), QString());
+        QCOMPARE(Words::keyRefused(u"the kettle is not a teapot"_s),
+                 u"La clé a été refusée"_s + Words::Nbsp + u": the kettle is not a teapot"_s);
+        QCOMPARE(Words::keyRefused(u"name taken"_s),
+                 u"La clé a été refusée"_s + Words::Nbsp + u": Un autre profil porte déjà ce nom."_s);
     }
 
     /// The nine kinds of trouble a scan reports, each said in French. They were worded and
