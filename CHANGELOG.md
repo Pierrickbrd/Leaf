@@ -3,6 +3,17 @@
 Every visible change to Leaf, by release. Leaf follows [Semantic Versioning](https://semver.org/):
 the server, the application and the API share one version.
 
+## 1.0.1 — 2026-12-05
+
+### Fixed
+
+- A personal library on an installation made with the packages or `install.sh` was refused
+  with an internal error: the folder its sealed files are kept in, beside the library, was
+  never made. `install.sh` makes it, and the Debian and RPM packages make it when they are
+  installed or upgraded, so an existing installation is repaired by the usual update.
+- The step the packages run as root acts only in a folder nobody else can write in, and makes
+  the folder without following a link.
+
 ## 1.0.0 — 2026-12-03
 
 The first release.
