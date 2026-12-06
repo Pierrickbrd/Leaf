@@ -172,4 +172,47 @@ class AppTest {
         compose.waitUntil(20_000) { runCatching { compose.onAllNodes(clickWithoutWords)[0].performClick() }.isSuccess }
         waitFor(Words.PERSONAL_TITLE)
     }
+    /** The server refuses to answer until a profile is chosen (409 on the held question): the phone asks who reads. */
+    @Test fun a_server_that_asks_for_a_profile_while_the_home_is_open_sends_the_phone_back_to_the_question() {
+        linked()
+        var asked = 0
+        server.answer = { exchange ->
+            when (exchange.requestURI.path) {
+                "/profiles" -> server.send(exchange, 200, two(choosing = asked >= 1))
+                "/changes" -> if (++asked == 1) server.send(exchange, 409, """{"error":"profile required"}""") else server.send(exchange, 404)
+                "/health" -> server.send(exchange, 200, """{"version":"1.1.0"}""")
+                "/series" -> server.send(exchange, 200, empty)
+                "/libraries" -> server.send(exchange, 200, """{"libraries":[]}""")
+                else -> server.send(exchange, 404)
+            }
+        }
+        launch()
+        waitFor(Words.WHO_READS)
+        assertTrue(asked >= 1)
+    }
+
+    /** Another device chose another profile, without asking who reads: this phone takes the new seating and stays on its home. */
+    @Test fun a_profile_chosen_on_another_device_is_taken_without_asking_again() {
+        linked()
+        var asked = 0
+        var listed = 0
+        server.answer = { exchange ->
+            when (exchange.requestURI.path) {
+                "/profiles" -> server.send(exchange, 200, two(choosing = false, active = if (++listed > 1) "kid" else "boss"))
+                "/changes" -> when (++asked) {
+                    1 -> server.send(exchange, 200, counters("t1", 0, 0, 0))
+                    2 -> server.send(exchange, 200, counters("t2", 1, 0, 0))
+                    else -> server.send(exchange, 404)
+                }
+                "/health" -> server.send(exchange, 200, """{"version":"1.1.0"}""")
+                "/series" -> server.send(exchange, 200, empty)
+                "/libraries" -> server.send(exchange, 200, """{"libraries":[]}""")
+                else -> server.send(exchange, 404)
+            }
+        }
+        launch()
+        tabsShown()
+        compose.waitUntil(20_000) { listed >= 2 }
+        tabsShown()
+    }
 }
