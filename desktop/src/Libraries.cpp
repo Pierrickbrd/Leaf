@@ -16,6 +16,7 @@ namespace {
 /// How often the opening of a sealed common library is asked about: what the server itself
 /// tells a client to wait (`Retry-After: 2`).
 constexpr int PollEvery = 2000;
+constexpr int WatchEvery = 30 * 1000;
 
 QString personalName(const QString &id)
 {
@@ -54,6 +55,11 @@ Libraries::Libraries(Server *server, QObject *parent) : LibraryLink(server, pare
 {
     m_poll.setInterval(PollEvery);
     connect(&m_poll, &QTimer::timeout, this, &Libraries::refresh);
+    // The server closes a library thirty minutes after the last request that names it, and says
+    // so to nobody: a window left behind a locked screen would go on drawing it until the first
+    // click met a 423. Asking the list, which is no activity to the server, learns it on time.
+    m_watch.setInterval(WatchEvery);
+    connect(&m_watch, &QTimer::timeout, this, &Libraries::refresh);
     if (!server)
         return;
     // What the server said of the common library to any request at all, not only to ours: the
@@ -193,6 +199,7 @@ void LibraryLink::brake(const QString &seconds)
 void Libraries::take(const QList<Api::Library> &all)
 {
     state().listedPersonal = false;
+    bool closedUnderUs = false;
     for (const Api::Library &one : all) {
         if (one.kind == Api::LibraryKind::Common) {
             // Only the one fact the shelf cannot tell: it is being built. `locked` is not
@@ -207,8 +214,10 @@ void Libraries::take(const QList<Api::Library> &all)
             }
         } else if (one.kind == Api::LibraryKind::Personal) {
             state().listedPersonal = true;
+            const bool shut = state().inPersonal && one.state == Api::LibraryState::Locked;
             state().personal = one.state;
             state().personalId = one.id;
+            closedUnderUs = closedUnderUs || shut;
             state().color = one.color.value_or(QString());
         }
     }
@@ -218,6 +227,9 @@ void Libraries::take(const QList<Api::Library> &all)
         // A profile that lost the right while inside it has nothing to be inside of.
         if (state().inPersonal)
             reduce();
+    } else if (closedUnderUs) {
+        reduce();
+        emit lockedByServer();
     }
 }
 
@@ -301,6 +313,7 @@ void Libraries::activate(const QString &id)
     state().inPersonal = true;
     state().personalId = id;
     m_lastSign.restart();
+    m_watch.start();
     Server::setActiveLibrary(id);
     // One stamp for every picture: the covers of the other library are asked again, and the
     // address they were asked under is not the one these are.
@@ -334,6 +347,7 @@ void Libraries::enter(const QString &password)
 
 void Libraries::reduce()
 {
+    m_watch.stop();
     state().inPersonal = false;
     Server::setActiveLibrary({});
     server()->coverChanged();

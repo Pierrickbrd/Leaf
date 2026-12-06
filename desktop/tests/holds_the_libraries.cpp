@@ -493,6 +493,33 @@ private slots:
         QCOMPARE(m_libraries->commonState(), u"open"_s);
     }
 
+    /// A window left behind a locked screen for thirty minutes: nothing is asked of the shelf, so
+    /// no 423 ever comes, and the library stayed on screen until the first scroll. The list
+    /// says it is closed, and the client must go back without being touched.
+    void a_library_closed_while_nobody_looked_sends_the_client_back_on_its_own()
+    {
+        entered();
+        auto open = std::make_shared<bool>(true);
+        answering([open](const QByteArray &request) {
+            if (request.startsWith("GET /libraries "))
+                return reply(200, listed({common(), personal(*open ? u"open"_s : u"locked"_s,
+                                                              u"prune"_s)}));
+            return reply(200, QByteArray("{}"));
+        });
+        QSignalSpy locked(m_libraries, &Libraries::lockedByServer);
+        m_libraries->setWatchEvery(50);
+        // Still open on the server: the watch changes nothing.
+        QTest::qWait(200);
+        QVERIFY(m_libraries->inPersonal());
+        QCOMPARE(locked.size(), 0);
+
+        *open = false;
+        settle([&] { return !m_libraries->inPersonal(); });
+        QCOMPARE(locked.size(), 1);
+        QVERIFY(Server::activeLibrary().isEmpty());
+        QCOMPARE(m_libraries->commonState(), u"open"_s);
+    }
+
     void a_sign_of_life_goes_at_most_once_a_minute_and_for_every_kind_of_action()
     {
         entered();

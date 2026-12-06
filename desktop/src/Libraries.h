@@ -209,6 +209,7 @@ public:
 
     /// Seconds between two signs of life: a minute, shortened by a test that cannot wait one.
     void setSignEvery(int milliseconds) { m_signEvery = milliseconds; }
+    void setWatchEvery(int milliseconds) { m_watch.setInterval(milliseconds); }
 
     /// Whether `typed` is a recovery key, as the server reads one: 52 symbols of its alphabet,
     /// in any case, `O` read as 0 and `I` and `L` as 1, dashes and spaces ignored.
@@ -226,6 +227,8 @@ private:
     void created(const QString &color, const Server::Answer &answer);
 
     QTimer m_poll;
+    /// Asks the list while inside a personal library, to learn that the server closed it.
+    QTimer m_watch;
     QElapsedTimer m_lastSign;
     /// The server closes a library after thirty minutes without a request that names it; a
     /// minute is a thirtieth of that and costs one tiny request, where one per key press would
