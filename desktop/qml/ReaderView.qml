@@ -216,11 +216,11 @@ FocusScope {
     /// Whether the offer of the next chapter was put away (its cross, or Escape) since this
     /// chapter opened. Kept here and nowhere else: it is the reader's answer for the chapter
     /// in front of them, not a preference, and a chapter opened again — the same one included
-    /// — is asked afresh. The six seconds running out do not set it: the offer was ignored,
+    /// — is asked afresh. The fifteen seconds running out do not set it: the offer was ignored,
     /// not refused, and it comes back at the foot.
     property bool nextOfferClosed: false
 
-    /// The next chapter offered for six seconds (`ReaderNextPopup`), unless it was put away.
+    /// The next chapter offered for fifteen seconds (`ReaderNextPopup`), unless it was put away.
     function offerTheNext() {
         if (view.nextOfferClosed)
             return
@@ -1558,12 +1558,12 @@ FocusScope {
         onWheel: wheel => view.wheel(wheel, wheel.x, wheel.y)
     }
 
-    // The six seconds of the next chapter's offer (decision of 24/11/2026).
+    // The fifteen seconds of the next chapter's offer (six on 24/11/2026; the line ran out under the thumb, 06/12/2026).
     Timer {
         id: offerHeld
 
         objectName: "reader-next-offer-held"
-        interval: 6000
+        interval: 15000
         onTriggered: nextOffer.shown = false
     }
 
