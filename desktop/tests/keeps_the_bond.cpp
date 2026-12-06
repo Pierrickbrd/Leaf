@@ -356,6 +356,42 @@ private slots:
         delete elsewhere;
     }
 
+    /// What another address answers is said in words, and none of it moves the device: too many
+    /// wrong keys says how long to wait, a failure says its number and what the server wrote,
+    /// and an address nobody answers at says so.
+    void a_move_that_is_refused_for_any_other_reason_is_said_and_saves_nothing()
+    {
+        linked();
+        const QString before = m_settings->address();
+        Https *elsewhere = serve(u"pinned"_s);
+        QVERIFY(elsewhere);
+
+        elsewhere->answerFor = [](const QByteArray &) {
+            return QByteArray("HTTP/1.1 429 .\r\nRetry-After: 30\r\nContent-Length: 0\r\n"
+                              "Connection: close\r\n\r\n");
+        };
+        m_bond->move(elsewhere->address());
+        QTRY_COMPARE_WITH_TIMEOUT(m_bond->sentence(), Words::tooManyWrongKeys(u"30"_s), 5000);
+
+        elsewhere->answerFor = [](const QByteArray &) {
+            return reply(500, R"({"error":"disk full"})");
+        };
+        m_bond->move(elsewhere->address());
+        QTRY_COMPARE_WITH_TIMEOUT(m_bond->sentence(), Words::serverAnswered(500, u"disk full"_s), 5000);
+
+        elsewhere->answerFor = [](const QByteArray &) { return reply(502, "not json"); };
+        m_bond->move(elsewhere->address());
+        QTRY_COMPARE_WITH_TIMEOUT(m_bond->sentence(), Words::serverAnswered(502, QString()), 5000);
+        QCOMPARE(m_settings->address(), before);
+
+        const QString gone = elsewhere->address();
+        delete elsewhere;
+        m_bond->move(gone);
+        QTRY_VERIFY_WITH_TIMEOUT(m_bond->sentence().contains(u"injoignable"_s), 5000);
+        QCOMPARE(m_settings->address(), before);
+        QVERIFY(m_settings->configured());
+    }
+
     void moving_to_another_self_signed_certificate_is_refused()
     {
         linked();
