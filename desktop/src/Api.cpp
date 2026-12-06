@@ -630,6 +630,7 @@ Read<Device> device(const QJsonObject &from)
 
     said.id = its.text(u"id"_s);
     said.name = its.text(u"name"_s);
+    said.kind = its.maybeText(u"kind"_s).value_or(u"desktop"_s);
     if (its.broken())
         return refused<Device>(QStringLiteral("device"), its.trouble());
     return {said, {}};
@@ -770,6 +771,7 @@ Read<Profile> profile(const QJsonObject &from)
 
     said.kind = kind(word);
     said.maxAge = field.maybeWhole(u"maxAge"_s);
+    said.born = field.maybeText(u"born"_s);
     const Read<ProfileRights> its = rights(inside);
     if (!its.ok())
         return refused<Profile>(QStringLiteral("profile"), its.trouble);

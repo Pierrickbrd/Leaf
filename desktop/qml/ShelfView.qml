@@ -388,6 +388,19 @@ Item {
         id: tileLines
     }
 
+    // Everything on the shelf picked at once, as it is by hand one tile after another: a
+    // text field in focus keeps its own Ctrl+A, which Qt offers it before any shortcut.
+    Shortcut {
+        sequences: [StandardKey.SelectAll]
+        context: Qt.WindowShortcut
+        enabled: root.visible && !Search.active && root.sourceModel.rowCount() > 0
+        onActivated: {
+            Selection.clear()
+            for (let row = 0; row < root.sourceModel.rowCount(); ++row)
+                Selection.toggle(root.sourceModel.data(root.sourceModel.index(row, 0), Shelf.Role.SeriesId))
+        }
+    }
+
     GridView {
         id: grid
 
@@ -399,6 +412,10 @@ Item {
 
         anchors.fill: parent
         visible: !Search.active
+
+        WheelBoost {
+            flickable: grid
+        }
 
         header: resumeBand
         model: root.sourceModel

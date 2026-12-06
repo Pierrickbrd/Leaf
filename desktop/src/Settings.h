@@ -70,6 +70,13 @@ public:
     /// settings tab. Empty and invalid when it was configured by hand.
     QString deviceName() const { return m_deviceName; }
     QDateTime linkedAt() const { return m_linkedAt; }
+    /// Whether the server has the word for what this device is: said when it linked, or by the
+    /// first answered request after an update that came with the word. Until then every request
+    /// says it, beside the key; after, none does.
+    bool kindKept() const { return m_kindKept; }
+    /// The server has kept it. Written so the next start does not say it again; a refusal of
+    /// the file only costs one more word per start, so nothing is announced.
+    void keepKind();
     bool loaded() const { return m_loaded; }
     bool configured() const { return !m_address.isEmpty() && !m_key.isEmpty(); }
     Storage storage() const { return m_storage; }
@@ -115,15 +122,6 @@ public:
     /// writes it.
     static QString configurationFile();
 
-    /// Where it used to be read: `~/.config/Leaf/Leaf/leaf.conf`, the application's own
-    /// folder under an organisation also called Leaf. Still read when the first is absent.
-    static QString formerConfigurationFile();
-
-    /// Makes every keyring write fail, for the one test that has to see the fallback on a
-    /// machine whose keyring accepts everything. Nothing else calls it, and it does nothing
-    /// outside `QStandardPaths` test mode.
-    static void refuseTheKeyringForTests(bool refuse);
-
 signals:
     void changed();
     /// Something went wrong that a person should see — the keyring refused, the file could
@@ -140,17 +138,26 @@ private:
     void keyStored(bool accepted, const QUrl &address, const QString &fingerprint,
                    const QString &key, const QString &deviceName, const QDateTime &linkedAt);
 
-    /// See `refuseTheKeyringForTests`.
-    static inline bool s_keyringRefused = false;
-
     QString m_address;
     QString m_key;
     QString m_fingerprint;
     QString m_deviceName;
     QDateTime m_linkedAt;
+    bool m_kindKept = false;
     /// Counts `remember` and `forget`, so that a keyring answering late to one that has
     /// since been overtaken writes nothing: linking and unlinking at once must end unlinked.
     quint64 m_generation = 0;
     bool m_loaded = false;
     Storage m_storage = Storage::Unknown;
 };
+
+/// Where the configuration used to be read: `~/.config/Leaf/Leaf/leaf.conf`, the application's
+/// own folder under an organisation also called Leaf. Still read when
+/// `Settings::configurationFile` is absent. Outside the class, with the next, so that they are
+/// not two more of the methods `cpp:S1448` counts on it.
+QString formerConfigurationFile();
+
+/// Makes every keyring write fail, for the one test that has to see the fallback on a
+/// machine whose keyring accepts everything. Nothing else calls it, and it does nothing
+/// outside `QStandardPaths` test mode.
+void refuseTheKeyringForTests(bool refuse);

@@ -209,6 +209,19 @@ impl ScanRunner {
         None
     }
 
+    /// Takes a scan that was made elsewhere as the last one: a personal library is scanned when it
+    /// opens, in the request that unlocks it, not through [`Self::start`], and without this its
+    /// settings answered « IDLE » with no report, so a phone showed no counts for the library it was reading.
+    pub fn record(&self, report: &ScanReport) {
+        let at = now();
+        self.set(ScanStatus {
+            state: "DONE",
+            started_at: Some(at),
+            finished_at: Some(at),
+            report: Some(report.findings()),
+        });
+    }
+
     fn set(&self, status: ScanStatus) {
         if let Ok(mut held) = self.status.lock() {
             *held = status;

@@ -6,6 +6,10 @@ import Leaf
 GridView {
     id: grid
 
+    WheelBoost {
+        flickable: grid
+    }
+
     property var sourceModel: Shelf
     required property NavigationCursor navigationCursor
     property bool preview: false

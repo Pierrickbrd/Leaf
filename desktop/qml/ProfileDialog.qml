@@ -35,7 +35,9 @@ LeafDialog {
     property bool mayImport: false
     property bool mayEdit: false
     property bool mayErase: false
-    property int maxAge: 10
+    /// The two fields of the birth month, as typed.
+    property string bornMonth: ""
+    property string bornYear: ""
     property bool codeOn: false
     property string scope: "restricted"
 
@@ -44,6 +46,29 @@ LeafDialog {
     property var steps: []
     property bool waiting: false
     property string said: ""
+
+    /// The age the typed month gives today, whole years; -1 while it is not a month.
+    readonly property int bornAge: {
+        const month = parseInt(dialog.bornMonth, 10)
+        const year = parseInt(dialog.bornYear, 10)
+        if (dialog.bornYear.length !== 4 || !(month >= 1 && month <= 12))
+            return -1
+        const now = new Date()
+        const months = now.getFullYear() * 12 + now.getMonth() - (year * 12 + month - 1)
+        return months < 0 ? -1 : Math.floor(months / 12)
+    }
+    /// The server's range for a birth month: 3 to 30 years.
+    readonly property bool bornValid: dialog.bornAge >= 3 && dialog.bornAge <= 30
+    /// « YYYY-MM », what is sent.
+    readonly property string bornText: dialog.bornValid
+        ? dialog.bornYear + "-" + (dialog.bornMonth.length < 2 ? "0" : "") + dialog.bornMonth : ""
+    /// A profile that has only a fixed age may be saved without one: it keeps that age.
+    readonly property bool keepsFixedAge: dialog.mode === "edit" && !!dialog.profile
+                                          && dialog.profile.kind === "restricted"
+                                          && dialog.profile.born === ""
+    readonly property bool bornOk: !dialog.restricted || dialog.bornValid
+                                   || (dialog.keepsFixedAge && dialog.bornMonth.length === 0
+                                       && dialog.bornYear.length === 0)
 
     readonly property bool decides: Profiles.isPrincipal && dialog.mode !== "self"
     readonly property bool restricted: dialog.decides && dialog.kind === "restricted"
@@ -82,7 +107,7 @@ LeafDialog {
     readonly property bool halfTyped: dialog.asksTwice && (code.length > 0) !== (again.length > 0)
     readonly property var principal: Profiles.list.find(one => one.kind === "principal") ?? null
     readonly property bool ready: dialog.name.trim().length > 0 && dialog.color.length > 0
-                                  && !dialog.waiting && !dialog.halfTyped
+                                  && !dialog.waiting && !dialog.halfTyped && dialog.bornOk
                                   && (!dialog.codeNeeded || (code.length > 0 && again.length > 0))
                                   // Four is the shortest a code can be: fewer is not it.
                                   && (!dialog.asksCurrent || current.length >= 4)
@@ -99,7 +124,10 @@ LeafDialog {
         dialog.mayImport = !!target && target.rights["import"]
         dialog.mayEdit = !!target && target.rights.edit
         dialog.mayErase = !!target && target.rights.erase
-        dialog.maxAge = target && target.maxAge > 0 ? target.maxAge : 10
+        // A birth month already there is shown; a fixed age has none to show.
+        const born = target && target.born ? target.born.split("-") : ["", ""]
+        dialog.bornYear = born[0]
+        dialog.bornMonth = born[1]
         dialog.codeOn = Profiles.codeScope !== "none"
         dialog.scope = Profiles.codeScope === "everything" ? "everything" : "restricted"
         dialog.color = target ? target.color
@@ -115,11 +143,13 @@ LeafDialog {
             sent.kind = "reader"
         if (dialog.decides) {
             sent.kind = dialog.kind
-            if (dialog.restricted)
-                sent.maxAge = dialog.maxAge
-            else
+            if (dialog.restricted) {
+                if (dialog.bornValid)
+                    sent.born = dialog.bornText
+            } else {
                 sent.rights = { import: dialog.mayImport, edit: dialog.mayEdit,
                                 erase: dialog.mayErase }
+            }
         }
         if (dialog.makesTheCode && dialog.mode === "new") {
             sent.code = code.text
@@ -458,62 +488,54 @@ LeafDialog {
         Column {
             spacing: 6
 
-            Heading { text: Profiles.words.seriesUpTo }
+            Heading { text: Profiles.words.bornIn }
 
-            // Three to seventeen, a year at a time: the server's range.
-            Rectangle {
-                width: 140
-                height: 34
-                radius: 6
-                color: Theme.onBar
+            // The month and the year, and the age they give beside them: the age is worked out,
+            // never typed, so it moves by itself.
+            Row {
+                spacing: 8
 
-                // At either end the button goes out, and a button that goes out loses the keys
-                // to nothing: they go to the other one, which still moves.
-                IconStop {
-                    id: fewer
+                LeafField {
+                    id: bornMonth
 
-                    objectName: "profile-age-less"
-                    x: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    glyph: "remove"
-                    label: Profiles.words.fewerYears
-                    enabled: dialog.maxAge > 3
-                    opacity: enabled ? 1 : 0.4
-                    onTriggered: {
-                        const held = activeFocus
-                        dialog.maxAge -= 1
-                        if (!enabled && held)
-                            more.forceActiveFocus(Qt.TabFocusReason)
-                    }
+                    objectName: "profile-born-month"
+                    width: 56
+                    activeFocusOnTab: true
+                    maximumLength: 2
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: IntValidator { bottom: 1; top: 12 }
+                    placeholderText: Profiles.words.monthHint
+                    text: dialog.bornMonth
+                    Accessible.name: Profiles.words.bornIn
+                    onTextEdited: dialog.bornMonth = text
+                    onAccepted: dialog.submit()
+                }
+
+                LeafField {
+                    id: bornYear
+
+                    objectName: "profile-born-year"
+                    width: 80
+                    activeFocusOnTab: true
+                    maximumLength: 4
+                    inputMethodHints: Qt.ImhDigitsOnly
+                    validator: IntValidator { bottom: 1900; top: 9999 }
+                    placeholderText: Profiles.words.yearHint
+                    text: dialog.bornYear
+                    Accessible.name: Profiles.words.bornIn
+                    onTextEdited: dialog.bornYear = text
+                    onAccepted: dialog.submit()
                 }
 
                 Text {
                     objectName: "profile-age"
-                    anchors.centerIn: parent
+                    anchors.verticalCenter: parent.verticalCenter
                     textFormat: Text.PlainText
-                    text: Profiles.sayYearsOld(dialog.maxAge)
+                    visible: dialog.bornValid
+                    text: Profiles.sayYearsOld(dialog.bornAge)
                     color: Theme.ink
                     font.family: Theme.textFamily
                     font.pixelSize: 14
-                }
-
-                IconStop {
-                    id: more
-
-                    objectName: "profile-age-more"
-                    anchors.right: parent.right
-                    anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    glyph: "add"
-                    label: Profiles.words.moreYears
-                    enabled: dialog.maxAge < 17
-                    opacity: enabled ? 1 : 0.4
-                    onTriggered: {
-                        const held = activeFocus
-                        dialog.maxAge += 1
-                        if (!enabled && held)
-                            fewer.forceActiveFocus(Qt.BacktabFocusReason)
-                    }
                 }
             }
         }

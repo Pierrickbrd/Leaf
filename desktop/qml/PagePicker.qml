@@ -48,6 +48,10 @@ LeafDialog {
     GridView {
         id: grid
 
+        WheelBoost {
+            flickable: grid
+        }
+
         objectName: picker.objectName + "-grid"
         width: parent.width
         height: Widths.scale.size(360)

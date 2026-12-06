@@ -6,6 +6,7 @@ pub mod identity;
 pub mod layout;
 pub mod ledger;
 pub mod orders;
+pub mod readings;
 pub mod report;
 pub mod runner;
 pub mod scanner;

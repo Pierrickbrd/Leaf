@@ -1000,6 +1000,9 @@ struct Installed {
 struct Device {
     QString id;
     QString name;
+    /// What the device declared when it linked: `desktop` or `phone`. Vocabulary, not
+    /// structure — a server from before the word, or one that learns a third, still reads.
+    QString kind;
 };
 
 /// What `POST /link` answers: the key this device will carry, and the device it now is.
@@ -1064,6 +1067,9 @@ struct Profile {
     Kind kind = Kind::Other;
     /// Only a restricted profile has one.
     std::optional<int> maxAge;
+    /// « YYYY-MM »: only a restricted profile that was given a birth month. `maxAge` is then the
+    /// age it gives today, and moves by itself.
+    std::optional<QString> born;
     ProfileRights rights;
 };
 

@@ -206,7 +206,7 @@ fn encrypting_refuses_while_the_clear_drop_box_holds_a_file() {
 
     std::fs::write(inbox.join("half-sent.cbz"), b"x").unwrap();
     let refused = seal::check_inbox_is_empty(&inbox).unwrap_err().to_string();
-    assert!(refused.contains("n'est pas vide"), "{refused}");
+    assert!(refused.contains("is not empty"), "{refused}");
 }
 
 #[test]
@@ -613,7 +613,7 @@ fn a_rotation_does_not_begin_over_the_tree_a_previous_one_left() {
     let refused = rotate::start(sealed, &again.0, &again.1)
         .unwrap_err()
         .to_string();
-    assert!(refused.contains("existe déjà"), "{refused}");
+    assert!(refused.contains("already exists"), "{refused}");
     assert!(!rotate::pending(sealed), "nothing was written");
 }
 

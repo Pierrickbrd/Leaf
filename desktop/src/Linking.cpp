@@ -349,6 +349,9 @@ void Linking::link()
     const QByteArray body = QJsonDocument(QJsonObject{
                                               {u"code"_s, m_link->code},
                                               {u"name"_s, m_name.trimmed()},
+                                              // Said once, here: the server keeps it and
+                                              // holds this device to it from now on.
+                                              {u"kind"_s, u"desktop"_s},
                                           })
                                 .toJson(QJsonDocument::Compact);
     become(Stage::Sending);

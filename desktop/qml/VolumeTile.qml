@@ -13,8 +13,10 @@
 // series' (`borrowed`), and on that picture, shared by every such volume, the number is what
 // tells one from the next: see `CoverNumber`.
 //
-// Never opened carries neither, and no word either: an empty track drawn on every cover would
-// be fifty grey lines on a wall of illustrations.
+// Never opened carries no bar and no check: an empty track drawn on every cover would be fifty
+// grey lines on a wall of illustrations. It is said in words under the cover instead, as the
+// list says it — a grid that stayed silent on a state the list names left a reader asking
+// whether a tile with nothing on it was unread or had simply not been told.
 
 import QtQuick
 import Leaf
@@ -40,6 +42,8 @@ Item {
     required property string kindWord
     /// « 42 % », what a webtoon says in place of its pages.
     required property string readPercent
+    /// « Non lu », written under a file that was never opened: see `Words::neverRead`.
+    required property string neverReadWord
     /// A webtoon's chapter is one strip, and its page count says nothing a reader goes by.
     property bool webtoon: false
     /// The series' picture is pale at its foot even veiled: the number is written dark.
@@ -280,7 +284,9 @@ Item {
         anchors.topMargin: 2
         height: 16
         textFormat: Text.PlainText
-        text: tile.webtoon ? tile.readPercent : tile.pages
+        text: tile.missing || tile.state !== 0 ? (tile.webtoon ? tile.readPercent : tile.pages)
+              : (tile.webtoon || tile.pages.length === 0
+                 ? tile.neverReadWord : tile.neverReadWord + " · " + tile.pages)
         color: Theme.inkFaint
         font.family: Theme.textFamily
         font.pixelSize: 11

@@ -40,6 +40,7 @@ impl Fixture {
                     color: color.into(),
                     restricted: false,
                     max_age: None,
+                    born: None,
                     rights: Rights {
                         import: false,
                         edit: false,
@@ -81,6 +82,7 @@ impl Fixture {
                     color: color.into(),
                     restricted: true,
                     max_age: age,
+                    born: None,
                     // Asked for, and refused to be given: a restricted profile has none.
                     rights: Rights {
                         import: true,
@@ -266,6 +268,7 @@ fn a_reader_made_restricted_loses_its_rights_and_regains_none_when_released() {
                 color: "bleu".into(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights {
                     import: true,
                     edit: false,
@@ -645,6 +648,7 @@ fn creating_a_profile_costs_a_fixed_handful_of_statements() {
                 color: "bleu".into(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights::default(),
             },
             NOW,
@@ -657,6 +661,7 @@ fn creating_a_profile_costs_a_fixed_handful_of_statements() {
                 color: "rose".into(),
                 restricted: false,
                 max_age: None,
+                born: None,
                 rights: Rights::default(),
             },
             NOW,
@@ -1028,6 +1033,7 @@ fn restricted_one(name: &str, color: &str) -> NewProfile {
         color: color.into(),
         restricted: true,
         max_age: Some(10),
+        born: None,
         rights: Rights::default(),
     }
 }

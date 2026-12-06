@@ -861,10 +861,17 @@ const Shape::Drop *dropOfCard(const Imports *imports, const Card &card)
     return imports ? imports->dropOf(card.road.drop) : nullptr;
 }
 
+/// The drop a card hangs under in the list: the one it is read out of, or the one it was read
+/// out of before it failed — a refused series stays under its shelf, with its error.
+quint64 shelfDropOf(const Card &card)
+{
+    return card.road.drop != 0 ? card.road.drop : card.road.satIn;
+}
+
 /// Whether a card sits under a shelf of its drop rather than being the folder dropped.
 bool shelved(const Imports *imports, const Card &card)
 {
-    return !card.road.within.isEmpty() && dropOfCard(imports, card);
+    return !card.road.within.isEmpty() && imports && imports->dropOf(shelfDropOf(card));
 }
 
 /// The shelves the frame draws for one drop: every folder above one of its cards, the
@@ -875,7 +882,7 @@ QSet<QString> shelvesOf(const QList<const Card *> &cards, quint64 drop)
     QSet<QString> out;
     for (const Card *card : cards) {
         ++spent().looks;
-        if (card->road.drop != drop || card->road.within.isEmpty())
+        if (shelfDropOf(*card) != drop || card->road.within.isEmpty())
             continue;
         for (QString at = parentOf(card->road.within);; at = parentOf(at)) {
             out.insert(at);
@@ -1151,7 +1158,7 @@ QList<Item> cardsOnShelf(const QList<const Card *> &cards, quint64 drop, const Q
     QList<Item> out;
     for (const Card *card : cards) {
         const QString &within = card->road.within;
-        if (card->road.drop == drop && !within.isEmpty()
+        if (shelfDropOf(*card) == drop && !within.isEmpty()
             && (at.isEmpty() || within.startsWith(at + u'/')))
             out << Item{card, &card->road.sheets.constFirst()};
     }
@@ -2014,6 +2021,10 @@ QVariantMap railLine(const RailNode &node, bool expanded, bool selected, const R
                        {u"name"_s, node.name},
                        {u"depth"_s, node.depth},
                        {u"count"_s, int(node.count)},
+                       // A folder of the drop that no file declares anything of — « Webtoon » —
+                       // says so beside its count, so that it is not taken for a universe.
+                       {u"countSaid"_s, node.id.startsWith(ShelfIds) ? Words::folderCount(int(node.count))
+                                                                      : QString::number(node.count)},
                        {u"expandable"_s, node.expandable},
                        {u"expanded"_s, expanded},
                        {u"selected"_s, selected},
@@ -2050,8 +2061,8 @@ QList<quint64> shelvedDrops(const Imports *imports, const QList<const Card *> &c
 {
     QList<quint64> drops;
     for (const Card *card : cards) {
-        if (shelved(imports, *card) && !drops.contains(card->road.drop))
-            drops << card->road.drop;
+        if (shelved(imports, *card) && !drops.contains(shelfDropOf(*card)))
+            drops << shelfDropOf(*card);
     }
     return drops;
 }
@@ -2061,7 +2072,7 @@ QHash<QString, const Card *> cardsWithin(const QList<const Card *> &cards, quint
 {
     QHash<QString, const Card *> byWithin;
     for (const Card *card : cards) {
-        if (card->road.drop == token && !card->road.within.isEmpty())
+        if (shelfDropOf(*card) == token && !card->road.within.isEmpty())
             byWithin.insert(card->road.within, card);
     }
     return byWithin;

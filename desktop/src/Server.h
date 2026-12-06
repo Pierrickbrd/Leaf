@@ -36,6 +36,11 @@ public:
     /// The header the key rides on. Spelled once because two different network managers write
     /// it now: this one, and the engine's own for the covers an `Image` fetches.
     static constexpr const char *KeyHeader = "X-Leaf-Key";
+    /// What this client is, beside the key. A device linked before the server knew the word
+    /// is told apart from a new one by nothing but this: its first request after the update
+    /// says it, and the server keeps it.
+    static constexpr const char *KindHeader = "X-Leaf-Kind";
+    static constexpr const char *Kind = "desktop";
     /// Which library a request reads. Absent is the common one.
     static constexpr const char *LibraryHeader = "X-Leaf-Library";
 

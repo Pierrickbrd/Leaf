@@ -128,6 +128,21 @@ autre appareil », draws a link and its QR code. The same tab renames the device
 another server, or unlinks it. Any other profile gets `403` from `POST /link/codes`,
 `PATCH /device` and `DELETE /device`.
 
+**What sort of device it is.** A client says `desktop` or `phone` once, in the `kind` of its
+link request, and the server keeps it for that device. A phone reads and keeps its own place,
+renames itself and unlinks itself, sees the list of the other devices, and nothing else: it is refused importing, editing, erasing,
+taking a whole volume out and removing or moving the other devices, even on the principal profile,
+so a key taken out of a phone reads comics and does not choose what is written to the disk. It
+may link another device, like any device on the principal profile, since someone with a phone
+and no computer at hand must be able to; the device it links says what it is itself, once, when
+it links. A device linked before the word existed
+has none yet: its client says it with the `X-Leaf-Kind` header, on every request until the
+server has answered one, and then no more. The server keeps the first word and ignores the
+others, and until then the device is held to nothing, so an update
+does not shut a computer out of its own library. A word the server does not know counts as
+`phone`, the narrower of the two. What the server holds is what the client declared: it stops
+a lost phone, not a client written to lie at the moment it links.
+
 **The link a device relays is the server's.** `POST /link/codes` answers it whole, built the
 way `device add` builds it, from the one address the server knows another device can reach:
 

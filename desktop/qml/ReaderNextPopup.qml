@@ -1,16 +1,16 @@
-// What a webtoon offers at the foot of a chapter: the next one, for six seconds.
+// What a webtoon offers at the foot of a chapter: the next one, for fifteen seconds.
 //
 // A strip does not run on into the next chapter — two chapters are two files, each with its
 // own place kept — and the book's end card, a veil and a card over the whole screen, was
 // heavier than a strip read in one long scroll asks for (decision of 24/11/2026). So the foot
 // of a chapter brings a small card at the middle of the screen, fading in, with the chapter
-// that follows and one button to read it, and it goes by itself after six seconds. The next
+// that follows and one button to read it, and it goes by itself after fifteen seconds. The next
 // chapter's first pages are already fetched by then (`Reader.ahead`): it opens on pages that
 // are there. With nothing after, it is the book's end card that comes, with its way back.
 //
 // Drawn as a portrait card on the next chapter's own picture (the mockup of 29/11/2026): its
 // number at the top, the play button at the middle of the foot with « Chapitre suivant »
-// under it, and a line that shortens for the six seconds it stays. The line is what says the
+// under it, and a line that shortens for the fifteen seconds it stays. The line is what says the
 // card will go by itself; nothing else on it moves.
 //
 // **A reader can put it away**, with its cross or with Escape, and it does not come back for
@@ -29,7 +29,7 @@ Item {
     /// Up: the view says when, and puts it away.
     property bool shown: false
     /// How long it stays up, which the view's timer decides and this only draws.
-    property int holdMs: 6000
+    property int holdMs: 15000
     readonly property bool followed: Reader.next.entryId !== undefined
     /// Written on the picture, which is any picture and darker only where the veil is.
     readonly property color onPicture: "#ffffff"
@@ -201,7 +201,7 @@ Item {
             }
         }
 
-        // The six seconds, as a line that shortens. With the motion off nothing would move it,
+        // The fifteen seconds, as a line that shortens. With the motion off nothing would move it,
         // and a full line that never shortens says the opposite of the truth: it is not drawn.
         Rectangle {
             id: line

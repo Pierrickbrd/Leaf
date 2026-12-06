@@ -346,6 +346,26 @@ private slots:
         QCOMPARE(Server::activeLibrary(), u"personal:p1"_s);
     }
 
+    void a_device_says_what_it_is_until_the_server_has_answered_and_not_after()
+    {
+        // Linked before the server knew the word: the first request carries it, the answer
+        // says the server took it, and nothing after repeats it.
+        answering([](const QByteArray &) { return reply(200, QByteArray("{}")); });
+        QVERIFY(!m_settings->kindKept());
+        Server::Answer first;
+        m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { first = a; });
+        settle([&] { return first.status != 0; });
+        QVERIFY(m_pretend->heard.contains("X-Leaf-Kind: desktop"));
+        QVERIFY(m_settings->kindKept());
+
+        m_pretend->heard.clear();
+        Server::Answer second;
+        m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { second = a; });
+        settle([&] { return second.status != 0; });
+        QCOMPARE(second.status, 200);
+        QVERIFY(!m_pretend->heard.toLower().contains("x-leaf-kind"));
+    }
+
     void the_common_library_is_never_named()
     {
         answering([](const QByteArray &) { return reply(200, QByteArray("{}")); });
@@ -387,6 +407,18 @@ private slots:
         settle([&] { return m_pretend->heard.contains("POST /libraries/personal/lock "); });
         QVERIFY(m_pretend->heard.contains("POST /libraries/personal/lock "));
         QCOMPARE(m_libraries->personalState(), u"locked"_s);
+    }
+
+    /// The window waits for this before it closes: a library left open on the server by an
+    /// application that has gone is unlocked for thirty minutes with nobody in front of it.
+    void leaving_says_so_once_the_server_has_answered_the_lock()
+    {
+        entered();
+        QSignalSpy left(m_libraries, &Libraries::left);
+        m_libraries->leave();
+        QCOMPARE(left.size(), 0);
+        QVERIFY(left.wait(5000));
+        QVERIFY(m_pretend->heard.contains("POST /libraries/personal/lock "));
     }
 
     void leaving_changes_the_cover_stamp_so_no_picture_of_the_other_library_is_kept()

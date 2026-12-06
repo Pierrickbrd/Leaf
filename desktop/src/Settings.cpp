@@ -23,6 +23,14 @@
 #endif
 
 namespace {
+
+/// See `refuseTheKeyringForTests`. Held in a function, not at namespace scope: a global that
+/// anything may write is what the analyser refuses, and only the two functions below reach it.
+bool &keyringRefused()
+{
+    static bool refused = false;
+    return refused;
+}
 const QString Entry = QStringLiteral("server-key");
 
 /// The names in `leaf.conf`. The first two were read before the client wrote anything; the
@@ -32,6 +40,7 @@ const QString KeyName = QStringLiteral("key");
 const QString FingerprintName = QStringLiteral("fingerprint");
 const QString DeviceName = QStringLiteral("name");
 const QString LinkedName = QStringLiteral("linked");
+const QString KindKeptName = QStringLiteral("kind-kept");
 
 /// Whether somebody other than the owner can read or change the file.
 ///
@@ -205,7 +214,7 @@ QString Settings::configurationFile()
            + QStringLiteral("/Leaf/leaf.conf");
 }
 
-QString Settings::formerConfigurationFile()
+QString formerConfigurationFile()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
            + QStringLiteral("/leaf.conf");
@@ -239,10 +248,10 @@ void Settings::setFingerprint(const QString &fingerprint)
     emit changed();
 }
 
-void Settings::refuseTheKeyringForTests(bool refuse)
+void refuseTheKeyringForTests(bool refuse)
 {
     // Inert outside test mode, so that nothing a real run does can turn the keyring off.
-    s_keyringRefused = refuse && QStandardPaths::isTestModeEnabled();
+    keyringRefused() = refuse && QStandardPaths::isTestModeEnabled();
 }
 
 bool Settings::refusedByEnvironment()
@@ -262,7 +271,7 @@ void Settings::remember(const QUrl &address, const QString &fingerprint, const Q
     }
     const quint64 generation = ++m_generation;
 
-    if (s_keyringRefused && QStandardPaths::isTestModeEnabled()) {
+    if (keyringRefused() && QStandardPaths::isTestModeEnabled()) {
         // Queued, so that the test sees the same order as a real refusal: after this returns.
         QMetaObject::invokeMethod(
             this,
@@ -311,6 +320,8 @@ void Settings::keyStored(bool accepted, const QUrl &address, const QString &fing
             put(file, DeviceName, deviceName);
             put(file, LinkedName, linkedAt.isValid() ? linkedAt.toUTC().toString(Qt::ISODate)
                                                      : QString());
+            // The link request said what this device is.
+            put(file, KindKeptName, QStringLiteral("1"));
             // In the file only when the keyring would not take it — and taken out of the file
             // when it did, so a key from an earlier fallback is not left lying beside it.
             put(file, KeyName, accepted ? QString() : key);
@@ -336,8 +347,20 @@ void Settings::keyStored(bool accepted, const QUrl &address, const QString &fing
     m_key = key;
     m_deviceName = deviceName;
     m_linkedAt = linkedAt;
+    m_kindKept = true;
     m_storage = accepted ? Storage::Keyring : Storage::ProtectedFile;
     emit changed();
+}
+
+void Settings::keepKind()
+{
+    if (m_kindKept) {
+        return;
+    }
+    m_kindKept = true;
+    if (!refusedByEnvironment() && QFile::exists(configurationFile())) {
+        write(*this, [](QSettings &file) { put(file, KindKeptName, QStringLiteral("1")); });
+    }
 }
 
 void Settings::rename(const QString &deviceName)
@@ -378,7 +401,8 @@ void Settings::forget()
     if (QFile::exists(configurationFile())) {
         const bool cleared = write(*this, [](QSettings &file) {
             for (const QString &name :
-                 {AddressName, KeyName, FingerprintName, DeviceName, LinkedName}) {
+                 {AddressName, KeyName, FingerprintName, DeviceName, LinkedName,
+                  KindKeptName}) {
                 file.remove(name);
             }
         });
@@ -395,6 +419,7 @@ void Settings::forget()
     m_fingerprint.clear();
     m_deviceName.clear();
     m_linkedAt = {};
+    m_kindKept = false;
     m_storage = Storage::Unknown;
 
     // Asked even when the key came from the file: a keyring entry left by an earlier run,
@@ -572,5 +597,6 @@ void Settings::fromFile()
     m_fingerprint = normalised(file.value(FingerprintName).toString());
     m_deviceName = file.value(DeviceName).toString().trimmed();
     m_linkedAt = QDateTime::fromString(file.value(LinkedName).toString(), Qt::ISODate);
+    m_kindKept = file.value(KindKeptName).toString() == QStringLiteral("1");
 }
 

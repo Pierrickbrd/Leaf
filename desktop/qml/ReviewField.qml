@@ -325,6 +325,12 @@ Item {
             border.width: 1
 
             Flickable {
+                id: textScroll
+
+                WheelBoost {
+                    flickable: textScroll
+                }
+
                 anchors.fill: parent
                 anchors.margins: Widths.scale.size(6)
                 clip: true

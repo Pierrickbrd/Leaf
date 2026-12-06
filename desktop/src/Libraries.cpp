@@ -351,8 +351,10 @@ void Libraries::leave()
     // Closed on the server first and whatever it answers: this device is out of the library
     // either way, and a request that failed leaves it to the thirty minutes.
     reduce();
-    ask(Verb::Post, u"/libraries/personal/lock"_s, {}, [](const Server::Answer &) {
-        // Nothing to do with the answer: the device has left whatever the server said.
+    ask(Verb::Post, u"/libraries/personal/lock"_s, {}, [this](const Server::Answer &) {
+        // Nothing to do with the answer: the device has left whatever the server said. Only
+        // those who waited for it are told, so that closing the window can follow.
+        emit left();
     });
 }
 

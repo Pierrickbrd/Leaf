@@ -14607,9 +14607,9 @@ private slots:
     }
 
     /// The foot of a webtoon's chapter offers the next one at the middle of the screen, its
-    /// first pages already asked for, and the offer goes by itself after six seconds; at the
+    /// first pages already asked for, and the offer goes by itself after fifteen seconds; at the
     /// foot, going on brings it back rather than the book's card, and its button opens it.
-    void the_foot_of_a_webtoon_chapter_offers_the_next_for_six_seconds()
+    void the_foot_of_a_webtoon_chapter_offers_the_next_for_fifteen_seconds()
     {
         Pretend pretend;
         QVERIFY(pretend.listen(QHostAddress::LocalHost));
@@ -14642,7 +14642,7 @@ private slots:
                  reader->next().value(u"number"_s).toString());
         QTRY_VERIFY(pretend.heard.contains("GET /entries/e13/pages/0 HTTP"));
         QVERIFY(!reader->atTheEnd());
-        QTRY_VERIFY_WITH_TIMEOUT(!offer->isVisible(), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(!offer->isVisible(), 17000);
 
         // Going on at the foot is the offer again, never the book's card.
         QTest::keyClick(window, Qt::Key_Space);
@@ -17328,26 +17328,17 @@ private slots:
         QTRY_VERIFY(shownNamed(dialog, u"profile-code"_s));
         QVERIFY(laidOut(window));
         QVERIFY(hiddenNamed(dialog, u"profile-may-import"_s));
-        QCOMPARE(textNamed(dialog, u"profile-age"_s), Words::yearsOld(10));
-        clickOn(window, itemNamed(dialog, u"profile-age-more"_s));
-        QCOMPARE(textNamed(dialog, u"profile-age"_s), Words::yearsOld(11));
-        // A year a press from the keys too: Space counted two, the button and the stop round
-        // it each answering it.
-        itemNamed(dialog, u"profile-age-more"_s)->forceActiveFocus(Qt::TabFocusReason);
-        QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(textNamed(dialog, u"profile-age"_s), Words::yearsOld(12));
-        // A key held down is one press: its repeats are not more years.
-        QKeyEvent held(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, u" "_s, true);
-        QCoreApplication::sendEvent(window, &held);
-        QCOMPARE(textNamed(dialog, u"profile-age"_s), Words::yearsOld(12));
-        // At seventeen « + » goes out, and the keys go to « − » rather than to nothing.
-        for (int age = 12; age < 17; ++age)
-            QTest::keyClick(window, Qt::Key_Space);
-        QCOMPARE(textNamed(dialog, u"profile-age"_s), Words::yearsOld(17));
-        QCOMPARE(focusedName(window), u"profile-age-less"_s);
-        for (int age = 17; age > 11; --age)
-            QTest::keyClick(window, Qt::Key_Return);
-        QCOMPARE(textNamed(dialog, u"profile-age"_s), Words::yearsOld(11));
+        // The age is worked out from a birth month, never typed: nothing is said, and the form
+        // is not ready, until there is one.
+        QVERIFY(hiddenNamed(dialog, u"profile-age"_s));
+        clickOn(window, itemNamed(dialog, u"profile-born-month"_s));
+        typeInto(window, u"01"_s);
+        QVERIFY(hiddenNamed(dialog, u"profile-age"_s));
+        clickOn(window, itemNamed(dialog, u"profile-born-year"_s));
+        const int thisYear = QDate::currentDate().year();
+        typeInto(window, QString::number(thisYear - 11));
+        // January of eleven years ago: eleven, whatever month it is now.
+        QTRY_COMPARE(textNamed(dialog, u"profile-age"_s), Words::yearsOld(11));
         // Not ready until the code is typed twice.
         QVERIFY(!itemNamed(window->contentItem(), u"profile-confirm"_s)->property("ready").toBool());
 
@@ -17360,7 +17351,8 @@ private slots:
         QTRY_VERIFY(!dialog->isVisible());
         const QJsonObject sent = bodySent(pretend.heard, "POST /profiles ");
         QCOMPARE(sent.value(u"kind"_s).toString(), u"restricted"_s);
-        QCOMPARE(sent.value(u"maxAge"_s).toInt(), 11);
+        QCOMPARE(sent.value(u"born"_s).toString(), u"%1-01"_s.arg(thisYear - 11));
+        QVERIFY(!sent.contains(u"maxAge"_s));
         QCOMPARE(sent.value(u"code"_s).toString(), u"1234"_s);
         QCOMPARE(sent.value(u"codeAgain"_s).toString(), u"1235"_s);
         QVERIFY(!sent.contains(u"rights"_s));
@@ -17849,17 +17841,21 @@ private slots:
         dialog = profileDialogFor(window, u"edit"_s, reader);
         QVERIFY(dialog);
         clickOn(window, itemNamed(dialog, u"profile-kind-lock"_s));
-        QTRY_VERIFY(shownNamed(dialog, u"profile-age-less"_s));
+        QTRY_VERIFY(shownNamed(dialog, u"profile-born-month"_s));
         QVERIFY(laidOut(window));
         // A code exists: restricting asks for none.
         QVERIFY(hiddenNamed(dialog, u"profile-code"_s));
-        clickOn(window, itemNamed(dialog, u"profile-age-less"_s));
+        clickOn(window, itemNamed(dialog, u"profile-born-month"_s));
+        typeInto(window, u"01"_s);
+        clickOn(window, itemNamed(dialog, u"profile-born-year"_s));
+        const int nineYearsAgo = QDate::currentDate().year() - 9;
+        typeInto(window, QString::number(nineYearsAgo));
         pretend.heard.clear();
         clickOn(window, itemNamed(window->contentItem(), u"profile-confirm"_s));
         QTRY_VERIFY(!dialog->isVisible());
         sent = bodySent(pretend.heard, "PATCH /profiles/r ");
         QCOMPARE(sent.value(u"kind"_s).toString(), u"restricted"_s);
-        QCOMPARE(sent.value(u"maxAge"_s).toInt(), 9);
+        QCOMPARE(sent.value(u"born"_s).toString(), u"%1-01"_s.arg(nineYearsAgo));
         QVERIFY(!sent.contains(u"rights"_s));
     }
 
@@ -17900,6 +17896,11 @@ private slots:
         QTRY_VERIFY(shownNamed(dialog, u"profile-code"_s));
         QVERIFY(laidOut(window));
         QQuickItem *confirm = itemNamed(window->contentItem(), u"profile-confirm"_s);
+        // A restricted profile is given its birth month first.
+        clickOn(window, itemNamed(dialog, u"profile-born-month"_s));
+        typeInto(window, u"01"_s);
+        clickOn(window, itemNamed(dialog, u"profile-born-year"_s));
+        typeInto(window, QString::number(QDate::currentDate().year() - 9));
         clickOn(window, itemNamed(dialog, u"profile-code"_s));
         typeInto(window, u"1234"_s);
         // Half a code is not a code.

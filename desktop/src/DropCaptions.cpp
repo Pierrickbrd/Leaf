@@ -32,6 +32,11 @@ QString DropCaptions::reassuranceLabel() const
     return Words::chooseReassurance();
 }
 
+QString DropCaptions::importLimitLabel() const
+{
+    return Words::importLimit(MOST_AT_ONCE);
+}
+
 QString DropCaptions::chooseLeadLabel() const
 {
     return Words::chooseLead();

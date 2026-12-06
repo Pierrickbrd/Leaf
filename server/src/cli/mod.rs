@@ -25,8 +25,8 @@ pub fn open_store(
     crate::crypto::objects::Store::open(folder, key).map_err(|e| {
         if e.is::<crate::crypto::objects::Busy>() {
             anyhow::anyhow!(
-                "la bibliothèque {} est ouverte par un serveur ou une autre commande : arrêtez le \
-                 serveur, puis relancez la commande.",
+                "the library {} is open in a server or another command: stop the \
+                 server, then run the command again.",
                 folder.display()
             )
         } else {
@@ -60,9 +60,9 @@ pub fn program_data() -> std::path::PathBuf {
 /// What to do when the settings cannot be read: they are the service's, readable by an
 /// administrator.
 #[cfg(unix)]
-const AS_ADMINISTRATOR: &str = "lancez la commande avec sudo";
+const AS_ADMINISTRATOR: &str = "run the command with sudo";
 #[cfg(windows)]
-const AS_ADMINISTRATOR: &str = "lancez la commande depuis un terminal administrateur";
+const AS_ADMINISTRATOR: &str = "run the command from an administrator terminal";
 
 /// The unit's `StateDirectory`, where install.sh puts the index.
 pub const STATE_DIRECTORY: &str = "/var/lib/leaf";
@@ -88,7 +88,7 @@ impl Settings {
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => BTreeMap::new(),
             Err(e) => {
                 return Err(e)
-                    .with_context(|| format!("lecture de {} — {AS_ADMINISTRATOR}", path.display()))
+                    .with_context(|| format!("reading {}: {AS_ADMINISTRATOR}", path.display()))
             }
         };
         Ok(Settings { file })
@@ -153,8 +153,8 @@ pub fn account_for(euid: u32, folder: &Path, owner: (u32, u32)) -> Result<Accoun
         return Ok(Account::AsItIs);
     }
     bail!(
-        "{} appartient à root : la base serait écrite par root et le service ne pourrait \
-         plus l'écrire. Donnez ce dossier au compte du service (chown), puis recommencez.",
+        "{} belongs to root: the database would be written by root and the service could \
+         no longer write it. Give this folder to the service's account (chown), then try again.",
         folder.display()
     )
 }
@@ -183,7 +183,7 @@ pub fn become_owner(db: &Path) -> Result<()> {
         _ => Path::new("."),
     };
     let facts = std::fs::metadata(folder)
-        .with_context(|| format!("lecture du propriétaire de {}", folder.display()))?;
+        .with_context(|| format!("reading the owner of {}", folder.display()))?;
     let Account::Become { uid, gid } = account_for(euid, folder, (facts.uid(), facts.gid()))?
     else {
         return Ok(());
@@ -196,13 +196,13 @@ pub fn become_owner(db: &Path) -> Result<()> {
     };
     if failed {
         return Err(std::io::Error::last_os_error())
-            .with_context(|| format!("passage au compte {uid}:{gid}"));
+            .with_context(|| format!("switching to the account {uid}:{gid}"));
     }
     // A uid that can be taken back was not given up.
     // SAFETY: as above.
     let regained = unsafe { libc::setuid(0) == 0 };
     if regained || unsafe { libc::geteuid() } != uid || unsafe { libc::getegid() } != gid {
-        bail!("le compte {uid}:{gid} n'a pas pu être pris pour de bon");
+        bail!("the account {uid}:{gid} could not be taken on for good");
     }
     Ok(())
 }

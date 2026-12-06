@@ -56,6 +56,7 @@ impl Household {
                         color: color.into(),
                         restricted: false,
                         max_age: None,
+                        born: None,
                         rights: Rights {
                             import,
                             edit: false,
@@ -548,6 +549,7 @@ async fn a_library_left_open_stops_answering_when_the_right_to_import_is_taken_a
                 color: None,
                 restricted: None,
                 max_age: None,
+                born: None,
                 rights: Some(Rights {
                     import: false,
                     edit: false,
@@ -671,7 +673,7 @@ async fn a_route_that_is_not_scoped_refuses_a_personal_library_rather_than_answe
     let h = Household::new();
     h.make(&h.liseuse).await;
     let library = camille_library(&h);
-    for uri in ["/search?q=a", "/entries/x/file", "/scan", "/intake"] {
+    for uri in ["/entries/x/file", "/series/x/folders", "/intake"] {
         let (status, _) = h.call_in(uri, &h.liseuse, &library).await;
         assert_eq!(status, StatusCode::NOT_IMPLEMENTED, "{uri}");
     }
@@ -723,6 +725,20 @@ async fn the_principal_placing_a_device_elsewhere_closes_what_it_held_open() {
 /// A volume put in the personal library of Camille, the way an import will: sealed into its store,
 /// then scanned in. Returns the id the index gave its series.
 fn put_a_volume(h: &Household) {
+    seal_a_volume(h);
+    let personal = h
+        .state
+        .runtimes
+        .get(&camille_library(h))
+        .expect("the library is open");
+    personal
+        .scanner
+        .scan(&[personal.root().to_path_buf()])
+        .unwrap();
+}
+
+/// The same volume, sealed into the store and not scanned: what lands in a library from elsewhere.
+fn seal_a_volume(h: &Household) {
     let personal = h
         .state
         .runtimes
@@ -737,10 +753,6 @@ fn put_a_volume(h: &Household) {
     personal
         .store
         .put("Bleach/Tome 1.cbz", &mut std::io::Cursor::new(volume), NOW)
-        .unwrap();
-    personal
-        .scanner
-        .scan(&[personal.root().to_path_buf()])
         .unwrap();
 }
 
@@ -894,6 +906,57 @@ async fn locking_lets_go_of_the_mount_and_unlocking_reads_the_same_library_again
     assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
     let (_, said) = h.call_in("/series", &h.liseuse, &library).await;
     assert_eq!(said["total"], 1, "rebuilt from what was sealed");
+}
+
+#[tokio::test]
+async fn the_search_of_a_personal_library_finds_what_it_holds_and_not_what_the_common_one_does() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    put_a_volume(&h);
+    let library = camille_library(&h);
+    let find = |library: String, word: &'static str| {
+        let h = &h;
+        async move {
+            let (status, said) = h
+                .call_in(
+                    &format!("/search?q={word}&page=0&size=40&kind=EDITION"),
+                    &h.liseuse,
+                    &library,
+                )
+                .await;
+            assert_eq!(status, StatusCode::OK, "{said}");
+            said["total"].as_i64().unwrap()
+        }
+    };
+    // « Bleach » is only in the personal library, and answered 501 before the search was scoped.
+    assert!(find(library.clone(), "Bleach").await >= 1);
+    assert_eq!(0, find("common".to_string(), "Bleach").await);
+}
+
+async fn pages_of(h: &Household, library: &str) -> i64 {
+    let (_, said) = h.call_in("/series", &h.liseuse, library).await;
+    let series = said["items"][0]["id"].as_str().unwrap().to_string();
+    let (_, entries) = h
+        .call_in(&format!("/series/{series}/entries"), &h.liseuse, library)
+        .await;
+    entries[0]["pageCount"].as_i64().unwrap()
+}
+
+#[tokio::test]
+async fn a_library_opened_again_from_what_its_archives_said_has_the_same_pages() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    put_a_volume(&h);
+    let library = camille_library(&h);
+    let before = pages_of(&h, &library).await;
+    assert!(before > 0);
+    // Opened a second and a third time, the archives are no longer read: what they said is.
+    for _ in 0..2 {
+        h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+            .await;
+        assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+        assert_eq!(before, pages_of(&h, &library).await);
+    }
 }
 
 #[tokio::test]
@@ -1561,4 +1624,75 @@ async fn a_server_with_no_memory_for_the_pages_does_not_open_a_personal_library(
     // Said by the operator, it opens.
     h.state.runtimes = Arc::new(Runtimes::with_cache(CacheParent::at(nowhere, true)));
     assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+}
+
+#[tokio::test]
+async fn the_scan_report_of_a_personal_library_counts_what_it_holds_and_not_the_common_one() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    put_a_volume(&h);
+    let library = camille_library(&h);
+    // Opened again, so that the scan it makes when it opens is the one that sees the volume.
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+    let (status, said) = h.call_in("/scan", &h.liseuse, &library).await;
+    // Answered 501 before the route was scoped: the settings showed no counts at all in it.
+    assert_eq!(status, StatusCode::OK, "{said}");
+    assert!(
+        said["report"]["counts"]["entries"].as_i64().unwrap_or(-1) >= 1,
+        "{said}"
+    );
+    let (_, common) = h.call_in("/scan", &h.liseuse, "common").await;
+    assert_ne!(
+        said["report"], common["report"],
+        "the common library's own report is not this one"
+    );
+}
+
+#[tokio::test]
+async fn a_scan_asked_in_a_personal_library_reads_that_library_and_keeps_what_it_found() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    assert_eq!(
+        0,
+        h.call_in("/series", &h.liseuse, &library).await.1["total"]
+    );
+    // A volume that arrives from elsewhere, sealed beside the library's files: only a scan finds it.
+    seal_a_volume(&h);
+    assert_eq!(
+        0,
+        h.call_in("/series", &h.liseuse, &library).await.1["total"]
+    );
+    let asked = request("POST", "/scan", &h.liseuse)
+        .header("X-Leaf-Library", &library)
+        .body(Body::empty())
+        .unwrap();
+    let response = router(h.state.clone()).oneshot(asked).await.unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    for _ in 0..100 {
+        let (_, said) = h.call_in("/scan", &h.liseuse, &library).await;
+        if said["state"] == "DONE" && said["finishedAt"] != said["startedAt"] {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        1,
+        h.call_in("/series", &h.liseuse, &library).await.1["total"]
+    );
+    // And written down, so that the next opening does not have to read the archive again.
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+    assert_eq!(
+        1,
+        h.call_in("/series", &h.liseuse, &library).await.1["total"]
+    );
+    // The common library, meanwhile, was never scanned by it.
+    assert_eq!(
+        0,
+        h.call_in("/series", &h.liseuse, "common").await.1["total"]
+    );
 }
