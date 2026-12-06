@@ -236,6 +236,7 @@ Each way of installing updates the way the system it is on updates:
 | Flatpak | `flatpak update` |
 | Docker | `docker compose pull && docker compose up -d` |
 | Windows, the application | Settings › About, « Install » |
+| Android | Settings › About, « Install » — the APK of the release, checked against `SHA256SUMS` |
 | Windows, the server | the new release's installer, run over the old one |
 | The static binary | replacing the file |
 

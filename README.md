@@ -42,7 +42,7 @@ from volumes to loose chapters and back, and a chapter 45.5 reads between 45 and
 | Any other Linux — x86-64, ARM64 | one static binary, or the container image | Flatpak |
 | Windows 10 and 11, x64 | installer, as a service | installer |
 
-The Android application is planned and not part of this release.
+The Android application (Android 12 and later) is an APK on each release, which updates itself from there.
 
 ## Installing
 

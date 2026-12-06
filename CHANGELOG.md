@@ -3,13 +3,33 @@
 Every visible change to Leaf, by release. Leaf follows [Semantic Versioning](https://semver.org/):
 the server, the application and the API share one version.
 
+## 1.1.0 — Unreleased
+
+### Added
+
+- The Android application, as an APK on each release, which checks for and installs the next
+  one itself.
+- Everything an action changes is updated by itself, on every device: a reading, a profile, a
+  device linked or removed, a library scanned appear without being asked for, through
+  `GET /changes`.
+- AVIF pages are read: the server decodes them to resize them.
+- A volume not yet opened says « Pas commencé » on the resume band.
+
+### Changed
+
+- A webtoon shows a percentage wherever a volume shows pages, and `/next` says each series' medium.
+- The first opening of a series on the phone no longer stutters.
+
+### Fixed
+
+- A series' offer carries its own library, so a library changed meanwhile is not asked.
+
 ## 1.0.2 — 2026-12-06
 
 ### Added
 
-- A phone can be linked as a device of its own kind: the server tells it from a computer, lets
-  it see the list of the devices and keeps it from changing that list, and refuses it what
-  writes the library.
+- The server tells a device of a phone's kind from a computer's: it lets it see the list of
+  the devices, keeps it from changing that list, and refuses it what writes the library.
 - A restricted profile is given a birth month instead of a fixed age, and stops being
   restricted when it is old enough. The form asks for the month.
 - A webtoon's chapter offers the next one for fifteen seconds at its foot, instead of six.

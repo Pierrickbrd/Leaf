@@ -188,6 +188,24 @@ hear about, or came in with a key from `LEAF_KEYS`, it asks the reader to see wh
 installed the library — and that person runs `device revoke` above, or removes the key from
 `/etc/leaf/server.env` and restarts the service.
 
+## What `/changes` shows
+
+`GET /changes` answers with counters and nothing else: no title, no page, no name, nothing
+that depends on what a profile may see. A profile's restriction therefore cannot leak through it
+— a counter that moved says that something did, and what to ask for is then answered by the
+requests that already enforce the restriction. It needs a key like every route, holds at most
+one open request per device, and a request that outlives `wait` is answered, not dropped.
+
+## The Android application's own update
+
+The application asks the address `https://github.com/Pierrickbrd/Leaf/releases/latest` and reads
+where GitHub redirects it, as the desktop one does; a redirect that does not lead to a release of
+this project is ignored. It then downloads the release's `SHA256SUMS`, and the APK only if the
+sums list it; a file whose sum differs, or that exceeds 300 MB, is deleted before the system's
+installer is ever given it. The system asks the person once, and refuses an APK signed with another key
+than the installed application's, whatever the sums say. The switch in Settings › About turns
+the question off.
+
 ## https on the network
 
 Anywhere but `127.0.0.1`, `localhost` and `::1`, Leaf speaks https and nothing else, with no
