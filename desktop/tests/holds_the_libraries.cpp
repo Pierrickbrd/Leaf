@@ -726,6 +726,120 @@ private slots:
         settle([&] { return m_libraries->personalState() == u"absent"_s; });
         QCOMPARE(m_libraries->personalState(), u"absent"_s);
     }
+
+    // ——— Ce que la liste ne dit pas encore, et ce qui échoue ——————————————————————
+
+    /// With no server to ask there is nothing to wait for: the page says the library is not set
+    /// up, at once, for everything that would have asked.
+    void with_no_server_every_question_is_answered_by_the_page_that_says_so()
+    {
+        Libraries alone(nullptr);
+        alone.create(u"un mot de passe"_s, u"ocre"_s);
+        QCOMPARE(alone.trouble(), Words::notSetUp(Words::Asking::State));
+        QVERIFY(!alone.busy());
+        QVERIFY(!alone.inPersonal());
+    }
+
+    /// What the server says of the libraries to any request, and not only to the ones asked here,
+    /// is said on the page: one that is being opened, one that was shut.
+    void what_the_server_announces_of_the_libraries_changes_what_the_page_says()
+    {
+        QCOMPARE(m_libraries->commonState(), u"open"_s);
+        emit m_server->commonShut();
+        QCOMPARE(m_libraries->commonState(), u"closed"_s);
+        answering([](const QByteArray &) { return reply(200, listed({common(u"opening"_s)})); });
+        emit m_server->commonOpening();
+        QCOMPARE(m_libraries->commonState(), u"opening"_s);
+
+        // Outside the personal library the server's word about it concerns nobody.
+        emit m_server->personalOpening();
+        emit m_server->personalShut();
+        QVERIFY(!m_libraries->inPersonal());
+
+        entered();
+        QSignalSpy shut(m_libraries, &Libraries::lockedByServer);
+        emit m_server->personalOpening();
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        emit m_server->personalOpening();
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        emit m_server->personalShut();
+        QVERIFY(!m_libraries->inPersonal());
+        QCOMPARE(shut.size(), 1);
+    }
+
+    /// A 204 on the unlock does not say which library it was, and there is one per profile: with
+    /// no list asked yet, the list is asked and the library entered when it has come.
+    void an_unlock_before_any_list_enters_when_the_list_has_come()
+    {
+        answering([](const QByteArray &request) {
+            if (request.startsWith("POST /libraries/personal/unlock "))
+                return reply(204, {});
+            return reply(200, listed({common(), personal(u"open"_s, u"ocre"_s)}));
+        });
+        m_libraries->enter(u"un mot de passe"_s);
+        settle([&] { return m_libraries->inPersonal(); });
+        QVERIFY(m_libraries->inPersonal());
+        QCOMPARE(m_libraries->accent(), u"ocre"_s);
+    }
+
+    /// A library that could not be made says why the server said it, and an answer without the
+    /// recovery key is refused by the field it lacks rather than shown with an empty key.
+    void a_library_that_could_not_be_made_says_why_and_shows_no_empty_key()
+    {
+        answering([](const QByteArray &) { return reply(500, error(u"disk full"_s)); });
+        m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
+        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY(!m_libraries->trouble().isEmpty());
+        QVERIFY(m_libraries->recoveryKey().isEmpty());
+
+        answering([](const QByteArray &) { return reply(201, QByteArray("{}")); });
+        m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
+        settle([&] { return m_libraries->trouble().contains(u"recoveryKey"_s); });
+        QVERIFY2(m_libraries->trouble().contains(u"recoveryKey"_s),
+                 qPrintable(m_libraries->trouble()));
+        QVERIFY(m_libraries->recoveryKey().isEmpty());
+    }
+
+    /// The same for a password recovered: an answer with no new key is not a success.
+    void a_recovery_answered_without_its_new_key_is_refused()
+    {
+        answering([](const QByteArray &) { return reply(200, QByteArray("{}")); });
+        m_libraries->recover(TheKey, u"un nouveau mot de passe"_s);
+        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY2(m_libraries->trouble().contains(u"recoveryKey"_s),
+                 qPrintable(m_libraries->trouble()));
+        QVERIFY(!m_libraries->inPersonal());
+    }
+
+    /// A colour or a deletion the server refused leaves things as they were and says why; a
+    /// password changed is told to the page, and a wrong one is the field's error.
+    void a_change_the_server_refuses_leaves_what_was_and_says_why()
+    {
+        entered();
+        answering([](const QByteArray &) { return reply(500, error(u"nope"_s)); });
+        m_libraries->chooseColor(u"lavande"_s);
+        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY(!m_libraries->trouble().isEmpty());
+        QCOMPARE(m_libraries->personalColor(), u"prune"_s);
+
+        m_libraries->remove(u"p1"_s);
+        settle([&] { return heard("DELETE /libraries/personal/p1 ") > 0; });
+        QVERIFY(m_libraries->inPersonal());
+
+        answering([](const QByteArray &) { return reply(204, {}); });
+        QSignalSpy changed(m_libraries, &Libraries::changed);
+        m_libraries->changePassword(u"un mot de passe"_s, u"un autre"_s);
+        settle([&] { return heard("PUT /libraries/personal/password ") > 0; });
+        QVERIFY(changed.size() > 0);
+
+        answering([](const QByteArray &) { return reply(401, error(u"wrong"_s)); });
+        m_libraries->changePassword(u"mauvais"_s, u"un autre"_s);
+        settle([&] { return m_libraries->refused(); });
+        QVERIFY(m_libraries->refused());
+        QCOMPARE(m_libraries->trouble(), Words::wrongPassword());
+        m_libraries->forgetRefusal();
+        QVERIFY(!m_libraries->refused());
+    }
 };
 
 } // namespace
