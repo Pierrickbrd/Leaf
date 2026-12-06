@@ -4,7 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.net.Uri
+import androidx.core.net.toUri
 import android.provider.Settings
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -13,7 +13,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.net.HttpURLConnection
-import java.net.URL
 import java.security.MessageDigest
 
 /**
@@ -26,8 +25,10 @@ import java.security.MessageDigest
  * beside it; a file that is not the one the release lists is never handed to the installer.
  */
 object Releases {
-    private const val LATEST = "https://github.com/Pierrickbrd/Leaf/releases/latest"
-    private const val TAGS = "https://github.com/Pierrickbrd/Leaf/releases/tag/"
+    /** Where the releases are asked for: GitHub's, and a server of the machine's own in a test. */
+    internal var origin = "https://github.com"
+    private val latestUrl get() = "$origin/Pierrickbrd/Leaf/releases/latest"
+    private val tags get() = "$origin/Pierrickbrd/Leaf/releases/tag/"
     /** More than this is not Leaf's APK: the download stops there rather than fill the phone. */
     private const val APK_LIMIT = 300L * 1024 * 1024
     private const val SUMS_LIMIT = 64 * 1024
@@ -49,6 +50,12 @@ object Releases {
     private var asked = false
     private var release: String? = null
     private var kept: android.content.SharedPreferences? = null
+
+    /** A run begun again, for a test: the singleton keeps nothing from the one before. */
+    internal fun reset() {
+        newer = null; busy = false; trouble = null; server = null; checking = true
+        asked = false; release = null; kept = null
+    }
 
     /** Reads the switch from the phone's own preferences; a test never calls it, so never reads a developer's choice. */
     fun keep(context: Context) {
@@ -79,14 +86,14 @@ object Releases {
     }
 
     private fun latest(): String? = try {
-        val c = URL(LATEST).openConnection() as HttpURLConnection
+        val c = Pinning.open(latestUrl)
         try {
             c.instanceFollowRedirects = false
             c.connectTimeout = 8_000
             c.readTimeout = 8_000
             c.setRequestProperty("User-Agent", "leaf-android/${BuildConfig.VERSION_NAME}")
             // Only a release of this project: the address is handed on to the downloader, which must never be led elsewhere.
-            if (c.responseCode in 300..399) c.getHeaderField("Location")?.let { URL(URL(LATEST), it).toString() }?.takeIf { it.startsWith(TAGS) } else null
+            if (c.responseCode in 300..399) c.getHeaderField("Location")?.let { java.net.URI(latestUrl).resolve(it).toString() }?.takeIf { it.startsWith(tags) } else null
         } finally { c.disconnect() }
     } catch (_: Exception) { null }
 
@@ -102,7 +109,7 @@ object Releases {
         if (!context.packageManager.canRequestPackageInstalls()) {
             trouble = Words.UPDATE_ALLOW
             context.startActivity(
-                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             return
         }
@@ -147,7 +154,7 @@ object Releases {
     }
 
     private fun open(url: String): java.io.InputStream {
-        val c = URL(url).openConnection() as HttpURLConnection
+        val c = Pinning.open(url)
         // GitHub hands a release's files out from another host: https to https is followed by the platform.
         c.connectTimeout = 15_000
         c.readTimeout = 30_000
@@ -185,7 +192,7 @@ class UpdateResult : android.content.BroadcastReceiver() {
                 ask?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)?.let { context.startActivity(it) }
             }
             // The application is replaced and restarted: there is nothing left to say.
-            PackageInstaller.STATUS_SUCCESS -> {}
+            PackageInstaller.STATUS_SUCCESS -> { /* nothing to say */ }
             else -> Releases.answered(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?")
         }
     }

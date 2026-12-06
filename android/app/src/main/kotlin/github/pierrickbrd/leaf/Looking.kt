@@ -3,7 +3,6 @@ package github.pierrickbrd.leaf
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import javax.net.ssl.SSLException
 
 /** What came of asking an address whether a Leaf library answers there. */
@@ -21,7 +20,7 @@ sealed interface Looked {
 object Looking {
     fun look(link: Link): Looked {
         val connection = try {
-            URL(link.address + "/health").openConnection() as HttpURLConnection
+            Pinning.open(link.address + "/health")
         } catch (_: IOException) {
             return Looked.NobodyAnswers
         }

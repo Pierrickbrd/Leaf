@@ -3,7 +3,6 @@ package github.pierrickbrd.leaf
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import javax.net.ssl.SSLException
 
 /** What the server said to one request, or why nothing was said. */
@@ -84,7 +83,7 @@ class Api(private val bond: Wire) {
         fun why(e: Exception) { lastFailure = Words.failureAfter(e.javaClass.simpleName, (System.nanoTime() - started) / 1_000_000_000) }
         val key = bond.key() ?: return failed(Reply.NobodyAnswers)
         val connection = try {
-            URL(address + path).openConnection() as HttpURLConnection
+            Pinning.open(address + path)
         } catch (_: IOException) {
             return failed(Reply.NobodyAnswers)
         }

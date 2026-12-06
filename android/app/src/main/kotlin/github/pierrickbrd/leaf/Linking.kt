@@ -3,7 +3,6 @@ package github.pierrickbrd.leaf
 import org.json.JSONObject
 import java.io.IOException
 import java.net.HttpURLConnection
-import java.net.URL
 import javax.net.ssl.SSLException
 
 /** What came of exchanging a code for a key. */
@@ -32,7 +31,7 @@ object Linking {
 
     fun request(link: Link, name: String): Linked {
         val connection = try {
-            URL(link.address + "/link").openConnection() as HttpURLConnection
+            Pinning.open(link.address + "/link")
         } catch (_: IOException) {
             return Linked.NobodyAnswers
         }

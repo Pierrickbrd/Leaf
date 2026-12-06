@@ -19,6 +19,19 @@ import javax.net.ssl.X509TrustManager
  * no fingerprint, the system judges, as for any public site.
  */
 object Pinning {
+    /**
+     * A connection to [url]. `URL(String)` is deprecated, and `URI(...).toURL()` refuses what it cannot parse with an
+     * exception that is not an I/O one: said here as one, so that every caller that already answers « nobody » for a
+     * failed connection answers it for an address that is no address.
+     */
+    fun open(url: String): HttpURLConnection = try {
+        java.net.URI(url).toURL().openConnection() as HttpURLConnection
+    } catch (e: java.net.URISyntaxException) {
+        throw java.io.IOException(e)
+    } catch (e: IllegalArgumentException) {
+        throw java.io.IOException(e)
+    }
+
     /** 64 lowercase hexadecimal characters: the SHA-256 of the DER form, the whole of it. */
     fun fingerprint(certificate: X509Certificate): String =
         MessageDigest.getInstance("SHA-256").digest(certificate.encoded)
