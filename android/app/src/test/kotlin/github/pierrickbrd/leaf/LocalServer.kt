@@ -45,10 +45,16 @@ class LocalServer : AutoCloseable {
     private val routes = HashMap<String, Pair<Int, String>>()
 
     /** Answers a path (whatever its query) with this status and body; any path it was not told about is a 404. */
-    fun on(path: String, status: Int, body: String = ""): LocalServer {
-        routes[path] = status to body
+    fun on(path: String, status: Int, body: String = ""): LocalServer = route(path, status, body)
+
+    /** The same, for one verb of the path: what a list asked with GET says is not what a creation made with POST says. */
+    fun on(method: String, path: String, status: Int, body: String = ""): LocalServer = route("$method $path", status, body)
+
+    private fun route(key: String, status: Int, body: String): LocalServer {
+        routes[key] = status to body
         answer = { exchange ->
-            val (code, text) = routes[exchange.requestURI.path] ?: (404 to "")
+            val path = exchange.requestURI.path
+            val (code, text) = routes["${exchange.requestMethod} $path"] ?: routes[path] ?: (404 to "")
             send(exchange, code, text)
         }
         return this
