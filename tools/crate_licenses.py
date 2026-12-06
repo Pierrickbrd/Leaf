@@ -46,7 +46,9 @@ def metadata():
     out = subprocess.run(
         ["cargo", "metadata", "--format-version", "1", "--locked",
          "--manifest-path", str(MANIFEST), "--filter-platform", target_triple()],
-        capture_output=True, text=True, check=True,
+        # UTF-8 said outright: on Windows `text=True` decodes with the console's code page, and a
+        # crate whose author is named with an accent made `cargo metadata` unreadable there.
+        capture_output=True, text=True, encoding="utf-8", check=True,
     ).stdout
     return json.loads(out)
 
