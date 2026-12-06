@@ -73,4 +73,10 @@ class LinkingNetworkTest {
         assertEquals(Looked.NobodyAnswers, Looking.answer("""{"status":"ok"}"""))
         assertEquals(Looked.NobodyAnswers, Looking.answer("nothing"))
     }
+
+    @Test fun an_address_that_is_no_address_is_nobody_for_both_calls() {
+        val broken = linkTo("http://127.0.0.1:1").copy(address = "http://bad host")
+        assertEquals(Linked.NobodyAnswers, Linking.request(broken, "x"))
+        assertEquals(Looked.NobodyAnswers, Looking.look(broken))
+    }
 }

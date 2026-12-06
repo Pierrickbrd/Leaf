@@ -76,4 +76,14 @@ class PinningTest {
     @Test fun the_system_judges_with_its_own_trust_manager() {
         assertTrue(Pinning.system().acceptedIssuers.isNotEmpty())
     }
+
+    @Test fun an_address_that_is_no_address_is_an_io_error_whatever_is_wrong_with_it() {
+        for (bad in listOf("http://bad host/", "not-absolute", "")) {
+            try {
+                Pinning.open(bad)
+                fail("opened $bad")
+            } catch (_: java.io.IOException) { /* said as an I/O error */ }
+        }
+        assertNotNull(Pinning.open("http://127.0.0.1:1/"))
+    }
 }
