@@ -14607,9 +14607,9 @@ private slots:
     }
 
     /// The foot of a webtoon's chapter offers the next one at the middle of the screen, its
-    /// first pages already asked for, and the offer goes by itself after six seconds; at the
+    /// first pages already asked for, and the offer goes by itself after fifteen seconds; at the
     /// foot, going on brings it back rather than the book's card, and its button opens it.
-    void the_foot_of_a_webtoon_chapter_offers_the_next_for_six_seconds()
+    void the_foot_of_a_webtoon_chapter_offers_the_next_for_fifteen_seconds()
     {
         Pretend pretend;
         QVERIFY(pretend.listen(QHostAddress::LocalHost));
@@ -14642,7 +14642,7 @@ private slots:
                  reader->next().value(u"number"_s).toString());
         QTRY_VERIFY(pretend.heard.contains("GET /entries/e13/pages/0 HTTP"));
         QVERIFY(!reader->atTheEnd());
-        QTRY_VERIFY_WITH_TIMEOUT(!offer->isVisible(), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(!offer->isVisible(), 17000);
 
         // Going on at the foot is the offer again, never the book's card.
         QTest::keyClick(window, Qt::Key_Space);
