@@ -3,6 +3,36 @@
 Every visible change to Leaf, by release. Leaf follows [Semantic Versioning](https://semver.org/):
 the server, the application and the API share one version.
 
+## 1.0.2 — 2026-12-06
+
+### Added
+
+- A phone can be linked as a device of its own kind: the server tells it from a computer, lets
+  it see the list of the devices and keeps it from changing that list, and refuses it what
+  writes the library.
+- A restricted profile is given a birth month instead of a fixed age, and stops being
+  restricted when it is old enough. The form asks for the month.
+- A webtoon's chapter offers the next one for fifteen seconds at its foot, instead of six.
+
+### Changed
+
+- A personal library opens faster, and so does a series seen before: the page is drawn at
+  once from what was seen, and its three lists are asked together.
+- The server's commands and messages are in English, and an import may be a hundred files.
+
+### Fixed
+
+- A personal library answers its own search, reports its own scan and keeps what the scan
+  finds, and what the archives of a personal library said is kept, sealed.
+- A scan can be asked in a personal library, and any reader may ask for it.
+- A webtoon is refused a reading direction by the server, which has none to give it.
+- A root that cannot be read is never pruned from the index, and a root is checked through
+  the same layer the scan reads it with.
+- Closing the window from a personal library locks it on the server.
+- The settings scroll to the control the keys reach.
+- The note under the birth month, and the way the client compares a refused key, say what
+  the server says.
+
 ## 1.0.1 — 2026-12-05
 
 ### Fixed
