@@ -627,6 +627,10 @@ pub(super) fn bring_up_behind(
             return Ok(());
         };
         let made = runtimes.open(&id, &key, &folder, anchor).map(|_| ());
+        // A session may have closed the library while it was opening, after the sweep above and
+        // before `open` inserted it: nothing would then let go of an index kept in the clear, since
+        // the idle watch sweeps only when a session of its own closes.
+        runtimes.keep_only_open(&vault);
         if let Err(error) = &made {
             tracing::warn!(library = %id, error = %format!("{error:#}"), "a personal library could not be opened: it is locked");
             vault.close_personal(&id, &device, &profile);
