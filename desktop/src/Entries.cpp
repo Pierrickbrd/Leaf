@@ -25,18 +25,18 @@ void addNamed(QVariantList &lines, const QString &name, const QString &value)
 QVariantList factLines(const Listing::Line &line, bool webtoon, bool started, bool finished)
 {
     using Words::FileFact;
-    using Words::ReaderFact;
+    using enum Words::ReaderFact;
     QVariantList lines;
     for (const Words::CreditLine &credit :
          Words::creditLines(line.file.credits.authors, line.file.credits.artists))
         addNamed(lines, credit.label, credit.names.join(u", "_s));
     const bool paged = !webtoon && line.file.pageCount > 0;
-    addNamed(lines, Words::readerFact(ReaderFact::Pages),
+    addNamed(lines, Words::readerFact(Pages),
              paged ? QString::number(line.file.pageCount) : QString());
-    addNamed(lines, Words::readerFact(ReaderFact::Published),
+    addNamed(lines, Words::readerFact(Published),
              line.file.publishedOn ? Words::readerPublished(*line.file.publishedOn) : QString());
-    addNamed(lines, Words::readerFact(ReaderFact::Isbn), line.file.isbn.value_or(QString()));
-    addNamed(lines, Words::readerFact(ReaderFact::Read),
+    addNamed(lines, Words::readerFact(Isbn), line.file.isbn.value_or(QString()));
+    addNamed(lines, Words::readerFact(Read),
              started ? Words::readerReadAt(line.read->page, line.file.pageCount, finished, webtoon)
                      : QString());
     addNamed(lines, Words::fileFact(FileFact::File), line.file.file);

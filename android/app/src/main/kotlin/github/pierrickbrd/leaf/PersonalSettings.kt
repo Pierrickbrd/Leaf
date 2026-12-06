@@ -168,7 +168,7 @@ internal fun BoxScope.PersonalSheets(api: Api, seating: Seating, control: Person
                     }
                 }
             }
-            Face.None -> {}
+            Face.None -> Unit
         }
     }
 }

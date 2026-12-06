@@ -433,7 +433,7 @@ object Words {
     fun devicesLinkLeft(seconds: Int) = Strings.fmt(R.string.devices_link_left, "${seconds / 60}:${"%02d".format(seconds % 60)}")
     fun devicesLinked(name: String?) =
         if (name.isNullOrBlank()) Strings.get(R.string.devices_linked_unnamed) else Strings.fmt(R.string.devices_linked_named, name)
-    fun devicesSeen(when_: String) = Strings.fmt(R.string.devices_seen, when_)
+    fun devicesSeen(moment: String) = Strings.fmt(R.string.devices_seen, moment)
     fun devicesNeverSeen() = Strings.get(R.string.devices_never_seen)
     fun devicesOpensOn(profile: String) = Strings.fmt(R.string.devices_opens_on, profile)
 

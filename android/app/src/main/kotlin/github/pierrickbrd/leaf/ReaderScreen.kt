@@ -705,7 +705,7 @@ private fun Strip(
                     onDoubleTap = { if (scale > 1.01f) { scale = 1f; shift = 0f } else scale = 2.5f },
                 )
             }
-            .androidx_nested(connection),
+            .nestedScrolling(connection),
     ) {
         LazyColumn(
             Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = shift },
@@ -734,7 +734,7 @@ private fun Strip(
     }
 }
 
-private fun Modifier.androidx_nested(c: androidx.compose.ui.input.nestedscroll.NestedScrollConnection) = this.nestedScroll(c)
+private fun Modifier.nestedScrolling(c: androidx.compose.ui.input.nestedscroll.NestedScrollConnection) = this.nestedScroll(c)
 
 /**
  * What is shown once the last page is passed, as the mockup's dialog: that the volume is done, the next one

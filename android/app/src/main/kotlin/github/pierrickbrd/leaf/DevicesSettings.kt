@@ -158,7 +158,7 @@ internal fun BoxScope.DevicesSheets(api: Api, bond: Bond, ui: DevicesUi) {
                             when (val followed = withContext(Dispatchers.IO) { Devices.follow(api, made.code.id) }) {
                                 is Followed.Served -> { ui.linkedName = followed.name; ui.served = true; id = null; break }
                                 Followed.Gone -> { ui.said = Words.DEVICES_LINK_EXPIRED; ui.issued = null; id = null; break }
-                                Followed.Waiting -> {}
+                                Followed.Waiting -> Unit
                             }
                         }
                         delay(1000)
@@ -224,7 +224,7 @@ internal fun BoxScope.DevicesSheets(api: Api, bond: Bond, ui: DevicesUi) {
                 }
                 LeafButton(Words.CLOSE, enabled = true, filled = false) { ui.close() }
             }
-            DevicesFace.None -> {}
+            DevicesFace.None -> Unit
         }
     }
 }

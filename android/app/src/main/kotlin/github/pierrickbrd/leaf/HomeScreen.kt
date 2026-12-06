@@ -248,15 +248,15 @@ private fun Resume(api: Api, offer: Offer, onRead: () -> Unit) {
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 // A volume nobody has opened has no page to name, and a webtoon is read without pages.
-                if (!offer.inProgress) {
-                    Text(Words.VOLUME_NOT_STARTED, style = Leaf.type.body12, color = Leaf.colors.inkSoft)
-                } else if (offer.webtoon) {
+                when {
+                    !offer.inProgress -> Text(Words.VOLUME_NOT_STARTED, style = Leaf.type.body12, color = Leaf.colors.inkSoft)
                     // Read without pages: how far through, in per cent, as the tiles say it.
-                    if (offer.pageCount > 0 && offer.page > 0)
+                    offer.webtoon -> if (offer.pageCount > 0 && offer.page > 0)
                         Text("${(offer.page * 100 / offer.pageCount).coerceIn(1, 99)}\u202F%", style = Leaf.type.body12, color = Leaf.colors.inkSoft)
-                } else if (offer.pageCount > 0) {
-                    Text(Words.pageOf(offer.page, offer.pageCount), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
-                    Bar(offer.fraction, Modifier.fillMaxWidth().height(4.dp))
+                    offer.pageCount > 0 -> {
+                        Text(Words.pageOf(offer.page, offer.pageCount), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
+                        Bar(offer.fraction, Modifier.fillMaxWidth().height(4.dp))
+                    }
                 }
                 LeafButton(Words.RESUME, enabled = true, icon = R.drawable.ic_play_arrow, onClick = onRead)
             }

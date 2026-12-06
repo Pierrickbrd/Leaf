@@ -294,7 +294,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.volumes(
                     Text(Words.stretchRange(g.arc.from, g.arc.to), style = Leaf.type.body12, color = Leaf.colors.inkFaint)
                 }
             }
-            is Line.Row -> item { Column { VolumeRow(api, g.volume, d.marks[g.volume.id], d.info.medium == "webtoon", onClick = { onRead(g.volume) }) { onMenu(g.volume) }; Rule(16.dp, 16.dp) } }
+            is Line.Row -> item { Column { VolumeRow(g.volume, d.marks[g.volume.id], d.info.medium == "webtoon", onClick = { onRead(g.volume) }) { onMenu(g.volume) }; Rule(16.dp, 16.dp) } }
             is List<*> -> g.chunked(3).forEach { row ->
                 item {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -316,7 +316,7 @@ private fun ModeButton(icon: Int, on: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun VolumeRow(api: Api, v: Volume, mark: Mark?, webtoon: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
+private fun VolumeRow(v: Volume, mark: Mark?, webtoon: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
     // No cover here: the grid is the way to look at them, and the list is the way to find one.
     Row(Modifier.fillMaxWidth().combinedClickable(onClick = onClick, onLongClick = onMenu).padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {

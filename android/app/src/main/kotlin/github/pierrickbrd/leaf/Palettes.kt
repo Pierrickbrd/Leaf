@@ -13,8 +13,9 @@ class PaletteTokens(
     val inkSoft: Color, val inkFaint: Color, val accent: Color, val wash: Color, val on: Color,
 )
 
-private fun Tokens(paper: Long, surface: Long, onPaper: Long, rule: Long, ink: Long, inkSoft: Long, inkFaint: Long, accent: Long, wash: Long, on: Long) =
-    PaletteTokens(Color(paper), Color(surface), Color(onPaper), Color(rule), Color(ink), Color(inkSoft), Color(inkFaint), Color(accent), Color(wash), Color(on))
+/** The ten colours of a palette, in the order [PaletteTokens] names them. */
+private fun Tokens(vararg c: Long) =
+    PaletteTokens(Color(c[0]), Color(c[1]), Color(c[2]), Color(c[3]), Color(c[4]), Color(c[5]), Color(c[6]), Color(c[7]), Color(c[8]), Color(c[9]))
 
 class Palette(val id: String, val name: String, val dark: PaletteTokens, val light: PaletteTokens)
 

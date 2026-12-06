@@ -325,7 +325,7 @@ private fun Home(bond: Bond, api: Api, seating: Seating, shell: Shell, theme: Th
                         Changes.profileMoved()
                         val (fresh, _) = withContext(Dispatchers.IO) { Profiles.list(api) }
                         when {
-                            fresh == null -> {}
+                            fresh == null -> Unit
                             fresh.choosing || fresh.held -> onWho()
                             fresh != seating -> onSeating(fresh)
                         }

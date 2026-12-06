@@ -51,7 +51,7 @@ class Api(private val bond: Wire) {
      * made in, which the screen may have left by the time it is sent.
      */
     fun call(method: String, path: String, json: JSONObject? = null, patience: Int? = null, library: String? = this.library): Reply =
-        exchange(method, path, "application/json", json, patience, library, failed = { it }) { connection, status ->
+        exchange(Asked(method, path, "application/json", json, patience, library), failed = { it }) { connection, status ->
             val stream = if (status in 200..399) connection.inputStream else connection.errorStream
             val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
             val theirs = connection.getHeaderField("Leaf-Api")?.trim()?.toIntOrNull()
@@ -69,15 +69,18 @@ class Api(private val bond: Wire) {
      * loader that only takes a URL would be refused. `null` for anything but an answer with a body.
      */
     fun image(path: String): ByteArray? =
-        exchange("GET", path, "image/*", null, null, library, failed = { null }) { connection, status ->
+        exchange(Asked("GET", path, "image/*", null, null, library), failed = { null }) { connection, status ->
             if (status == 200) connection.inputStream.use { it.readBytes() }
             else { connection.errorStream?.use { it.copyTo(java.io.OutputStream.nullOutputStream()) }; null }
         }
 
-    private fun <T> exchange(
-        method: String, path: String, accept: String, json: JSONObject?, patience: Int?, library: String?,
-        failed: (Reply) -> T, read: (HttpURLConnection, Int) -> T,
-    ): T {
+    /** What one request says, before it is sent: the same six things whatever is asked for. */
+    private data class Asked(
+        val method: String, val path: String, val accept: String, val json: JSONObject?, val patience: Int?, val library: String?,
+    )
+
+    private fun <T> exchange(asked: Asked, failed: (Reply) -> T, read: (HttpURLConnection, Int) -> T): T {
+        val (method, path, accept, json, patience, library) = asked
         val address = bond.address ?: return failed(Reply.NobodyAnswers)
         val started = System.nanoTime()
         fun why(e: Exception) { lastFailure = Words.failureAfter(e.javaClass.simpleName, (System.nanoTime() - started) / 1_000_000_000) }

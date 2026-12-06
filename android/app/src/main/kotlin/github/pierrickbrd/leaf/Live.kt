@@ -55,9 +55,9 @@ class Live(
         fun live(on: Boolean)
         fun moved(domains: Set<Domain>)
         /** The library asked about is shut (423): the server closed it, or it has not opened. */
-        fun shut() {}
+        fun shut() { /* Not every listener cares that a library was shut. */ }
         /** The server refuses to answer until a profile is chosen (409). */
-        fun mustChoose() {}
+        fun mustChoose() { /* Not every listener is asked to choose a profile. */ }
     }
 
     private var last: Standing? = null
