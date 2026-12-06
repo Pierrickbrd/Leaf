@@ -19507,6 +19507,18 @@ private slots:
             wheel(window, QPoint(window->width() / 2, window->height() / 2),
                               QPoint(0, -120));
         QTRY_VERIFY(!atTheBeginning());
+        // Until the wheel has finished: a notch is glided over 140 ms, and the twelve of them are
+        // sent at once, so the last glide is still carrying the shelf to its bottom when the
+        // test goes on. On a busy machine it was still going when the shelf was left and entered
+        // again, and drew the 1147 px it had been sent to — twenty-two runs of forty, alone,
+        // with sixteen busy loops beside it. Waited for where it ends, which is the bottom, and
+        // not for a time.
+        const auto atTheBottom = [&] {
+            return qAbs(grid->property("contentY").toReal()
+                        - (grid->property("originY").toReal() + grid->property("contentHeight").toReal()
+                           - grid->height())) < 1;
+        };
+        QTRY_VERIFY(atTheBottom());
         // The wheel is a hand on the shelf as much as a drag is: a refresh that changes the
         // height afterwards must not take the reader back up.
         QVERIFY(grid->property("followed").toBool());
