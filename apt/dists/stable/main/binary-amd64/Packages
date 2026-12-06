@@ -1,25 +1,5 @@
 Package: leaf-desktop
 Architecture: amd64
-Version: 1.0.0
-Priority: optional
-Section: misc
-Maintainer: Pierrick Breaud <149166886+Pierrickbrd@users.noreply.github.com>
-Installed-Size: 17932
-Depends: libc6 (>= 2.38), libgcc-s1 (>= 3.0), libqt6core6t64 (>= 6.4.0) | libqt6core6 (>= 6.4.0), libqt6dbus6t64 (>= 6.4.0) | libqt6dbus6 (>= 6.4.0), libqt6gui6t64 (>= 6.4.0) | libqt6gui6 (>= 6.4.0), libqt6keychain1 (>= 0.13.2), libqt6network6t64 (>= 6.1.2) | libqt6network6 (>= 6.1.2), libqt6qml6 (>= 6.4.0), libqt6quick6 (>= 6.2.0), libqt6quickcontrols2-6 (>= 6.2.0), libstdc++6 (>= 13.1), zlib1g (>= 1:1.1.4), libqt6svg6, qt6-svg-plugins | libqt6svg6 (<< 6.5), qt6-qpa-plugins, qt6-wayland, qt6-image-formats-plugins, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qt5compat-graphicaleffects
-Filename: pool/leaf-desktop_1.0.0_amd64.deb
-Size: 3872748
-MD5sum: 0c7eec3951bab0a269e4f4e7c051d2d1
-SHA1: 7309a3519fa1ca478312a0ccda5dffa30f394078
-SHA256: ef655fd79997d4f19c0a1de1a5f6a1a42737e8e023c9d8e90be4f0a3a9c6638e
-SHA512: a0b1007ab143dbe9cc942d8eab17b9c969e8ad0728d3412aae7b6060fb70e6f7a691fc5b92d5913ee9b2e74aa08b6c0b30f295fddae102257f8c586eb1aeb97b
-Homepage: https://github.com/Pierrickbrd/Leaf
-Description: comics reader for a Leaf library
- The Leaf application reads the comics of a Leaf server: the library by
- universe, work and edition, the reader, reading progress and downloads.
- It opens leaf:// links, which link it to a library.
-
-Package: leaf-desktop
-Architecture: amd64
 Version: 1.0.1
 Priority: optional
 Section: misc
@@ -58,25 +38,25 @@ Description: comics reader for a Leaf library
  universe, work and edition, the reader, reading progress and downloads.
  It opens leaf:// links, which link it to a library.
 
-Package: leaf-server
+Package: leaf-desktop
 Architecture: amd64
-Version: 1.0.0
+Version: 1.1.0
 Priority: optional
 Section: misc
 Maintainer: Pierrick Breaud <149166886+Pierrickbrd@users.noreply.github.com>
-Installed-Size: 24692
-Filename: pool/leaf-server_1.0.0_amd64.deb
-Size: 6015996
-MD5sum: c2f21cb739d97a9ef022126602a2920b
-SHA1: 58cc3caff3311aadbe0c767a3218d6b79aa97fdb
-SHA256: 097aa8b53529c605a4a552db74b4ec2d07716969d8d1d7d9232d23b62fb33066
-SHA512: 55f3cd1ee823d6650405b0537a7bbf6057b06253acd5e0ba31acd52e583aae541e9ecb952d9725e5cda6d46cc3d4c1a9872344d7d6f5ac0ca68d006943c820cb
+Installed-Size: 18132
+Depends: libc6 (>= 2.38), libgcc-s1 (>= 3.0), libqt6core6t64 (>= 6.4.0) | libqt6core6 (>= 6.4.0), libqt6dbus6t64 (>= 6.4.0) | libqt6dbus6 (>= 6.4.0), libqt6gui6t64 (>= 6.4.0) | libqt6gui6 (>= 6.4.0), libqt6keychain1 (>= 0.13.2), libqt6network6t64 (>= 6.1.2) | libqt6network6 (>= 6.1.2), libqt6qml6 (>= 6.4.0), libqt6quick6 (>= 6.2.0), libqt6quickcontrols2-6 (>= 6.2.0), libstdc++6 (>= 13.1), zlib1g (>= 1:1.1.4), libqt6svg6, qt6-svg-plugins | libqt6svg6 (<< 6.5), qt6-qpa-plugins, qt6-wayland, qt6-image-formats-plugins, qml6-module-qtquick, qml6-module-qtquick-controls, qml6-module-qtquick-dialogs, qml6-module-qtquick-layouts, qml6-module-qtquick-templates, qml6-module-qtqml, qml6-module-qtqml-models, qml6-module-qtqml-workerscript, qml6-module-qt5compat-graphicaleffects
+Filename: pool/leaf-desktop_1.1.0_amd64.deb
+Size: 3932540
+MD5sum: c5fcd1a2b813e8627cae674ad220edbb
+SHA1: fb9cd7d68e2aa6204f9a80e874ead32811a2a73f
+SHA256: b00f5f8bd0f1ff5b14eb1313abd066543752c5bacda62bbec3d8ec491d0186fe
+SHA512: 8925f9c643401ffaa2c995cbf7af2bfdb5f18a44bfe52cd2b6f2bbfeddde124bcd3107508dba472eaa0dbbac16ab18f7f4dbe8dcf07a783c4af54f28e5de2499
 Homepage: https://github.com/Pierrickbrd/Leaf
-Description: comics library server
- The Leaf server reads a library of comics archives (CBZ), indexes it,
- and serves it to the Leaf application: pages, reading progress,
- profiles and linked devices. Its library, account and service are set
- up by install.sh, the installer attached to each release.
+Description: comics reader for a Leaf library
+ The Leaf application reads the comics of a Leaf server: the library by
+ universe, work and edition, the reader, reading progress and downloads.
+ It opens leaf:// links, which link it to a library.
 
 Package: leaf-server
 Architecture: amd64
@@ -111,6 +91,26 @@ MD5sum: e9876bce9079959d6e986ee7a1571ca9
 SHA1: a2ec68a9b0d162b2258b9b494ff3768bfd313a3c
 SHA256: 72fac862f5da50b4c9f9b0ab5d27f0662692286e9e9d963f7867284d74fb5861
 SHA512: 4db4d7e69176adf955408d8e2af4cb2ac6463bc0843395df75d243bc2f60e15d0b81adf452a8c9d2de5c62dd2490a9146742d13d3867ab5fe34ba8647c02f79d
+Homepage: https://github.com/Pierrickbrd/Leaf
+Description: comics library server
+ The Leaf server reads a library of comics archives (CBZ), indexes it,
+ and serves it to the Leaf application: pages, reading progress,
+ profiles and linked devices. Its library, account and service are set
+ up by install.sh, the installer attached to each release.
+
+Package: leaf-server
+Architecture: amd64
+Version: 1.1.0
+Priority: optional
+Section: misc
+Maintainer: Pierrick Breaud <149166886+Pierrickbrd@users.noreply.github.com>
+Installed-Size: 28416
+Filename: pool/leaf-server_1.1.0_amd64.deb
+Size: 6982280
+MD5sum: 336c95dbf58d19fe1e18aabd100b69bc
+SHA1: 91662b2f32af10bc15a6f26f1fc31c28fc0ddaed
+SHA256: 1f2154d7f2085138ec22f9d0a01648ffc9945092fa88b20488ba4bacd6f92dc8
+SHA512: f9b326302bd7b0952ee87df7717fe72e8fd1b41c3da6ed1443c8a082b53b8ee60ddc3a5f973c2f0d3308b5c7bb3aa69accbc801a62436b104daad9c05e90e896
 Homepage: https://github.com/Pierrickbrd/Leaf
 Description: comics library server
  The Leaf server reads a library of comics archives (CBZ), indexes it,

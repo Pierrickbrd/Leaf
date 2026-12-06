@@ -1,25 +1,5 @@
 Package: leaf-server
 Architecture: arm64
-Version: 1.0.0
-Priority: optional
-Section: misc
-Maintainer: Pierrick Breaud <149166886+Pierrickbrd@users.noreply.github.com>
-Installed-Size: 20940
-Filename: pool/leaf-server_1.0.0_arm64.deb
-Size: 5078568
-MD5sum: 3ae020aef9b42120a5427aafb36eca27
-SHA1: dda08fc3400d947bc480e14d065164b5c73d8165
-SHA256: a5c7f2391976260b63474b344a328a86061edb5f3aa27bae5004a05c87e5e8a6
-SHA512: b0e4b32d272706656df6ea97b0330ddfa9b0f5165ee5ebbc7353aae76a9d05f65a5f8cc6ddbabc1706f2f16b8d0f21763b4375295f215486f2da3988fed6158d
-Homepage: https://github.com/Pierrickbrd/Leaf
-Description: comics library server
- The Leaf server reads a library of comics archives (CBZ), indexes it,
- and serves it to the Leaf application: pages, reading progress,
- profiles and linked devices. Its library, account and service are set
- up by install.sh, the installer attached to each release.
-
-Package: leaf-server
-Architecture: arm64
 Version: 1.0.1
 Priority: optional
 Section: misc
@@ -51,6 +31,26 @@ MD5sum: e5a9f402e3b9f190c2af438eb72df0ba
 SHA1: 25b75a516e550e7644df85a81fcf3ef29628fb8d
 SHA256: c46076016e9443ec76a9a7025e68aa59b151c5f2ee5a5c4a4a2a1de79e9277b5
 SHA512: 27218eb5938cae42cf2d239b12ca43932ce1e1f5ab37eddddc1c4b636266de24f8dc688d737f4529afedac704d52d88e37a5489b7f39f3045fcaf6fccf8e304e
+Homepage: https://github.com/Pierrickbrd/Leaf
+Description: comics library server
+ The Leaf server reads a library of comics archives (CBZ), indexes it,
+ and serves it to the Leaf application: pages, reading progress,
+ profiles and linked devices. Its library, account and service are set
+ up by install.sh, the installer attached to each release.
+
+Package: leaf-server
+Architecture: arm64
+Version: 1.1.0
+Priority: optional
+Section: misc
+Maintainer: Pierrick Breaud <149166886+Pierrickbrd@users.noreply.github.com>
+Installed-Size: 23128
+Filename: pool/leaf-server_1.1.0_arm64.deb
+Size: 5631900
+MD5sum: 53f91efb6c666f88d63e968c4245e8c0
+SHA1: 8e69541be3205535ac9ff37680875f7f99e31192
+SHA256: 96386540ede6c2af2b9d3177674327adf578edef32be398cdb6eb01b95c49c9b
+SHA512: b134a12e14805df1816c6944345215eb08a142bd48581753212e2b62d2d43a92b821a7cbeea26f63c6b3deb06156b6e48681355efce6d57def51227d3d3f0ddf
 Homepage: https://github.com/Pierrickbrd/Leaf
 Description: comics library server
  The Leaf server reads a library of comics archives (CBZ), indexes it,
