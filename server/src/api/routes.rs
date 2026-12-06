@@ -128,6 +128,12 @@ pub struct AppState {
     /// A newer release, once the daily check has heard of one (`net::updates`): said to the
     /// principal profile in `/health`, to nobody else.
     pub updates: crate::net::updates::Updates,
+    /// What changes in the household's own tables — profiles, devices, libraries — whichever
+    /// library a request is scoped to: those tables are the common index's, and a personal
+    /// library's state clones this and keeps it (`api::changes`).
+    pub household: Arc<crate::store::ticks::Ticks>,
+    /// The requests waiting on `/changes`, one per device and library.
+    pub waiting: Arc<super::changes::Waiting>,
 }
 
 impl AppState {
@@ -159,7 +165,7 @@ impl AppState {
         let intake = Arc::new(Intake::new(&inbox, Arc::clone(&db)));
         AppState {
             scanner: Arc::new(Scanner::new(Arc::clone(&db), true)),
-            runner: Arc::new(ScanRunner::default()),
+            runner: Arc::new(ScanRunner::watching(Arc::clone(db.ticks()))),
             roots: Arc::new(Vec::new()),
             bulk: Arc::new(BulkImport::new(
                 &inbox,
@@ -173,8 +179,8 @@ impl AppState {
             devices: Arc::new(Devices::new(Arc::clone(&db))),
             profiles: Arc::new(Profiles::new(Arc::clone(&db))),
             libraries: Arc::new(Libraries::new(Arc::clone(&db))),
-            vault: Arc::new(Vault::new()),
-            runtimes: Arc::new(super::scope::Runtimes::new()),
+            vault: Arc::new(Vault::telling(Arc::clone(db.ticks()))),
+            runtimes: Arc::new(super::scope::Runtimes::new().telling(Arc::clone(db.ticks()))),
             sealing: Arc::new(tokio::sync::Semaphore::new(super::libraries::SEALS_AT_ONCE)),
             personal_root: None,
             personal: None,
@@ -186,6 +192,8 @@ impl AppState {
             // it is reached (`reached_at`), and a test that relays says so too.
             relay: Arc::new(Relay::Nowhere),
             updates: Default::default(),
+            household: Arc::clone(db.ticks()),
+            waiting: Arc::default(),
             db,
             keys: Arc::new(keys),
             throttle: Arc::new(Throttle::default()),
@@ -261,9 +269,10 @@ impl AppState {
 
     /// Whether a sealed library's rendered pages may go to the disk where there is no memory.
     pub fn with_cache_on_disk(mut self, on_disk: bool) -> Self {
-        self.runtimes = Arc::new(super::scope::Runtimes::with_cache(
-            super::scope::CacheParent::new(on_disk),
-        ));
+        self.runtimes = Arc::new(
+            super::scope::Runtimes::with_cache(super::scope::CacheParent::new(on_disk))
+                .telling(Arc::clone(&self.household)),
+        );
         self
     }
 
@@ -399,6 +408,7 @@ pub fn router(state: AppState) -> Router {
         .route("/works/{id}/move", post(move_work))
         .route("/search", get(search))
         .route("/next", get(up_next))
+        .route("/changes", get(super::changes::changes))
         .route(
             "/series/{id}/progress",
             get(series_progress)

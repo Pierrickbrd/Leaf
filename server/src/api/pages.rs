@@ -18,7 +18,6 @@
 //!    than the source is remembered as such, rather than decoded again on every request.
 
 use std::collections::HashSet;
-use std::io::Cursor;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
@@ -1379,9 +1378,7 @@ fn resize(
     quality: u8,
     at_own_width: bool,
 ) -> Result<Vec<u8>> {
-    let decoded = image::ImageReader::new(Cursor::new(source))
-        .with_guessed_format()?
-        .decode()?;
+    let decoded = crate::archive::images::decode(source)?;
     let (w0, h0) = (decoded.width(), decoded.height());
     // A lossless source is encoded at its own width rather than refused — see `plan`.
     let width = if at_own_width { width.min(w0) } else { width };

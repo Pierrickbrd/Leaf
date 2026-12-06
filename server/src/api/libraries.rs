@@ -126,7 +126,12 @@ pub async fn list_libraries(
                     .vault
                     .key_for(&id, &device.id, &profile.id, now_in_millis())
                     .is_some();
-                (Some(if opened { "open" } else { "locked" }), true)
+                let name = match opened {
+                    false => "locked",
+                    true if state.runtimes.is_building(&id) => "opening",
+                    true => "open",
+                };
+                (Some(name), true)
             }
         };
         if let (true, Some(state_name)) = (shown, open) {
@@ -361,8 +366,28 @@ pub async fn unlock(
                 state.vault.close_personal(&id, &device.id, &profile.id);
                 return Err(gone);
             }
-            bring_up_or_close(&state, &id, &device.id, &profile.id).await?;
-            Ok(StatusCode::NO_CONTENT)
+            let Some(root) = state.personal_root.as_ref() else {
+                state.vault.close_personal(&id, &device.id, &profile.id);
+                return Err(not_set_up());
+            };
+            // Asked for now and waited for a moment: a library that is up by then is answered as it
+            // always was, a big one is answered 202 and goes on opening, and the client asks the list
+            // until it says `open`.
+            let building = super::scope::bring_up_behind(
+                &state,
+                &id,
+                root.join(&profile.id),
+                &device.id,
+                &profile.id,
+            );
+            match tokio::time::timeout(state.runtimes.unlock_wait(), building).await {
+                Ok(done) => {
+                    done.map_err(|e| unavailable(Failure::Unhandled(e.into())))?
+                        .map_err(|e| unavailable(Failure::Unhandled(e)))?;
+                    Ok(StatusCode::NO_CONTENT)
+                }
+                Err(_) => Ok(StatusCode::ACCEPTED),
+            }
         }
         None => {
             attempt.failed();

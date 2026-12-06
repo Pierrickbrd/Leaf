@@ -68,6 +68,10 @@ pub struct SeriesProgressPatch {
 pub struct UpNextDto {
     pub series_id: String,
     pub series_name: String,
+    /// What the series is (`webtoon`, `manga`…): a client draws a webtoon without pages, and the band has
+    /// no other way to know it than to ask the series once more for every line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub series_medium: Option<String>,
     pub entry: EntryDto,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub progress: Option<ProgressDto>,
@@ -84,6 +88,9 @@ struct Next {
     edition_id: String,
     entry_id: String,
     reason: &'static str,
+    /// When this profile last touched the series (`progress.updated_at`): what decides which one the
+    /// band offers first.
+    last: i64,
 }
 
 impl<'a> Progress<'a> {
@@ -260,6 +267,7 @@ impl<'a> Progress<'a> {
             ceiling.and_edition("x.edition_id")
         );
         let written = self.db.write(|cx| {
+            cx.wrote_reading_of(profile_id);
             let entry = cx.query_one(&sql, [entry_id], |r| {
                 Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
             })?;
@@ -337,6 +345,7 @@ impl<'a> Progress<'a> {
             ceiling.and_edition("ed.id")
         );
         let known = self.db.write(|cx| {
+            cx.wrote_reading_of(profile_id);
             let found = cx.query_one(&sql, [edition_id], |_| Ok(()))?;
             if found.is_none() {
                 return Ok(false);
@@ -377,6 +386,7 @@ impl<'a> Progress<'a> {
     /// position in the same volume is theirs to forget.
     pub fn forget(&self, profile_id: &str, entry_id: &str) -> Result<()> {
         self.db.write(|cx| {
+            cx.wrote_reading_of(profile_id);
             cx.execute(
                 "DELETE FROM progress WHERE entry_id = ?1 AND profile_id = ?2",
                 [entry_id, profile_id],
@@ -389,6 +399,7 @@ impl<'a> Progress<'a> {
     /// whether there was anything to forget — the same contract as forgetting one.
     pub fn forget_series(&self, profile_id: &str, edition_id: &str) -> Result<()> {
         self.db.write(|cx| {
+            cx.wrote_reading_of(profile_id);
             cx.execute(
                 "DELETE FROM progress WHERE edition_id = ?1 AND profile_id = ?2",
                 [edition_id, profile_id],
@@ -403,6 +414,11 @@ impl<'a> Progress<'a> {
     ///  - the entry that follows the furthest one you finished, in each series — nothing
     ///    when that was the last.
     ///
+    /// The first line is the exception: it is the series read most recently, whichever of the two it
+    /// is. The band asks for that line alone, and a volume just finished in one series is what the
+    /// reader last did — offering another series' half-read volume instead sent them back to
+    /// something they had put down a day before.
+    ///
     /// A series you have never opened appears in neither: "next" means next for you, not a
     /// catalogue.
     ///
@@ -415,7 +431,7 @@ impl<'a> Progress<'a> {
     /// volume to the other, who had never opened it.
     pub fn up_next(&self, limit: i64, profile: &str, ceiling: &Ceiling) -> Result<Vec<UpNextDto>> {
         let sql = format!(
-            "SELECT p.entry_id, p.edition_id FROM progress p
+            "SELECT p.entry_id, p.edition_id, p.updated_at FROM progress p
              WHERE p.profile_id = ?2 AND p.finished = 0 AND p.page > 0{}
              ORDER BY p.updated_at DESC LIMIT ?1",
             ceiling.and_edition("p.edition_id")
@@ -426,6 +442,7 @@ impl<'a> Progress<'a> {
                     edition_id: r.get(1)?,
                     entry_id: r.get(0)?,
                     reason: "IN_PROGRESS",
+                    last: r.get(2)?,
                 })
             })
         })?;
@@ -453,9 +470,14 @@ impl<'a> Progress<'a> {
              furthest AS (
                SELECT edition_id, MAX(rank) AS rank FROM ranked
                WHERE finished = 1 GROUP BY edition_id
+             ),
+             touched AS (
+               SELECT edition_id, MAX(updated_at) AS last FROM progress
+               WHERE profile_id = ?1 GROUP BY edition_id
              )
-             SELECT r.edition_id, r.id FROM ranked r
-             JOIN furthest f ON f.edition_id = r.edition_id AND r.rank = f.rank + 1",
+             SELECT r.edition_id, r.id, t.last FROM ranked r
+             JOIN furthest f ON f.edition_id = r.edition_id AND r.rank = f.rank + 1
+             JOIN touched t ON t.edition_id = r.edition_id",
             ceiling.and_edition("e.edition_id")
         );
         let next_up = self.db.read(|cx| {
@@ -464,19 +486,30 @@ impl<'a> Progress<'a> {
                     edition_id: r.get(0)?,
                     entry_id: r.get(1)?,
                     reason: "NEXT_UP",
+                    last: r.get(2)?,
                 })
             })
         })?;
 
-        let picked: Vec<Next> = in_progress
+        let mut next_up: Vec<Next> = next_up
             .into_iter()
-            .chain(
-                next_up
-                    .into_iter()
-                    .filter(|n| !busy.contains(&n.edition_id)),
-            )
-            .take(limit.max(0) as usize)
+            .filter(|n| !busy.contains(&n.edition_id))
             .collect();
+        let mut picked: Vec<Next> = in_progress;
+        // What was done last comes first: a series whose volume was just finished is ahead of a half-read
+        // one touched earlier. Only the first line moves — the groups after it keep their order. A tie
+        // keeps the volume in the middle, which is what the order was before.
+        let newest = next_up
+            .iter()
+            .enumerate()
+            .max_by_key(|(_, n)| n.last)
+            .filter(|(_, n)| picked.first().is_none_or(|first| n.last > first.last))
+            .map(|(at, _)| at);
+        if let Some(at) = newest {
+            picked.insert(0, next_up.remove(at));
+        }
+        picked.extend(next_up);
+        picked.truncate(limit.max(0) as usize);
         self.rows(&picked, profile, ceiling)
     }
 
@@ -495,7 +528,7 @@ impl<'a> Progress<'a> {
         let mut edition_ids: Vec<String> = picked.iter().map(|n| n.edition_id.clone()).collect();
         edition_ids.sort();
         edition_ids.dedup();
-        let names: std::collections::HashMap<String, String> = repository
+        let names: std::collections::HashMap<String, (String, Option<String>)> = repository
             .series(
                 &crate::api::dto::SeriesFilter {
                     ids: edition_ids,
@@ -508,7 +541,7 @@ impl<'a> Progress<'a> {
                 ceiling,
             )?
             .into_iter()
-            .map(|s| (s.id, s.name))
+            .map(|s| (s.id, (s.name, s.medium)))
             .collect();
 
         let entry_ids: Vec<String> = picked.iter().map(|n| n.entry_id.clone()).collect();
@@ -518,9 +551,11 @@ impl<'a> Progress<'a> {
         Ok(picked
             .iter()
             .filter_map(|next| {
+                let (name, medium) = names.get(&next.edition_id)?.clone();
                 Some(UpNextDto {
                     series_id: next.edition_id.clone(),
-                    series_name: names.get(&next.edition_id)?.clone(),
+                    series_name: name,
+                    series_medium: medium,
                     entry: entries.get(&next.entry_id)?.clone(),
                     progress: progress.get(&next.entry_id).cloned(),
                     reason: next.reason.to_string(),

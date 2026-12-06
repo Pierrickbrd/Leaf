@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use serde::Serialize;
 
 use crate::scan::report::ScanReport;
+use crate::store::ticks::{Domain, Ticks};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -51,6 +52,9 @@ pub struct ScanRunner {
     /// The one scan asked for while another ran. Also the lock that running is released
     /// under, so a request cannot slip in between the last look and the release.
     again: Mutex<Option<Job>>,
+    /// Where a change of status is said, for the screens that show a scan in progress. Nowhere
+    /// for a runner nobody waits on (a test's).
+    ticks: Option<Arc<Ticks>>,
 }
 
 type Job = (
@@ -59,6 +63,16 @@ type Job = (
 );
 
 impl ScanRunner {
+    /// A runner that says to `ticks` whenever its status changes: the beginning of a scan, its
+    /// end, and what it found. A screen that shows « analyse en cours » is told, by the library
+    /// whose scan it is, without asking again and again whether it has finished.
+    pub fn watching(ticks: Arc<Ticks>) -> Self {
+        ScanRunner {
+            ticks: Some(ticks),
+            ..Default::default()
+        }
+    }
+
     pub fn status(&self) -> ScanStatus {
         self.status
             .lock()
@@ -225,6 +239,9 @@ impl ScanRunner {
     fn set(&self, status: ScanStatus) {
         if let Ok(mut held) = self.status.lock() {
             *held = status;
+        }
+        if let Some(ticks) = &self.ticks {
+            ticks.moved(Domain::Scan);
         }
     }
 }

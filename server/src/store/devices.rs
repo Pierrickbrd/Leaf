@@ -397,6 +397,8 @@ impl Devices {
             return Ok(Some((device, profile)));
         }
         let still_there = self.db.write(|cx| {
+            // Every device's every minute would otherwise wake every other device that waits.
+            cx.not_a_change();
             cx.execute(
                 "UPDATE device SET seen_at = ?1 WHERE id = ?2",
                 params![now, device.id],

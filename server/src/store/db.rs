@@ -23,7 +23,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use anyhow::{bail, Context, Result};
 use rusqlite::{Connection, OpenFlags, Params, Row, Transaction};
@@ -33,6 +33,7 @@ use super::schema::{
     LEAF_APPLICATION_ID, MIGRATIONS, SCHEMA, SEARCH_SCHEMA,
 };
 use super::text::search_key;
+use super::ticks::Ticks;
 use crate::metadata::age::age_of;
 
 /// How many reader connections are kept alive between calls. Opening one is not free, and
@@ -49,6 +50,8 @@ const READERS: usize = 8;
 pub struct Cx<'a> {
     conn: &'a Connection,
     counter: &'a AtomicU64,
+    /// Where a write says whose reading it was; nothing for a read, and for a migration.
+    ticks: Option<&'a Ticks>,
 }
 
 impl<'a> Cx<'a> {
@@ -97,6 +100,22 @@ impl<'a> Cx<'a> {
             .with_context(|| format!("running: {}", first_line(sql)))
     }
 
+    /// This transaction wrote the reading of `profile`, and of nobody else: only that profile's
+    /// screens are told. A write that does not say is taken for everybody's.
+    pub fn wrote_reading_of(&self, profile: &str) {
+        if let Some(ticks) = self.ticks {
+            ticks.named(profile);
+        }
+    }
+
+    /// What this transaction writes is nothing a screen shows, so nobody is told of it: the
+    /// minute a device was last seen. For a transaction that writes that and only that.
+    pub fn not_a_change(&self) {
+        if let Some(ticks) = self.ticks {
+            ticks.quiet();
+        }
+    }
+
     /// The underlying connection, for the rare thing [`Cx`] does not wrap. It is not
     /// counted, which is the reason to keep reaching for it rare.
     pub fn raw(&self) -> &Connection {
@@ -119,6 +138,8 @@ pub struct Db {
     writer: Mutex<Connection>,
     readers: Mutex<Vec<Connection>>,
     statements: AtomicU64,
+    /// What has changed in this index, for whoever waits to be told (`store::ticks`).
+    ticks: Arc<Ticks>,
     /// Where the journals go when they must be somewhere safe *now* (`store::journal`): set once,
     /// by a sealed library that has opened. Nothing for any other index.
     journal_sink: OnceLock<JournalSink>,
@@ -148,6 +169,19 @@ fn name_order(one: &str, other: &str) -> std::cmp::Ordering {
         .then_with(|| one.cmp(other))
 }
 
+/// Makes the writer say which tables a transaction touched, to the counters of the index
+/// (`store::ticks`). Only noted here: the counters move when the transaction commits.
+fn listening(writer: &Connection) -> Arc<Ticks> {
+    let ticks = Arc::new(Ticks::default());
+    let heard = Arc::clone(&ticks);
+    writer.update_hook(Some(
+        move |_: rusqlite::hooks::Action, _: &str, table: &str, _: i64| {
+            heard.touched(table);
+        },
+    ));
+    ticks
+}
+
 fn with_collation(conn: Connection) -> Result<Connection> {
     conn.create_collation("LEAF", name_order)
         .context("registering the LEAF collation")?;
@@ -175,16 +209,23 @@ impl Db {
              PRAGMA busy_timeout = 5000;",
         )?;
 
+        let ticks = listening(&writer);
         let db = Db {
             path: path.to_path_buf(),
             in_memory: false,
             writer: Mutex::new(writer),
             readers: Mutex::new(Vec::new()),
             statements: AtomicU64::new(0),
+            ticks,
             journal_sink: OnceLock::new(),
         };
         db.prepare()?;
         Ok(db)
+    }
+
+    /// What has changed in this index, and the way to be told when it does.
+    pub fn ticks(&self) -> &Arc<Ticks> {
+        &self.ticks
     }
 
     /// Says where the journals are kept when they cannot wait for the next tick. Once: a second
@@ -209,12 +250,14 @@ impl Db {
         // A sort or a temporary table too large for the page cache would otherwise spill into a
         // file in the temporary folder, and what a personal library sorts is its titles.
         writer.execute_batch("PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;")?;
+        let ticks = listening(&writer);
         let db = Db {
             path: PathBuf::from(":memory:"),
             in_memory: true,
             writer: Mutex::new(writer),
             readers: Mutex::new(Vec::new()),
             statements: AtomicU64::new(0),
+            ticks,
             journal_sink: OnceLock::new(),
         };
         db.prepare()?;
@@ -258,12 +301,14 @@ impl Db {
         for statement in SEARCH_SCHEMA {
             writer.execute_batch(statement)?;
         }
+        let ticks = listening(&writer);
         Ok(Db {
             path: PathBuf::from(":memory:"),
             in_memory: true,
             writer: Mutex::new(writer),
             readers: Mutex::new(Vec::new()),
             statements: AtomicU64::new(0),
+            ticks,
             journal_sink: OnceLock::new(),
         })
     }
@@ -410,12 +455,14 @@ impl Db {
             return f(&Cx {
                 conn: &guard,
                 counter: &self.statements,
+                ticks: None,
             });
         }
         let conn = self.checkout()?;
         let result = f(&Cx {
             conn: &conn,
             counter: &self.statements,
+            ticks: None,
         });
         self.give_back(conn);
         result
@@ -439,17 +486,26 @@ impl Db {
             .writer
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // What a transaction that panicked, or a migration, left noted is not this one's.
+        self.ticks.discard();
         let tx: Transaction<'_> = guard.transaction()?;
         let result = f(&Cx {
             conn: &tx,
             counter: &self.statements,
+            ticks: Some(&self.ticks),
         });
         match result {
             Ok(value) => {
-                tx.commit()?;
+                if let Err(e) = tx.commit() {
+                    self.ticks.discard();
+                    return Err(e.into());
+                }
+                // After the commit, so that whoever wakes reads what has landed.
+                self.ticks.settle();
                 Ok(value)
             }
             Err(e) => {
+                self.ticks.discard();
                 // Explicit, though the drop would roll back anyway: a rollback that happens
                 // by accident of scope is a rollback nobody reads.
                 tx.rollback()?;
@@ -590,6 +646,7 @@ pub fn apply_migration(conn: &Connection, number: i32) -> Result<()> {
         &Cx {
             conn: &tx,
             counter: &counter,
+            ticks: None,
         },
         number,
     )?;

@@ -3,6 +3,7 @@
 pub mod bulk_import;
 pub mod cache_budget;
 pub mod canonical;
+pub mod changes;
 pub mod commune;
 pub mod cover_choice;
 pub mod dto;

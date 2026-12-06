@@ -2,7 +2,7 @@
 name = "leaf-server"
 version = "1.0.2"
 edition = "2021"
-rust-version = "1.90"
+rust-version = "1.98"
 description = "A reading server for a comics library."
 
 [dependencies]
@@ -22,15 +22,21 @@ tokio-util = { version = "0.7", features = ["io"] }
 # SQLite, compiled in: no system library, so there is nothing to install beside the binary.
 # `collation` registers the ORDER BY a French library needs: SQLite's own are ASCII, so
 # « Élève » sorted after « Zorro ». Pure Rust, no extra C, and nothing stored depends on it.
-rusqlite = { version = "0.37", features = ["bundled", "collation"] }
+rusqlite = { version = "0.37", features = ["bundled", "collation", "hooks"] }
 
 # A CBZ is a renamed zip. Entries are read by name over Read + Seek, which is the ZipFile
 # model rather than the sequential one.
 zip = { version = "6", default-features = false, features = ["deflate"] }
-# Decode JPEG, PNG, GIF, BMP, WebP; dimensions without decoding. AVIF and HEIC are not
-# supported: reading them would mean a C dependency, and the point of this list is that
-# there is none.
+# Decode JPEG, PNG, GIF, BMP, WebP; dimensions without decoding. AVIF is not in this list, its
+# decoder here is C (dav1d); it is read by `avif-decode` below, which is Rust all the way down
+# (rav1d), so the server stays one static file. HEIC is not supported.
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "webp"] }
+# AVIF, which most of a library converted from a web source can be: the container and the AV1 picture,
+# decoded to pixels that `image` then takes as any other page. `default-features = false` leaves out
+# the PNG writer of its command line. Without the `asm` of rav1d it is slower than dav1d, which is
+# what `archive::images` measures and `docs/behaviour.md` says.
+avif-decode = { version = "3", default-features = false }
+imgref = "1"
 # SIMD resize. Measured on a real page: 1.9 ms against 31 ms for the scalar one in
 # `image` — sixteen times, on the one step of the path that was never the bottleneck.
 fast_image_resize = { version = "5", features = ["image"] }
