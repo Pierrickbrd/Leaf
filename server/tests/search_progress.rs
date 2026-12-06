@@ -554,6 +554,99 @@ fn what_to_open_next_is_next_for_you_and_not_a_catalogue() {
     );
 }
 
+/// The test of 06/12/2026: volume one of a series read to its end, a volume of another left half-read a
+/// moment before — and the band offered the half-read one of the other series. The band is the series read
+/// last: the volume after the one just finished, and the half-read volume of the other series right after it.
+#[test]
+fn the_series_read_last_is_offered_first_whether_a_volume_is_open_in_it_or_not() {
+    let f = Fixture::new();
+    let progress = Progress::new(&f.db);
+    let touch = |entry: &str, patch: ProgressPatch, at: i64| {
+        progress
+            .record("default", entry, &patch, at, &Ceiling::NONE)
+            .expect("recording")
+            .expect("the entry");
+    };
+    touch(
+        "x1",
+        ProgressPatch {
+            page: Some(3),
+            ..Default::default()
+        },
+        1,
+    );
+    touch(
+        "v1",
+        ProgressPatch {
+            finished: Some(true),
+            ..Default::default()
+        },
+        5,
+    );
+
+    let offered = progress
+        .up_next(20, "default", &Ceiling::NONE)
+        .expect("up next");
+    let lines: Vec<(&str, &str)> = offered
+        .iter()
+        .map(|n| (n.entry.id.as_str(), n.reason.as_str()))
+        .collect();
+    assert_eq!(vec![("v2", "NEXT_UP"), ("x1", "IN_PROGRESS")], lines);
+
+    // Asked for one line, which is what the band does, it is the volume after the one just finished.
+    let band = progress
+        .up_next(1, "default", &Ceiling::NONE)
+        .expect("up next");
+    assert_eq!("v2", band[0].entry.id);
+
+    // The half-read volume read again afterwards is the last thing done: it leads, as it always did.
+    touch(
+        "x1",
+        ProgressPatch {
+            page: Some(4),
+            ..Default::default()
+        },
+        9,
+    );
+    let again = progress
+        .up_next(20, "default", &Ceiling::NONE)
+        .expect("up next");
+    let lines: Vec<(&str, &str)> = again
+        .iter()
+        .map(|n| (n.entry.id.as_str(), n.reason.as_str()))
+        .collect();
+    assert_eq!(vec![("x1", "IN_PROGRESS"), ("v2", "NEXT_UP")], lines);
+}
+
+/// A client draws a webtoon without pages, and the band has no series to ask: the offer says what the
+/// series is, and says nothing when the series declares nothing.
+#[test]
+fn an_offer_says_what_its_series_is() {
+    let f = Fixture::new();
+    f.db.write(|cx| cx.execute("UPDATE edition SET medium = 'webtoon' WHERE id = 'e'", ()))
+        .expect("medium");
+    let progress = Progress::new(&f.db);
+    progress
+        .record(
+            "default",
+            "v1",
+            &ProgressPatch {
+                finished: Some(true),
+                ..Default::default()
+            },
+            1,
+            &Ceiling::NONE,
+        )
+        .expect("recording")
+        .expect("the entry");
+    let offered = progress
+        .up_next(20, "default", &Ceiling::NONE)
+        .expect("up next");
+    assert_eq!(Some("webtoon"), offered[0].series_medium.as_deref());
+    let json = serde_json::to_value(&offered[0]).expect("json");
+    assert_eq!("webtoon", json["seriesMedium"]);
+}
+
 #[test]
 fn what_to_open_next_does_not_ask_one_question_per_line() {
     let f = Fixture::new();
@@ -644,6 +737,45 @@ fn at_page(progress: &Progress, entry: &str, page: i64) {
 /// The test of 22/10/2026: volume three finished, volumes one and two never opened because
 /// they were read elsewhere, and « à suivre » offered volume one — the first entry carrying
 /// no progress, not the one that follows what was just read.
+/// The « Reprendre » band is whatever `up_next` offers, so a volume put back to unread on another
+/// device has to leave it: a band that kept offering it was read, on the computer, as a defect of the
+/// phone that had done the right thing.
+#[test]
+fn a_volume_put_back_to_unread_is_no_longer_what_to_resume() {
+    let f = Fixture::new();
+    let progress = Progress::new(&f.db);
+    progress
+        .record(
+            "default",
+            "v1",
+            &ProgressPatch {
+                page: Some(40),
+                ..Default::default()
+            },
+            1,
+            &Ceiling::NONE,
+        )
+        .unwrap();
+    let started = progress
+        .up_next(20, "default", &Ceiling::NONE)
+        .expect("up next");
+    assert_eq!("IN_PROGRESS", started[0].reason);
+    assert_eq!("v1", started[0].entry.id);
+
+    progress.forget("default", "v1").expect("forgetting");
+    let after = progress
+        .up_next(20, "default", &Ceiling::NONE)
+        .expect("up next");
+    assert!(
+        after.iter().all(|offer| offer.reason != "IN_PROGRESS"),
+        "nothing is under way any more: {:?}",
+        after
+            .iter()
+            .map(|o| (&o.entry.id, &o.reason))
+            .collect::<Vec<_>>()
+    );
+}
+
 #[test]
 fn what_follows_is_the_entry_after_the_last_one_finished_not_the_first_unread() {
     let f = Fixture::new();

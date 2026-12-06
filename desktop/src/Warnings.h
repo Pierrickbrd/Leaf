@@ -46,6 +46,12 @@ public:
     /// « Bibliothèque perso verrouillée »: the server locked it for inactivity while the
     /// reader was elsewhere; the bubble offers to ask the password again.
     Q_INVOKABLE void personalLocked();
+    /// « Leaf 1.1.0 est sortie », and where this installation gets it. Outside every family: it
+    /// is not news about the library, and the reader who silenced imports still wants to know.
+    Q_INVOKABLE void updateFound(const QString &version);
+    /// « Le serveur doit être mis à jour »: it is an older release than this application, and
+    /// what another device changes will not always reach this one. Said by `Health`, once.
+    Q_INVOKABLE void serverBehind(const QString &server);
     /// « ISBN copié », the number under it. Outside every family the settings screen answers
     /// for, and never sent to the desktop: it answers a click made in this window a moment
     /// ago, and a reader who silenced the reports of imports and scans still wants to know

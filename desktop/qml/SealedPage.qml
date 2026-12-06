@@ -23,7 +23,10 @@ Rectangle {
 
     /// Whether this profile can open the library at all: the principal alone has the key.
     property bool mayOpen: Profiles.isPrincipal
-    readonly property bool opening: Libraries.commonState === "opening"
+    /// The personal library whose password was accepted and whose index is being built.
+    readonly property bool personalOpening: Libraries.inPersonal
+                                            && Libraries.personalState === "opening"
+    readonly property bool opening: personalOpening || Libraries.commonState === "opening"
     readonly property bool braked: Libraries.waitSeconds > 0
 
     objectName: "sealed-page"
@@ -74,7 +77,8 @@ Rectangle {
             objectName: "sealed-body"
             width: parent.width
             textFormat: Text.PlainText
-            text: page.opening ? LibraryCaptions.openingBody
+            text: page.personalOpening ? LibraryCaptions.openingPersonalBody
+                  : page.opening ? LibraryCaptions.openingBody
                   : page.mayOpen ? LibraryCaptions.sealedForThePrincipal
                                  : LibraryCaptions.sealedForAReader
             color: Theme.inkSoft

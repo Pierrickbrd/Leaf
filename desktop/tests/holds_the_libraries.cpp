@@ -393,6 +393,61 @@ private slots:
         QVERIFY(Server::activeLibrary().isEmpty());
     }
 
+    /// A library of sixty gigabytes took two minutes to open, longer than the client waits for an
+    /// answer: it timed out on a library that opened behind it. The server now answers 202 as soon
+    /// as the password is right, and the client is inside, behind a page, until the list says open.
+    void an_unlock_answered_202_enters_behind_a_page_until_the_list_says_open()
+    {
+        auto building = std::make_shared<bool>(true);
+        answering([building](const QByteArray &request) {
+            if (request.startsWith("GET /libraries "))
+                return reply(200, listed({common(), personal(*building ? u"opening"_s : u"open"_s,
+                                                              u"prune"_s)}));
+            if (request.startsWith("POST /libraries/personal/unlock "))
+                return reply(202, {});
+            return reply(200, QByteArray("{}"));
+        });
+        m_libraries->refresh();
+        settle([&] { return m_libraries->available(); });
+        QSignalSpy opened(m_libraries, &Libraries::personalOpened);
+        m_libraries->enter(u"un mot de passe"_s);
+        settle([&] { return m_libraries->inPersonal(); });
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        QCOMPARE(opened.size(), 0);
+
+        *building = false;
+        QVERIFY(opened.wait(6000));
+        QCOMPARE(m_libraries->personalState(), u"open"_s);
+        QVERIFY(m_libraries->inPersonal());
+        QCOMPARE(opened.size(), 1);
+    }
+
+    /// The same library asked before the unlock came back, or by another device's turn: a 503 from
+    /// the library on screen is the page too, and not an error to draw.
+    void a_503_from_the_personal_library_puts_up_the_page_until_it_is_open()
+    {
+        entered();
+        auto building = std::make_shared<bool>(true);
+        answering([building](const QByteArray &request) {
+            if (request.startsWith("GET /libraries "))
+                return reply(200, listed({common(), personal(*building ? u"opening"_s : u"open"_s,
+                                                              u"prune"_s)}));
+            if (request.startsWith("GET /series "))
+                return reply(503, error(u"the personal library is being opened"_s));
+            return reply(200, QByteArray("{}"));
+        });
+        QSignalSpy opened(m_libraries, &Libraries::personalOpened);
+        Server::Answer shelf;
+        m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
+        settle([&] { return shelf.status != 0; });
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        QVERIFY(m_libraries->inPersonal());
+
+        *building = false;
+        QVERIFY(opened.wait(6000));
+        QCOMPARE(m_libraries->personalState(), u"open"_s);
+    }
+
     void leaving_locks_the_library_and_stops_naming_it()
     {
         entered();
@@ -491,6 +546,73 @@ private slots:
         QVERIFY(Server::activeLibrary().isEmpty());
         // The personal library being shut is not the common one being shut: the gate stays up.
         QCOMPARE(m_libraries->commonState(), u"open"_s);
+    }
+
+    /// A window left behind a locked screen for thirty minutes: nothing is asked of the shelf, so
+    /// no 423 ever comes, and the library stayed on screen until the first scroll. The list
+    /// says it is closed, and the client must go back without being touched.
+    /// The server answers a request that names the personal library that it is still being built:
+    /// the screen is told so, once, and only when it is that library that is on screen.
+    void a_request_told_the_library_is_being_built_says_so_only_inside_it()
+    {
+        QSignalSpy changed(m_libraries, &Libraries::changed);
+        emit m_server->personalOpening();
+        QCOMPARE(changed.size(), 0);
+        QVERIFY(m_libraries->personalState() != u"opening"_s);
+
+        entered();
+        changed.clear();
+        emit m_server->personalOpening();
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        QCOMPARE(changed.size(), 1);
+        // Said already: not said again.
+        emit m_server->personalOpening();
+        QCOMPARE(changed.size(), 1);
+    }
+
+    void a_library_closed_while_nobody_looked_sends_the_client_back_on_its_own()
+    {
+        entered();
+        auto open = std::make_shared<bool>(true);
+        answering([open](const QByteArray &request) {
+            if (request.startsWith("GET /libraries "))
+                return reply(200, listed({common(), personal(*open ? u"open"_s : u"locked"_s,
+                                                              u"prune"_s)}));
+            return reply(200, QByteArray("{}"));
+        });
+        QSignalSpy locked(m_libraries, &Libraries::lockedByServer);
+        m_libraries->setWatchEvery(50);
+        // Still open on the server: the watch changes nothing.
+        QTest::qWait(200);
+        QVERIFY(m_libraries->inPersonal());
+        QCOMPARE(locked.size(), 0);
+
+        *open = false;
+        settle([&] { return !m_libraries->inPersonal(); });
+        QCOMPARE(locked.size(), 1);
+        QVERIFY(Server::activeLibrary().isEmpty());
+        QCOMPARE(m_libraries->commonState(), u"open"_s);
+    }
+
+    /// The server says by itself when the list moves, so the half-minute question has nothing to
+    /// learn and is not asked — until it stops saying.
+    void the_watch_is_silent_while_the_server_says_by_itself_and_asks_again_when_it_stops()
+    {
+        entered();
+        answering([](const QByteArray &request) {
+            if (request.startsWith("GET /libraries "))
+                return reply(200, listed({common(), personal(u"open"_s, u"prune"_s)}));
+            return reply(200, QByteArray("{}"));
+        });
+        m_libraries->setWatchEvery(40);
+        m_libraries->setTold(true);
+        m_pretend->heard.clear();
+        QTest::qWait(250);
+        QCOMPARE(heard("GET /libraries "), 0);
+
+        m_libraries->setTold(false);
+        settle([&] { return heard("GET /libraries ") >= 2; });
+        QVERIFY(heard("GET /libraries ") >= 2);
     }
 
     void a_sign_of_life_goes_at_most_once_a_minute_and_for_every_kind_of_action()
@@ -603,6 +725,120 @@ private slots:
         QVERIFY(!m_libraries->inPersonal());
         settle([&] { return m_libraries->personalState() == u"absent"_s; });
         QCOMPARE(m_libraries->personalState(), u"absent"_s);
+    }
+
+    // ——— Ce que la liste ne dit pas encore, et ce qui échoue ——————————————————————
+
+    /// With no server to ask there is nothing to wait for: the page says the library is not set
+    /// up, at once, for everything that would have asked.
+    void with_no_server_every_question_is_answered_by_the_page_that_says_so()
+    {
+        Libraries alone(nullptr);
+        alone.create(u"un mot de passe"_s, u"ocre"_s);
+        QCOMPARE(alone.trouble(), Words::notSetUp(Words::Asking::State));
+        QVERIFY(!alone.busy());
+        QVERIFY(!alone.inPersonal());
+    }
+
+    /// What the server says of the libraries to any request, and not only to the ones asked here,
+    /// is said on the page: one that is being opened, one that was shut.
+    void what_the_server_announces_of_the_libraries_changes_what_the_page_says()
+    {
+        QCOMPARE(m_libraries->commonState(), u"open"_s);
+        emit m_server->commonShut();
+        QCOMPARE(m_libraries->commonState(), u"closed"_s);
+        answering([](const QByteArray &) { return reply(200, listed({common(u"opening"_s)})); });
+        emit m_server->commonOpening();
+        QCOMPARE(m_libraries->commonState(), u"opening"_s);
+
+        // Outside the personal library the server's word about it concerns nobody.
+        emit m_server->personalOpening();
+        emit m_server->personalShut();
+        QVERIFY(!m_libraries->inPersonal());
+
+        entered();
+        QSignalSpy shut(m_libraries, &Libraries::lockedByServer);
+        emit m_server->personalOpening();
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        emit m_server->personalOpening();
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        emit m_server->personalShut();
+        QVERIFY(!m_libraries->inPersonal());
+        QCOMPARE(shut.size(), 1);
+    }
+
+    /// A 204 on the unlock does not say which library it was, and there is one per profile: with
+    /// no list asked yet, the list is asked and the library entered when it has come.
+    void an_unlock_before_any_list_enters_when_the_list_has_come()
+    {
+        answering([](const QByteArray &request) {
+            if (request.startsWith("POST /libraries/personal/unlock "))
+                return reply(204, {});
+            return reply(200, listed({common(), personal(u"open"_s, u"ocre"_s)}));
+        });
+        m_libraries->enter(u"un mot de passe"_s);
+        settle([&] { return m_libraries->inPersonal(); });
+        QVERIFY(m_libraries->inPersonal());
+        QCOMPARE(m_libraries->accent(), u"ocre"_s);
+    }
+
+    /// A library that could not be made says why the server said it, and an answer without the
+    /// recovery key is refused by the field it lacks rather than shown with an empty key.
+    void a_library_that_could_not_be_made_says_why_and_shows_no_empty_key()
+    {
+        answering([](const QByteArray &) { return reply(500, error(u"disk full"_s)); });
+        m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
+        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY(!m_libraries->trouble().isEmpty());
+        QVERIFY(m_libraries->recoveryKey().isEmpty());
+
+        answering([](const QByteArray &) { return reply(201, QByteArray("{}")); });
+        m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
+        settle([&] { return m_libraries->trouble().contains(u"recoveryKey"_s); });
+        QVERIFY2(m_libraries->trouble().contains(u"recoveryKey"_s),
+                 qPrintable(m_libraries->trouble()));
+        QVERIFY(m_libraries->recoveryKey().isEmpty());
+    }
+
+    /// The same for a password recovered: an answer with no new key is not a success.
+    void a_recovery_answered_without_its_new_key_is_refused()
+    {
+        answering([](const QByteArray &) { return reply(200, QByteArray("{}")); });
+        m_libraries->recover(TheKey, u"un nouveau mot de passe"_s);
+        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY2(m_libraries->trouble().contains(u"recoveryKey"_s),
+                 qPrintable(m_libraries->trouble()));
+        QVERIFY(!m_libraries->inPersonal());
+    }
+
+    /// A colour or a deletion the server refused leaves things as they were and says why; a
+    /// password changed is told to the page, and a wrong one is the field's error.
+    void a_change_the_server_refuses_leaves_what_was_and_says_why()
+    {
+        entered();
+        answering([](const QByteArray &) { return reply(500, error(u"nope"_s)); });
+        m_libraries->chooseColor(u"lavande"_s);
+        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY(!m_libraries->trouble().isEmpty());
+        QCOMPARE(m_libraries->personalColor(), u"prune"_s);
+
+        m_libraries->remove(u"p1"_s);
+        settle([&] { return heard("DELETE /libraries/personal/p1 ") > 0; });
+        QVERIFY(m_libraries->inPersonal());
+
+        answering([](const QByteArray &) { return reply(204, {}); });
+        QSignalSpy changed(m_libraries, &Libraries::changed);
+        m_libraries->changePassword(u"un mot de passe"_s, u"un autre"_s);
+        settle([&] { return heard("PUT /libraries/personal/password ") > 0; });
+        QVERIFY(changed.size() > 0);
+
+        answering([](const QByteArray &) { return reply(401, error(u"wrong"_s)); });
+        m_libraries->changePassword(u"mauvais"_s, u"un autre"_s);
+        settle([&] { return m_libraries->refused(); });
+        QVERIFY(m_libraries->refused());
+        QCOMPARE(m_libraries->trouble(), Words::wrongPassword());
+        m_libraries->forgetRefusal();
+        QVERIFY(!m_libraries->refused());
     }
 };
 

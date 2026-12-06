@@ -16,6 +16,7 @@ pub mod repository;
 pub mod schema;
 pub mod state;
 pub mod text;
+pub mod ticks;
 pub mod vfs;
 
 pub use db::{Cx, Db};

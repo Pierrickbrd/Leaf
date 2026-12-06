@@ -3,12 +3,13 @@
 How Leaf is built, tested and released. The [licence](LICENSE) permits no modification of the
 code by others, so pull requests from outside are not accepted; issues are welcome.
 
-Leaf is three blocks with three toolchains, coupled by one file:
+Leaf is four blocks with four toolchains, coupled by one file:
 
 ```
 contract/   the API, as an OpenAPI file — the only coupling between the blocks
 server/     Rust · cargo             the server
 desktop/    C++ / QML · cmake        the application, for Linux and Windows
+android/    Kotlin / Compose · gradle  the application, for phones
 tools/      Python                   the guards that keep the blocks in step, and release tools
 assets/     fonts and logo, owned by neither
 packaging/  the Flatpak manifest, the container image, and the package lists of Ubuntu
@@ -20,7 +21,7 @@ exists. They share a repository because a contract change should be one commit, 
 ## Building and testing
 
 ```bash
-# the server — Rust 1.90 or later
+# the server — Rust 1.98 or later, and `nasm` on an x86 machine (the AVIF decoder assembles its hot loops)
 cd server
 cargo fmt --check
 cargo clippy --all-targets -- -D warnings   # warnings are errors
@@ -34,12 +35,17 @@ cmake -S . -B build -G Ninja && cmake --build build
 xvfb-run -a ctest --test-dir build --output-on-failure
 tests/opens.sh build/leaf-desktop           # linking is not opening
 
+# the phone application — JDK 21 and the Android SDK; warnings are errors here too
+cd android
+./gradlew testDebugUnitTest assembleDebug   # the debug build installs beside the real one ("Leaf (essai)")
+
 # the guards, from the repository root
 python3 -m unittest discover -s tools -p 'test_*.py'
 python3 tools/fixture.py /tmp/leaf                       # a small library on disk
 python3 tools/conformance.py <url> <key>                 # every answer against the contract
 python3 tools/client_knows_the_contract.py               # every declared field, read by the client
 python3 tools/bytes_stay_utf8.py                         # refuses Latin-1 in the client
+python3 tools/android_speaks_every_language.py           # every string of the phone application, in every language
 ```
 
 **`xvfb-run`, and not a bare `ctest`.** One test drives a real window with synthetic pointer
@@ -87,7 +93,10 @@ the `VERSION` file at the root:
 - the server's build refuses to compile when `server/Cargo.toml` says otherwise, and
   `leaf-server --version` reports it;
 - every package and installer is named after it, and the Flatpak metainfo lists it as its
-  latest release.
+  latest release;
+- the phone application's `versionName` is it, and its `versionCode` is `major × 10000 +
+  minor × 100 + patch` (1.1.0 is 10100), the whole number Android compares to decide that an
+  update is one.
 
 To release `X.Y.Z`:
 
@@ -108,9 +117,13 @@ To release `X.Y.Z`:
    where people install it, the update from this release to the next proved — and opens a
    **draft** release with the changelog section as its notes: the server's Debian and RPM
    packages and static binaries for x86-64 and ARM64, the Windows installers of the server
-   and the application, the application's Debian package and Flatpak bundles, `install.sh`,
-   the public key `leaf.asc` and `SHA256SUMS`. It signs with the secret
-   `LEAF_GPG_PRIVATE_KEY`.
+   and the application, the application's Debian package and Flatpak bundles, the phone application's APK
+   (`Leaf-X.Y.Z-android.apk`), `install.sh`, the public key `leaf.asc` and `SHA256SUMS`. It
+   signs the packages with the secret `LEAF_GPG_PRIVATE_KEY`, and the APK with the key held in
+   `LEAF_ANDROID_KEYSTORE_BASE64`, `LEAF_ANDROID_KEYSTORE_PASSWORD`, `LEAF_ANDROID_KEY_ALIAS`
+   and `LEAF_ANDROID_KEY_PASSWORD`. **That key never changes**: a phone refuses an update
+   signed with another, so a lost key is an application every user must remove and install
+   again.
 6. Read the draft, then publish it. Publishing is what reaches machines: the workflow then
    adds the packages to the signed apt, rpm and Flatpak repositories on Pages (the
    `gh-pages` branch, `tools/publish_repos.sh`) and pushes the container image to

@@ -854,6 +854,12 @@ paths:
             schema: { $ref: "#/components/schemas/PersonalPassword" }
       responses:
         "204": { description: Open, for this device and this profile. }
+        "202":
+          description: |
+            The password is right and the library is still being opened: a big one takes minutes,
+            more than a client waits for one answer. The device is let in; the library's state
+            (`GET /libraries`) is `opening` until it is `open`, and what reads the library meanwhile
+            is answered `503` with `Retry-After`.
         "401":
           description: Not the password.
           content:
@@ -2037,6 +2043,12 @@ paths:
         in each series, in the order the series is read. Volumes left unopened before it are
         not offered, and a series finished to its last entry offers nothing more.
 
+        The first line is the exception to that order: it is the series this profile read
+        most recently, whichever of the two it is. A client that shows one line — the
+        "resume" band — shows what the reader last did: the volume still open in that series,
+        or, when it was just finished, the one that follows it, and not another series'
+        half-read volume left a day before.
+
         A series you have never opened appears in neither. "Next" means next *for you*, not
         a catalogue.
       parameters:
@@ -2052,6 +2064,52 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: "#/components/schemas/UpNext" } }
+
+  /changes:
+    get:
+      operationId: getChanges
+      tags: [progress]
+      summary: What has changed since the last look, answered as soon as something has.
+      description: |
+        A screen that shows what another device can change learns that it is no longer true
+        here, without asking again every few seconds. The request is held open for at most 25
+        seconds. It is answered at once when `since` is absent, or does not name where things
+        stand now; otherwise when a counter moves, a moment later so that a burst of writes is
+        one answer, or, when none does, at the end of the wait with the same token.
+
+        **Counters, never contents.** The answer says *that* the catalogue, the reading, the
+        profiles, the devices, the libraries or a scan changed, not what: the client loads what
+        it shows for that domain the way it did the first time. A counter only goes up.
+
+        `X-Leaf-Library` names the library whose `catalogue`, `progress` and `scan` are watched;
+        `profiles`, `devices` and `libraries` are the household's and the same whichever it is.
+        `progress` is the caller's profile's own: what another profile reads is not said.
+
+        Asking is not reading: it does not keep a personal library open, which closes on its own
+        after its idle delay however often it is asked. A library that has closed answers 423,
+        and one that is opening 503 with `Retry-After`; asking never opens it.
+      parameters:
+        - name: since
+          in: query
+          description: The `token` of the last answer. One this server does not know is a change.
+          schema: { type: string }
+        - name: wait
+          in: query
+          description: Seconds to wait for a change, 25 at most. Without `since`, none.
+          schema: { type: integer, minimum: 0, maximum: 25 }
+      responses:
+        "200":
+          description: Where things stand.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Changes" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
+        "423":
+          description: The personal library named is locked.
+        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "503":
+          description: The personal library named is being opened; ask again after `Retry-After`.
 
   # ------------------------------------------------------------------- search
 
@@ -3450,7 +3508,8 @@ components:
           description: |
             `open` and `locked` are this device's: another device of the same profile may be
             either. The common library is `locked` while it is sealed and nothing has opened it,
-            and `opening` while its index is being built. `absent`: the profile may have one and has not made it. `suspended`: it
+            and `opening` while its index is being built; so is a personal library whose password
+            was right and whose index is still being built (`202`), until it is `open`. `absent`: the profile may have one and has not made it. `suspended`: it
             lost the right to import, and the library waits for it.
         color:
           type: string
@@ -4140,6 +4199,11 @@ components:
       properties:
         seriesId: { type: string }
         seriesName: { type: string }
+        seriesMedium:
+          type: string
+          description: |
+            What the series is, as `Series.medium` says it; absent when it declares none. A client
+            draws a webtoon without pages, and this is how the band knows without asking the series.
         entry: { $ref: "#/components/schemas/Entry" }
         progress:
           oneOf:
@@ -5298,6 +5362,27 @@ components:
               description: How many folders declaring nothing may be stacked before the walk stops.
           required: [modelDepth, maxShelves]
       required: [format, sidecars, folders, limits]
+
+    Changes:
+      type: object
+      properties:
+        token:
+          type: string
+          description: Opaque. Handed back as `since`.
+        counters:
+          type: object
+          description: |
+            Each moves up by at least one when something of that kind changed, and never down.
+            Compared with what the client holds, for difference.
+          properties:
+            catalogue: { type: integer, minimum: 0, description: "What the library holds: series, volumes, their metadata and covers." }
+            progress: { type: integer, minimum: 0, description: "Where the calling profile is in what it reads, and the direction it chose." }
+            profiles: { type: integer, minimum: 0 }
+            devices: { type: integer, minimum: 0 }
+            libraries: { type: integer, minimum: 0, description: "The personal libraries of the household, their colour and their state." }
+            scan: { type: integer, minimum: 0, description: "A scan or an import began, moved or ended." }
+          required: [catalogue, progress, profiles, devices, libraries, scan]
+      required: [token, counters]
 
     ScanStatus:
       type: object

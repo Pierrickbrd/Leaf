@@ -162,7 +162,7 @@ public:
     /// « 4 mars 2015 », from the server's « 2015-03-04 ».
     Q_INVOKABLE QString published(const QString &iso) const;
     /// « page 47 / 190 »; `page` from 1.
-    Q_INVOKABLE QString readAt(int page, int count, bool finished) const;
+    Q_INVOKABLE QString readAt(int page, int count, bool finished, bool webtoon) const;
     /// « p. 3 » for a chapter beginning at page 2 counted from 0.
     Q_INVOKABLE QString chapterPage(int startPage) const;
     /// « / 190 ».

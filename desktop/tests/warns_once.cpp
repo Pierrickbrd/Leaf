@@ -358,6 +358,39 @@ private slots:
         QVERIFY(true);
     }
 
+    /// A later release of the application, and a server that is behind it, are each said once to
+    /// the reader, with the words of that release and not of another.
+    /// An export that landed offers its folder, one that stopped says why, and a library that
+    /// closed under the reader's hands offers to be opened again — under « Failures », which
+    /// silencing the imports does not silence.
+    void an_export_a_lock_and_the_failure_of_an_export_are_said_in_the_window()
+    {
+        m_said->exported(u"Dune"_s, u"/tmp/Dune"_s, {});
+        QCOMPARE(at(0, "headline"), Words::exportDone());
+        QCOMPARE(at(0, "detail"), u"Dune"_s);
+        QVERIFY(!at(0, "label").isEmpty());
+
+        m_said->exportFailed(u"disque plein"_s);
+        QCOMPARE(at(1, "headline"), Words::exportStopped());
+        QCOMPARE(at(1, "detail"), u"disque plein"_s);
+
+        m_preferences->showBubble(Preferences::Warns::Imports, false);
+        m_said->personalLocked();
+        QCOMPARE(at(2, "headline"), Words::personalLockedIdle());
+        QCOMPARE(at(2, "label"), Words::reopen());
+    }
+
+    void a_later_release_and_a_server_behind_are_told()
+    {
+        m_said->updateFound(u"99.0.0"_s);
+        QCOMPARE(m_bubbles->count(), 1);
+        QCOMPARE(at(0, "headline"), Words::updateAvailable(u"99.0.0"_s));
+
+        m_said->serverBehind(u"1.0.0"_s);
+        QCOMPARE(m_bubbles->count(), 2);
+        QCOMPARE(at(1, "headline"), Words::serverBehind());
+    }
+
     void with_no_preferences_everything_warns()
     {
         Toasts loud(nullptr, [] { return true; }, 60);

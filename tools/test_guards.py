@@ -14,10 +14,12 @@ import json
 import pathlib
 import tempfile
 import unittest
+import unittest.mock
 
 import bytes_stay_utf8
 import client_knows_the_contract as contract
 import covers_stay_round
+import android_speaks_every_language as phone_words
 import nothing_talks_to_the_console as console
 import one_file_owns_it as owns
 import palettes_stay_distinct as palettes
@@ -459,7 +461,7 @@ class NothingTalksToTheConsole(unittest.TestCase):
     """The guard that exists because a debugging line reached somebody's terminal."""
 
     def against(self, files: dict[str, str]):
-        """`main`, reading three blocks written for the occasion."""
+        """`main`, reading four blocks written for the occasion."""
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
             # Every block must hold something, or the guard refuses for the right reason
@@ -468,6 +470,7 @@ class NothingTalksToTheConsole(unittest.TestCase):
                 "desktop/qml/Placeholder.qml": "Item { }\n",
                 "desktop/src/placeholder.cpp": "int placeholder() { return 0; }\n",
                 "server/src/placeholder.rs": "pub fn placeholder() {}\n",
+                "android/app/src/main/Placeholder.kt": "fun placeholder() {}\n",
             }
             laid.update(files)
             for name, body in laid.items():
@@ -488,7 +491,7 @@ class NothingTalksToTheConsole(unittest.TestCase):
                 for block, where in zip(console.BLOCKS, was[1]):
                     block.where = where
 
-    def test_three_quiet_blocks_pass(self):
+    def test_four_quiet_blocks_pass(self):
         code, said = self.against({})
         self.assertEqual(code, 0)
         self.assertIn("none of them talks to the console", said)
@@ -529,6 +532,12 @@ class NothingTalksToTheConsole(unittest.TestCase):
                 code, _ = self.against({"server/src/a.rs": "fn a() { %s }\n" % call})
                 self.assertEqual(code, 1, call)
 
+    def test_a_developers_line_in_the_phone_application_is_refused(self):
+        for call in ('Log.d("leaf", x)', "println(x)", "e.printStackTrace()"):
+            with self.subTest(call=call):
+                code, _ = self.against({"android/app/src/main/A.kt": "fun a() { %s }\n" % call})
+                self.assertEqual(code, 1, call)
+
     def test_the_command_line_says_its_version_and_is_left_alone(self):
         # `main.rs` has a terminal to write to; nothing else in the server does.
         code, said = self.against({"server/src/main.rs": 'fn main() { println!("leaf"); }\n'})
@@ -554,7 +563,7 @@ class NothingTalksToTheConsole(unittest.TestCase):
         self.assertEqual(code, 2)
         self.assertIn("this guard is broken, not the client", said.getvalue())
 
-    def test_the_three_blocks_as_they_stand_say_nothing(self):
+    def test_the_four_blocks_as_they_stand_say_nothing(self):
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             self.assertEqual(console.main(), 0)
@@ -934,3 +943,83 @@ class PalettesStayDistinct(unittest.TestCase):
         found, read = palettes.uses_the_old_word()
         self.assertGreater(read, 100)
         self.assertEqual(found, [])
+
+
+class AndroidSpeaksEveryLanguage(unittest.TestCase):
+    """The guard that exists because a missing string falls back to French without a word."""
+
+    def written(self, folder: pathlib.Path, files: dict[str, str]) -> pathlib.Path:
+        for name, body in files.items():
+            at = folder / name / "strings.xml"
+            at.parent.mkdir(parents=True, exist_ok=True)
+            at.write_text('<resources>%s</resources>' % body, encoding="utf-8")
+        return folder
+
+    def test_a_translation_missing_a_string_is_named(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">a</string><string name="b">b</string>',
+                "values-en": '<string name="a">a</string>',
+                "values-de": '<string name="a">a</string><string name="b">b</string>',
+            })
+            lines, read = phone_words.gaps(res)
+        self.assertEqual(read, 2)
+        self.assertEqual(lines, ["✗ values-en: « b » is not translated"])
+
+    def test_a_string_the_source_does_not_have_is_named_too(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">a</string>',
+                "values-en": '<string name="a">a</string><string name="old">x</string>',
+                "values-de": '<string name="a">a</string>',
+            })
+            lines, _ = phone_words.gaps(res)
+        self.assertEqual(lines, ["✗ values-en: « old » is not in the source"])
+
+    def test_what_the_source_marks_untranslatable_is_not_asked_of_a_translation(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">a</string><string name="url" translatable="false">u</string>',
+                "values-en": '<string name="a">a</string>',
+                "values-de": '<string name="a">a</string>',
+            })
+            lines, _ = phone_words.gaps(res)
+        self.assertEqual(lines, [])
+
+    def test_plurals_are_compared_by_name(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<plurals name="n"><item quantity="one">1</item><item quantity="other">n</item></plurals>',
+                "values-ja": '<plurals name="n"><item quantity="other">n</item></plurals>',
+                "values-de": '<plurals name="n"><item quantity="one">1</item><item quantity="other">n</item></plurals>',
+            })
+            lines, _ = phone_words.gaps(res)
+        self.assertEqual(lines, [])
+
+    def test_a_gap_makes_the_guard_fail_and_says_how_many(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">a</string><string name="b">b</string>',
+                "values-en": '<string name="a">a</string>',
+                "values-de": '<string name="a">a</string><string name="b">b</string>',
+            })
+            said = io.StringIO()
+            with unittest.mock.patch.object(phone_words, "RES", res), \
+                    contextlib.redirect_stderr(said):
+                self.assertEqual(phone_words.main(), 1)
+        self.assertIn("« b » is not translated", said.getvalue())
+        self.assertIn("1 gap(s)", said.getvalue())
+
+    def test_a_guard_that_finds_no_translation_says_it_is_broken_and_not_the_application(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {"values": '<string name="a">a</string>'})
+            said = io.StringIO()
+            with unittest.mock.patch.object(phone_words, "RES", res), \
+                    contextlib.redirect_stderr(said):
+                self.assertEqual(phone_words.main(), 2)
+        self.assertIn("this guard is broken, not the application", said.getvalue())
+
+    def test_the_translations_as_they_stand_are_complete(self):
+        said = io.StringIO()
+        with contextlib.redirect_stdout(said):
+            self.assertEqual(phone_words.main(), 0)

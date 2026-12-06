@@ -9,11 +9,14 @@
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
+#include <QSettings>
 #include <QSaveFile>
 #include <QStandardPaths>
 
 #include <array>
+#include <utility>
 #include <functional>
+#include <memory>
 
 using namespace Qt::StringLiterals;
 
@@ -48,7 +51,63 @@ std::optional<std::array<int, 3>> parts(QString version)
 
 } // namespace
 
-Updates::Updates(QObject *parent) : QObject(parent) {}
+namespace {
+
+/// Where the switch is kept: the preferences file, beside the rest of what is chosen here.
+QSettings preferences()
+{
+    return QSettings{QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s, u"preferences"_s};
+}
+
+} // namespace
+
+Updates::Updates(QObject *parent, bool keeps) : QObject(parent), m_keeps(keeps)
+{
+    if (m_keeps)
+        m_checking = preferences().value(u"updates/check"_s, true).toBool();
+}
+
+Updates *Updates::create(QQmlEngine *, QJSEngine *)
+{
+    // QML takes the singleton and deletes it: released from the pointer that made it, not `new`ed bare.
+    return std::make_unique<Updates>(nullptr, true).release();
+}
+
+void Updates::setChecking(bool on)
+{
+    if (on == m_checking)
+        return;
+    m_checking = on;
+    if (m_keeps)
+        preferences().setValue(u"updates/check"_s, on);
+    // Switched off, what was said of a later release is not a thing this run goes on saying;
+    // switched on, the question that was held back is asked now.
+    if (!on) {
+        m_newer.clear();
+        m_release.clear();
+        m_asked = false;
+    }
+    emit changed();
+    if (on)
+        ask();
+}
+
+QString Updates::checkLabel() const
+{
+    return Words::checkUpdatesLabel();
+}
+
+QString Updates::checkDetail() const
+{
+    return Words::checkUpdatesDetail();
+}
+
+bool Updates::behind(const QString &server, const QString &application)
+{
+    const auto s = parts(server);
+    const auto a = parts(application);
+    return s && a && std::pair{(*s)[0], (*s)[1]} < std::pair{(*a)[0], (*a)[1]};
+}
 
 std::optional<QString> Updates::versionOf(const QString &location)
 {
@@ -125,7 +184,7 @@ QString Updates::installLabel() const
 
 void Updates::ask()
 {
-    if (m_asked || !wanted(qEnvironmentVariable("LEAF_UPDATE_CHECK")))
+    if (m_asked || !m_checking || !wanted(qEnvironmentVariable("LEAF_UPDATE_CHECK")))
         return;
     m_asked = true;
     const QString url = qEnvironmentVariable("LEAF_UPDATE_URL", RELEASES);
@@ -152,9 +211,13 @@ void Updates::heard(QNetworkReply *reply)
     const auto latest = versionOf(location.toString());
     if (!latest || !newerThan(*latest, QCoreApplication::applicationVersion()))
         return;
+    // Switched off while the answer was on its way: it is not said.
+    if (!m_checking)
+        return;
     m_newer = *latest;
     m_release = location;
     emit changed();
+    emit found(m_newer);
 }
 
 void Updates::fetch(const QUrl &url, std::function<void(const QByteArray &)> then)

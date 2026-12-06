@@ -16,6 +16,7 @@ namespace {
 /// How often the opening of a sealed common library is asked about: what the server itself
 /// tells a client to wait (`Retry-After: 2`).
 constexpr int PollEvery = 2000;
+constexpr int WatchEvery = 30 * 1000;
 
 QString personalName(const QString &id)
 {
@@ -54,6 +55,14 @@ Libraries::Libraries(Server *server, QObject *parent) : LibraryLink(server, pare
 {
     m_poll.setInterval(PollEvery);
     connect(&m_poll, &QTimer::timeout, this, &Libraries::refresh);
+    // The server closes a library thirty minutes after the last request that names it, and says
+    // so to nobody: a window left behind a locked screen would go on drawing it until the first
+    // click met a 423. Asking the list, which is no activity to the server, learns it on time.
+    m_watch.setInterval(WatchEvery);
+    connect(&m_watch, &QTimer::timeout, this, [this] {
+        if (!m_told)
+            refresh();
+    });
     if (!server)
         return;
     // What the server said of the common library to any request at all, not only to ours: the
@@ -62,6 +71,15 @@ Libraries::Libraries(Server *server, QObject *parent) : LibraryLink(server, pare
     connect(server, &Server::commonOpening, this, [this] {
         setCommon(Server::Gate::Opening);
         startPolling();
+    });
+    // The library on screen answers that it is being opened: asked while the unlock waited for
+    // it, or after an answer that said so. The list is asked until it says `open`.
+    connect(server, &Server::personalOpening, this, [this] {
+        if (!state().inPersonal || state().personal == Api::LibraryState::Opening)
+            return;
+        state().personal = Api::LibraryState::Opening;
+        startPolling();
+        emit changed();
     });
     connect(server, &Server::personalShut, this, [this] {
         if (!state().inPersonal)
@@ -104,10 +122,11 @@ QString LibraryStanding::personalState() const
         return u"open"_s;
     case Suspended:
         return u"suspended"_s;
-    // `opening` is the common library's word; a personal one that says it, or a state this
-    // client was not taught, is the narrowest: closed.
-    case Locked:
+    // Right password, index still being built: the page that says so, not the closed door.
     case Opening:
+        return u"opening"_s;
+    // A state this client was not taught is the narrowest: closed.
+    case Locked:
     case Other:
         break;
     }
@@ -193,6 +212,8 @@ void LibraryLink::brake(const QString &seconds)
 void Libraries::take(const QList<Api::Library> &all)
 {
     state().listedPersonal = false;
+    bool closedUnderUs = false;
+    bool nowOpen = false;
     for (const Api::Library &one : all) {
         if (one.kind == Api::LibraryKind::Common) {
             // Only the one fact the shelf cannot tell: it is being built. `locked` is not
@@ -207,8 +228,14 @@ void Libraries::take(const QList<Api::Library> &all)
             }
         } else if (one.kind == Api::LibraryKind::Personal) {
             state().listedPersonal = true;
+            // Up now what was being built: the screens drawn under the page are asked again.
+            if (state().inPersonal && state().personal == Api::LibraryState::Opening
+                && one.state == Api::LibraryState::Open)
+                nowOpen = true;
+            const bool shut = state().inPersonal && one.state == Api::LibraryState::Locked;
             state().personal = one.state;
             state().personalId = one.id;
+            closedUnderUs = closedUnderUs || shut;
             state().color = one.color.value_or(QString());
         }
     }
@@ -218,6 +245,12 @@ void Libraries::take(const QList<Api::Library> &all)
         // A profile that lost the right while inside it has nothing to be inside of.
         if (state().inPersonal)
             reduce();
+    } else if (closedUnderUs) {
+        reduce();
+        emit lockedByServer();
+    } else if (nowOpen) {
+        stopPollingUnlessOpening();
+        emit personalOpened();
     }
 }
 
@@ -235,10 +268,25 @@ void Libraries::setCommon(Server::Gate gate)
         emit commonOpened();
 }
 
+void Libraries::stopPollingUnlessOpening()
+{
+    if (state().common != Server::Gate::Opening
+        && !(state().inPersonal && state().personal == Api::LibraryState::Opening))
+        m_poll.stop();
+}
+
 void Libraries::startPolling()
 {
     if (!m_poll.isActive())
         m_poll.start();
+}
+
+void Libraries::setTold(bool on)
+{
+    if (on == m_told)
+        return;
+    m_told = on;
+    emit toldChanged();
 }
 
 void Libraries::refresh()
@@ -301,6 +349,7 @@ void Libraries::activate(const QString &id)
     state().inPersonal = true;
     state().personalId = id;
     m_lastSign.restart();
+    m_watch.start();
     Server::setActiveLibrary(id);
     // One stamp for every picture: the covers of the other library are asked again, and the
     // address they were asked under is not the one these are.
@@ -327,13 +376,23 @@ void Libraries::enter(const QString &password)
                 refresh();
                 return;
             }
-            state().personal = Api::LibraryState::Open;
+            // 202: the password was right and the library is still being built, which takes
+            // minutes for a big one. The device is in, a page says so, and the list is asked
+            // until it says `open`.
+            const bool building = answer.status == 202;
+            state().personal =
+                building ? Api::LibraryState::Opening : Api::LibraryState::Open;
             activate(state().personalId);
+            if (building)
+                startPolling();
         });
 }
 
 void Libraries::reduce()
 {
+    m_watch.stop();
+    if (state().common != Server::Gate::Opening)
+        m_poll.stop();
     state().inPersonal = false;
     Server::setActiveLibrary({});
     server()->coverChanged();

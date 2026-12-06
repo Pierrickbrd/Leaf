@@ -480,9 +480,8 @@ void Wire::keepAccount(const QNetworkReply *reply, const Answer &answer, const F
     if (const bool stillAsked = current && flight.library == activeLibrary();
         answer.status == 423 && stillAsked && !besideTheGate(what.path)) {
         emit flight.library.isEmpty() ? commonShut() : personalShut();
-    } else if (answer.status == 503 && stillAsked && flight.library.isEmpty()
-               && !besideTheGate(what.path)) {
-        emit commonOpening();
+    } else if (answer.status == 503 && stillAsked && !besideTheGate(what.path)) {
+        emit flight.library.isEmpty() ? commonOpening() : personalOpening();
     }
     if (keyRefused && current) {
         m_stopped = answer.trouble;

@@ -623,6 +623,28 @@ Read<Health> health(const QJsonObject &from)
     return {said, {}};
 }
 
+Read<Changes> changes(const QJsonObject &from)
+{
+    Fields field(from);
+    Changes said;
+
+    said.token = field.text(u"token"_s);
+    const QJsonObject counters = field.object(u"counters"_s);
+    if (field.broken())
+        return refused<Changes>(QStringLiteral("changes"), field.trouble());
+
+    Fields count(counters);
+    said.catalogue = count.big(u"catalogue"_s);
+    said.progress = count.big(u"progress"_s);
+    said.profiles = count.big(u"profiles"_s);
+    said.devices = count.big(u"devices"_s);
+    said.libraries = count.big(u"libraries"_s);
+    said.scan = count.big(u"scan"_s);
+    if (count.broken())
+        return refused<Changes>(QStringLiteral("changes"), count.trouble());
+    return {said, {}};
+}
+
 Read<Device> device(const QJsonObject &from)
 {
     Fields its(from);
@@ -1041,6 +1063,8 @@ Read<UpNext> upNext(const QJsonObject &from)
     UpNext card;
     card.seriesId = field.text(u"seriesId"_s);
     card.seriesName = field.text(u"seriesName"_s);
+    if (const auto word = field.maybeText(u"seriesMedium"_s))
+        card.medium = medium(*word);
     const QString reason = field.text(u"reason"_s);
     const QJsonObject entry = field.object(u"entry"_s);
     if (field.broken())

@@ -247,7 +247,7 @@ Rectangle {
                     VolumeFact {
                         key: "pages"
                         name: ReaderCaptions.factPages
-                        value: card.about.pageCount > 0 ? String(card.about.pageCount) : ""
+                        value: !Reader.webtoon && card.about.pageCount > 0 ? String(card.about.pageCount) : ""
                     }
 
                     VolumeFact {
@@ -276,7 +276,7 @@ Rectangle {
                         name: ReaderCaptions.factRead
                         value: card.about.started || card.about.finished
                                ? ReaderCaptions.readAt(card.about.page, card.about.pageCount,
-                                                       !!card.about.finished)
+                                                       !!card.about.finished, Reader.webtoon)
                                : ""
                     }
 

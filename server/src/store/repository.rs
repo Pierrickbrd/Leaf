@@ -525,6 +525,7 @@ impl<'a> Repository<'a> {
         chosen: Option<&str>,
     ) -> Result<bool> {
         self.db.write(|cx| {
+            cx.wrote_reading_of(profile_id);
             let exists = cx
                 .query_one("SELECT 1 FROM edition WHERE id = ?1", [edition_id], |r| {
                     r.get::<_, i64>(0)

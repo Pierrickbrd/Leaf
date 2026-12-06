@@ -37,7 +37,8 @@ GET    /series/{id}/folders           the folders with their sidecars, and the f
 GET    /series/{id}/files/{index}     one of those files, streamed (volumes stamped as above)
 GET    /entries/{id}/progress   ·  PATCH  ·  DELETE
 PUT    /series/{id}/reading-direction this profile's choice of direction, null for the default
-GET    /next                          what you are reading, then what follows it
+GET    /next                          what you are reading, then what follows it (each line says its series' `seriesMedium`)
+GET    /changes?since=&wait=          held open until something a screen shows has changed (counters, not contents)
 GET    /search?q=&kind=&limit=        ranked, accents folded, half-typed words match
 GET    /scan                          where a running scan has got to
 PATCH  /series/{id}  ·  /series/{id}/arcs  ·  /entries/{id}

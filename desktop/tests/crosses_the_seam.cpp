@@ -2734,6 +2734,8 @@ struct PersonalLibrary
     QQuickWindow *window = nullptr;
     QString personalState = u"locked"_s;
     bool listed = true;
+    /// The unlock answers 202 and the library stays `opening` until the test sets it `open`.
+    bool slowOpening = false;
 
     bool open()
     {
@@ -2758,6 +2760,10 @@ struct PersonalLibrary
                                   .toJson(QJsonDocument::Compact));
             }
             if (request.startsWith("POST /libraries/personal/unlock ")) {
+                if (slowOpening) {
+                    personalState = u"opening"_s;
+                    return QByteArray("HTTP/1.1 202 .\r\nContent-Length: 0\r\n\r\n");
+                }
                 personalState = u"open"_s;
                 return none;
             }
@@ -2884,6 +2890,86 @@ private slots:
         auto *grid = window->findChild<QQuickItem *>(u"shelf-grid"_s);
         QVERIFY(grid);
         QCOMPARE(grid->property("columns").toInt(), 7);
+    }
+
+    /// What the server says has moved is asked for again where it is drawn, and nothing else is.
+    /// The loop itself is tested apart (`holds-the-changes`); this is the window's half of it —
+    /// which question each of the six words sends, so that a word wired to nothing, or to the
+    /// wrong thing, is a failure here and not a screen that stays old until somebody notices.
+    void what_the_server_says_moved_is_asked_for_again_where_it_is_drawn()
+    {
+        Pretend pretend;
+        QVERIFY(pretend.listen(QHostAddress::LocalHost));
+        const QByteArray json = QByteArrayLiteral("application/json");
+        const QByteArray pageReply =
+            aReply(200, json, aPage({aSeries(u"s1"_s, u"Assassination Classroom"_s, 21, true)}));
+        const QByteArray nextReply = aReply(200, json, anOffer());
+        const QByteArray filtersReply = aReply(200, json, someFilters());
+        const QByteArray missing = aReply(404, json, "{\"error\":\"no such thing\"}");
+        const QByteArray nothing = aReply(200, json, "[]");
+        const QByteArray coverReply = aReply(200, QByteArrayLiteral("image/png"), aCover());
+        pretend.answerFor = [&](const QByteArray &request) {
+            if (request.contains("/cover"))
+                return coverReply;
+            // An older server: the loop is not live and says nothing by itself, so that what is
+            // asked below is asked by the words this test sends and by nothing else.
+            if (request.startsWith("GET /changes"))
+                return missing;
+            if (request.startsWith("GET /next"))
+                return nextReply;
+            if (request.startsWith("GET /filters"))
+                return filtersReply;
+            if (request.startsWith("GET /series?"))
+                return pageReply;
+            return nothing;
+        };
+        qputenv("LEAF_ADDRESS", u"http://127.0.0.1:%1"_s.arg(pretend.serverPort()).toUtf8());
+
+        QQmlApplicationEngine engine;
+        Boot::run(engine, *qGuiApp, nowhere());
+        auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        auto *changes = engine.singletonInstance<QObject *>(qmlTypeId("Leaf", 1, 0, "Changes"));
+        QVERIFY(changes);
+        const auto asked = [&](const char *line) { return int(pretend.heard.count(line)); };
+        QTRY_VERIFY(asked("GET /series?") > 0);
+        QTRY_VERIFY(asked("GET /next") > 0);
+        QTRY_VERIFY(asked("GET /changes") > 0);
+        QTest::qWait(600);
+
+        // The catalogue: the wall and the band, which is what a scan's end asks for.
+        pretend.heard.clear();
+        QMetaObject::invokeMethod(changes, "catalogueMoved");
+        QTRY_VERIFY_WITH_TIMEOUT(asked("GET /series?") > 0, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(asked("GET /next") > 0, 3000);
+
+        // This profile's reading: the band, and how it reads.
+        pretend.heard.clear();
+        QMetaObject::invokeMethod(changes, "progressMoved");
+        QTRY_VERIFY_WITH_TIMEOUT(asked("GET /next") > 0, 3000);
+        QTRY_VERIFY_WITH_TIMEOUT(asked("GET /profile/reading") > 0, 3000);
+
+        pretend.heard.clear();
+        QMetaObject::invokeMethod(changes, "profilesMoved");
+        QTRY_VERIFY_WITH_TIMEOUT(asked("GET /profiles ") > 0, 3000);
+        // And how this profile reads: another device may have chosen the backdrop.
+        QTRY_VERIFY_WITH_TIMEOUT(asked("GET /profile/reading") > 0, 3000);
+
+        pretend.heard.clear();
+        QMetaObject::invokeMethod(changes, "librariesMoved");
+        QTRY_VERIFY_WITH_TIMEOUT(asked("GET /libraries ") > 0, 3000);
+
+        pretend.heard.clear();
+        QMetaObject::invokeMethod(changes, "scanMoved");
+        QTRY_VERIFY_WITH_TIMEOUT(asked("GET /scan ") > 0, 3000);
+
+        // The devices are listed only where they are shown: nothing is asked for a list nobody
+        // is looking at.
+        pretend.heard.clear();
+        QMetaObject::invokeMethod(changes, "devicesMoved");
+        QTest::qWait(300);
+        QCOMPARE(asked("GET /devices"), 0);
     }
 
     /// The first thing on every page stands `top` under the bar and `gutter` from the left,
@@ -19421,6 +19507,18 @@ private slots:
             wheel(window, QPoint(window->width() / 2, window->height() / 2),
                               QPoint(0, -120));
         QTRY_VERIFY(!atTheBeginning());
+        // Until the wheel has finished: a notch is glided over 140 ms, and the twelve of them are
+        // sent at once, so the last glide is still carrying the shelf to its bottom when the
+        // test goes on. On a busy machine it was still going when the shelf was left and entered
+        // again, and drew the 1147 px it had been sent to — twenty-two runs of forty, alone,
+        // with sixteen busy loops beside it. Waited for where it ends, which is the bottom, and
+        // not for a time.
+        const auto atTheBottom = [&] {
+            return qAbs(grid->property("contentY").toReal()
+                        - (grid->property("originY").toReal() + grid->property("contentHeight").toReal()
+                           - grid->height())) < 1;
+        };
+        QTRY_VERIFY(atTheBottom());
         // The wheel is a hand on the shelf as much as a drag is: a refresh that changes the
         // height afterwards must not take the reader back up.
         QVERIFY(grid->property("followed").toBool());
@@ -21452,6 +21550,35 @@ private slots:
 
     /// Opened, the library wears its colour from the bar to the paper, and leaving gives the
     /// application's own back.
+    /// Sixty gigabytes took two minutes to open and the application said « Operation Timeout » on a
+    /// library that opened behind it. Now the password is answered at once, and what stands in the
+    /// library's place says it is being prepared, until the list says it is open.
+    void a_personal_library_still_opening_shows_its_page_and_then_the_shelf()
+    {
+        PersonalLibrary lib;
+        lib.slowOpening = true;
+        QVERIFY(lib.open());
+        QObject *libraries = lib.singleton("Libraries");
+        QVERIFY(lib.pressPadlock());
+        lib.typePassword(u"un mot de passe"_s);
+        QVERIFY(QTest::qWaitFor([&] { return libraries->property("inPersonal").toBool(); }, 5000));
+        QVERIFY(QTest::qWaitFor([&] {
+            QQuickItem *page = lib.named(u"sealed-page"_s);
+            return page && page->isVisible();
+        }, 5000));
+        QCOMPARE(lib.named(u"sealed-title"_s)->property("text").toString(), u"Ouverture…"_s);
+        QVERIFY(lib.named(u"sealed-body"_s)->property("text").toString().contains(u"perso"_s));
+        QVERIFY(lib.named(u"sealed-progress"_s)->isVisible());
+        QVERIFY(!lib.named(u"sealed-field-label"_s)->isVisible());
+
+        lib.personalState = u"open"_s;
+        QVERIFY(QTest::qWaitFor([&] {
+            QQuickItem *page = lib.named(u"sealed-page"_s);
+            return !page || !page->isVisible();
+        }, 8000));
+        QVERIFY(libraries->property("inPersonal").toBool());
+    }
+
     void entering_the_personal_library_dresses_the_application_in_its_palette()
     {
         PersonalLibrary lib;

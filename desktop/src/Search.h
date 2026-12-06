@@ -32,7 +32,7 @@ class Search final : public QAbstractListModel
     QML_SINGLETON
 
     Q_PROPERTY(int count READ count NOTIFY changed)
-    Q_PROPERTY(int total READ total NOTIFY changed)
+    Q_PROPERTY(int total READ fileTotal NOTIFY changed)
     /// Every file the search found, and not only those in hand: what a heading counts. On a
     /// server that predates the page envelope it is what came back, which is all this client
     /// can honestly claim to know.
@@ -66,7 +66,6 @@ public:
     void fetchMore(const QModelIndex &parent) override;
 
     int count() const { return rowCount(); }
-    int total() const { return m_fileTotal; }
     int fileTotal() const { return m_fileTotal; }
     int remaining() const { return m_fileTotal > count() ? m_fileTotal - count() : 0; }
     bool expanded() const { return !canFetchMore({}); }
@@ -103,6 +102,12 @@ public:
     /// volumes listed above it, each one opening onto nothing.
     Q_INVOKABLE void forget(const QString &seriesId, const QString &entryId);
     Q_INVOKABLE void clearFilters();
+    /// Asks the same question again, for what changed under it: another device added a volume,
+    /// took one off, renamed a series. Nothing is emptied before the answer, as for a pill —
+    /// the rows move row by row and the ones that stay do not blink. Asks nothing when nothing
+    /// is being looked for, and starts the list over at its first page: what had been fetched
+    /// beyond it is fetched again by whoever scrolls there.
+    Q_INVOKABLE void refresh();
 
 signals:
     void changed();

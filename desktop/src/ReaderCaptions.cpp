@@ -165,9 +165,9 @@ QString ReaderCardCaptions::published(const QString &iso) const
     return Words::readerPublished(iso);
 }
 
-QString ReaderCardCaptions::readAt(int page, int count, bool finished) const
+QString ReaderCardCaptions::readAt(int page, int count, bool finished, bool webtoon) const
 {
-    return Words::readerReadAt(page, count, finished);
+    return Words::readerReadAt(page, count, finished, webtoon);
 }
 
 QString ReaderCardCaptions::chapterPage(int startPage) const

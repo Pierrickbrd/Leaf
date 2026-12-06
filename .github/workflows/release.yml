@@ -3,7 +3,7 @@ name: release
 # A tag `vMAJOR.MINOR.PATCH` runs every test and builds every package through `ci`, then puts
 # them in a draft release: the server's Debian and RPM packages for both architectures, its
 # static binaries, its Windows installer, the application's Debian package, Flatpak bundles and
-# Windows installer, the installer script, the public key and the checksums of all of them.
+# Windows installer, the phone application's APK, the installer script, the public key and the checksums of all of them.
 # A draft, so that the person who tagged reads the page before anyone can download from it.
 #
 # Publishing the draft publishes the rest, from the files attached to it and nothing rebuilt:
@@ -122,6 +122,8 @@ jobs:
           version=${TAG#v}
           cp artifacts/leaf-packages-*/* artifacts/leaf-desktop-deb/*.deb release/
           cp artifacts/leaf-server-windows/installer/*.exe artifacts/leaf-windows/*.exe release/
+          # The phone application, signed: the in-app update reads this name in SHA256SUMS below.
+          cp artifacts/leaf-android/*.apk release/
           for arch in x86_64 aarch64; do
             cp "artifacts/leaf-server-$arch/leaf-server" "release/leaf-server-$version-linux-$arch"
             bundle=$(find artifacts -name "leaf-$arch.flatpak" -type f | head -n1)

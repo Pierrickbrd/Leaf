@@ -483,6 +483,32 @@ private slots:
         QCOMPARE(steps.at(1).toObject(), aStep(u"Elfes"_s));
     }
 
+    /// Accepting the proposal keeps the inclusion in place of the steps it stood for, and
+    /// accepts nothing that is not a proposal: a step written by hand, a place that is not
+    /// there, a name made of spaces.
+    void accepting_a_proposal_keeps_the_inclusion_and_nothing_else_is_accepted()
+    {
+        const QString universe = aquilonRead();
+        QVERIFY(m_editor->openOn(universe, u"tout-aquilon"_s));
+        QVERIFY(m_editor->open());
+        QVERIFY(stepAt(1).value(u"proposed"_s).toBool());
+
+        m_editor->acceptProposal(0);
+        m_editor->acceptProposal(-1);
+        m_editor->acceptProposal(99);
+        QVERIFY(stepAt(1).value(u"proposed"_s).toBool());
+
+        m_editor->acceptProposal(1);
+        QVERIFY(!stepAt(1).value(u"proposed"_s).toBool());
+        QCOMPARE(stepAt(1).value(u"kind"_s).toString(), u"include"_s);
+        QCOMPARE(m_editor->steps().size(), 5);
+        QVERIFY(stepAt(1).value(u"selected"_s).toBool());
+
+        const int tabs = m_editor->tabs().size();
+        QVERIFY(m_editor->newOrder(u"   "_s).isEmpty());
+        QCOMPARE(m_editor->tabs().size(), tabs);
+    }
+
     /// A new order gets an id of its own, its name in lowercase words, and is written with
     /// it: an order without one is designated by its name, and renamed, every inclusion of
     /// it would name nothing.

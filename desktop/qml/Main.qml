@@ -132,6 +132,10 @@ ApplicationWindow {
         if (linked) {
             Profiles.ask()
             Libraries.refresh()
+            // Which release the server is, once a run, for the bubble that says it must be
+            // updated; and the latest release, if the reader allows asking GitHub.
+            Health.ask()
+            Updates.ask()
         }
     }
 
@@ -222,6 +226,9 @@ ApplicationWindow {
         Resume.reload()
         window.shelfIsStale = false
         window.countsAreStale = false
+        // The reading counter is this profile's own, and the library may be another: what was
+        // held belonged to the one left.
+        Changes.restart()
     }
 
     /// The code window, for `target` (a profile of `Profiles.list`) or for adding one
@@ -374,8 +381,130 @@ ApplicationWindow {
     color: Theme.paper
 
     onActiveChanged: {
-        if (!active)
+        if (!active) {
             clearNavigation()
+            return
+        }
+        // Back in front: another device may have read meanwhile, and the band asks again.
+        Resume.reload()
+        if (Navigation.destination === Navigation.Series && Series.identifier.length > 0)
+            Entries.refreshProgress()
+        // The question held on the wire may have outlived a sleeping machine.
+        Changes.again()
+    }
+
+    // The server says when something moved (`Changes`), so nothing is asked on a timer while it
+    // does. Against one that does not — an older server, a connection that dropped — the band
+    // goes back to being asked again every half minute, while the window is in front and not on
+    // the book itself.
+    Binding {
+        target: Resume
+        property: "watching"
+        value: window.active && Navigation.destination !== Navigation.Reader && !Changes.live
+    }
+
+    // Asked once there is a library to ask about, and for as long as there is one.
+    Binding {
+        target: Changes
+        property: "listening"
+        value: window.linked
+    }
+
+    // The list of libraries is told too, so the half-minute question that learned of a lock
+    // has nothing left to learn.
+    Binding {
+        target: Libraries
+        property: "told"
+        value: Changes.live
+    }
+
+    // One pause for a burst, as for an import: a scan that files thirty volumes moves the
+    // catalogue thirty times, and the server already says it once; this takes what is still on
+    // its way. Nothing is asked of a screen nobody is looking at — `refreshAll` marks it out of
+    // date and the way back asks.
+    Timer {
+        id: catalogueLanded
+
+        interval: 400
+        onTriggered: {
+            window.refreshAll()
+            Search.refresh()
+        }
+    }
+
+    // This device's own reading comes back as a move of the same counter, a page at a time
+    // while a book is open: coalesced, and not asked for at all while the book is.
+    Timer {
+        id: progressLanded
+
+        interval: 400
+        onTriggered: {
+            Profiles.reading()
+            if (window.reading) {
+                // The book is open: what it records is drawn when it closes.
+                window.readingMoved = true
+                window.refreshTheShelf()
+                window.refreshTheCounts()
+                return
+            }
+            window.refreshTheShelf()
+            window.refreshTheCounts()
+            Resume.reload()
+            if (Series.identifier.length === 0)
+                return
+            if (Navigation.destination === Navigation.Series) {
+                Series.reload()
+                Entries.refreshProgress()
+            } else {
+                window.seriesIsStale = true
+            }
+        }
+    }
+
+    Connections {
+        target: Updates
+
+        function onFound(version) {
+            Warnings.updateFound(version)
+        }
+    }
+
+    Connections {
+        target: Health
+
+        function onServerBehind(server) {
+            Warnings.serverBehind(server)
+        }
+    }
+
+    Connections {
+        target: Changes
+
+        function onCatalogueMoved() {
+            catalogueLanded.restart()
+        }
+
+        function onProgressMoved() {
+            progressLanded.restart()
+        }
+
+        function onProfilesMoved() {
+            Profiles.ask()
+            // What a profile keeps of its reading — the backdrop, the way a page changes — is
+            // written by every device that reads with it, and is a move of this same counter:
+            // asked again here, or the other device's choice waited for a change of profile.
+            Profiles.reading()
+        }
+
+        function onLibrariesMoved() {
+            Libraries.refresh()
+        }
+
+        // A scan another device began is on this screen's counter too; it asks its own state
+        // every three seconds while one runs, and `Scan.finished` does the rest.
+        function onScanMoved() {
+            Scan.ask()
+        }
     }
     /// The name of what last held the keys, and on which page: a row rebuilt by its model
     /// drops the focus to the page with the row it destroyed, and the same row comes back
@@ -693,7 +822,8 @@ ApplicationWindow {
             anchors.top: appBar.bottom
             anchors.bottom: parent.bottom
             z: 5
-            visible: Libraries.commonState !== "open" && !Libraries.inPersonal
+            visible: (Libraries.commonState !== "open" && !Libraries.inPersonal
+                      || Libraries.inPersonal && Libraries.personalState === "opening")
                      && Navigation.destination !== Navigation.Settings && !linkScreen.active
             enabled: !window.whoReadsOpen
         }
@@ -892,9 +1022,15 @@ ApplicationWindow {
             window.readAsAnotherProfile()
         }
 
+        function onPersonalOpened() {
+            window.refreshAll()
+            Changes.restart()
+        }
+
         function onCommonOpened() {
             window.refreshAll()
             Profiles.ask()
+            Changes.restart()
         }
 
         // Thirty minutes without a sign, and the server closed it: said, because the reader may
@@ -955,6 +1091,7 @@ ApplicationWindow {
             window.refreshAll()
             // Another server, other profiles.
             Profiles.ask()
+            Changes.restart()
         }
     }
 

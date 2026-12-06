@@ -253,8 +253,13 @@ private slots:
             R"("chapterCount":0,"arcCount":0,"readingDirectionChosen":"RIGHT_TO_LEFT"})";
         m_pretend->answers(200, series);
         QSignalSpy moved(m_menu, &Commands::directionChanged);
+        QSignalSpy edited(m_menu, &Commands::edited);
         m_menu->chooseDirection(u"albums"_s, 1);
         QVERIFY(moved.wait(3000));
+        // What draws the series is told, and which series it was.
+        QCOMPARE(edited.size(), 1);
+        QCOMPARE(edited.first().at(0).toString(), u"albums"_s);
+        QVERIFY(edited.first().at(1).toString().isEmpty());
         QVERIFY(m_pretend->heard.contains("PUT /series/albums/reading-direction "));
         QVERIFY(m_pretend->heard.contains("\"readingDirection\":\"RIGHT_TO_LEFT\""));
         QCOMPARE(m_menu->direction(), 1);
@@ -479,6 +484,57 @@ private slots:
         QCOMPARE(said.value(u"saveACopy"_s).toString(), u"Enregistrer une copie…"_s);
         QCOMPARE(said.value(u"replaceChapter"_s).toString(), u"Remplacer un chapitre…"_s);
     }
+    /// The folder of a file that exists is opened, and a file that is gone asks nothing of
+    /// the desktop: the menu entry stays harmless on a library that moved.
+    void showing_the_folder_of_a_missing_file_does_nothing()
+    {
+        m_menu->showTheFolder(u"/nowhere/at/all.cbz"_s);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath(u"a.cbz"_s));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.close();
+        m_menu->showTheFolder(file.fileName());
+        QVERIFY(m_menu->trouble().isEmpty());
+    }
+
+    /// A cover is read whole and bounded before it is read: one that cannot be opened is said,
+    /// and a cover taken back is a DELETE and not an upload.
+    void a_cover_that_cannot_be_read_is_said_and_one_taken_back_is_deleted()
+    {
+        QSignalSpy done(m_menu, &Commands::changed);
+        m_menu->editSeries(u"albums"_s, {},
+                           {{u"file"_s, QUrl::fromLocalFile(u"/nowhere/cover.png"_s).toString()}});
+        QTRY_VERIFY(!m_menu->trouble().isEmpty());
+        QVERIFY(!m_pretend->heard.contains("PUT"));
+
+        m_pretend->answers(204, QByteArray());
+        QSignalSpy edited(m_menu, &Commands::edited);
+        m_menu->editSeries(u"albums"_s, {}, {{u"clear"_s, true}});
+        QVERIFY(edited.wait(3000));
+        QVERIFY(m_pretend->heard.contains("DELETE /series/albums/cover "));
+    }
+
+    /// The menu of a series opens at once and the mark arrives with the answer; an answer that
+    /// is not a series marks nothing.
+    void the_direction_asked_marks_the_menu_and_a_bad_answer_marks_nothing()
+    {
+        m_pretend->answers(200, QByteArrayLiteral(
+            R"({"id":"albums","workId":"w","name":"Elfes","work":"Elfes","entryCount":1,)"
+            R"("chapterCount":0,"arcCount":0,"readingDirectionChosen":"VERTICAL"})"));
+        QSignalSpy moved(m_menu, &Commands::directionChanged);
+        m_menu->askDirection(u"albums"_s);
+        QVERIFY(moved.wait(3000));
+        const int marked = m_menu->direction();
+        QVERIFY(marked >= 0);
+
+        m_pretend->answers(200, QByteArrayLiteral("[]"));
+        m_menu->askDirection(u"albums"_s);
+        QTest::qWait(300);
+        QCOMPARE(m_menu->direction(), marked);
+        m_menu->askDirection(QString());
+    }
+
 };
 
 QTEST_MAIN(CommandsTheLibrary)

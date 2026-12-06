@@ -17,7 +17,8 @@
 //! when the last session closes: `Runtimes::keep_only_open`, asked on every scoped request and
 //! when a library is locked.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 
 use axum::extract::{FromRequestParts, MatchedPath, Request};
@@ -28,7 +29,7 @@ use axum::response::{IntoResponse, Response};
 
 use super::linking::{say, Answer};
 use super::pages::Pages;
-use super::routes::{blocking, door, now_in_millis, AppState, Failure, Who};
+use super::routes::{door, now_in_millis, AppState, Failure, Who};
 use crate::api::bulk_import::BulkImport;
 use crate::crypto::keys::MasterKey;
 use crate::crypto::objects::{Anchor, Store};
@@ -37,6 +38,7 @@ use crate::scan::readings::Readings;
 use crate::scan::runner::ScanRunner;
 use crate::scan::scanner::Scanner;
 use crate::store::personal::{may_have, personal_id, COMMON};
+use crate::store::ticks::{Domain, Ticks};
 use crate::store::vfs::{self, Mount};
 use crate::store::Db;
 use std::path::PathBuf;
@@ -51,6 +53,8 @@ pub const HEADER: &str = "X-Leaf-Library";
 const READS: &[(&str, &str)] = &[
     // Where a reader is in a series, and what to read next, are the library's own.
     ("GET", "/next"),
+    // What changed in the library named, and in the household beside it.
+    ("GET", "/changes"),
     ("GET", "/series/{id}/progress"),
     ("PATCH", "/series/{id}/progress"),
     ("DELETE", "/series/{id}/progress"),
@@ -138,7 +142,7 @@ impl Personal {
     }
 
     /// The owner of the library: its id is `personal:<profile>`.
-    fn owner(&self) -> String {
+    pub fn owner(&self) -> String {
         self.owner.clone()
     }
 
@@ -251,7 +255,39 @@ pub struct Runtimes {
     /// One turn per library at a time: a library is a folder only one store may hold, so two
     /// sessions opening it together queue, and the second finds it open.
     opening: Mutex<HashMap<String, Arc<Mutex<()>>>>,
+    /// The libraries being brought up right now, so that a request can be told to come back
+    /// instead of waiting for minutes behind the one that is doing it.
+    building: Mutex<HashSet<String>>,
+    /// How long an unlock waits for the library before it answers that it is still being opened.
+    unlock_wait_ms: AtomicU64,
     cache: CacheParent,
+    /// Told when a library starts being brought up and when it is, which the list of libraries
+    /// shows as « opening » and then « open ».
+    ticks: Option<Arc<Ticks>>,
+}
+
+/// How long an unlock waits for the library before saying it is being opened: a small library is
+/// up by then and the answer is the same as it always was.
+pub const UNLOCK_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// A library marked as being brought up, until this goes.
+struct Building<'a> {
+    set: &'a Mutex<HashSet<String>>,
+    id: String,
+    ticks: Option<&'a Arc<Ticks>>,
+}
+
+impl Drop for Building<'_> {
+    fn drop(&mut self) {
+        self.set
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.id);
+        // Up, or given up: either way the list of libraries reads differently.
+        if let Some(ticks) = self.ticks {
+            ticks.moved(Domain::Libraries);
+        }
+    }
 }
 
 impl Default for Runtimes {
@@ -269,8 +305,35 @@ impl Runtimes {
         Runtimes {
             open: Mutex::default(),
             opening: Mutex::default(),
+            building: Mutex::default(),
+            unlock_wait_ms: AtomicU64::new(UNLOCK_WAIT.as_millis() as u64),
             cache,
+            ticks: None,
         }
+    }
+
+    /// The same, saying to `ticks` when a library starts opening and when it has opened.
+    pub fn telling(mut self, ticks: Arc<Ticks>) -> Self {
+        self.ticks = Some(ticks);
+        self
+    }
+
+    /// Whether `id` is being brought up at this moment.
+    pub fn is_building(&self, id: &str) -> bool {
+        self.building
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .contains(id)
+    }
+
+    /// How long an unlock waits before answering that the library is still being opened.
+    pub fn unlock_wait(&self) -> std::time::Duration {
+        std::time::Duration::from_millis(self.unlock_wait_ms.load(Ordering::Relaxed))
+    }
+
+    pub fn set_unlock_wait(&self, wait: std::time::Duration) {
+        self.unlock_wait_ms
+            .store(wait.as_millis() as u64, Ordering::Relaxed);
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<String, Arc<Personal>>> {
@@ -289,6 +352,18 @@ impl Runtimes {
         folder: &std::path::Path,
         anchor: Arc<dyn Anchor>,
     ) -> anyhow::Result<Arc<Personal>> {
+        self.building
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(id.to_string());
+        let _building = Building {
+            set: &self.building,
+            id: id.to_string(),
+            ticks: self.ticks.as_ref(),
+        };
+        if let Some(ticks) = &self.ticks {
+            ticks.moved(Domain::Libraries);
+        }
         let turn = Arc::clone(
             self.opening
                 .lock()
@@ -302,6 +377,10 @@ impl Runtimes {
         if let Some(there) = self.lock().get(id) {
             return Ok(Arc::clone(there));
         }
+        // Said once the library is up, so that a long opening can be told from a short one by what it
+        // spent its time on: the disk (a phase slow with every archive answered), the archives (many
+        // read, few answered), or the file (none held).
+        let began = std::time::Instant::now();
         let parent = self.cache.folder()?;
         let store = Arc::new(Store::open_anchored(folder, master, Some(anchor))?);
         let mount = vfs::mount(Arc::clone(&store))?;
@@ -329,9 +408,12 @@ impl Runtimes {
             }
             Err(_) => Readings::new(mount.root()),
         });
+        let held = readings.held();
+        let mounted = began.elapsed();
         let scanner =
             Arc::new(Scanner::new(Arc::clone(&db), true).with_readings(Arc::clone(&readings)));
         let scanned = scanner.scan(&[mount.root().to_path_buf()])?;
+        let scanned_in = began.elapsed();
         restore_state(&db, &aside, &owner)?;
 
         let mut random = [0u8; 8];
@@ -351,7 +433,7 @@ impl Runtimes {
         let pages = Pages::new(Arc::clone(&db), cache.clone(), 85, 256 * 1024 * 1024);
         pages.prepare();
         let bulk = Arc::new(BulkImport::new(inbox.root(), mount.root(), Arc::clone(&db)));
-        let runner = Arc::new(ScanRunner::default());
+        let runner = Arc::new(ScanRunner::watching(Arc::clone(db.ticks())));
         runner.record(&scanned);
         let made = Arc::new(Personal {
             db,
@@ -371,6 +453,17 @@ impl Runtimes {
         // the ninety days would start over at every opening and never end.
         made.save_state()?;
         made.save_readings(true);
+        let (reused, read) = made.readings.counts();
+        tracing::info!(
+            library = id,
+            archives_in_file = held,
+            archives_answered_from_file = reused,
+            archives_opened = read,
+            mounted_ms = mounted.as_millis() as u64,
+            scanned_ms = (scanned_in - mounted).as_millis() as u64,
+            total_ms = began.elapsed().as_millis() as u64,
+            "a personal library was opened"
+        );
         self.lock().insert(id.to_string(), Arc::clone(&made));
         Ok(made)
     }
@@ -453,33 +546,39 @@ impl FromRequestParts<AppState> for Scoped {
             return Err(not_yours());
         }
         let (device_id, profile_id) = (device.id.clone(), profile.id.clone());
-        if state
-            .vault
-            .key_for(&named, &device.id, &profile.id, now_in_millis())
-            .is_none()
-        {
+        // The question whether anything changed is not reading: it must not keep the session
+        // from going quiet, or a library waited on from a pocket would never close on its own.
+        let seated = if parts.uri.path() == "/changes" {
+            state.vault.is_seated(&named, &device.id, &profile.id)
+        } else {
+            state
+                .vault
+                .key_for(&named, &device.id, &profile.id, now_in_millis())
+                .is_some()
+        };
+        if !seated {
             return Err(say(StatusCode::LOCKED, "the personal library is locked"));
         }
-        let runtimes = Arc::clone(&state.runtimes);
-        let vault = Arc::clone(&state.vault);
         let Some(root) = state.personal_root.as_ref() else {
             return Err(say(
                 StatusCode::NOT_IMPLEMENTED,
                 "personal libraries are not set up on this server",
             ));
         };
-        let folder = root.join(&profile.id);
-        let id = named.clone();
-        let anchor = state.libraries.anchor(&id);
-        let personal = blocking(move || {
-            runtimes.keep_only_open(&vault);
-            let key = vault
-                .key_for(&id, &device_id, &profile_id, now_in_millis())
-                .ok_or_else(|| anyhow::anyhow!("closed while it was being opened"))?;
-            runtimes.open(&id, &key, &folder, anchor)
-        })
-        .await
-        .map_err(unavailable)?;
+        // Up, or on its way: a request does not wait minutes behind the opening of a big library,
+        // it is told to come back, and the opening goes on behind it without it.
+        let Some(personal) = state.runtimes.get(&named) else {
+            if !state.runtimes.is_building(&named) {
+                drop(bring_up_behind(
+                    state,
+                    &named,
+                    root.join(&profile.id),
+                    &device_id,
+                    &profile_id,
+                ));
+            }
+            return Err(preparing());
+        };
         let mut scoped = state.clone();
         scoped.db = Arc::clone(&personal.db);
         scoped.scanner = Arc::clone(&personal.scanner);
@@ -491,6 +590,53 @@ impl FromRequestParts<AppState> for Scoped {
         scoped.roots = Arc::new(vec![personal.root().to_path_buf()]);
         Ok(Scoped(scoped))
     }
+}
+
+/// A personal library that is being opened: the answer of the common library that is, and for the same reason.
+pub(super) fn preparing() -> Answer {
+    Answer::Said(Box::new(
+        (
+            StatusCode::SERVICE_UNAVAILABLE,
+            [("Retry-After", "2")],
+            axum::Json(super::dto::ErrorDto::new(
+                "the personal library is being opened, ask again in a moment",
+            )),
+        )
+            .into_response(),
+    ))
+}
+
+/// Brings the personal library `id` up on a thread of its own, for as long as it takes, and lets go
+/// of the session that asked for it when it cannot be: a session that is backed by no library is a
+/// way in to nothing. The opening of a library of sixty gigabytes took two minutes, longer than a
+/// client waits for one answer, so nothing waits for it here.
+pub fn bring_up_behind(
+    state: &AppState,
+    id: &str,
+    folder: PathBuf,
+    device: &str,
+    profile: &str,
+) -> tokio::task::JoinHandle<anyhow::Result<()>> {
+    let runtimes = Arc::clone(&state.runtimes);
+    let vault = Arc::clone(&state.vault);
+    let anchor = state.libraries.anchor(id);
+    let (id, device, profile) = (id.to_string(), device.to_string(), profile.to_string());
+    tokio::task::spawn_blocking(move || {
+        runtimes.keep_only_open(&vault);
+        let Some(key) = vault.any_key(&id) else {
+            return Ok(());
+        };
+        let made = runtimes.open(&id, &key, &folder, anchor).map(|_| ());
+        // A session may have closed the library while it was opening, after the sweep above and
+        // before `open` inserted it: nothing would then let go of an index kept in the clear, since
+        // the idle watch sweeps only when a session of its own closes.
+        runtimes.keep_only_open(&vault);
+        if let Err(error) = &made {
+            tracing::warn!(library = %id, error = %format!("{error:#}"), "a personal library could not be opened: it is locked");
+            vault.close_personal(&id, &device, &profile);
+        }
+        made
+    })
 }
 
 fn not_yours() -> Answer {

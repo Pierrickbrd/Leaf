@@ -269,3 +269,35 @@ one more than the contract.
 
 **The page prefetch reads forward.** Requesting pages in order therefore measures warm pages
 dressed as cold ones.
+
+## Image formats
+
+**What a page may be.** JPEG, PNG, GIF, BMP, WebP and AVIF are read. A page of any of them is
+decoded to measure it and, when a width is asked, to shrink it; the table above says what it
+becomes. HEIC is not read. CBR, PDF and EPUB are not opened at all: only CBZ is.
+
+**AVIF is decoded by the server, in software.** The image library Leaf is built on does not read
+it, so a separate decoder does, with a limit of 100 million pixels a page: a larger one is
+served as it is, and so is one that cannot be decoded, rather than failing the page. Without a
+width, a page is always served untouched — an AVIF reaches the client as an AVIF, and whether it
+can be shown is then the client's. Asking a width is how every client gets something it can
+draw: the answer is a WebP, or a JPEG when the page is too tall for one. A decode is slower than a JPEG's by a
+factor of several, paid once per page and width, then served from the cache; on an x86 machine
+the decoder's assembly needs `nasm` to build, and an ARM one needs nothing.
+
+## Live updates
+
+**`GET /changes` says that something changed, never what.** It answers with one counter per
+domain — the library, the readings, the profile, the devices — and holds the request open, up to
+`wait` seconds, until one of them differs from the `since` it was given. The client then asks
+again for exactly what it shows. A change a screen does not show moves nothing it listens to.
+
+**Each device has its own line.** A device that leaves a request open for `wait` seconds and a
+second one that opens the same profile are two lines: a new request from a device replaces the
+one it left open, so a client that reconnects never piles up held requests.
+
+**The counters start at the second the server opens.** A restart therefore reads, to every
+client, as "everything moved", and they ask again for all they show, instead of trusting
+counters that restarted from zero and may equal the ones they hold. A personal library opened
+or closed does not count as activity of the common one. A request carrying a key the server does not know, or one it
+revoked, is a 401 like any other: the device unlinks itself.

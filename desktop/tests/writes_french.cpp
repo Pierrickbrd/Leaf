@@ -1053,6 +1053,15 @@ private slots:
                  u"Chapitre 98 · Page 47/190"_s);
     }
 
+    /// A volume nobody has opened has no page to name: « Pas commencé » stands in its place.
+    void a_volume_not_started_says_so_in_both_lines()
+    {
+        QCOMPARE(Words::where(Api::UpNext::Kind::Volume, 2.0, std::nullopt, 5, std::nullopt, true),
+                 u"Tome 2 · Pas commencé"_s);
+        QCOMPARE(Words::whereShort(Api::UpNext::Kind::Volume, 2.0, std::nullopt, 5, true),
+                 u"T2 · Pas commencé"_s);
+    }
+
     /// A chapter entry has already said which chapter it is. Saying it twice reads as two
     /// different chapters. It says it with its chapter's name when the band knows it, and
     /// from its number only when it does not.
@@ -1802,6 +1811,8 @@ private slots:
         QCOMPARE(Words::readerPublished(u"mars 2011"_s), u"mars 2011"_s);
         QCOMPARE(Words::readerReadAt(47, 190, false), u"page 47\u00A0/\u00A0190"_s);
         QCOMPARE(Words::readerReadAt(190, 190, true), u"terminé"_s);
+        QCOMPARE(Words::readerReadAt(57, 190, false, true), Words::percentRead(0.3));
+        QCOMPARE(Words::readerReadAt(190, 190, true, true), u"terminé"_s);
         QCOMPARE(Words::readerChapterPage(3), u"p.\u00A03"_s);
         QCOMPARE(Words::readerFact(Words::ReaderFact::Published), u"Paru le"_s);
         QCOMPARE(Words::readerSettings(), u"Réglages de lecture"_s);
@@ -2910,6 +2921,91 @@ private slots:
               Words::oneShotUnreadableReason(), Words::nothingSentBeforeReadings(2),
               Words::greyedRolesHint()})
             QVERIFY2(!one.contains(u'\''), qPrintable(one));
+    }
+
+    // ——— Ce que chaque sorte de fichier s'appelle ——————————————————————————————
+
+    /// An album is not a volume, and a mixture is neither: every sentence that names what a
+    /// series holds says it in the word of its kind, in every place that says it. « Supprimer le
+    /// tome 2 » under a BD was the sentence of a table written for volumes alone (24/11/2026).
+    void every_kind_of_file_is_named_in_its_own_word_wherever_it_is_named()
+    {
+        using Words::Noun;
+        QCOMPARE(Words::counted(28, Noun::Album), u"28 albums"_s);
+        QCOMPARE(Words::counted(1, Noun::Album), u"1 album"_s);
+        QCOMPARE(Words::counted(9, Noun::Item), u"9 éléments"_s);
+        QCOMPARE(Words::counted(12, Noun::Volume), u"12 tomes"_s);
+        QCOMPARE(Words::counted(120, Noun::Chapter), u"120 chapitres"_s);
+
+        QCOMPARE(Words::heldLabel(Noun::Album), u"Albums détenus"_s);
+        QCOMPARE(Words::heldLabel(Noun::Item), u"Éléments détenus"_s);
+        QCOMPARE(Words::volumesAxis(Noun::Item), u"les éléments"_s);
+        QCOMPARE(Words::noVolumeByThatName(Noun::Item), u"Aucun élément ne porte ce nom."_s);
+        QCOMPARE(Words::editEntryTitle(Noun::Item), u"Modifier l’élément"_s);
+
+        QCOMPARE(Words::coverBackTo(Noun::Item), u"Revenir au premier élément"_s);
+        QCOMPARE(Words::coverBackTo(Noun::Volume), u"Revenir au tome 1"_s);
+        QCOMPARE(Words::coverIsFirst(Noun::Item), u"Couverture du premier élément"_s);
+        QCOMPARE(Words::coverIsFirst(Noun::Volume), u"Couverture du tome 1"_s);
+
+        QCOMPARE(Words::eraseEntryQuestion(2, Noun::Item), u"Supprimer l’élément 2 ?"_s);
+        QCOMPARE(Words::eraseSeveralEntriesQuestion(3, Noun::Chapter),
+                 u"Supprimer 3 chapitres ?"_s);
+        QCOMPARE(Words::eraseSeveralEntriesQuestion(3, Noun::Item),
+                 u"Supprimer 3 éléments ?"_s);
+        QCOMPARE(Words::eraseSeveralEntriesQuestion(3, Noun::Volume),
+                 u"Supprimer 3 tomes ?"_s);
+        QCOMPARE(Words::eraseSeveralEntriesQuestion(1, Noun::Volume),
+                 u"Supprimer 1 tome ?"_s);
+
+        QCOMPARE(Words::command(Words::Command::ReimportEntry, Noun::Item),
+                 u"Réimporter cet élément…"_s);
+        QCOMPARE(Words::command(Words::Command::EraseEntry, Noun::Item),
+                 u"Supprimer l’élément…"_s);
+        QCOMPARE(Words::command(Words::Command::EditEntry, Noun::Item),
+                 u"Modifier l’élément…"_s);
+
+        QCOMPARE(Words::shortcutDoes(Words::ShortcutDoes::VolumeInfo, Noun::Album),
+                 u"Les infos de l’album"_s);
+        QCOMPARE(Words::shortcutDoes(Words::ShortcutDoes::VolumeInfo, Noun::Chapter),
+                 u"Les infos du chapitre"_s);
+    }
+
+    // ——— Les phrases que seul un cas rare dit ——————————————————————————————————
+
+    /// What is said of an export, of an archive that cannot be read whole, of a folder that
+    /// cannot be made and of an update that cannot be installed. They are told so seldom that
+    /// nothing else would catch a colon with an ordinary space in front of it.
+    void the_rare_sentences_keep_their_typography()
+    {
+        QCOMPARE(Words::linkCopied(), u"Copié"_s);
+        QCOMPARE(Words::deviceRelayed(u"Salon"_s), u"Salon relié"_s);
+        QCOMPARE(Words::chooseLead(), u"ou choisir"_s);
+        QCOMPARE(Words::nameNotAccepted(),
+                 u"Ce nom ne convient pas : de 1 à 40 caractères, sans caractère de "
+                 u"contrôle."_s);
+        QCOMPARE(Words::memberCompressedInAnUnknownWay(),
+                 u"Un fichier de cette archive est compressé d’une façon inconnue."_s);
+        QCOMPARE(Words::memberCouldNotBeRead(),
+                 u"Un fichier de cette archive n’a pas pu être lu en entier."_s);
+
+        QCOMPARE(Words::exportingNow(u"Dune"_s), u"Export de « Dune »"_s);
+        QCOMPARE(Words::exportOfSeveral(2), u"2 séries"_s);
+        QCOMPARE(Words::exportOfSeveral(1), u"1 série"_s);
+        QCOMPARE(Words::exportDone(), u"Export terminé"_s);
+        QCOMPARE(Words::exportStopped(), u"L’export s’est arrêté"_s);
+        QCOMPARE(Words::nothingToExport(), u"Il n’y a rien à exporter ici."_s);
+        QCOMPARE(Words::exportDoneDetail(u"Dune"_s, {}), u"Dune"_s);
+        QCOMPARE(Words::exportDoneDetail(u"Dune"_s, {u"a.cbz"_s, u"b.cbz"_s}),
+                 u"Dune · 2 fichiers absents du disque : a.cbz, b.cbz"_s);
+        QCOMPARE(Words::couldNotMakeFolder(u"/x"_s), u"Le dossier /x n’a pas pu être créé."_s);
+
+        QCOMPARE(Words::updateFailed(u"coupé"_s),
+                 u"La mise à jour n’a pas pu être téléchargée — coupé"_s);
+        QCOMPARE(Words::updateUnverified(),
+                 u"Le fichier téléchargé n’est pas celui de la publication : rien n’a été "
+                 u"installé."_s);
+        QVERIFY(Words::keyringKeptTheKey().endsWith(u"entrée server-key du service Leaf."_s));
     }
 };
 

@@ -14,6 +14,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use super::keys::MasterKey;
+use crate::store::ticks::{Domain, Ticks};
 
 /// What one session is, and when it last did anything.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -33,11 +34,28 @@ struct Held {
 #[derive(Default)]
 pub struct Vault {
     held: Mutex<HashMap<String, Held>>,
+    /// Told when a personal library is opened or closed for somebody: what the list of libraries
+    /// shows, and nothing in a table says it (`store::ticks`).
+    ticks: Option<Arc<Ticks>>,
 }
 
 impl Vault {
     pub fn new() -> Self {
         Vault::default()
+    }
+
+    /// A vault that says to `ticks` whenever a library is opened or closed for a session.
+    pub fn telling(ticks: Arc<Ticks>) -> Self {
+        Vault {
+            ticks: Some(ticks),
+            ..Default::default()
+        }
+    }
+
+    fn changed(&self) {
+        if let Some(ticks) = &self.ticks {
+            ticks.moved(Domain::Libraries);
+        }
     }
 
     fn held(&self) -> std::sync::MutexGuard<'_, HashMap<String, Held>> {
@@ -71,6 +89,8 @@ impl Vault {
         if let Some(seats) = entry.seats.as_mut() {
             seats.insert(seat, now);
         }
+        drop(held);
+        self.changed();
     }
 
     /// Whether the library is open for anybody.
@@ -103,6 +123,24 @@ impl Vault {
         }
     }
 
+    /// Whether this session is still seated, **without** marking it as used: for a request that
+    /// is waiting and not reading (`GET /changes`). A session kept alive by the question of
+    /// whether anything changed would never go quiet, and the personal library would never close
+    /// on its own.
+    pub fn is_seated(&self, id: &str, device: &str, profile: &str) -> bool {
+        let held = self.held();
+        let Some(entry) = held.get(id) else {
+            return false;
+        };
+        match entry.seats.as_ref() {
+            None => true,
+            Some(seats) => seats.contains_key(&Seat {
+                device: device.to_string(),
+                profile: profile.to_string(),
+            }),
+        }
+    }
+
     /// The key of an open personal library, whoever holds it: for the server's own work of
     /// bringing the library up when a session has just opened it. Never for answering a request —
     /// that is [`Vault::key_for`], which asks who is asking.
@@ -116,11 +154,18 @@ impl Vault {
         let Some(entry) = held.get_mut(id) else {
             return;
         };
+        let mut closed = false;
         if let Some(seats) = entry.seats.as_mut() {
+            let before = seats.len();
             seats.retain(|seat, _| !(seat.device == device && seat.profile == profile));
+            closed = seats.len() != before;
             if seats.is_empty() {
                 held.remove(id);
             }
+        }
+        drop(held);
+        if closed {
+            self.changed();
         }
     }
 
@@ -137,7 +182,10 @@ impl Vault {
 
     /// A personal library closed for everyone: it was deleted.
     pub fn close_library(&self, id: &str) {
-        self.held().remove(id);
+        let was_open = self.held().remove(id).is_some();
+        if was_open {
+            self.changed();
+        }
     }
 
     /// The sessions that have done nothing since `now − idle` closed, and the libraries nobody
@@ -153,17 +201,28 @@ impl Vault {
             }
         }
         held.retain(|_, entry| entry.seats.as_ref().is_none_or(|s| !s.is_empty()));
+        drop(held);
+        if gone > 0 {
+            self.changed();
+        }
         gone
     }
 
     fn drop_seats(&self, drop_it: impl Fn(&Seat) -> bool) {
         let mut held = self.held();
+        let mut gone = 0;
         for entry in held.values_mut() {
             if let Some(seats) = entry.seats.as_mut() {
+                let before = seats.len();
                 seats.retain(|seat, _| !drop_it(seat));
+                gone += before - seats.len();
             }
         }
         held.retain(|_, entry| entry.seats.as_ref().is_none_or(|s| !s.is_empty()));
+        drop(held);
+        if gone > 0 {
+            self.changed();
+        }
     }
 
     /// Every personal library that is open, and how many sessions hold it: for a count in a log

@@ -175,3 +175,168 @@ fn a_transparent_page_does_not_come_back_with_black_where_it_was_clear() {
         "the ink went with the transparency: {ink} dark pixels"
     );
 }
+
+/// Most of a library converted from a web source is AVIF, which the server was built without a
+/// decoder for: its pages went back in full size, unmeasured, whatever width was asked for.
+#[test]
+fn an_avif_page_is_measured_shrunk_and_served_as_a_webp() {
+    let source = include_bytes!("fixtures/bars.avif");
+    assert_eq!(
+        Some("image/avif"),
+        leaf_server::archive::images::media_type(&source[..64]),
+        "the major brand here is the generic one, and `avif` is among the compatible ones"
+    );
+    assert_eq!(
+        Some((900, 1200)),
+        leaf_server::archive::images::dimension(&source[..1024.min(source.len())]),
+        "the size is in the header and no AV1 is decoded for it"
+    );
+
+    let one = served("000.avif", source);
+    let whole = one
+        .pages
+        .page(&one.entry, 0, None, &Ceiling::NONE)
+        .unwrap()
+        .expect("a page");
+    assert_eq!(
+        &source[..],
+        &whole.bytes[..],
+        "without a width it goes back untouched"
+    );
+
+    let small = one
+        .pages
+        .page(&one.entry, 0, Some(400), &Ceiling::NONE)
+        .unwrap()
+        .expect("a page");
+    assert_eq!("image/webp", small.media_type);
+    let back = image::load_from_memory(&small.bytes).unwrap();
+    assert_eq!(400, back.width());
+    // The bars survive the decode and the shrinking: dark where one was drawn, paper elsewhere.
+    let at = |x: u32, y: u32| back.to_rgb8().get_pixel(x, y).0[0];
+    assert!(at(100, 5) < 80, "a bar is dark");
+    assert!(at(100, 80) > 200, "between two bars is paper");
+}
+
+/// A page that cannot be decoded is served as it came, and said so once, rather than failing.
+#[test]
+fn an_avif_that_cannot_be_decoded_is_served_as_it_came() {
+    let mut broken = include_bytes!("fixtures/bars.avif").to_vec();
+    let keep = broken.len() / 2;
+    broken.truncate(keep);
+    let one = served("000.avif", &broken);
+    let page = one
+        .pages
+        .page(&one.entry, 0, Some(400), &Ceiling::NONE)
+        .unwrap()
+        .expect("a page");
+    assert_eq!(broken, page.bytes);
+}
+
+/// An AVIF announces its size in a few bytes, and the decoder allocates the picture before it knows
+/// whether the rest is true: a header claiming 65 535 × 65 535 would be gigabytes. It is refused on its
+/// header, and served as it came.
+#[test]
+fn an_avif_that_announces_an_absurd_size_is_not_decoded() {
+    let mut lying = include_bytes!("fixtures/bars.avif").to_vec();
+    let at = lying
+        .windows(4)
+        .position(|w| w == b"ispe")
+        .expect("an ispe box")
+        + 8;
+    lying[at..at + 4].copy_from_slice(&65_535u32.to_be_bytes());
+    lying[at + 4..at + 8].copy_from_slice(&65_535u32.to_be_bytes());
+    assert!(leaf_server::archive::images::decode(&lying).is_err());
+}
+
+/// The bytes `ispe` can occur by chance in the picture's data, and the largest size found wins: only
+/// the `meta` box is looked into.
+#[test]
+fn a_size_hidden_in_the_picture_data_is_not_the_size_of_the_picture() {
+    let mut tricked = include_bytes!("fixtures/bars.avif").to_vec();
+    let mut fake = b"ispe\0\0\0\0".to_vec();
+    fake.extend_from_slice(&60_000u32.to_be_bytes());
+    fake.extend_from_slice(&60_000u32.to_be_bytes());
+    tricked.extend_from_slice(&fake);
+    assert_eq!(
+        Some((900, 1200)),
+        leaf_server::archive::images::dimension(&tricked)
+    );
+}
+
+/// Every way an AVIF can hold its pixels — 8 or 10 bits, with or without alpha, colour or grey — comes
+/// out as the buffer of the same kind, at its own size: one arm of the decoder each.
+#[test]
+fn an_avif_is_decoded_whatever_it_holds_its_pixels_as() {
+    for (name, colour) in [
+        ("rgb8", image::ColorType::Rgb8),
+        ("rgba8", image::ColorType::Rgba8),
+        ("gray8", image::ColorType::L8),
+        ("rgb10", image::ColorType::Rgb16),
+        ("rgba10", image::ColorType::Rgba16),
+        ("gray10", image::ColorType::L16),
+    ] {
+        let bytes = std::fs::read(format!("tests/fixtures/small-{name}.avif")).unwrap();
+        let page = leaf_server::archive::images::decode(&bytes).unwrap();
+        assert_eq!(colour, page.color(), "{name}");
+        assert_eq!((48, 32), (page.width(), page.height()), "{name}");
+    }
+}
+
+/// An ISO box of this kind, this long as it says.
+fn boxed(size: u32, kind: &[u8; 4], body: &[u8]) -> Vec<u8> {
+    let mut out = size.to_be_bytes().to_vec();
+    out.extend_from_slice(kind);
+    out.extend_from_slice(body);
+    out
+}
+
+/// What a head read can hand over: a box announcing the rest of the file, one cut short, a size that
+/// cannot be one, the 64-bit size no header of a picture needs, and several sizes of which one is the
+/// picture's — each answered with a size or with none, and never with a panic.
+#[test]
+fn the_size_of_an_avif_is_read_from_whatever_head_of_it_there_is() {
+    let ftyp = boxed(16, b"ftyp", b"avif\0\0\0\0");
+    // Version and flags, then width and height.
+    let ispe = |w: u32, h: u32| {
+        let mut body = b"ispe\0\0\0\0".to_vec();
+        body.extend_from_slice(&w.to_be_bytes());
+        body.extend_from_slice(&h.to_be_bytes());
+        body
+    };
+    let file = |meta: Vec<u8>| [ftyp.clone(), meta].concat();
+    let dimension = |bytes: &[u8]| leaf_server::archive::images::dimension(bytes);
+
+    // 0: « to the end of the file ».
+    assert_eq!(
+        Some((30, 20)),
+        dimension(&file(boxed(0, b"meta", &ispe(30, 20))))
+    );
+    // Cut short in the middle of the box: what is there is looked into.
+    assert_eq!(
+        Some((30, 20)),
+        dimension(&file(boxed(500, b"meta", &ispe(30, 20))))
+    );
+    // The largest of several, and a size of nothing is not one.
+    let several = [ispe(10, 10), ispe(0, 50), ispe(40, 30), ispe(20, 20)].concat();
+    assert_eq!(
+        Some((40, 30)),
+        dimension(&file(boxed(0, b"meta", &several)))
+    );
+    // Another box first: it is stepped over.
+    let other = boxed(12, b"free", b"abcd");
+    assert_eq!(
+        Some((30, 20)),
+        dimension(&[ftyp.clone(), other, boxed(0, b"meta", &ispe(30, 20))].concat())
+    );
+    // A box that cannot be one, and the 64-bit size.
+    assert_eq!(None, dimension(&file(boxed(4, b"meta", &ispe(30, 20)))));
+    assert_eq!(None, dimension(&file(boxed(1, b"meta", &ispe(30, 20)))));
+    // An `ispe` that stops before its size is finished.
+    assert_eq!(
+        None,
+        dimension(&file(boxed(0, b"meta", b"ispe\0\0\0\0\0\0")))
+    );
+    // No `meta` at all.
+    assert_eq!(None, dimension(&ftyp));
+}

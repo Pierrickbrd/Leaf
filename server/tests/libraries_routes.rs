@@ -44,8 +44,21 @@ fn device_id(server: &Server, name: &str) -> String {
         .expect("the device")
 }
 
+/// The server's own logging, on: without a subscriber every `tracing!` short-circuits before it
+/// evaluates its arguments, so the line that says how long a library took to open never runs.
+fn logging() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = tracing_subscriber::fmt()
+            .with_test_writer()
+            .with_max_level(tracing::Level::DEBUG)
+            .try_init();
+    });
+}
+
 impl Household {
     fn new() -> Self {
+        logging();
         let server = Server::new();
         let profiles = Profiles::new(Arc::clone(&server.db));
         let made = |name: &str, color: &str, import: bool| {
@@ -1695,4 +1708,374 @@ async fn a_scan_asked_in_a_personal_library_reads_that_library_and_keeps_what_it
         0,
         h.call_in("/series", &h.liseuse, "common").await.1["total"]
     );
+}
+
+/// Sixty gigabytes took two minutes to open, longer than a client waits for one answer: it timed
+/// out, the server finished behind it, and the second try found the library open. The unlock now
+/// answers when the password is right and says the library is still being opened.
+#[tokio::test]
+async fn an_unlock_that_the_opening_outlasts_is_answered_before_the_library_is_up() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    assert_eq!(
+        h.personal_state(&h.liseuse).await.as_deref(),
+        Some("locked")
+    );
+
+    h.state.runtimes.set_unlock_wait(std::time::Duration::ZERO);
+    assert_eq!(
+        h.unlock(&h.liseuse, PASSWORD).await,
+        StatusCode::ACCEPTED,
+        "a wrong password is still a 401, a right one is let in without waiting for the library"
+    );
+
+    // While it opens, the list says so and a request is told to come back; once up, both say open.
+    let mut said = String::new();
+    for _ in 0..200 {
+        said = h.personal_state(&h.liseuse).await.unwrap();
+        let (status, _) = h.call_in("/series", &h.liseuse, &library).await;
+        assert!(
+            status == StatusCode::SERVICE_UNAVAILABLE || status == StatusCode::OK,
+            "{status} while it opens"
+        );
+        if said == "open" && status == StatusCode::OK {
+            break;
+        }
+        assert!(said == "opening" || said == "open", "{said}");
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!("open", said);
+    assert_eq!(
+        h.call_in("/series", &h.liseuse, &library).await.0,
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn an_unlock_with_the_wrong_password_is_refused_without_waiting_for_anything() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    h.state.runtimes.set_unlock_wait(std::time::Duration::ZERO);
+    assert_eq!(
+        h.unlock(&h.liseuse, "pas le bon").await,
+        StatusCode::UNAUTHORIZED
+    );
+    assert_eq!(
+        h.personal_state(&h.liseuse).await.as_deref(),
+        Some("locked")
+    );
+}
+
+/// Two devices of one profile open one library: one index in memory, held for as long as either
+/// has it open. Closing it on the computer must not close it under the phone, and the last to
+/// close lets it go.
+#[tokio::test]
+async fn a_library_open_on_two_devices_is_one_index_and_closes_with_the_last() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    assert_eq!(h.state.runtimes.count(), 1);
+
+    // The second device finds it up: answered at once, the same index, nothing built again.
+    assert_eq!(h.unlock(&h.seconde, PASSWORD).await, StatusCode::NO_CONTENT);
+    assert_eq!(h.state.runtimes.count(), 1);
+    for key in [&h.liseuse, &h.seconde] {
+        assert_eq!(h.call_in("/series", key, &library).await.0, StatusCode::OK);
+    }
+
+    // The first closes: the second still reads, and the list still says open for it alone.
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    assert_eq!(
+        h.call_in("/series", &h.seconde, &library).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        h.call_in("/series", &h.liseuse, &library).await.0,
+        StatusCode::LOCKED
+    );
+    assert_eq!(
+        h.personal_state(&h.liseuse).await.as_deref(),
+        Some("locked")
+    );
+    assert_eq!(h.personal_state(&h.seconde).await.as_deref(), Some("open"));
+
+    // The last closes: the library is let go of, for both.
+    h.call("POST", "/libraries/personal/lock", &h.seconde, None)
+        .await;
+    for key in [&h.liseuse, &h.seconde] {
+        assert_eq!(
+            h.call_in("/series", key, &library).await.0,
+            StatusCode::LOCKED
+        );
+        assert_eq!(h.personal_state(key).await.as_deref(), Some("locked"));
+    }
+}
+
+/// Two devices that unlock while the library is still being built wait on the same opening: one
+/// index in the end, and both let in.
+#[tokio::test]
+async fn two_devices_unlocking_while_it_opens_share_the_one_opening() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    for key in [&h.liseuse, &h.seconde] {
+        h.call("POST", "/libraries/personal/lock", key, None).await;
+    }
+    h.state.runtimes.set_unlock_wait(std::time::Duration::ZERO);
+    let first = h.unlock(&h.liseuse, PASSWORD).await;
+    let second = h.unlock(&h.seconde, PASSWORD).await;
+    for answer in [first, second] {
+        assert!(
+            answer == StatusCode::ACCEPTED || answer == StatusCode::NO_CONTENT,
+            "{answer}"
+        );
+    }
+    for key in [&h.liseuse, &h.seconde] {
+        for _ in 0..200 {
+            if h.personal_state(key).await.as_deref() == Some("open") {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+        }
+        assert_eq!(h.personal_state(key).await.as_deref(), Some("open"));
+        assert_eq!(h.call_in("/series", key, &library).await.0, StatusCode::OK);
+    }
+    assert_eq!(h.state.runtimes.count(), 1);
+}
+
+/// A scan asked on one device is the library's, not that device's: the other device reads the same
+/// report, and sees what the scan found.
+#[tokio::test]
+async fn a_scan_asked_on_one_device_is_seen_by_the_other_and_finds_for_both() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    assert_eq!(h.unlock(&h.seconde, PASSWORD).await, StatusCode::NO_CONTENT);
+    seal_a_volume(&h);
+    let asked = request("POST", "/scan", &h.liseuse)
+        .header("X-Leaf-Library", &library)
+        .body(Body::empty())
+        .unwrap();
+    let response = router(h.state.clone()).oneshot(asked).await.unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+
+    // The other device asks the same library while it runs: told it is running, or that it is done.
+    let mut seen = Value::Null;
+    for _ in 0..100 {
+        seen = h.call_in("/scan", &h.seconde, &library).await.1;
+        if seen["state"] == "DONE" && seen["finishedAt"] != seen["startedAt"] {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(seen["state"], "DONE", "{seen}");
+    for key in [&h.liseuse, &h.seconde] {
+        assert_eq!(
+            1,
+            h.call_in("/series", key, &library).await.1["total"],
+            "what the scan found is in the one index both read"
+        );
+    }
+
+    // A second scan asked while one runs is told so rather than queued, whoever asks.
+    let again = request("POST", "/scan", &h.seconde)
+        .header("X-Leaf-Library", &library)
+        .body(Body::empty())
+        .unwrap();
+    let response = router(h.state.clone()).oneshot(again).await.unwrap();
+    assert!(
+        response.status() == StatusCode::ACCEPTED || response.status() == StatusCode::CONFLICT,
+        "{}",
+        response.status()
+    );
+}
+
+/// Asking what changed is waiting, not reading: a phone left in a pocket asks every twenty-five
+/// seconds, and a library that stayed open for that would never close on its own.
+#[tokio::test]
+async fn asking_what_changed_in_a_personal_library_does_not_keep_it_from_going_quiet() {
+    use leaf_server::api::scope::IDLE_MS;
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    assert_eq!(
+        h.call_in("/series", &h.liseuse, &library).await.0,
+        StatusCode::OK
+    );
+    let read_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as i64;
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    let (status, _) = h.call_in("/changes", &h.liseuse, &library).await;
+    assert_eq!(status, StatusCode::OK);
+    // A moment after the last real reading plus the delay: had the question counted as one, the
+    // session would have been used 150 ms after it and still be inside the delay.
+    let closed = h
+        .state
+        .runtimes
+        .lock_idle(&h.state.vault, read_at + IDLE_MS + 100, IDLE_MS);
+    assert_eq!(closed, 1, "only what was read keeps a library open");
+}
+
+#[tokio::test]
+async fn a_personal_library_has_counters_of_its_own_and_shares_the_households() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    let (_, common_before) = h.call("GET", "/changes", &h.liseuse, None).await;
+    let (status, personal_before) = h.call_in("/changes", &h.liseuse, &library).await;
+    assert_eq!(status, StatusCode::OK);
+
+    // A write to the personal index is its own change, and the common library's is not told.
+    let personal = h.state.runtimes.get(&library).expect("it is open");
+    personal
+        .db
+        .write(|cx| {
+            cx.execute(
+                "INSERT INTO work (id, name, path) VALUES ('w', 'W', '/w')",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let (_, common) = h.call("GET", "/changes", &h.liseuse, None).await;
+    let (_, personal_after) = h.call_in("/changes", &h.liseuse, &library).await;
+    assert_eq!(
+        common["counters"]["catalogue"],
+        common_before["counters"]["catalogue"]
+    );
+    assert!(
+        personal_after["counters"]["catalogue"].as_u64()
+            > personal_before["counters"]["catalogue"].as_u64()
+    );
+
+    // The household's profiles are the same list whichever library is asked from.
+    assert_eq!(
+        common["counters"]["profiles"],
+        personal_after["counters"]["profiles"]
+    );
+
+    // A library that is shut says so, and does not open for being asked.
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    assert_eq!(
+        h.call_in("/changes", &h.liseuse, &library).await.0,
+        StatusCode::LOCKED
+    );
+    assert_eq!(h.state.runtimes.count(), 0);
+}
+
+/// What the list of libraries shows — made, open, shut, its colour — is told to every device,
+/// though most of it is not in a table: whether a library is open is who holds its key.
+#[tokio::test]
+async fn making_opening_shutting_and_colouring_a_library_are_changes_of_the_list_of_libraries() {
+    let h = Household::new();
+    async fn libraries(h: &Household) -> u64 {
+        let (status, said) = h.call("GET", "/changes", &h.seconde, None).await;
+        assert_eq!(status, StatusCode::OK);
+        said["counters"]["libraries"].as_u64().unwrap()
+    }
+    let start = libraries(&h).await;
+    h.make(&h.liseuse).await;
+    let made = libraries(&h).await;
+    assert!(made > start, "making one");
+
+    // Reading in it is not a change of the list.
+    let library = camille_library(&h);
+    assert_eq!(
+        h.call_in("/series", &h.liseuse, &library).await.0,
+        StatusCode::OK
+    );
+    assert_eq!(
+        libraries(&h).await,
+        made,
+        "reading changes nothing in the list"
+    );
+
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    let shut = libraries(&h).await;
+    assert!(shut > made, "shutting it");
+
+    assert_eq!(h.unlock(&h.liseuse, PASSWORD).await, StatusCode::NO_CONTENT);
+    let open = libraries(&h).await;
+    assert!(open > shut, "opening it again");
+
+    let (status, _) = h
+        .call(
+            "PUT",
+            "/libraries/personal/color",
+            &h.liseuse,
+            Some(json!({"color": "ocre"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert!(libraries(&h).await > open, "its colour");
+}
+
+/// A server with no folder for personal libraries refuses to open one, and the session the
+/// password has just seated is closed with it: nothing is left open that nothing backs.
+#[tokio::test]
+async fn an_unlock_on_a_server_with_no_personal_folder_leaves_nothing_open() {
+    let mut h = Household::new();
+    h.make(&h.liseuse).await;
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    h.state.personal_root = None;
+    assert_eq!(
+        h.unlock(&h.liseuse, PASSWORD).await,
+        StatusCode::NOT_IMPLEMENTED
+    );
+    assert_eq!(h.state.vault.open_personal_count(), 0);
+}
+
+/// A session can outlive the library's memory — the server's runtimes were replaced, or an opening
+/// failed behind it: the next request is told to come back, and brings it up again.
+#[tokio::test]
+async fn a_library_open_for_a_session_but_gone_from_memory_is_brought_up_again() {
+    use leaf_server::api::scope::{CacheParent, Runtimes};
+    let mut h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    // `Runtimes::new` looks for `/dev/shm`, which Windows has not: the pages' cache is put on the
+    // disk, as `LEAF_SEALED_CACHE_ON_DISK` does there, or the opening fails and the answer is 423.
+    let memory = h.server.dir.path().join("no-shm");
+    h.state.runtimes = Arc::new(Runtimes::with_cache(CacheParent::at(memory, true)));
+    let mut said = StatusCode::SERVICE_UNAVAILABLE;
+    for _ in 0..200 {
+        said = h.call_in("/series", &h.liseuse, &library).await.0;
+        if said == StatusCode::OK {
+            break;
+        }
+        assert_eq!(StatusCode::SERVICE_UNAVAILABLE, said, "told to come back");
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(StatusCode::OK, said);
+    assert_eq!(h.state.runtimes.count(), 1);
+}
+
+/// The opening goes on behind a request, and the session may be gone by the time it starts: with
+/// no key held for the library there is nothing to open it with, and nothing is opened.
+#[tokio::test]
+async fn a_library_closed_before_its_opening_starts_is_not_opened() {
+    use leaf_server::api::scope::{bring_up_behind, Runtimes};
+    let mut h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    h.state.runtimes = Arc::new(Runtimes::new());
+    let root = h.server.dir.path().join("personal");
+    let done = bring_up_behind(&h.state, &library, root, "device", &h.camille)
+        .await
+        .unwrap();
+    assert!(done.is_ok());
+    assert_eq!(h.state.runtimes.count(), 0);
 }

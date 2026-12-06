@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refuses a debugging line left in any of the three blocks.
+"""Refuses a debugging line left in any of the four blocks.
 
 A debugging line is written to be read once and deleted the same minute. One was not: it was
 added to find why a QML binding evaluated to false, the removal missed it because the lines
@@ -13,6 +13,7 @@ What this refuses, and what it leaves alone, is the whole of the rule:
     qml       console.log, console.warn, console.debug, anything on console
     desktop   qDebug, qInfo
     server    dbg!, and println!/eprintln! outside main.rs
+    android   Log.*, println, printStackTrace
 
 **`qWarning` and `qCritical` stay.** They are how this client says a singleton could not be
 resolved or an answer could not be read — diagnostics the program means to emit, written for
@@ -22,7 +23,7 @@ a rule with exceptions is a judgement somebody has to make every time.
 `println!` is the same distinction one language over: `main.rs` is a command-line program and
 says its version, its usage and what a scan found. Nowhere else has a terminal to write to.
 
-**It refuses to see nothing.** Each of the three blocks must yield files; a path that stopped
+**It refuses to see nothing.** Each of the four blocks must yield files; a path that stopped
 matching would otherwise pass in silence and go on passing — which is what
 `client_knows_the_contract.py` was doing the first time its own regex was renamed out from
 under it.
@@ -70,6 +71,10 @@ BLOCKS = [
     # found. Nothing else in the server has a terminal to write to.
     Block("server", ROOT / "server" / "src", (".rs",),
           re.compile(r"\bdbg!|\b(?:println|eprintln)!"), spared=("main.rs",)),
+    # The phone's own log is read by whoever plugs it in, and `printStackTrace` writes to it
+    # without a tag: nothing in the application has anything to say there.
+    Block("android", ROOT / "android" / "app" / "src" / "main", (".kt",),
+          re.compile(r"\bLog\s*\.|\bprintln\s*\(|\.printStackTrace\s*\(")),
 ]
 
 
@@ -100,7 +105,7 @@ def main() -> int:
         spoke += said(block)
 
     if not spoke:
-        print(f"✓ {read} file(s) across three blocks — none of them talks to the console")
+        print(f"✓ {read} file(s) across four blocks — none of them talks to the console")
         return 0
 
     for file, number, line in spoke:

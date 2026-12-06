@@ -171,7 +171,7 @@ public:
     Q_INVOKABLE void refreshProgress();
     /// What is known of one file, as lines ready to draw — `[{ name, value }]` — and nothing
     /// for a field the server left empty. Empty when the file is not on this page.
-    Q_INVOKABLE QVariantMap describe(const QString &entryId) const;
+    Q_INVOKABLE QVariantMap describe(const QString &entryId, bool webtoon = false) const;
     /// What the editing window starts from: number, title, ISBN, parution and summary, each
     /// empty when the file says nothing.
     Q_INVOKABLE QVariantMap forEditing(const QString &entryId) const;

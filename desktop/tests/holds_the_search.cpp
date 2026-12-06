@@ -165,6 +165,38 @@ private slots:
                  u"Tome 2"_s);
     }
 
+    /// Another device added a volume while this window showed the results: the same question is
+    /// asked again, the lines that stay do not blink, and the new one comes in.
+    void a_refresh_asks_the_same_question_again_and_keeps_the_rows_that_stay()
+    {
+        m_pretend->answers(200, hits({aHit(u"ENTRY"_s, u"v1"_s, u"Tome 1"_s),
+                                      aHit(u"ENTRY"_s, u"v2"_s, u"Tome 2"_s)}));
+        m_search->searchFor(u"tome"_s, {}, {});
+        settle();
+        QCOMPARE(m_search->count(), 2);
+        const int asked = requests();
+
+        QSignalSpy reset(m_search, &QAbstractItemModel::modelAboutToBeReset);
+        m_pretend->answers(200, hits({aHit(u"ENTRY"_s, u"v1"_s, u"Tome 1"_s),
+                                      aHit(u"ENTRY"_s, u"v2"_s, u"Tome 2"_s),
+                                      aHit(u"ENTRY"_s, u"v3"_s, u"Tome 3"_s)}));
+        m_search->refresh();
+        QCOMPARE(m_search->count(), 2);
+        QVERIFY(m_search->loading());
+        settle();
+        QCOMPARE(requests(), asked + 1);
+        QCOMPARE(m_search->count(), 3);
+        QCOMPARE(reset.count(), 0);
+    }
+
+    void a_refresh_with_nothing_searched_asks_nothing()
+    {
+        m_search->refresh();
+        QTest::qWait(50);
+        QVERIFY(m_pretend->heard.isEmpty());
+        QVERIFY(!m_search->loading());
+    }
+
     /// Clearing the field is different: nothing is being looked for, so the emptiness is the
     /// answer rather than a gap on the way to one.
     void clearing_what_was_typed_does_empty_the_rows()
@@ -204,7 +236,7 @@ private slots:
         QVERIFY(m_pretend->heard.contains("read=UNREAD"));
         QVERIFY(m_pretend->heard.contains("medium=manga"));
 
-        QCOMPARE(m_search->total(), 2);
+        QCOMPARE(m_search->fileTotal(), 2);
         QCOMPARE(m_search->count(), 2);
         QCOMPARE(m_captions->heading(), u"Fichiers · 2"_s);
         QCOMPARE(m_search->data(m_search->index(0), role(Search::Role::Label)).toString(),
@@ -243,7 +275,7 @@ private slots:
         m_search->searchFor(u"tome"_s, {}, {});
         settle();
 
-        QCOMPARE(m_search->total(), 6);
+        QCOMPARE(m_search->fileTotal(), 6);
         QCOMPARE(m_search->count(), 4);
         QCOMPARE(m_search->remaining(), 2);
         QCOMPARE(m_captions->moreLabel(), u"Voir les 2 autres"_s);

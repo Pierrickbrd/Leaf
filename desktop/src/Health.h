@@ -37,6 +37,10 @@ class Health : public QObject
     /// « Leaf 1.1.0 est sortie » when the server heard of a later release and says so to
     /// this profile; empty otherwise.
     Q_PROPERTY(QString update READ update NOTIFY changed)
+    /// Whether the server is an older release than this application by a minor release or more
+    /// (`Updates::behind`): the line of Réglages › À propos and the bubble are made from it.
+    Q_PROPERTY(bool behind READ behind NOTIFY changed)
+    Q_PROPERTY(QString behindLine READ behindLine NOTIFY changed)
     /// How many series it holds. The one number that says the library is really there: a
     /// server answering perfectly over an unmounted disk answers zero.
     Q_PROPERTY(int library READ library NOTIFY changed)
@@ -83,6 +87,8 @@ public:
     int format() const { return m_said.format; }
     QString version() const { return m_said.version; }
     QString update() const;
+    bool behind() const;
+    QString behindLine() const;
     int library() const { return m_said.library; }
     bool localDrop() const { return m_said.localDrop; }
     bool linked() const { return m_said.linked; }
@@ -101,6 +107,9 @@ public:
 
 signals:
     void changed();
+    /// The server answered and is older than this application, said once per run — what the
+    /// bubble is made from. Not said again by the next answer, which would say the same.
+    void serverBehind(const QString &server);
 
 private:
     void took(const Server::Answer &answer);
@@ -111,4 +120,5 @@ private:
     bool m_reachable = false;
     QString m_trouble;
     int m_generation = 0;
+    bool m_toldBehind = false;
 };

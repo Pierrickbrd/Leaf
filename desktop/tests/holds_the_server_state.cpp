@@ -5,6 +5,7 @@
 
 #include "CachePurge.h"
 #include "Health.h"
+
 #include "Pretend.h"
 #include "ReadingExport.h"
 #include "Scan.h"
@@ -15,6 +16,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QCoreApplication>
 #include <QJsonObject>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -132,6 +134,44 @@ private slots:
                                         {u"version"_s, u"0.1.0"_s}}));
         health.ask();
         QTRY_COMPARE(health.version(), u"0.1.0"_s);
+    }
+
+    /// A server a minor release older than this application is said to be behind, once per run;
+    /// one a patch older, equal or newer is not, and one that says nothing of its version is
+    /// not guessed at.
+    void a_server_older_by_a_minor_release_is_said_to_be_behind_once()
+    {
+        QCoreApplication::setApplicationVersion(u"1.1.0"_s);
+        Health health(m_server);
+        QSignalSpy told(&health, &Health::serverBehind);
+        const auto answer = [&](const QString &version) {
+            QJsonObject body{{u"status"_s, u"ok"_s}, {u"api"_s, 1}, {u"format"_s, 1},
+                             {u"library"_s, 6}};
+            if (!version.isEmpty())
+                body.insert(u"version"_s, version);
+            m_pretend->answers(200, asJson(body));
+            health.ask();
+            QTRY_VERIFY(!health.asking());
+        };
+
+        answer(QString());
+        QVERIFY(!health.behind());
+        answer(u"1.1.0"_s);
+        QVERIFY(!health.behind());
+        answer(u"1.2.0"_s);
+        QVERIFY(!health.behind());
+        QCOMPARE(told.size(), 0);
+
+        answer(u"1.0.2"_s);
+        QVERIFY(health.behind());
+        QCOMPARE(health.behindLine(), Words::serverBehindLine(u"1.1.0"_s));
+        QCOMPARE(told.size(), 1);
+        QCOMPARE(told.first().first().toString(), u"1.0.2"_s);
+
+        // Asked again, answered the same: said once.
+        answer(u"1.0.2"_s);
+        QCOMPARE(told.size(), 1);
+        QCOMPARE(health.behindLine(), Words::serverBehindLine(u"1.1.0"_s));
     }
 
     void emptying_the_cache_says_how_much_went_and_a_refusal_says_why()
