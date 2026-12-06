@@ -141,7 +141,7 @@ fun LinkScreen(deviceName: String, initialLink: String, notice: String?, onLinke
             label = "page",
         ) { shown ->
             when (shown) {
-                Page.Home -> Home(onScan = { page = Page.Scan }, onPaste = { page = Page.Form })
+                Page.Home -> Home(problem, onScan = { page = Page.Scan }, onPaste = { page = Page.Form })
                 Page.Scan -> ScanView(
                     onLink = { text -> Link.read(text)?.let { typedField.setTextAndPlaceCursorAtEnd(text); look(it) } },
                     onPaste = { page = Page.Form },
@@ -163,7 +163,7 @@ fun LinkScreen(deviceName: String, initialLink: String, notice: String?, onLinke
 }
 
 @Composable
-private fun Home(onScan: () -> Unit, onPaste: () -> Unit) {
+private fun Home(problem: String?, onScan: () -> Unit, onPaste: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         LeafBar()
         Column(
@@ -174,6 +174,8 @@ private fun Home(onScan: () -> Unit, onPaste: () -> Unit) {
             Glyph(R.drawable.ic_cloud_off, Leaf.colors.accent, 34.dp)
             Text(Words.NONE_LINKED, style = Leaf.type.title30, color = Leaf.colors.ink)
             Text(Words.LINK_INTRO, style = Leaf.type.body14, color = Leaf.colors.inkSoft)
+            // What the application has to say before anything is typed: this device was unlinked from the server.
+            problem?.let { Sentence(it) }
             ChoiceCard(R.drawable.ic_qr_code_scanner, Words.SCAN_CARD, Words.SCAN_CARD_HELP, onScan)
             ChoiceCard(R.drawable.ic_content_paste, Words.PASTE_CARD, Words.PASTE_CARD_HELP, onPaste)
         }
@@ -204,7 +206,9 @@ private fun Form(
     val found = series != null
     // The first thing typed clears what the last attempt said, and the found library with it: the
     // address is another one now.
-    LaunchedEffect(text) { onTyped() }
+    // Not when the page opens: what was said before anything was typed (a device the server unlinked) stays said.
+    var seen by remember { mutableStateOf(text) }
+    LaunchedEffect(text) { if (text != seen) { seen = text; onTyped() } }
 
     Column(Modifier.fillMaxSize()) {
         LeafBar(onBack)

@@ -111,7 +111,7 @@ class ChromeTest {
                 } else exchange.sendResponseHeaders(404, -1)
                 exchange.close()
             }
-            val api = Api(FakeWire(server.address))
+            val api = Api(FixedWire(server.address))
             compose.setContent {
                 LeafTheme(dark = false) {
                     Box(Modifier.fillMaxSize()) {

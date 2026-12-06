@@ -47,7 +47,7 @@ class WhoReadsTest {
     private fun show(
         seating: Seating, onSeated: (Seating) -> Unit = {}, onAdd: () -> Unit = {}, onClose: () -> Unit = {},
     ) = compose.setContent {
-        LeafTheme(dark = false) { WhoReads(Api(FakeWire(server.address)), seating, onSeated, onAdd, onClose) }
+        LeafTheme(dark = false) { WhoReads(Api(FixedWire(server.address)), seating, onSeated, onAdd, onClose) }
     }
 
     private fun waitFor(text: String) {

@@ -47,7 +47,7 @@ class ProfileFormsTest {
     private val made = """{"id":"n","name":"Nina","color":"ciel","kind":"reader"}"""
     private val list = """{"profiles":[{"id":"boss","name":"Pierrick","color":"ocre","kind":"principal"}],"active":"boss","kept":false,"choosing":false,"held":false,"code":"none"}"""
 
-    private fun api() = Api(FakeWire(server.address))
+    private fun api() = Api(FixedWire(server.address))
 
     private fun nth(index: Int): SemanticsNodeInteraction = compose.onAllNodes(hasSetTextAction(), useUnmergedTree = true)[index]
 
