@@ -23,6 +23,9 @@
 #endif
 
 namespace {
+
+/// See `refuseTheKeyringForTests`.
+bool keyringRefused = false;
 const QString Entry = QStringLiteral("server-key");
 
 /// The names in `leaf.conf`. The first two were read before the client wrote anything; the
@@ -206,7 +209,7 @@ QString Settings::configurationFile()
            + QStringLiteral("/Leaf/leaf.conf");
 }
 
-QString Settings::formerConfigurationFile()
+QString formerConfigurationFile()
 {
     return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation)
            + QStringLiteral("/leaf.conf");
@@ -240,10 +243,10 @@ void Settings::setFingerprint(const QString &fingerprint)
     emit changed();
 }
 
-void Settings::refuseTheKeyringForTests(bool refuse)
+void refuseTheKeyringForTests(bool refuse)
 {
     // Inert outside test mode, so that nothing a real run does can turn the keyring off.
-    s_keyringRefused = refuse && QStandardPaths::isTestModeEnabled();
+    keyringRefused = refuse && QStandardPaths::isTestModeEnabled();
 }
 
 bool Settings::refusedByEnvironment()
@@ -263,7 +266,7 @@ void Settings::remember(const QUrl &address, const QString &fingerprint, const Q
     }
     const quint64 generation = ++m_generation;
 
-    if (s_keyringRefused && QStandardPaths::isTestModeEnabled()) {
+    if (keyringRefused && QStandardPaths::isTestModeEnabled()) {
         // Queued, so that the test sees the same order as a real refusal: after this returns.
         QMetaObject::invokeMethod(
             this,

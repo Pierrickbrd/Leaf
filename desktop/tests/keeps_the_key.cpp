@@ -148,7 +148,7 @@ private slots:
     {
         QStandardPaths::setTestModeEnabled(true);
         QDir(folder()).removeRecursively();
-        QDir(QFileInfo(Settings::formerConfigurationFile()).absolutePath()).removeRecursively();
+        QDir(QFileInfo(formerConfigurationFile()).absolutePath()).removeRecursively();
         qunsetenv("LEAF_ADDRESS");
         qunsetenv("LEAF_KEY");
 
@@ -166,7 +166,7 @@ private slots:
     void cleanup()
     {
         freezeTheFolder(false);
-        Settings::refuseTheKeyringForTests(false);
+        refuseTheKeyringForTests(false);
         qunsetenv("LEAF_ADDRESS");
         qunsetenv("LEAF_KEY");
     }
@@ -202,7 +202,7 @@ private slots:
     {
         Settings settings;
         waitFor(settings);
-        Settings::refuseTheKeyringForTests(true);
+        refuseTheKeyringForTests(true);
         link(settings, QStringLiteral("kept-in-the-file"));
 
         QCOMPARE(settings.storage(), Settings::Storage::ProtectedFile);
@@ -218,7 +218,7 @@ private slots:
         for (const bool refused : {false, true}) {
             Settings settings;
             waitFor(settings);
-            Settings::refuseTheKeyringForTests(refused);
+            refuseTheKeyringForTests(refused);
             link(settings, QStringLiteral("to-be-forgotten"));
 
             QSignalSpy changed(&settings, &Settings::changed);
@@ -238,7 +238,7 @@ private slots:
             QVERIFY(!settings.linkedAt().isValid());
             QVERIFY(!settings.configured());
 
-            Settings::refuseTheKeyringForTests(false);
+            refuseTheKeyringForTests(false);
             Settings again;
             waitFor(again);
             QVERIFY(again.key().isEmpty());
@@ -255,7 +255,7 @@ private slots:
         waitFor(settings);
         link(settings, QStringLiteral("first-server-key"));
 
-        Settings::refuseTheKeyringForTests(true);
+        refuseTheKeyringForTests(true);
         QSignalSpy changed(&settings, &Settings::changed);
         settings.remember(QUrl(QStringLiteral("https://second.example:8081")), Print,
                           QStringLiteral("second-server-key"), QStringLiteral("Bureau"),
@@ -265,7 +265,7 @@ private slots:
         // Asked after the erasure, and QtKeychain runs its jobs in order.
         QVERIFY(inTheKeyring().isEmpty());
 
-        Settings::refuseTheKeyringForTests(false);
+        refuseTheKeyringForTests(false);
         Settings restarted;
         waitFor(restarted);
         QCOMPARE(restarted.address(), QStringLiteral("https://second.example:8081"));
@@ -292,7 +292,7 @@ private slots:
             QDir(folder()).removeRecursively();
             Settings settings;
             waitFor(settings);
-            Settings::refuseTheKeyringForTests(refused);
+            refuseTheKeyringForTests(refused);
             link(settings, QStringLiteral("the-old-key"));
             const auto storage = settings.storage();
             const QString before = onDisk();
@@ -321,7 +321,7 @@ private slots:
             }
 
             freezeTheFolder(false);
-            Settings::refuseTheKeyringForTests(false);
+            refuseTheKeyringForTests(false);
             Settings restarted;
             waitFor(restarted);
             QCOMPARE(restarted.address(), QStringLiteral("https://leaf.example:8081"));
@@ -503,10 +503,10 @@ private slots:
     /// rather than lost on the update.
     void the_former_place_is_still_read_when_nothing_is_where_the_installer_writes()
     {
-        QVERIFY(Settings::formerConfigurationFile() != Settings::configurationFile());
+        QVERIFY(formerConfigurationFile() != Settings::configurationFile());
         writeConfiguration(QStringLiteral("https://former:8081"), QStringLiteral("former-key"),
                            QFileDevice::ReadOwner | QFileDevice::WriteOwner,
-                           Settings::formerConfigurationFile());
+                           formerConfigurationFile());
         Settings settings;
         waitFor(settings);
 
@@ -518,7 +518,7 @@ private slots:
     {
         writeConfiguration(QStringLiteral("https://former:8081"), QStringLiteral("former-key"),
                            QFileDevice::ReadOwner | QFileDevice::WriteOwner,
-                           Settings::formerConfigurationFile());
+                           formerConfigurationFile());
         writeConfiguration(QStringLiteral("https://installed:8081"),
                            QStringLiteral("installed-key"),
                            QFileDevice::ReadOwner | QFileDevice::WriteOwner);
@@ -536,7 +536,7 @@ private slots:
         writeConfiguration(QStringLiteral("https://former:8081"), QStringLiteral("former-key"),
                            QFileDevice::ReadOwner | QFileDevice::WriteOwner
                                | QFileDevice::ReadOther,
-                           Settings::formerConfigurationFile());
+                           formerConfigurationFile());
         Settings settings;
         QSignalSpy said(&settings, &Settings::trouble);
         waitFor(settings);

@@ -202,10 +202,8 @@ private:
     using Line = Listing::Line;
 
     void tookEntries(const Server::Answer &answer);
-    void tookProgress(const Server::Answer &answer);
     /// The same answer read a second time, into a list that already exists.
     void tookProgressAgain(const Server::Answer &answer);
-    void tookArcs(const Server::Answer &answer);
     /// Draws the list once the states and the separators it waits for have answered.
     void settle();
     void rebuild();
@@ -246,7 +244,6 @@ private:
     };
     QHash<QString, Kept> m_kept;
     void remember();
-    void applyStates();
     QString m_trouble;
     int m_generation = 0;
 };

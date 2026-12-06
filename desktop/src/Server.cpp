@@ -575,7 +575,8 @@ Wire::Answer Wire::read(QNetworkReply *reply, Reading reading) const
     }
     case 404: {
         const QString french = Words::serverSaid(said);
-        return {status, body, !french.isEmpty() ? french : said.isEmpty() ? Words::noSuchThing() : said};
+        const QString otherwise = said.isEmpty() ? Words::noSuchThing() : said;
+        return {status, body, !french.isEmpty() ? french : otherwise};
     }
     case 423:
         return {status, body, Words::libraryClosed()};

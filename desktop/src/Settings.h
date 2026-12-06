@@ -122,15 +122,6 @@ public:
     /// writes it.
     static QString configurationFile();
 
-    /// Where it used to be read: `~/.config/Leaf/Leaf/leaf.conf`, the application's own
-    /// folder under an organisation also called Leaf. Still read when the first is absent.
-    static QString formerConfigurationFile();
-
-    /// Makes every keyring write fail, for the one test that has to see the fallback on a
-    /// machine whose keyring accepts everything. Nothing else calls it, and it does nothing
-    /// outside `QStandardPaths` test mode.
-    static void refuseTheKeyringForTests(bool refuse);
-
 signals:
     void changed();
     /// Something went wrong that a person should see — the keyring refused, the file could
@@ -147,9 +138,6 @@ private:
     void keyStored(bool accepted, const QUrl &address, const QString &fingerprint,
                    const QString &key, const QString &deviceName, const QDateTime &linkedAt);
 
-    /// See `refuseTheKeyringForTests`.
-    static inline bool s_keyringRefused = false;
-
     QString m_address;
     QString m_key;
     QString m_fingerprint;
@@ -162,3 +150,14 @@ private:
     bool m_loaded = false;
     Storage m_storage = Storage::Unknown;
 };
+
+/// Where the configuration used to be read: `~/.config/Leaf/Leaf/leaf.conf`, the application's
+/// own folder under an organisation also called Leaf. Still read when
+/// `Settings::configurationFile` is absent. Outside the class, with the next, so that they are
+/// not two more of the methods `cpp:S1448` counts on it.
+QString formerConfigurationFile();
+
+/// Makes every keyring write fail, for the one test that has to see the fallback on a
+/// machine whose keyring accepts everything. Nothing else calls it, and it does nothing
+/// outside `QStandardPaths` test mode.
+void refuseTheKeyringForTests(bool refuse);

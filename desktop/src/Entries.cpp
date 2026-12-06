@@ -283,6 +283,35 @@ QHash<QString, Api::Progress> statesIn(const Server::Answer &answer)
     return where;
 }
 
+/// Puts the reading states on the lines that are files: a gap has none to be read.
+void applyStates(QList<Listing::Line> &lines, const QHash<QString, Api::Progress> &states)
+{
+    for (Listing::Line &line : lines) {
+        if (line.missingNumber.has_value())
+            continue;
+        const auto found = states.constFind(line.file.id);
+        if (found != states.constEnd())
+            line.read = *found;
+    }
+}
+
+/// The arcs of one answer, in their order. A refusal or an entry that does not read costs the
+/// separators and nothing else.
+QList<Api::Arc> arcsIn(const Server::Answer &answer)
+{
+    QList<Api::Arc> arcs;
+    if (!answer.went() || !answer.body.isArray())
+        return arcs;
+    for (const QJsonValue &one : answer.body.array()) {
+        if (!one.isObject())
+            continue;
+        if (const Api::Read<Api::Arc> read = Api::arc(one.toObject()); read.ok())
+            arcs.append(*read.value);
+    }
+    std::ranges::sort(arcs, {}, &Api::Arc::position);
+    return arcs;
+}
+
 } // namespace
 
 Entries *Entries::create(QQmlEngine *engine, QJSEngine *)
@@ -493,56 +522,66 @@ void Entries::reload()
     });
     m_server->get(u"/series/"_s + m_id + u"/progress"_s, this,
                   [this, mine](const Server::Answer &states) {
-        if (mine == m_generation)
-            tookProgress(states);
+        if (mine != m_generation)
+            return;
+        m_progressPending = false;
+        if (states.went() && states.body.isArray()) {
+            m_states = statesIn(states);
+            m_haveStates = true;
+            // Before the list, they wait for it; after it, they go on the lines it made.
+            if (!m_entriesPending)
+                applyStates(m_files, m_states);
+        }
+        settle();
     });
     if (!m_arcsPending)
         return;
     m_server->get(u"/series/"_s + m_id + u"/arcs"_s, this,
                   [this, mine](const Server::Answer &ranges) {
-        if (mine == m_generation)
-            tookArcs(ranges);
+        if (mine != m_generation)
+            return;
+        m_arcsPending = false;
+        // A refusal costs the separators and nothing else. A list of volumes with no arc drawn
+        // over it is still the list, and a banner would say the series could not be read.
+        // Nothing was kept before: this is only asked when `m_arcs` is empty.
+        m_arcs = arcsIn(ranges);
+        settle();
     });
 }
 
 void Entries::tookEntries(const Server::Answer &answer)
 {
+    // Every way the list can fail ends the same: the generation moves on so the answers still on
+    // their way are dropped, nothing is pending, and the trouble is the one thing left to show.
+    const auto giveUp = [this](const QString &what) {
+        ++m_generation;
+        m_entriesPending = false;
+        m_progressPending = false;
+        m_arcsPending = false;
+        m_loading = false;
+        m_trouble = what;
+        emit changed();
+    };
     // A list that did not come leaves nothing to draw the states on: the other answers, still on
     // their way, are dropped with this generation.
     if (!answer.went()) {
-        ++m_generation;
-        m_entriesPending = m_progressPending = m_arcsPending = false;
-        m_loading = false;
-        m_trouble = answer.trouble;
-        emit changed();
+        giveUp(answer.trouble);
         return;
     }
     if (!answer.body.isArray()) {
-        ++m_generation;
-        m_entriesPending = m_progressPending = m_arcsPending = false;
-        m_loading = false;
-        m_trouble = QStringLiteral("entries: expected an array");
-        emit changed();
+        giveUp(QStringLiteral("entries: expected an array"));
         return;
     }
 
     QList<Line> fresh;
     for (const QJsonValue &one : answer.body.array()) {
         if (!one.isObject()) {
-            ++m_generation;
-            m_entriesPending = m_progressPending = m_arcsPending = false;
-            m_loading = false;
-            m_trouble = QStringLiteral("entries: expected an object");
-            emit changed();
+            giveUp(QStringLiteral("entries: expected an object"));
             return;
         }
         const Api::Read<Api::Entry> read = Api::entry(one.toObject());
         if (!read.ok()) {
-            ++m_generation;
-            m_entriesPending = m_progressPending = m_arcsPending = false;
-            m_loading = false;
-            m_trouble = read.trouble;
-            emit changed();
+            giveUp(read.trouble);
             return;
         }
         Line file;
@@ -580,31 +619,7 @@ void Entries::tookEntries(const Server::Answer &answer)
     // over it would say the series could not be read at all.
     m_entriesPending = false;
     if (m_haveStates)
-        applyStates();
-    settle();
-}
-
-void Entries::applyStates()
-{
-    for (Line &line : m_files) {
-        if (line.missingNumber.has_value())
-            continue;
-        const auto found = m_states.constFind(line.file.id);
-        if (found != m_states.constEnd())
-            line.read = *found;
-    }
-}
-
-void Entries::tookProgress(const Server::Answer &answer)
-{
-    m_progressPending = false;
-    if (answer.went() && answer.body.isArray()) {
-        m_states = statesIn(answer);
-        m_haveStates = true;
-        // Before the list, they wait for it; after it, they go on the lines it made.
-        if (!m_entriesPending)
-            applyStates();
-    }
+        applyStates(m_files, m_states);
     settle();
 }
 
@@ -773,23 +788,6 @@ void Entries::tookProgressAgain(const Server::Answer &answer)
         emit dataChanged(index(0), index(int(m_shown.size()) - 1));
     }
     emit changed();
-}
-
-void Entries::tookArcs(const Server::Answer &answer)
-{
-    m_arcsPending = false;
-    // A refusal costs the separators and nothing else. A list of volumes with no arc drawn
-    // over it is still the list, and a banner would say the series could not be read.
-    if (answer.went() && answer.body.isArray()) {
-        for (const QJsonValue &one : answer.body.array()) {
-            if (!one.isObject())
-                continue;
-            if (const Api::Read<Api::Arc> read = Api::arc(one.toObject()); read.ok())
-                m_arcs.append(*read.value);
-        }
-        std::ranges::sort(m_arcs, {}, &Api::Arc::position);
-    }
-    settle();
 }
 
 void Entries::searchFor(const QString &query)
