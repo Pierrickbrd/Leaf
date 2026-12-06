@@ -2040,11 +2040,14 @@ async fn an_unlock_on_a_server_with_no_personal_folder_leaves_nothing_open() {
 /// failed behind it: the next request is told to come back, and brings it up again.
 #[tokio::test]
 async fn a_library_open_for_a_session_but_gone_from_memory_is_brought_up_again() {
-    use leaf_server::api::scope::Runtimes;
+    use leaf_server::api::scope::{CacheParent, Runtimes};
     let mut h = Household::new();
     h.make(&h.liseuse).await;
     let library = camille_library(&h);
-    h.state.runtimes = Arc::new(Runtimes::new());
+    // `Runtimes::new` looks for `/dev/shm`, which Windows has not: the pages' cache is put on the
+    // disk, as `LEAF_SEALED_CACHE_ON_DISK` does there, or the opening fails and the answer is 423.
+    let memory = h.server.dir.path().join("no-shm");
+    h.state.runtimes = Arc::new(Runtimes::with_cache(CacheParent::at(memory, true)));
     let mut said = StatusCode::SERVICE_UNAVAILABLE;
     for _ in 0..200 {
         said = h.call_in("/series", &h.liseuse, &library).await.0;
