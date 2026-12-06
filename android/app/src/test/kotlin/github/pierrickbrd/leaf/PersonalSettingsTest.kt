@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -64,10 +61,6 @@ class PersonalSettingsTest {
                 }
             }
         }
-    }
-
-    private val swatch = SemanticsMatcher("a click without words") {
-        it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsProperties.Text)
     }
 
     @Test fun a_profile_that_cannot_have_one_is_shown_nothing() {
@@ -140,8 +133,8 @@ class PersonalSettingsTest {
         val spy = Spy()
         show(LibraryState.Open, spy = spy)
         compose.onNodeWithText(Words.PERSONAL_COLOUR).performClick()
-        compose.waitUntil(10_000) { compose.onAllNodes(swatch).fetchSemanticsNodes().size >= Palettes.all.size }
-        compose.onAllNodes(swatch)[1].performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(clickWithoutWords).fetchSemanticsNodes().size >= Palettes.all.size }
+        compose.onAllNodes(clickWithoutWords)[1].performClick()
         compose.waitUntil(10_000) { spy.colour != null && spy.changed == 1 }
         assertTrue(Palettes.all.any { it.id == spy.colour })
         assertTrue(server.heard.single().body.contains("\"color\":\"${spy.colour}\""))
