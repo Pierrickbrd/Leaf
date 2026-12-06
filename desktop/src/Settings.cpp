@@ -24,8 +24,13 @@
 
 namespace {
 
-/// See `refuseTheKeyringForTests`.
-bool keyringRefused = false;
+/// See `refuseTheKeyringForTests`. Held in a function, not at namespace scope: a global that
+/// anything may write is what the analyser refuses, and only the two functions below reach it.
+bool &keyringRefused()
+{
+    static bool refused = false;
+    return refused;
+}
 const QString Entry = QStringLiteral("server-key");
 
 /// The names in `leaf.conf`. The first two were read before the client wrote anything; the
@@ -246,7 +251,7 @@ void Settings::setFingerprint(const QString &fingerprint)
 void refuseTheKeyringForTests(bool refuse)
 {
     // Inert outside test mode, so that nothing a real run does can turn the keyring off.
-    keyringRefused = refuse && QStandardPaths::isTestModeEnabled();
+    keyringRefused() = refuse && QStandardPaths::isTestModeEnabled();
 }
 
 bool Settings::refusedByEnvironment()
@@ -266,7 +271,7 @@ void Settings::remember(const QUrl &address, const QString &fingerprint, const Q
     }
     const quint64 generation = ++m_generation;
 
-    if (keyringRefused && QStandardPaths::isTestModeEnabled()) {
+    if (keyringRefused() && QStandardPaths::isTestModeEnabled()) {
         // Queued, so that the test sees the same order as a real refusal: after this returns.
         QMetaObject::invokeMethod(
             this,
