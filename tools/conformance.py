@@ -43,6 +43,7 @@ ENTRY_PROGRESS = "/entries/{id}/progress"
 SERIES_PROGRESS = "/series/{id}/progress"
 READING_DIRECTION = "/series/{id}/reading-direction"
 UP_NEXT = "/next"
+CHANGES = "/changes"
 IMPORT = "/import"
 ONE_IMPORT = "/import/{id}"
 PROFILES = "/profiles"
@@ -212,6 +213,10 @@ def reading(run):
     run.check("search", "/search?q=a", "/search")
     run.check("search by kind", "/search?q=a&kind=CHAPTER", "/search")
     run.check("up next", UP_NEXT, UP_NEXT)
+    # Where things stand, and a token the server cannot know: both answer at once, so this never
+    # waits the twenty-five seconds a real client would.
+    run.check("changes", CHANGES, CHANGES)
+    run.check("changes with a token of another time", f"{CHANGES}?since=old&wait=1", CHANGES)
     run.check("scan status", "/scan", "/scan")
     return series, entry
 

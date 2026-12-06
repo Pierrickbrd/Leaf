@@ -46,6 +46,9 @@ WATCHED = {
     # The settings screen is the first thing to read either of these, and the first thing
     # that would silently stop reading a field the server grew.
     "Health": ("whole", ["health"]),
+    # What the live loop reads to know that something moved: a counter the client stopped
+    # reading is a domain that no longer refreshes, and nothing fails when it does.
+    "Changes": ("whole", ["changes"]),
     "ScanStatus": ("whole", ["scanStatus"]),
     # The import. A file crosses the seam three times — proposed, sent, filed — and each
     # crossing is a shape the client has to read whole.
