@@ -3,7 +3,7 @@
 Every visible change to Leaf, by release. Leaf follows [Semantic Versioning](https://semver.org/):
 the server, the application and the API share one version.
 
-## 1.1.0 — Unreleased
+## 1.1.0 — 2026-12-06
 
 ### Added
 
