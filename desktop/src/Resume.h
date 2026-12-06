@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
+#include <QTimer>
 
 #include <optional>
 
@@ -53,6 +54,14 @@ public:
     bool hasProgress() const;
     qreal progress() const;
 
+    /// Whether the band is asked again every half minute: what another device reads is announced
+    /// to nobody, and a band that only follows this device's own reading showed yesterday's book.
+    Q_PROPERTY(bool watching READ watching WRITE setWatching NOTIFY watchingChanged)
+
+    bool watching() const { return m_watch.isActive(); }
+    void setWatching(bool on);
+    void setWatchEvery(int milliseconds) { m_watch.setInterval(milliseconds); }
+
     Q_INVOKABLE void reload();
     /// Lets go of the card, for a reader whose profile is not the one it was listed for: the
     /// server shows each profile only what it may see, and a card kept until the answer — or
@@ -62,6 +71,7 @@ public:
 
 signals:
     void changed();
+    void watchingChanged();
 
 private:
     void took(const Server::Answer &answer);
@@ -71,4 +81,5 @@ private:
     bool m_loading = false;
     QString m_trouble;
     int m_generation = 0;
+    QTimer m_watch;
 };

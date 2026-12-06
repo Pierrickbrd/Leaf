@@ -4,6 +4,7 @@
 #include "Resume.h"
 #include "Server.h"
 #include "Settings.h"
+#include "Words.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -97,6 +98,29 @@ private slots:
         delete m_pretend;
     }
 
+    /// A series read on the phone left the computer's band on yesterday's book until something of
+    /// its own moved it: the band is asked again while the window is in front, and not otherwise.
+    void the_band_is_asked_again_by_itself_while_watched_and_not_otherwise()
+    {
+        m_resume->setWatchEvery(40);
+        QTest::qWait(150);
+        QVERIFY2(m_pretend->heard.isEmpty(), "not watched: nothing is asked");
+
+        m_resume->setWatching(true);
+        QVERIFY(m_resume->watching());
+        QTRY_VERIFY_WITH_TIMEOUT(m_pretend->heard.size() >= 3, 3000);
+
+        m_pretend->answers(200, offers({anOffer()}));
+        QTRY_VERIFY_WITH_TIMEOUT(m_resume->available(), 3000);
+        QCOMPARE(m_resume->seriesId(), u"ac"_s);
+
+        m_resume->setWatching(false);
+        QTest::qWait(100);
+        const qsizetype asked = m_pretend->heard.size();
+        QTest::qWait(200);
+        QCOMPARE(m_pretend->heard.size(), asked);
+    }
+
     void a_new_resume_holds_nothing_and_asks_for_nothing()
     {
         QVERIFY(!m_resume->available());
@@ -158,10 +182,46 @@ private slots:
         settle();
 
         QVERIFY(m_resume->available());
-        QCOMPARE(m_resume->where(), u"Tome 13"_s);
+        QCOMPARE(m_resume->where(), u"Tome 13 · Pas commencé"_s);
         QCOMPARE(m_resume->action(), u"Continuer"_s);
         QVERIFY(!m_resume->hasProgress());
         QCOMPARE(m_resume->progress(), 0.0);
+    }
+
+    /// The next volume of a series can carry a progress row at page 0 — opened, never read — and the
+    /// band said « Page 1/5 » of a book nobody had started (test of 06/12/2026, Aube 2).
+    void a_volume_not_started_says_so_and_not_page_one()
+    {
+        m_pretend->answers(200, offers({anOffer(u"NEXT_UP"_s,
+                                                QJsonObject{{u"page"_s, 0}, {u"pageCount"_s, 5}}, 2)}));
+        m_resume->reload();
+        settle();
+
+        QCOMPARE(m_resume->where(), u"Tome 2 · Pas commencé"_s);
+        QCOMPARE(m_resume->whereShort(), u"T2 · Pas commencé"_s);
+        QVERIFY(!m_resume->hasProgress());
+    }
+
+    /// A webtoon is read without pages: whether begun or not, the band names none and draws no bar.
+    void a_webtoon_band_never_says_a_page()
+    {
+        QJsonObject begun = anOffer();
+        begun.insert(u"seriesMedium"_s, u"webtoon"_s);
+        QJsonObject waiting = anOffer(u"NEXT_UP"_s, QJsonValue::Null, 13);
+        waiting.insert(u"seriesMedium"_s, u"webtoon"_s);
+
+        m_pretend->answers(200, offers({begun}));
+        m_resume->reload();
+        settle();
+        // Page 47 of 190 recorded: a quarter through, said in per cent and never as a page.
+        QCOMPARE(m_resume->where(), u"Tome 12 · "_s + Words::percentRead(47.0 / 190.0) + u" · Chapitre 98"_s);
+        QCOMPARE(m_resume->whereShort(), u"T12 · "_s + Words::percentRead(47.0 / 190.0));
+        QVERIFY(!m_resume->hasProgress());
+
+        m_pretend->answers(200, offers({waiting}));
+        m_resume->reload();
+        settle();
+        QCOMPARE(m_resume->where(), u"Tome 13 · Pas commencé"_s);
     }
 
     void an_empty_answer_removes_the_band_without_calling_it_an_error()

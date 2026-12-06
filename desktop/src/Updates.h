@@ -40,9 +40,19 @@ class Updates : public QObject
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     /// What went wrong downloading or checking, said under the button.
     Q_PROPERTY(QString trouble READ trouble NOTIFY changed)
+    /// Whether the application may ask GitHub for the latest release: the switch of Réglages ›
+    /// À propos, on by default. `LEAF_UPDATE_CHECK=off` still wins, and then the switch is
+    /// shown as it is and acts on nothing.
+    Q_PROPERTY(bool checking READ checking WRITE setChecking NOTIFY changed)
+    Q_PROPERTY(QString checkLabel READ checkLabel CONSTANT)
+    Q_PROPERTY(QString checkDetail READ checkDetail CONSTANT)
 
 public:
-    explicit Updates(QObject *parent = nullptr);
+    /// `keeps` is whether the switch is read from and written to the preferences file: the
+    /// application's one is, a test's is not, so that a test never reads a developer's choice.
+    explicit Updates(QObject *parent = nullptr, bool keeps = false);
+
+    static Updates *create(QQmlEngine *, QJSEngine *);
 
     QString notice() const;
     QString arrives() const;
@@ -50,6 +60,10 @@ public:
     QString installLabel() const;
     bool busy() const { return m_busy; }
     QString trouble() const { return m_trouble; }
+    bool checking() const { return m_checking; }
+    void setChecking(bool on);
+    QString checkLabel() const;
+    QString checkDetail() const;
 
     /// Asks once a run, unless `LEAF_UPDATE_CHECK` says not to.
     Q_INVOKABLE void ask();
@@ -64,9 +78,15 @@ public:
     static QByteArray digestFor(const QByteArray &sums, const QString &file);
     /// Whether the check is wanted: anything but `off`, `0`, `false` or `no`.
     static bool wanted(const QString &setting);
+    /// Whether a server of release `server` is older than this application `application` by a
+    /// minor release or more — the day the two stopped saying the same things. A patch apart is
+    /// not: a fix on one side asks nothing of the other. One that cannot be read is never behind.
+    static bool behind(const QString &server, const QString &application);
 
 signals:
     void changed();
+    /// A later release was heard of, said once per run: what the bubble is made from.
+    void found(const QString &version);
 
 private:
     void heard(QNetworkReply *reply);
@@ -77,6 +97,8 @@ private:
 
     QNetworkAccessManager m_network;
     bool m_asked = false;
+    bool m_keeps;
+    bool m_checking = true;
     bool m_busy = false;
     QString m_newer;
     /// The release's page, `…/releases/tag/v1.1.0`: its files are beside it, under `download`.

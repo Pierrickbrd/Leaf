@@ -233,6 +233,8 @@ Item {
         CommandMenu {
             id: commands
 
+            webtoon: tile.webtoon
+
             objectName: "commands-tile-" + tile.entryId
             anchors.right: parent.right
             anchors.rightMargin: 4

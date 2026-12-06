@@ -151,6 +151,8 @@ signals:
     void commonShut();
     /// The same, 503: its index is being built.
     void commonOpening();
+    /// A personal library that answers 503: its password was right and its index is being built.
+    void personalOpening();
     /// A request that named the personal library was answered 423: the server let go of its key
     /// (thirty minutes without a request), and it is closed.
     void personalShut();

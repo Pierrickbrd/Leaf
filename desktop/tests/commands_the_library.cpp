@@ -253,8 +253,13 @@ private slots:
             R"("chapterCount":0,"arcCount":0,"readingDirectionChosen":"RIGHT_TO_LEFT"})";
         m_pretend->answers(200, series);
         QSignalSpy moved(m_menu, &Commands::directionChanged);
+        QSignalSpy edited(m_menu, &Commands::edited);
         m_menu->chooseDirection(u"albums"_s, 1);
         QVERIFY(moved.wait(3000));
+        // What draws the series is told, and which series it was.
+        QCOMPARE(edited.size(), 1);
+        QCOMPARE(edited.first().at(0).toString(), u"albums"_s);
+        QVERIFY(edited.first().at(1).toString().isEmpty());
         QVERIFY(m_pretend->heard.contains("PUT /series/albums/reading-direction "));
         QVERIFY(m_pretend->heard.contains("\"readingDirection\":\"RIGHT_TO_LEFT\""));
         QCOMPARE(m_menu->direction(), 1);

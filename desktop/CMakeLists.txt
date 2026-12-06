@@ -198,6 +198,8 @@ qt_add_executable(leaf-desktop WIN32
     src/Filters.cpp
     src/Resume.h
     src/Resume.cpp
+    src/Changes.h
+    src/Changes.cpp
     src/Reader.h
     src/Reader.cpp
     src/Series.h
@@ -764,7 +766,7 @@ qt_add_executable(crosses-the-seam
     src/Scan.h src/Scan.cpp src/CachePurge.h src/CachePurge.cpp
     src/ReadingExport.h src/ReadingExport.cpp
     src/Preferences.h src/Preferences.cpp
-    src/Resume.h src/Resume.cpp
+    src/Resume.h src/Resume.cpp src/Changes.h src/Changes.cpp
     src/Reader.h src/Reader.cpp src/Spreads.h src/Spreads.cpp
     src/Series.h src/Series.cpp src/Description.h src/Description.cpp
     src/Entries.h src/Entries.cpp src/Rearrange.h src/Rearrange.cpp
@@ -964,6 +966,20 @@ target_link_libraries(holds-the-resume PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
 add_test(NAME holds-the-resume COMMAND holds-the-resume)
 
+# What the server says has moved, and the loop that waits for it. Headless, for the reason the
+# resume band's is: it owns a loop and a state, and no scene.
+qt_add_executable(holds-the-changes
+    tests/holds_the_changes.cpp tests/Pretend.h
+    src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
+    src/Pinning.h src/Pinning.cpp
+    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
+    src/Changes.h src/Changes.cpp)
+target_include_directories(holds-the-changes PRIVATE src)
+target_link_libraries(holds-the-changes PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
+add_test(NAME holds-the-changes COMMAND holds-the-changes)
+
 # One series, as its own page draws it. Apart from the shelf's test because it answers a
 # different question: not « what does a grid of many look like » but « what does a page of
 # one say », which is where every French string of that screen is settled.
@@ -1104,7 +1120,7 @@ qt_add_executable(holds-the-server-state
     src/Pinning.h src/Pinning.cpp
     src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
-    src/Health.h src/Health.cpp src/Scan.h src/Scan.cpp
+    src/Health.h src/Health.cpp src/Updates.h src/Updates.cpp src/Scan.h src/Scan.cpp
     src/CachePurge.h src/CachePurge.cpp src/ReadingExport.h src/ReadingExport.cpp)
 target_include_directories(holds-the-server-state PRIVATE src)
 target_link_libraries(holds-the-server-state PRIVATE
@@ -1264,7 +1280,7 @@ add_test(NAME taps-stay-where-they-land
 # These tests never need a scene graph, so the software-only offscreen platform keeps them
 # independent of a desktop session.
 set_tests_properties(keeps-the-key talks-to-the-server keeps-its-contrast embeds-its-fonts
-    holds-a-shelf holds-the-search holds-the-resume holds-the-filters holds-the-reader
+    holds-a-shelf holds-the-search holds-the-resume holds-the-changes holds-the-filters holds-the-reader
     puts-the-key-where-it-belongs pins-a-certificate links-a-device answers-the-doorbell
     keeps-the-bond
     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

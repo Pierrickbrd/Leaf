@@ -277,7 +277,7 @@ void Commands::chooseDirection(const QString &seriesId, int direction)
     m_server->set(u"/series/"_s + seriesId + u"/reading-direction"_s,
                   QJsonDocument(QJsonObject{{u"readingDirection"_s, said}})
                       .toJson(QJsonDocument::Compact),
-                  this, [this, mine](const Server::Answer &answer) {
+                  this, [this, mine, seriesId](const Server::Answer &answer) {
         if (mine != m_askedDirection)
             return;
         m_trouble = answer.trouble;
@@ -287,6 +287,10 @@ void Commands::chooseDirection(const QString &seriesId, int direction)
                 tookDirection(*read.value);
         }
         emit changed();
+        // The series was rewritten, and its tile and its page hold the direction it had: the
+        // choice reached the menu's own state and nothing that draws the series.
+        if (answer.went())
+            emit edited(seriesId, QString());
     });
 }
 

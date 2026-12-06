@@ -12,6 +12,7 @@ QString SealedCaptions::recoveryKeyHint() const { return Words::recoveryKeyHint(
 QString SealedCaptions::openTheLibrary() const { return Words::openTheLibrary(); }
 QString SealedCaptions::openingTitle() const { return Words::openingTitle(); }
 QString SealedCaptions::openingBody() const { return Words::openingBody(); }
+QString SealedCaptions::openingPersonalBody() const { return Words::openingPersonalBody(); }
 LibraryCaptions *LibraryCaptions::create(QQmlEngine *, QJSEngine *)
 {
     // Handed to the engine, which owns a singleton it asked for and deletes it: released only

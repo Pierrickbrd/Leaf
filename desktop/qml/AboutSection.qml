@@ -63,6 +63,38 @@ Item {
                 text: Updates.arrives
             }
 
+            // The switch is drawn without words: the line beside it says what it turns on.
+            Item {
+                width: parent.width
+                height: 28
+
+                SettingsLine {
+                    anchors.left: parent.left
+                    anchors.right: lever.left
+                    anchors.rightMargin: 12
+                    anchors.verticalCenter: parent.verticalCenter
+                    objectName: "about-check-updates-line"
+                    label: Updates.checkLabel
+                }
+
+                LeafSwitch {
+                    id: lever
+
+                    objectName: "about-check-updates"
+                    anchors.right: parent.right
+                    anchors.verticalCenter: parent.verticalCenter
+                    label: Updates.checkLabel
+                    on: Updates.checking
+                    onToggled: wanted => Updates.checking = wanted
+                }
+            }
+
+            SettingsNote {
+                objectName: "about-check-updates-detail"
+                width: parent.width
+                text: Updates.checkDetail
+            }
+
             ActionButton {
                 objectName: "about-client-install"
                 visible: Updates.installs
@@ -129,6 +161,22 @@ Item {
                 label: Profiles.words.labels.update
                 value: Health.update
                 strong: true
+            }
+
+            SettingsLine {
+                objectName: "about-server-behind"
+                width: parent.width
+                visible: Health.behind
+                label: Profiles.words.labels.update
+                value: Health.behindLine
+                strong: true
+            }
+
+            SettingsNote {
+                objectName: "about-server-behind-how"
+                width: parent.width
+                visible: Health.behind
+                text: Profiles.words.serverUpdateHow
             }
 
             SettingsNote {

@@ -336,13 +336,16 @@ QString sortedBy(const QString &value);
 /// `chapter` is the chapter's whole name, as `chapterName` builds it, shown as the server
 /// settled it. A chapter entry is named by it rather than « Chapitre 98 » when it is known.
 /// `page` counts from 1, as the reader does — the caller turns the recorded index into it.
+/// `notStarted` says « Pas commencé » in the page's place: a volume nobody has opened has no page.
 QString where(Api::UpNext::Kind kind, std::optional<double> number, std::optional<int> page,
-              int pageCount, const std::optional<QString> &chapter);
+              int pageCount, const std::optional<QString> &chapter, bool notStarted = false,
+              const QString &percent = QString());
 
 /// « T12 · Page 47/190 » — the same line for a band that has lost the width for the long one.
 /// The chapter segment goes rather than shrinks, and only a volume abbreviates.
 QString whereShort(Api::UpNext::Kind kind, std::optional<double> number, std::optional<int> page,
-                   int pageCount);
+                   int pageCount, bool notStarted = false,
+                   const QString &percent = QString());
 
 /// « Reprendre » while you are inside an entry; « Continuer » for the next unread entry.
 QString resumeAction(Api::UpNext::Reason reason);
@@ -916,8 +919,9 @@ QString readerCopyIsbn();
 /// does not read as a date is returned as it came, since a wrong date is worse than a plain one.
 QString readerPublished(const QString &iso);
 
-/// « page 47 / 190 », or « terminé » for a volume read to its end and not opened since.
-QString readerReadAt(int page, int count, bool finished);
+/// « page 47 / 190 », or « terminé » for a volume read to its end and not opened since. A webtoon
+/// says « 30 % » instead of a page.
+QString readerReadAt(int page, int count, bool finished, bool webtoon = false);
 
 /// « p. 3 » — where a chapter begins, from 1.
 QString readerChapterPage(int page);
@@ -2095,6 +2099,23 @@ QString serverUpdateHow();
 /// The Windows button: download, check and run the release's installer.
 QString installUpdate();
 
+/// The toast of a later release: what to do about it where this application is installed. On
+/// Windows the button of Réglages › À propos does it; elsewhere the system's own updates.
+QString updateFoundDetail(bool windows, bool flatpak);
+
+/// The toast of a server older than this application: the headline, and under it which
+/// releases they are and what it costs not to update.
+QString serverBehind();
+QString serverBehindDetail(const QString &server, const QString &application);
+
+/// In Réglages › À propos, on the server's card: the same fact on one line.
+QString serverBehindLine(const QString &application);
+
+/// The switch that lets the application ask GitHub for the latest release, and what it says
+/// under it so that nobody has to guess what is sent.
+QString checkUpdatesLabel();
+QString checkUpdatesDetail();
+
 /// The download or the writing failed; `why` is Qt's own words, or the file's path.
 QString updateFailed(const QString &why);
 
@@ -2888,6 +2909,7 @@ QString recoveryKeyHint();
 QString openTheLibrary();
 QString openingTitle();
 QString openingBody();
+QString openingPersonalBody();
 
 QString personalLabel();
 QString personalTip();

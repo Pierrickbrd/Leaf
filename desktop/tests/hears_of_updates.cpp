@@ -84,6 +84,48 @@ private slots:
             QVERIFY2(!Updates::wanted(off), qPrintable(off));
     }
 
+    /// Behind is a minor release or more: a fix on one side asks nothing of the other.
+    void a_server_is_behind_from_one_minor_release_and_not_before()
+    {
+        QVERIFY(Updates::behind(u"1.0.2"_s, u"1.1.0"_s));
+        QVERIFY(Updates::behind(u"1.9.9"_s, u"2.0.0"_s));
+        QVERIFY(!Updates::behind(u"1.1.0"_s, u"1.1.0"_s));
+        QVERIFY(!Updates::behind(u"1.1.0"_s, u"1.1.3"_s));
+        QVERIFY(!Updates::behind(u"1.2.0"_s, u"1.1.0"_s));
+        // Said nothing, or not a release: never behind.
+        QVERIFY(!Updates::behind(QString(), u"1.1.0"_s));
+        QVERIFY(!Updates::behind(u"1.0"_s, u"1.1.0"_s));
+        QVERIFY(!Updates::behind(u"1.0.2-rc1"_s, u"1.1.0"_s));
+    }
+
+    void the_switch_is_on_until_it_is_turned_off_and_asking_waits_for_it()
+    {
+        Pretend pretend;
+        QVERIFY(pretend.listen(QHostAddress::LocalHost));
+        pretend.answer = "HTTP/1.1 302 Found\r\nLocation: https://example.org/o/Leaf/"
+                         "releases/tag/v99.0.0\r\nContent-Length: 0\r\n\r\n";
+        qputenv("LEAF_UPDATE_URL", "http://127.0.0.1:" + QByteArray::number(pretend.serverPort()));
+        Updates updates;
+        QVERIFY(updates.checking());
+        QSignalSpy found(&updates, &Updates::found);
+
+        updates.setChecking(false);
+        updates.ask();
+        QTest::qWait(150);
+        QVERIFY2(pretend.heard.isEmpty(), pretend.heard.constData());
+        QVERIFY(updates.notice().isEmpty());
+
+        // Turned on, it asks at once, and says what it heard — once.
+        updates.setChecking(true);
+        QTRY_VERIFY_WITH_TIMEOUT(!updates.notice().isEmpty(), 2000);
+        QCOMPARE(found.size(), 1);
+        QCOMPARE(found.first().first().toString(), u"99.0.0"_s);
+
+        // Turned off again: what was said of a later release is taken back.
+        updates.setChecking(false);
+        QVERIFY(updates.notice().isEmpty());
+    }
+
     void a_redirect_to_a_later_tag_is_said()
     {
         QCOMPARE(noticeHeard("HTTP/1.1 302 Found\r\nLocation: https://example.org/o/Leaf/"

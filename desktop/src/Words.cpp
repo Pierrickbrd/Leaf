@@ -134,7 +134,8 @@ QString entry(Api::UpNext::Kind kind, double value, bool briefly)
 }
 
 QString line(Api::UpNext::Kind kind, std::optional<double> number_, std::optional<int> page,
-             int pageCount, const std::optional<QString> &chapter, bool briefly)
+             int pageCount, const std::optional<QString> &chapter, bool briefly,
+             bool notStarted, const QString &percent)
 {
     QStringList parts;
     const bool named = chapter && !chapter->isEmpty();
@@ -146,9 +147,16 @@ QString line(Api::UpNext::Kind kind, std::optional<double> number_, std::optiona
     else if (number_.has_value())
         parts << entry(kind, *number_, briefly);
 
-    if (page.has_value() && pageCount > 0)
+    if (notStarted)
+        //: In the line under a series' name, for a volume nobody has opened yet: « Tome 2 · Pas commencé ».
+        parts << say("Pas commencé");
+    else if (page.has_value() && pageCount > 0)
         //: Where the reader stands in a volume, in the line under a series' name: « Page 12/187 ». %1 is the page, %2 the number of pages.
         parts << say("Page %1/%2").arg(*page).arg(pageCount);
+
+    // A webtoon says how far through in per cent, as its tile does, and never a page.
+    if (!percent.isEmpty())
+        parts << percent;
 
     // A chapter entry already said which chapter it is; repeating it would read as two. The
     // name is the server's, never rewritten here: the band once turned « #13 » into
@@ -933,15 +941,17 @@ QString labelled(const QString &label, const QString &value)
 }
 
 QString where(Api::UpNext::Kind kind, std::optional<double> number_, std::optional<int> page,
-              int pageCount, const std::optional<QString> &chapter)
+              int pageCount, const std::optional<QString> &chapter, bool notStarted,
+              const QString &percent)
 {
-    return line(kind, number_, page, pageCount, chapter, false);
+    return line(kind, number_, page, pageCount, chapter, false, notStarted, percent);
 }
 
 QString whereShort(Api::UpNext::Kind kind, std::optional<double> number_,
-                   std::optional<int> page, int pageCount)
+                   std::optional<int> page, int pageCount, bool notStarted,
+                   const QString &percent)
 {
-    return line(kind, number_, page, pageCount, std::nullopt, true);
+    return line(kind, number_, page, pageCount, std::nullopt, true, notStarted, percent);
 }
 
 QString resumeAction(Api::UpNext::Reason reason)
@@ -1535,11 +1545,14 @@ QVariantMap editing()
     return words;
 }
 
-QString readerReadAt(int page, int count, bool finished)
+QString readerReadAt(int page, int count, bool finished, bool webtoon)
 {
     if (finished)
         //: Words::readerReadAt() — « page 47 / 190 », or « terminé » for a volume read to its end and not opened since.
         return say("terminé");
+    // A webtoon is read without pages: « 30 % », as its tile says.
+    if (webtoon)
+        return count > 0 ? percentRead(qreal(page) / qreal(count)) : QString();
     //: Words::readerReadAt() — « page 47 / 190 », or « terminé » for a volume read to its end and not opened since.
     //: Words::readerReadAt() — Where a volume stands in the reader's panel: « page 12 / 187 ». %1 is the page, %2 the number of pages.
     return say("page %1 / %2").arg(page).arg(count);
@@ -5863,6 +5876,44 @@ QString updateArrives(bool flatpak)
                : say("Elle arrivera avec les mises à jour du système.");
 }
 
+QString updateFoundDetail(bool windows, bool flatpak)
+{
+    if (!windows)
+        return updateArrives(flatpak);
+    //: Words::updateFoundDetail() — Under « Leaf 1.1.0 est sortie » on Windows: where the installer is.
+    return say("Elle s’installe depuis Réglages › À propos.");
+}
+
+QString serverBehind()
+{
+    //: Words::serverBehind() — Headline of the bubble said when the server is an older release than this application.
+    return say("Le serveur doit être mis à jour");
+}
+
+QString serverBehindDetail(const QString &server, const QString &application)
+{
+    //: Words::serverBehindDetail() — Under the headline: %1 is the server's release, %2 this application's, « 1.1.0 ».
+    return say("Il est en %1 et cette application en %2 : ce qu’un autre appareil change n’arrivera pas toujours ici.").arg(server, application);
+}
+
+QString serverBehindLine(const QString &application)
+{
+    //: Words::serverBehindLine() — In Settings › About, on the server's card: it is older than this application (%1, « 1.1.0 »).
+    return say("À mettre à jour : cette application est en %1").arg(application);
+}
+
+QString checkUpdatesLabel()
+{
+    //: Words::checkUpdatesLabel() — The switch in Settings › About that lets the application look for a later release.
+    return say("Chercher les nouvelles versions");
+}
+
+QString checkUpdatesDetail()
+{
+    //: Words::checkUpdatesDetail() — Under that switch: what is asked of GitHub, and what is not sent.
+    return say("Une fois par lancement, Leaf demande à GitHub quelle est la dernière version. Rien sur vous ni sur votre bibliothèque n’est envoyé.");
+}
+
 QString serverUpdateHow()
 {
     //: Words::serverUpdateHow() — Under the server's notice: how to update it, on the machine it runs on.
@@ -8943,6 +8994,12 @@ QString openingBody()
 {
     //: Words::openingBody() — Under « Ouverture… »: what is happening and how long it may take.
     return say("La bibliothèque commune se prépare. Cela peut prendre une quinzaine de secondes pour une grande bibliothèque.");
+}
+
+QString openingPersonalBody()
+{
+    //: Words::openingPersonalBody() — Under « Ouverture… » once the personal library's password was accepted: it is being prepared.
+    return say("Mot de passe accepté. La bibliothèque perso se prépare, ce qui prend quelques secondes, et plus longtemps la toute première fois pour une très grande bibliothèque.");
 }
 
 QString personalLabel()

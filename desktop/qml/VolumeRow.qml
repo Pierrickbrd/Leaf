@@ -306,6 +306,8 @@ Item {
         CommandMenu {
             id: commands
 
+            webtoon: row.webtoon
+
             anchors.verticalCenter: parent.verticalCenter
             onAWash: true
             opacity: row.missing ? 0 : 1

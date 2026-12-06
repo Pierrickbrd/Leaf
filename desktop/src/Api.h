@@ -274,6 +274,22 @@ struct Health {
     QString update;
 };
 
+/// Where each kind of change stands, as `GET /changes` says it.
+///
+/// Counters and never contents: a client that sees one move loads what it shows for that
+/// domain the way it loaded it the first time, so there is no second path for a value to reach
+/// a screen. The token is opaque and goes back as `since`; the counters only ever go up, which
+/// is what lets a client say *which* domain moved by comparing two answers.
+struct Changes {
+    QString token;
+    qint64 catalogue = 0;
+    qint64 progress = 0;
+    qint64 profiles = 0;
+    qint64 devices = 0;
+    qint64 libraries = 0;
+    qint64 scan = 0;
+};
+
 /// Where the scan is, and what the last one found.
 ///
 /// `summary` is prose the server wrote, shown as it stands. The scanner reports rather than
@@ -529,6 +545,8 @@ struct UpNext {
 
     QString seriesId;
     QString seriesName;
+    /// A webtoon is read without pages: its band says none.
+    std::optional<Medium> medium;
     QString entryId;
     Kind entryKind = Kind::Volume;
     std::optional<double> entryNumber;
@@ -1116,6 +1134,7 @@ Read<Series> series(const QJsonObject &from);
 Read<Page> page(const QJsonObject &from);
 Read<Facets> facets(const QJsonObject &from);
 Read<Health> health(const QJsonObject &from);
+Read<Changes> changes(const QJsonObject &from);
 Read<ScanStatus> scanStatus(const QJsonObject &from);
 Read<UpNext> upNext(const QJsonObject &from);
 Read<Entry> entry(const QJsonObject &from);

@@ -645,7 +645,7 @@ void Entries::dropCache()
     m_kept.clear();
 }
 
-QVariantMap Entries::describe(const QString &entryId) const
+QVariantMap Entries::describe(const QString &entryId, bool webtoon) const
 {
     using Words::FileFact;
     using Words::ReaderFact;
@@ -665,12 +665,12 @@ QVariantMap Entries::describe(const QString &entryId) const
              Words::creditLines(line.file.credits.authors, line.file.credits.artists))
             add(credit.label, credit.names.join(u", "_s));
         add(Words::readerFact(ReaderFact::Pages),
-            line.file.pageCount > 0 ? QString::number(line.file.pageCount) : QString());
+            !webtoon && line.file.pageCount > 0 ? QString::number(line.file.pageCount) : QString());
         add(Words::readerFact(ReaderFact::Published),
             line.file.publishedOn ? Words::readerPublished(*line.file.publishedOn) : QString());
         add(Words::readerFact(ReaderFact::Isbn), line.file.isbn.value_or(QString()));
         add(Words::readerFact(ReaderFact::Read),
-            started ? Words::readerReadAt(line.read->page, line.file.pageCount, finished)
+            started ? Words::readerReadAt(line.read->page, line.file.pageCount, finished, webtoon)
                     : QString());
         add(Words::fileFact(FileFact::File), line.file.file);
         add(Words::fileFact(FileFact::Size), line.file.size > 0 ? Words::size(line.file.size)

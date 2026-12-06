@@ -30,6 +30,16 @@ Item {
     onVisibleChanged: if (visible) Qt.callLater(Profiles.devices)
     Component.onCompleted: if (visible) Qt.callLater(Profiles.devices)
 
+    // Another device linked, renamed or removed: the list is asked again while it is on screen.
+    Connections {
+        target: Changes
+
+        function onDevicesMoved() {
+            if (visible)
+                Profiles.devices()
+        }
+    }
+
     function nameOf(profileId) {
         return Profiles.list.find(one => one.id === profileId)?.name ?? ""
     }

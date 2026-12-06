@@ -197,6 +197,18 @@ void Search::updateSearch(const QString &query, const QVariantMap &narrowing,
     ask(true, 0);
 }
 
+void Search::refresh()
+{
+    if (m_query.isEmpty())
+        return;
+    // The answer to the question being replaced is dropped when it lands, and the paging
+    // begins again: its offsets belonged to a list that is no longer the one in the server.
+    ++m_generation;
+    m_next = 0;
+    m_more = false;
+    ask(true, 0);
+}
+
 void Search::ask(bool filtered, int page)
 {
     if (!m_server) {

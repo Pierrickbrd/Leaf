@@ -36,6 +36,16 @@ Item {
     onVisibleChanged: if (visible && Profiles.isPrincipal) Qt.callLater(Profiles.devices)
     Component.onCompleted: if (visible && Profiles.isPrincipal) Qt.callLater(Profiles.devices)
 
+    // Another device linked, renamed or removed: the list is asked again while it is on screen.
+    Connections {
+        target: Changes
+
+        function onDevicesMoved() {
+            if (visible && Profiles.isPrincipal)
+                Profiles.devices()
+        }
+    }
+
     /// The optional parts of a profile's line: « vous », and every device that opens on it.
     /// This device is read from the seat, which a reader has too; the others from the list of
     /// devices, which only the principal is given.

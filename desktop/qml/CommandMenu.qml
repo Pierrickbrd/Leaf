@@ -265,7 +265,7 @@ Item {
             text: Commands.words.showInfo
             onTriggered: {
                 fileInfo.heading = dots.label
-                fileInfo.about = Entries.describe(dots.entryId)
+                fileInfo.about = Entries.describe(dots.entryId, dots.webtoon)
                 fileInfo.open()
             }
         }

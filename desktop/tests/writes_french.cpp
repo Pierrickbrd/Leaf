@@ -1053,6 +1053,15 @@ private slots:
                  u"Chapitre 98 · Page 47/190"_s);
     }
 
+    /// A volume nobody has opened has no page to name: « Pas commencé » stands in its place.
+    void a_volume_not_started_says_so_in_both_lines()
+    {
+        QCOMPARE(Words::where(Api::UpNext::Kind::Volume, 2.0, std::nullopt, 5, std::nullopt, true),
+                 u"Tome 2 · Pas commencé"_s);
+        QCOMPARE(Words::whereShort(Api::UpNext::Kind::Volume, 2.0, std::nullopt, 5, true),
+                 u"T2 · Pas commencé"_s);
+    }
+
     /// A chapter entry has already said which chapter it is. Saying it twice reads as two
     /// different chapters. It says it with its chapter's name when the band knows it, and
     /// from its number only when it does not.
@@ -1802,6 +1811,8 @@ private slots:
         QCOMPARE(Words::readerPublished(u"mars 2011"_s), u"mars 2011"_s);
         QCOMPARE(Words::readerReadAt(47, 190, false), u"page 47\u00A0/\u00A0190"_s);
         QCOMPARE(Words::readerReadAt(190, 190, true), u"terminé"_s);
+        QCOMPARE(Words::readerReadAt(57, 190, false, true), Words::percentRead(0.3));
+        QCOMPARE(Words::readerReadAt(190, 190, true, true), u"terminé"_s);
         QCOMPARE(Words::readerChapterPage(3), u"p.\u00A03"_s);
         QCOMPARE(Words::readerFact(Words::ReaderFact::Published), u"Paru le"_s);
         QCOMPARE(Words::readerSettings(), u"Réglages de lecture"_s);

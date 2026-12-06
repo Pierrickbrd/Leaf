@@ -26,6 +26,19 @@ Resume::Resume(Server *server, QObject *parent)
     : QObject(parent)
     , m_server(server)
 {
+    m_watch.setInterval(30 * 1000);
+    connect(&m_watch, &QTimer::timeout, this, &Resume::reload);
+}
+
+void Resume::setWatching(bool on)
+{
+    if (on == m_watch.isActive())
+        return;
+    if (on)
+        m_watch.start();
+    else
+        m_watch.stop();
+    emit watchingChanged();
 }
 
 QString Resume::seriesId() const
@@ -63,6 +76,26 @@ std::optional<int> shown(std::optional<int> recorded)
     return recorded ? std::optional<int>(*recorded + 1) : std::nullopt;
 }
 
+/// A webtoon is read without pages, so the band names none; a volume not yet opened has no page
+/// either — « Page 1/5 » on a volume nobody started was the band lying by its default.
+bool pageless(const Api::UpNext &card)
+{
+    return card.medium == Api::Medium::Webtoon;
+}
+
+bool notStarted(const Api::UpNext &card)
+{
+    return card.reason == Api::UpNext::Reason::NextUp;
+}
+
+/// « 30 % » for a webtoon read that far: its tile says the same, and no page.
+QString percentOf(const Api::UpNext &card)
+{
+    if (!pageless(card) || notStarted(card) || !card.page || *card.page <= 0 || card.pageCount <= 0)
+        return {};
+    return Words::percentRead(qreal(*card.page) / qreal(card.pageCount));
+}
+
 } // namespace
 
 QString Resume::where() const
@@ -73,16 +106,18 @@ QString Resume::where() const
         m_card->chapterLabel ? std::optional<QString>(Words::chapterName(
                                    *m_card->chapterLabel, m_card->chapterTitle.value_or(QString())))
                              : std::nullopt;
-    return Words::where(m_card->entryKind, m_card->entryNumber, shown(m_card->page),
-                        m_card->pageCount, chapter);
+    return Words::where(m_card->entryKind, m_card->entryNumber,
+                        pageless(*m_card) || notStarted(*m_card) ? std::nullopt : shown(m_card->page),
+                        m_card->pageCount, chapter, notStarted(*m_card), percentOf(*m_card));
 }
 
 QString Resume::whereShort() const
 {
     if (!m_card)
         return {};
-    return Words::whereShort(m_card->entryKind, m_card->entryNumber, shown(m_card->page),
-                             m_card->pageCount);
+    return Words::whereShort(m_card->entryKind, m_card->entryNumber,
+                             pageless(*m_card) || notStarted(*m_card) ? std::nullopt : shown(m_card->page),
+                             m_card->pageCount, notStarted(*m_card), percentOf(*m_card));
 }
 
 QString Resume::action() const
@@ -92,7 +127,8 @@ QString Resume::action() const
 
 bool Resume::hasProgress() const
 {
-    return m_card && m_card->page.has_value() && m_card->pageCount > 0;
+    return m_card && !pageless(*m_card) && !notStarted(*m_card) && m_card->page.has_value() &&
+           m_card->pageCount > 0;
 }
 
 qreal Resume::progress() const

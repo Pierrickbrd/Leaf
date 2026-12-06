@@ -27,6 +27,7 @@ class SealedCaptions : public QObject
     Q_PROPERTY(QString openTheLibrary READ openTheLibrary CONSTANT)
     Q_PROPERTY(QString openingTitle READ openingTitle CONSTANT)
     Q_PROPERTY(QString openingBody READ openingBody CONSTANT)
+    Q_PROPERTY(QString openingPersonalBody READ openingPersonalBody CONSTANT)
     Q_PROPERTY(QString personalLabel READ personalLabel CONSTANT)
     Q_PROPERTY(QString personalTip READ personalTip CONSTANT)
     Q_PROPERTY(QString personalPasswordTitle READ personalPasswordTitle CONSTANT)
@@ -51,6 +52,7 @@ public:
     QString openTheLibrary() const;
     QString openingTitle() const;
     QString openingBody() const;
+    QString openingPersonalBody() const;
     QString personalLabel() const;
     QString personalTip() const;
     QString personalPasswordTitle() const;

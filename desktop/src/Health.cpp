@@ -1,7 +1,9 @@
 #include "Health.h"
 
+#include "Updates.h"
 #include "Words.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 
 using namespace Qt::StringLiterals;
@@ -68,6 +70,16 @@ QString Health::sharedFolder() const
     return Words::sharedFolder(m_said.localDrop);
 }
 
+bool Health::behind() const
+{
+    return m_reachable && Updates::behind(m_said.version, QCoreApplication::applicationVersion());
+}
+
+QString Health::behindLine() const
+{
+    return behind() ? Words::serverBehindLine(QCoreApplication::applicationVersion()) : QString();
+}
+
 void Health::ask()
 {
     ++m_generation;
@@ -112,4 +124,8 @@ void Health::took(const Server::Answer &answer)
     m_reachable = true;
     m_trouble.clear();
     emit changed();
+    if (behind() && !m_toldBehind) {
+        m_toldBehind = true;
+        emit serverBehind(m_said.version);
+    }
 }

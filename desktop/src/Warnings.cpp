@@ -2,6 +2,7 @@
 
 #include "Words.h"
 
+#include <QCoreApplication>
 #include <QDebug>
 #include <QFileInfo>
 
@@ -84,6 +85,23 @@ void Warnings::personalLocked()
     // that closed under their hands is not news they asked not to hear.
     say(Preferences::Warns::Failures, Toasts::Tone::Done, Words::personalLockedIdle(),
         Words::personalLockedIdleDetail(), Toasts::Offer::Reopen);
+}
+
+void Warnings::updateFound(const QString &version)
+{
+#ifdef Q_OS_WIN
+    constexpr bool windows = true;
+#else
+    constexpr bool windows = false;
+#endif
+    raise(Toasts::Tone::Done, Words::updateAvailable(version),
+          Words::updateFoundDetail(windows, !qEnvironmentVariableIsEmpty("FLATPAK_ID")));
+}
+
+void Warnings::serverBehind(const QString &server)
+{
+    raise(Toasts::Tone::Failed, Words::serverBehind(),
+          Words::serverBehindDetail(server, QCoreApplication::applicationVersion()));
 }
 
 void Warnings::exportFailed(const QString &why)

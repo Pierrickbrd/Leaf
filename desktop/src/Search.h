@@ -103,6 +103,12 @@ public:
     /// volumes listed above it, each one opening onto nothing.
     Q_INVOKABLE void forget(const QString &seriesId, const QString &entryId);
     Q_INVOKABLE void clearFilters();
+    /// Asks the same question again, for what changed under it: another device added a volume,
+    /// took one off, renamed a series. Nothing is emptied before the answer, as for a pill —
+    /// the rows move row by row and the ones that stay do not blink. Asks nothing when nothing
+    /// is being looked for, and starts the list over at its first page: what had been fetched
+    /// beyond it is fetched again by whoever scrolls there.
+    Q_INVOKABLE void refresh();
 
 signals:
     void changed();

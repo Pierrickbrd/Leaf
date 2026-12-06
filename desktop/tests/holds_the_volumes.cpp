@@ -170,6 +170,23 @@ private slots:
                  Words::readerFact(Words::ReaderFact::Pages));
     }
 
+    /// A webtoon is read without pages: its information names neither the count nor the page it
+    /// stopped on, and still says it is finished.
+    void the_information_of_a_webtoon_names_no_page()
+    {
+        serve(rows({volume(1, u"Chapitres 1 à 40"_s)}), rows({}));
+        m_list->point(u"albums"_s);
+        settle();
+        const auto names = [this](bool webtoon) {
+            QStringList out;
+            for (const QVariant &one : m_list->describe(u"v1"_s, webtoon).value(u"lines"_s).toList())
+                out << one.toMap().value(u"name"_s).toString();
+            return out;
+        };
+        QVERIFY(names(false).contains(Words::readerFact(Words::ReaderFact::Pages)));
+        QVERIFY(!names(true).contains(Words::readerFact(Words::ReaderFact::Pages)));
+    }
+
     /// The volume's window edits what the volume says of itself, and only shows what it draws
     /// from its series: handed the names it inherits as its own, it sent them back as its own
     /// on the first save, and the volume stopped following its series.

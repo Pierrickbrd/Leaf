@@ -393,6 +393,61 @@ private slots:
         QVERIFY(Server::activeLibrary().isEmpty());
     }
 
+    /// A library of sixty gigabytes took two minutes to open, longer than the client waits for an
+    /// answer: it timed out on a library that opened behind it. The server now answers 202 as soon
+    /// as the password is right, and the client is inside, behind a page, until the list says open.
+    void an_unlock_answered_202_enters_behind_a_page_until_the_list_says_open()
+    {
+        auto building = std::make_shared<bool>(true);
+        answering([building](const QByteArray &request) {
+            if (request.startsWith("GET /libraries "))
+                return reply(200, listed({common(), personal(*building ? u"opening"_s : u"open"_s,
+                                                              u"prune"_s)}));
+            if (request.startsWith("POST /libraries/personal/unlock "))
+                return reply(202, {});
+            return reply(200, QByteArray("{}"));
+        });
+        m_libraries->refresh();
+        settle([&] { return m_libraries->available(); });
+        QSignalSpy opened(m_libraries, &Libraries::personalOpened);
+        m_libraries->enter(u"un mot de passe"_s);
+        settle([&] { return m_libraries->inPersonal(); });
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        QCOMPARE(opened.size(), 0);
+
+        *building = false;
+        QVERIFY(opened.wait(6000));
+        QCOMPARE(m_libraries->personalState(), u"open"_s);
+        QVERIFY(m_libraries->inPersonal());
+        QCOMPARE(opened.size(), 1);
+    }
+
+    /// The same library asked before the unlock came back, or by another device's turn: a 503 from
+    /// the library on screen is the page too, and not an error to draw.
+    void a_503_from_the_personal_library_puts_up_the_page_until_it_is_open()
+    {
+        entered();
+        auto building = std::make_shared<bool>(true);
+        answering([building](const QByteArray &request) {
+            if (request.startsWith("GET /libraries "))
+                return reply(200, listed({common(), personal(*building ? u"opening"_s : u"open"_s,
+                                                              u"prune"_s)}));
+            if (request.startsWith("GET /series "))
+                return reply(503, error(u"the personal library is being opened"_s));
+            return reply(200, QByteArray("{}"));
+        });
+        QSignalSpy opened(m_libraries, &Libraries::personalOpened);
+        Server::Answer shelf;
+        m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
+        settle([&] { return shelf.status != 0; });
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        QVERIFY(m_libraries->inPersonal());
+
+        *building = false;
+        QVERIFY(opened.wait(6000));
+        QCOMPARE(m_libraries->personalState(), u"open"_s);
+    }
+
     void leaving_locks_the_library_and_stops_naming_it()
     {
         entered();
@@ -518,6 +573,27 @@ private slots:
         QCOMPARE(locked.size(), 1);
         QVERIFY(Server::activeLibrary().isEmpty());
         QCOMPARE(m_libraries->commonState(), u"open"_s);
+    }
+
+    /// The server says by itself when the list moves, so the half-minute question has nothing to
+    /// learn and is not asked — until it stops saying.
+    void the_watch_is_silent_while_the_server_says_by_itself_and_asks_again_when_it_stops()
+    {
+        entered();
+        answering([](const QByteArray &request) {
+            if (request.startsWith("GET /libraries "))
+                return reply(200, listed({common(), personal(u"open"_s, u"prune"_s)}));
+            return reply(200, QByteArray("{}"));
+        });
+        m_libraries->setWatchEvery(40);
+        m_libraries->setTold(true);
+        m_pretend->heard.clear();
+        QTest::qWait(250);
+        QCOMPARE(heard("GET /libraries "), 0);
+
+        m_libraries->setTold(false);
+        settle([&] { return heard("GET /libraries ") >= 2; });
+        QVERIFY(heard("GET /libraries ") >= 2);
     }
 
     void a_sign_of_life_goes_at_most_once_a_minute_and_for_every_kind_of_action()

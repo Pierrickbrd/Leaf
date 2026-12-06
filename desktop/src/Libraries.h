@@ -97,6 +97,8 @@ signals:
     /// The library on screen is another one: the shelf, the series and everything drawn of
     /// the one before is stale.
     void switched();
+    /// The personal library that was being built is up: what was asked of it meanwhile is asked again.
+    void personalOpened();
     /// The common library has finished opening, or a key opened it: what the gate held back
     /// can be asked.
     void commonOpened();
@@ -211,11 +213,22 @@ public:
     void setSignEvery(int milliseconds) { m_signEvery = milliseconds; }
     void setWatchEvery(int milliseconds) { m_watch.setInterval(milliseconds); }
 
+    /// Whether the server says by itself when the list of libraries moves (`Changes`): then the
+    /// timer that asked it every half minute, to learn that the server had closed the personal
+    /// library, has nothing left to learn and stays quiet. It asks again the moment the server
+    /// stops saying — an older one, or a connection that dropped.
+    Q_PROPERTY(bool told READ told WRITE setTold NOTIFY toldChanged)
+    bool told() const { return m_told; }
+    void setTold(bool on);
+
     /// Whether `typed` is a recovery key, as the server reads one: 52 symbols of its alphabet,
     /// in any case, `O` read as 0 and `I` and `L` as 1, dashes and spaces ignored.
     Q_INVOKABLE bool looksLikeAKey(const QString &typed) const;
 
     bool eventFilter(QObject *watched, QEvent *event) override;
+
+signals:
+    void toldChanged();
 
 private:
     void take(const QList<Api::Library> &all);
@@ -223,12 +236,14 @@ private:
     void activate(const QString &id);
     void reduce();
     void startPolling();
+    void stopPollingUnlessOpening();
     /// What the server answered the making of a personal library in `color`.
     void created(const QString &color, const Server::Answer &answer);
 
     QTimer m_poll;
     /// Asks the list while inside a personal library, to learn that the server closed it.
     QTimer m_watch;
+    bool m_told = false;
     QElapsedTimer m_lastSign;
     /// The server closes a library after thirty minutes without a request that names it; a
     /// minute is a thirtieth of that and costs one tiny request, where one per key press would
