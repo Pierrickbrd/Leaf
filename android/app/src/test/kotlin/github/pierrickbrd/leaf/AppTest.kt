@@ -105,4 +105,71 @@ class AppTest {
             compose.onNodeWithContentDescription(tab).performClick()
         assertTrue(server.heard.any { it.path == "/profiles" })
     }
+
+    private fun two(choosing: Boolean, active: String = "boss", kept: Boolean = true) =
+        """{"profiles":[{"id":"boss","name":"Pierrick","color":"ocre","kind":"principal"},{"id":"kid","name":"Camille","color":"lagon","kind":"reader"}],"active":"$active","kept":$kept,"choosing":$choosing,"held":false,"code":"none"}"""
+
+    private val empty = """{"items":[],"total":0,"page":0,"size":12}"""
+    private fun counters(token: String, profiles: Int, libraries: Int, progress: Int) =
+        """{"token":"$token","counters":{"catalogue":0,"progress":$progress,"profiles":$profiles,"devices":0,"libraries":$libraries,"scan":0}}"""
+
+    private fun tabsShown() =
+        compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription(Words.TAB_SHELF).fetchSemanticsNodes().isNotEmpty() }
+
+    @Test fun a_profile_chosen_when_asked_who_reads_leads_to_the_home() {
+        linked()
+        server.on("GET", "/profiles", 200, two(choosing = true)).on("PUT", "/profiles/active", 200, two(choosing = false, active = "kid"))
+            .on("/health", 200, """{"version":"1.1.0"}""").on("/series", 200, empty).on("/next", 500).on("/libraries", 200, """{"libraries":[]}""")
+        launch()
+        waitFor(Words.WHO_READS)
+        compose.onNodeWithText("Camille").performClick()
+        tabsShown()
+        assertTrue(server.heard.any { it.method == "PUT" && it.path == "/profiles/active" })
+    }
+
+    @Test fun a_profile_can_be_added_from_the_question_and_the_way_back_returns_to_it() {
+        linked()
+        server.on("/profiles", 200, two(choosing = false, kept = false))
+        launch()
+        waitFor(Words.WHO_READS)
+        compose.onNodeWithText(Words.ADD_PROFILE).performClick()
+        waitFor(Words.NEW_PROFILE)
+        compose.onAllNodes(clickWithoutWords)[0].performClick()
+        waitFor(Words.WHO_READS)
+    }
+
+    @Test fun what_the_server_says_moved_is_drawn_again_and_a_profile_chosen_elsewhere_is_followed() {
+        linked()
+        var asked = 0
+        var listed = 0
+        server.answer = { exchange ->
+            when (exchange.requestURI.path) {
+                "/profiles" -> server.send(exchange, 200, two(choosing = ++listed > 1))
+                // Said once, then moved once, then the route is unknown: a question that came back at once for ever would never let the screen rest.
+                "/changes" -> when (++asked) {
+                    1 -> server.send(exchange, 200, counters("t1", 0, 0, 0))
+                    2 -> server.send(exchange, 200, counters("t2", 1, 1, 1))
+                    else -> server.send(exchange, 404)
+                }
+                "/health" -> server.send(exchange, 200, """{"version":"1.1.0"}""")
+                "/series" -> server.send(exchange, 200, empty)
+                "/libraries" -> server.send(exchange, 200, """{"libraries":[]}""")
+                else -> server.send(exchange, 404)
+            }
+        }
+        launch()
+        // The home may be gone before it was looked at: the end of the story is the only thing that is certain.
+        waitFor(Words.WHO_READS)
+        assertTrue(asked >= 2)
+    }
+
+    @Test fun a_personal_library_offers_its_lock_in_the_header() {
+        linked()
+        server.on("/profiles", 200, two(choosing = false)).on("/health", 200, """{"version":"1.1.0"}""").on("/series", 200, empty)
+            .on("/next", 500).on("/libraries", 200, """{"libraries":[{"id":"personal:boss","kind":"personal","state":"locked","color":"ocre"}]}""")
+        launch()
+        tabsShown()
+        compose.waitUntil(20_000) { runCatching { compose.onAllNodes(clickWithoutWords)[0].performClick() }.isSuccess }
+        waitFor(Words.PERSONAL_TITLE)
+    }
 }
