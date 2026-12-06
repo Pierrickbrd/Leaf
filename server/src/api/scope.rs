@@ -302,6 +302,10 @@ impl Runtimes {
         if let Some(there) = self.lock().get(id) {
             return Ok(Arc::clone(there));
         }
+        // Said once the library is up, so that a long opening can be told from a short one by what it
+        // spent its time on: the disk (a phase slow with every archive answered), the archives (many
+        // read, few answered), or the file (none held).
+        let began = std::time::Instant::now();
         let parent = self.cache.folder()?;
         let store = Arc::new(Store::open_anchored(folder, master, Some(anchor))?);
         let mount = vfs::mount(Arc::clone(&store))?;
@@ -329,9 +333,12 @@ impl Runtimes {
             }
             Err(_) => Readings::new(mount.root()),
         });
+        let held = readings.held();
+        let mounted = began.elapsed();
         let scanner =
             Arc::new(Scanner::new(Arc::clone(&db), true).with_readings(Arc::clone(&readings)));
         let scanned = scanner.scan(&[mount.root().to_path_buf()])?;
+        let scanned_in = began.elapsed();
         restore_state(&db, &aside, &owner)?;
 
         let mut random = [0u8; 8];
@@ -371,6 +378,17 @@ impl Runtimes {
         // the ninety days would start over at every opening and never end.
         made.save_state()?;
         made.save_readings(true);
+        let (reused, read) = made.readings.counts();
+        tracing::info!(
+            library = id,
+            archives_in_file = held,
+            archives_answered_from_file = reused,
+            archives_opened = read,
+            mounted_ms = mounted.as_millis() as u64,
+            scanned_ms = (scanned_in - mounted).as_millis() as u64,
+            total_ms = began.elapsed().as_millis() as u64,
+            "a personal library was opened"
+        );
         self.lock().insert(id.to_string(), Arc::clone(&made));
         Ok(made)
     }

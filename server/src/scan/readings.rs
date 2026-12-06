@@ -14,8 +14,14 @@
 //! archive. Anything it does not hold, or holds for another size or date, is read as before.
 //!
 //! **A cache and never a source.** It is derived and always replaceable: absent, unreadable, written
-//! by another version of the server or damaged, it is ignored and the library is read in full. A
-//! sidecar that is not text is not kept at all, so what comes back is what was read.
+//! in another [`FORMAT`] or damaged, it is ignored and the library is read in full. A sidecar that
+//! is not text is not kept at all, so what comes back is what was read.
+//!
+//! **It outlives the server's updates.** It was first stamped with the version of the server that
+//! wrote it, so every update read a large library in full again: 123 seconds for 61 GB, longer than
+//! a client waits for an answer. What invalidates it is a change in what an archive is *read as*,
+//! and that is [`FORMAT`], which only moves with it. `reads_what_it_always_read` in
+//! `tests/readings.rs` fails when the reading changes and the number did not.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -27,6 +33,15 @@ use crate::archive::cbz::{ArchivePage, Content};
 
 /// Its name in the library's second store.
 pub const FILE: &str = "readings.json";
+
+/// What an archive is read as, numbered. **Raise it whenever `archive::cbz::read` or what the scanner
+/// derives from its answer changes** — which pages count, how they are ordered, what a sidecar
+/// holds, which names repeat: a file written under the old rule would give the new code the old
+/// answer. A server update that touches none of that leaves it alone, and the file with it.
+pub const FORMAT: u32 = 1;
+
+/// The one version that wrote readings before they were numbered: it read archives as [`FORMAT`] 1 does.
+const FIRST_UNNUMBERED: &str = "1.0.2";
 
 /// One archive as it was read: `(name, media type, size, dimensions)` for each page, in reading order.
 type PageRecord = (String, String, Option<u64>, Option<(u32, u32)>);
@@ -42,8 +57,11 @@ struct Reading {
 
 #[derive(Serialize, Deserialize)]
 struct Written {
-    /// The server that wrote it: what is derived from an archive may change from one version to the next.
+    /// The server that wrote it, for whoever reads the file; it decides nothing.
     version: String,
+    /// What the archives were read as; absent from the files written before it existed.
+    #[serde(default)]
+    format: u32,
     files: HashMap<String, Reading>,
 }
 
@@ -53,6 +71,9 @@ struct Held {
     /// What this session asked for, so that what has left the library is dropped when it is saved.
     seen: HashSet<String>,
     changed: bool,
+    /// Archives this session was answered for, and archives it had to open: what an opening says of itself.
+    reused: usize,
+    read: usize,
 }
 
 /// The readings of one library, keyed by where each archive stands under `root`.
@@ -73,7 +94,9 @@ impl Readings {
     pub fn load(root: &Path, bytes: &[u8]) -> Self {
         let this = Readings::new(root);
         if let Ok(written) = serde_json::from_slice::<Written>(bytes) {
-            if written.version == env!("CARGO_PKG_VERSION") {
+            let numbered = written.format == FORMAT;
+            let before_numbers = written.format == 0 && written.version == FIRST_UNNUMBERED;
+            if numbered || before_numbers {
                 this.lock().files = written.files;
             }
         }
@@ -119,6 +142,7 @@ impl Readings {
             duplicate_names: found.duplicates.clone(),
         };
         held.seen.insert(key);
+        held.reused += 1;
         Some(content)
     }
 
@@ -147,6 +171,18 @@ impl Readings {
         held.files.insert(key.clone(), reading);
         held.seen.insert(key);
         held.changed = true;
+        held.read += 1;
+    }
+
+    /// How many archives this session was answered for, and how many it had to open.
+    pub fn counts(&self) -> (usize, usize) {
+        let held = self.lock();
+        (held.reused, held.read)
+    }
+
+    /// How many archives the file held when it was loaded.
+    pub fn held(&self) -> usize {
+        self.lock().files.len()
     }
 
     /// Whether there is something to write that is not already written.
@@ -167,6 +203,7 @@ impl Readings {
         }
         let written = Written {
             version: env!("CARGO_PKG_VERSION").to_string(),
+            format: FORMAT,
             files: held.files.clone(),
         };
         held.changed = false;
