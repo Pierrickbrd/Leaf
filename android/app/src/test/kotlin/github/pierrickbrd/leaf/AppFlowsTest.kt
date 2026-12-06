@@ -141,4 +141,35 @@ class AppFlowsTest {
         assertFalse(Session.lockIfOpen())
         compose.waitUntil(20_000) { server.heard.any { it.path == "/libraries/personal/lock" } }
     }
+
+    @Test fun a_series_opens_from_the_shelf_once_a_personal_library_has_been_entered() {
+        // Entering the library replaces the shell the places are drawn in: the opening of a series kept the old one,
+        // pushed the page onto a list nothing drew, and tapping a cover did nothing at all (6 December 2026).
+        var open = false
+        server.answer = { exchange ->
+            val path = exchange.requestURI.path
+            when {
+                path == "/profiles" -> server.send(exchange, 200, profiles)
+                path == "/health" -> server.send(exchange, 200, """{"version":"1.1.0"}""")
+                path == "/libraries/personal/unlock" -> { open = true; server.send(exchange, 204) }
+                path == "/libraries" -> server.send(exchange, 200, """{"libraries":[{"id":"personal:boss","kind":"personal","state":"${if (open) "open" else "locked"}","color":"ocre"}]}""")
+                path == "/series" -> server.send(exchange, 200, if (open) page(blacksad) else page())
+                path == "/series/s1" -> server.send(exchange, 200, """{"id":"s1","workId":"w1","name":"Blacksad","medium":"bd","readingDirection":"LEFT_TO_RIGHT","entryCount":1,"readEntries":0,"ownedVolumes":1}""")
+                path == "/series/s1/entries" -> server.send(exchange, 200, """[{"id":"e1","type":"VOLUME","number":1,"title":"Ombres","pageCount":3}]""")
+                path == "/series/s1/progress" || path == "/series/s1/arcs" -> server.send(exchange, 200, "[]")
+                else -> server.send(exchange, 404)
+            }
+        }
+        launch()
+        tabsShown()
+        compose.waitUntil(20_000) { runCatching { compose.onAllNodes(clickWithoutWords)[0].performClick() }.isSuccess }
+        waitFor(Words.PERSONAL_TITLE)
+        compose.onAllNodes(hasSetTextAction())[0].performTextInput("the password")
+        compose.onNodeWithText(Words.PERSONAL_OPEN).performClick()
+        compose.waitUntil(20_000) { Session.inPersonal }
+        compose.onNodeWithContentDescription(Words.TAB_SHELF).performClick()
+        waitFor("Blacksad")
+        compose.onNodeWithText("Blacksad").performClick()
+        waitFor("Ombres")
+    }
 }

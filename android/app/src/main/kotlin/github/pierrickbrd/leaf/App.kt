@@ -481,7 +481,9 @@ private fun KeepTheReading(api: Api, seating: Seating, reading: ReadingPrefs) {
 @Composable
 private fun rememberOpenSeries(api: Api, seating: Seating, shell: Shell): (String) -> Unit {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    return remember(api, seating.current?.id) {
+    // The shell is a key too: entering or leaving a personal library puts a new one in its place, and a page pushed
+    // onto the old one is drawn by nothing (6 December 2026).
+    return remember(api, seating.current?.id, shell) {
         { id ->
             scope.launch {
                 val profile = seating.current?.id
