@@ -123,7 +123,8 @@ class ChromeTest {
             compose.waitUntil(10_000) { runCatching { compose.onNodeWithText("D").assertIsDisplayed() }.isSuccess }
             compose.onNodeWithText("D").assertIsDisplayed()
             compose.onNodeWithText("12").assertIsDisplayed()
-            assertEquals(true, Covers.peek("/there") != null)
+            // The initial is drawn at once and the picture when it arrives: on a slow machine the check must wait for it.
+            compose.waitUntil(20_000) { Covers.peek("/there") != null }
         }
         Covers.forget()
     }
