@@ -1,0 +1,9 @@
+# Build output, caches and what is true of one machine only.
+.gradle/
+.kotlin/
+build/
+local.properties
+*.apk
+*.aab
+*.jks
+*.keystore

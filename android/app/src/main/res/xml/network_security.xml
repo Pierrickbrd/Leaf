@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Clear text only to the phone itself: a link to the loopback is how a tunnel is linked
+     (`leaf://127.0.0.1…`), and it is http since nothing leaves the phone. Every other address is
+     https, pinned or judged by the system. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">127.0.0.1</domain>
+        <domain includeSubdomains="false">localhost</domain>
+    </domain-config>
+</network-security-config>
