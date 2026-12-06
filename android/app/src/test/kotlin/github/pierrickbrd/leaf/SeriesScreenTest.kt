@@ -64,7 +64,7 @@ class SeriesScreenTest {
             {"workId":"w1","work":"Blacksad","unit":"VOLUME","seriesId":"s1","from":1,"to":3},{"workId":"w9","work":"Autre série","seriesId":"s3"}]},
         {"id":"o2","name":"Publication","steps":[{"workId":"w1","work":"Blacksad","seriesId":"s1"}]}]"""
 
-    private fun serve(medium: String = "bd", summary: String = "Un détective, des chats.", entriesBody: String = entries) {
+    private fun serve(medium: String = "bd", summary: String = "Un détective, des chats.", entriesBody: String = entries, ordered: Boolean = true, marksBody: String = marks) {
         server.answer = { exchange ->
             val path = exchange.requestURI.path
             val query = exchange.requestURI.rawQuery.orEmpty()
@@ -72,10 +72,10 @@ class SeriesScreenTest {
                 path == "/series/s1" -> 200 to info(medium, summary)
                 path == "/series/s1/entries" -> 200 to entriesBody
                 path == "/series/s1/arcs" -> 200 to arcs
-                path == "/series/s1/progress" -> 200 to marks
+                path == "/series/s1/progress" -> 200 to marksBody
                 path == "/series" && query.startsWith("work=") -> 200 to items(edition)
                 path == "/series" -> 200 to items(edition, other)
-                path == "/universes/U/orders" -> 200 to orders
+                path == "/universes/U/orders" -> if (ordered) 200 to orders else 404 to ""
                 path.endsWith("/chapters") -> 200 to """[{"label":"1","title":"Début","startPage":0},{"label":"2","startPage":20}]"""
                 path.startsWith("/entries/") -> 204 to ""
                 else -> 404 to ""
@@ -218,5 +218,26 @@ class SeriesScreenTest {
         compose.onNodeWithText(Words.RETRY).performClick()
         waitFor("Arctic-Nation")
         assertNotNull(SeriesCache.get(null, "boss", "s1"))
+    }
+
+    @Test fun a_series_in_no_reading_order_lists_the_others_of_its_universe() {
+        serve(ordered = false)
+        val spy = Spy()
+        show(spy)
+        waitFor("Arctic-Nation")
+        compose.onNodeWithText(Words.SERIES_TAB_ALSO).performClick()
+        waitFor(Words.ALSO_UNIVERSE)
+        compose.onAllNodesWithText("Autre série")[0].performClick()
+        assertEquals("s3", spy.opened)
+    }
+
+    @Test fun a_series_read_to_its_end_offers_to_read_it_again_from_its_first_volume() {
+        val all = """[{"entryId":"e1","page":40,"pageCount":40,"finished":true},{"entryId":"e2","page":40,"pageCount":40,"finished":true},{"entryId":"e3","page":48,"pageCount":48,"finished":true}]"""
+        serve(marksBody = all)
+        val spy = Spy()
+        show(spy)
+        waitFor(Words.readAgain(Words.entryLabel(false, 1.0, null)))
+        compose.onNodeWithText(Words.readAgain(Words.entryLabel(false, 1.0, null))).performClick()
+        assertEquals("e1", spy.reader?.entry)
     }
 }

@@ -13,7 +13,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
@@ -60,7 +64,7 @@ class ReaderScreenTest {
     private val chapters = """[{"label":"1","title":"Début","startPage":0},{"label":"2","startPage":3}]"""
     private fun pages(count: Int) = (0 until count).joinToString(",", "[", "]") { """{"number":$it,"width":8,"height":12}""" }
 
-    private fun serve(medium: String = "bd", at: Int? = 2, images: Boolean = true, book: String = "e2", total: Int = 5, ending: String = volumes) {
+    private fun serve(medium: String = "bd", at: Int? = 2, images: Boolean = true, book: String = "e2", total: Int = 5, ending: String = volumes, covers: Boolean = false) {
         server.answer = { exchange ->
             val path = exchange.requestURI.path
             when {
@@ -73,6 +77,13 @@ class ReaderScreenTest {
                     if (at == null) server.send(exchange, 204) else server.send(exchange, 200, """{"entryId":"$book","page":$at,"pageCount":$total,"finished":false}""")
                 path == "/entries/$book/progress" -> server.send(exchange, 200, "{}")
                 path.startsWith("/entries/$book/pages/") && images -> {
+                    val bytes = png()
+                    exchange.responseHeaders.add("Content-Type", "image/png")
+                    exchange.sendResponseHeaders(200, bytes.size.toLong())
+                    exchange.responseBody.use { it.write(bytes) }
+                    exchange.close()
+                }
+                path.startsWith("/entries/") && path.contains("/cover") && covers -> {
                     val bytes = png()
                     exchange.responseHeaders.add("Content-Type", "image/png")
                     exchange.sendResponseHeaders(200, bytes.size.toLong())
@@ -152,6 +163,16 @@ class ReaderScreenTest {
         compose.onNodeWithText(Words.READER_BACK_SERIES).performClick()
         assertEquals(1, spy.series)
         compose.onNodeWithText(Words.READER_STAY).performClick()
+        compose.waitForIdle()
+    }
+
+    @Test fun the_card_at_the_end_shows_the_picture_of_the_next_volume_behind_its_header() {
+        serve(at = 4, covers = true)
+        show()
+        compose.waitUntil(20_000) { PageImages.peek("e2", 4, 600) != null }
+        side(left = false)
+        waitFor(Words.readerReadNext(false, 3.0))
+        compose.waitUntil(20_000) { Covers.peek(Covers.ofEntry("e3")) != null }
         compose.waitForIdle()
     }
 
@@ -244,5 +265,74 @@ class ReaderScreenTest {
         compose.onNodeWithText(Words.READER_CTL_DISCREET).performClick()
         compose.onRoot().performTouchInput { swipeUp() }
         compose.waitForIdle()
+    }
+
+    private fun dressed(backdrop: Backdrop, fit: PageFit) {
+        serve(at = 0)
+        val reading = ReadingPrefs(context)
+        reading.choose(backdrop)
+        reading.choose(fit)
+        show(reading = reading)
+        compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
+        middle()
+        waitFor(Words.pageOf(1, 5))
+    }
+
+    @Test fun a_grey_backdrop_and_a_page_at_the_size_of_its_file_are_drawn() = dressed(Backdrop.Grey, PageFit.Original)
+
+    @Test fun a_white_backdrop_and_a_page_at_the_width_of_the_screen_are_drawn() = dressed(Backdrop.White, PageFit.Width)
+
+    @Test fun the_scrubber_is_dragged_to_a_page_and_says_which_one_while_it_moves() {
+        serve(at = 0)
+        show()
+        compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
+        middle()
+        waitFor(Words.pageOf(1, 5))
+        // The card slides in: it is measured once it has stopped.
+        compose.waitForIdle()
+        // The scrubber is the thirty-two dp above the line that counts the pages, and the card's own padding.
+        val line = compose.onNodeWithText(Words.pageOf(1, 5), useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val y = line.top - 8 * compose.density.density - 16 * compose.density.density
+        compose.onRoot().performTouchInput { swipe(Offset(width * 0.1f, y), Offset(width * 0.8f, y), 400) }
+        compose.waitForIdle()
+        // Let go at four fifths of the line: the fourth of five pages; a touch in the middle of it: the third.
+        waitFor(Words.pageOf(4, 5))
+        compose.onRoot().performTouchInput { click(Offset(width * 0.5f, y)) }
+        waitFor(Words.pageOf(3, 5))
+    }
+
+    @Test fun a_strip_follows_the_finger_by_the_gain_chosen_and_its_bars_come_back_on_the_way_up() {
+        serve(medium = "webtoon", at = 0, total = 6)
+        val reading = ReadingPrefs(context)
+        reading.sensitivity(8)
+        reading.choose(StripControls.OnTheWayUp)
+        show(reading = reading)
+        compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
+        middle()
+        waitFor(Words.readerStripOf(3))
+        compose.onRoot().performTouchInput { swipeUp() }
+        compose.waitUntil(10_000) { compose.onAllNodesWithText(Words.readerStripOf(3)).fetchSemanticsNodes().isEmpty() }
+        compose.onRoot().performTouchInput { swipeDown() }
+        waitFor(Words.readerStripOf(3))
+    }
+
+    @Test fun a_strip_at_rest_brings_its_bars_back_and_is_zoomed_with_two_fingers_and_a_double_touch() {
+        serve(medium = "webtoon", at = 0, total = 6)
+        val reading = ReadingPrefs(context)
+        reading.chooseStrip(PageFit.Original)
+        reading.atRest(true)
+        reading.choose(StripControls.OnTheWayUp)
+        show(reading = reading)
+        compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
+        compose.onRoot().performTouchInput { pinch(Offset(200f, 700f), Offset(240f, 700f), Offset(300f, 800f), Offset(450f, 800f)) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { swipeLeft() }
+        compose.onRoot().performTouchInput { doubleClick(Offset(width * 0.3f, height * 0.4f)) }
+        compose.waitForIdle()
+        compose.onRoot().performTouchInput { doubleClick(Offset(width * 0.3f, height * 0.4f)) }
+        compose.waitForIdle()
+        // Left alone for five seconds, the bars come back by themselves.
+        compose.mainClock.advanceTimeBy(6000)
+        waitFor(Words.readerStripOf(3))
     }
 }
