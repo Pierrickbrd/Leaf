@@ -610,7 +610,7 @@ pub(super) fn preparing() -> Answer {
 /// of the session that asked for it when it cannot be: a session that is backed by no library is a
 /// way in to nothing. The opening of a library of sixty gigabytes took two minutes, longer than a
 /// client waits for one answer, so nothing waits for it here.
-pub(super) fn bring_up_behind(
+pub fn bring_up_behind(
     state: &AppState,
     id: &str,
     folder: PathBuf,

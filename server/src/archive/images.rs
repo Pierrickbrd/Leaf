@@ -158,47 +158,31 @@ fn decode_avif(bytes: &[u8]) -> anyhow::Result<image::DynamicImage> {
         .map_err(|e| anyhow::anyhow!("avif: {e}"))?;
     // Every variant is read pixel by pixel into the buffer `image` wants; none holds more than
     // the page, and the page is dropped as soon as it is shrunk.
-    fn flat<T: Copy, const N: usize>(
+    fn flat<T: Copy, S, const N: usize>(
         img: imgref::ImgVec<T>,
-        parts: impl Fn(T) -> [u16; N],
-    ) -> (u32, u32, Vec<u16>) {
+        parts: impl Fn(T) -> [S; N],
+    ) -> (u32, u32, Vec<S>) {
         let (w, h) = (img.width() as u32, img.height() as u32);
         let mut out = Vec::with_capacity(w as usize * h as usize * N);
         for row in img.as_ref().rows() {
-            for px in row {
-                out.extend_from_slice(&parts(*px));
-            }
+            out.extend(row.iter().flat_map(|px| parts(*px)));
         }
         (w, h, out)
     }
-    let too_large = || anyhow::anyhow!("avif: not a picture");
+    /// Never refused in practice — `flat` writes exactly `w × h × N` values — but a length that
+    /// disagreed would be an error here and not a panic in the page's request.
+    fn buffer<P: image::Pixel>(
+        (w, h, raw): (u32, u32, Vec<P::Subpixel>),
+    ) -> anyhow::Result<image::ImageBuffer<P, Vec<P::Subpixel>>> {
+        image::ImageBuffer::from_raw(w, h, raw)
+            .ok_or_else(|| anyhow::anyhow!("avif: not a picture"))
+    }
     Ok(match decoded {
-        Image::Rgb8(img) => {
-            let (w, h) = (img.width() as u32, img.height() as u32);
-            let raw: Vec<u8> = img.pixels().flat_map(|p| [p.r, p.g, p.b]).collect();
-            Out::ImageRgb8(image::RgbImage::from_raw(w, h, raw).ok_or_else(too_large)?)
-        }
-        Image::Rgba8(img) => {
-            let (w, h) = (img.width() as u32, img.height() as u32);
-            let raw: Vec<u8> = img.pixels().flat_map(|p| [p.r, p.g, p.b, p.a]).collect();
-            Out::ImageRgba8(image::RgbaImage::from_raw(w, h, raw).ok_or_else(too_large)?)
-        }
-        Image::Gray8(img) => {
-            let (w, h) = (img.width() as u32, img.height() as u32);
-            let raw: Vec<u8> = img.pixels().map(|p| p.value()).collect();
-            Out::ImageLuma8(image::GrayImage::from_raw(w, h, raw).ok_or_else(too_large)?)
-        }
-        Image::Rgb16(img) => {
-            let (w, h, raw) = flat(img, |p| [p.r, p.g, p.b]);
-            Out::ImageRgb16(image::ImageBuffer::from_raw(w, h, raw).ok_or_else(too_large)?)
-        }
-        Image::Rgba16(img) => {
-            let (w, h, raw) = flat(img, |p| [p.r, p.g, p.b, p.a]);
-            Out::ImageRgba16(image::ImageBuffer::from_raw(w, h, raw).ok_or_else(too_large)?)
-        }
-        Image::Gray16(img) => {
-            let (w, h, raw) = flat(img, |p| [p.value()]);
-            Out::ImageLuma16(image::ImageBuffer::from_raw(w, h, raw).ok_or_else(too_large)?)
-        }
+        Image::Rgb8(img) => Out::ImageRgb8(buffer(flat(img, |p| [p.r, p.g, p.b]))?),
+        Image::Rgba8(img) => Out::ImageRgba8(buffer(flat(img, |p| [p.r, p.g, p.b, p.a]))?),
+        Image::Gray8(img) => Out::ImageLuma8(buffer(flat(img, |p| [p.value()]))?),
+        Image::Rgb16(img) => Out::ImageRgb16(buffer(flat(img, |p| [p.r, p.g, p.b]))?),
+        Image::Rgba16(img) => Out::ImageRgba16(buffer(flat(img, |p| [p.r, p.g, p.b, p.a]))?),
+        Image::Gray16(img) => Out::ImageLuma16(buffer(flat(img, |p| [p.value()]))?),
     })
 }

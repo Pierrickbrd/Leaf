@@ -44,8 +44,21 @@ fn device_id(server: &Server, name: &str) -> String {
         .expect("the device")
 }
 
+/// The server's own logging, on: without a subscriber every `tracing!` short-circuits before it
+/// evaluates its arguments, so the line that says how long a library took to open never runs.
+fn logging() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let _ = tracing_subscriber::fmt()
+            .with_test_writer()
+            .with_max_level(tracing::Level::DEBUG)
+            .try_init();
+    });
+}
+
 impl Household {
     fn new() -> Self {
+        logging();
         let server = Server::new();
         let profiles = Profiles::new(Arc::clone(&server.db));
         let made = |name: &str, color: &str, import: bool| {
@@ -2005,4 +2018,61 @@ async fn making_opening_shutting_and_colouring_a_library_are_changes_of_the_list
         .await;
     assert_eq!(status, StatusCode::NO_CONTENT);
     assert!(libraries(&h).await > open, "its colour");
+}
+
+/// A server with no folder for personal libraries refuses to open one, and the session the
+/// password has just seated is closed with it: nothing is left open that nothing backs.
+#[tokio::test]
+async fn an_unlock_on_a_server_with_no_personal_folder_leaves_nothing_open() {
+    let mut h = Household::new();
+    h.make(&h.liseuse).await;
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    h.state.personal_root = None;
+    assert_eq!(
+        h.unlock(&h.liseuse, PASSWORD).await,
+        StatusCode::NOT_IMPLEMENTED
+    );
+    assert_eq!(h.state.vault.open_personal_count(), 0);
+}
+
+/// A session can outlive the library's memory — the server's runtimes were replaced, or an opening
+/// failed behind it: the next request is told to come back, and brings it up again.
+#[tokio::test]
+async fn a_library_open_for_a_session_but_gone_from_memory_is_brought_up_again() {
+    use leaf_server::api::scope::Runtimes;
+    let mut h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    h.state.runtimes = Arc::new(Runtimes::new());
+    let mut said = StatusCode::SERVICE_UNAVAILABLE;
+    for _ in 0..200 {
+        said = h.call_in("/series", &h.liseuse, &library).await.0;
+        if said == StatusCode::OK {
+            break;
+        }
+        assert_eq!(StatusCode::SERVICE_UNAVAILABLE, said, "told to come back");
+        tokio::time::sleep(std::time::Duration::from_millis(25)).await;
+    }
+    assert_eq!(StatusCode::OK, said);
+    assert_eq!(h.state.runtimes.count(), 1);
+}
+
+/// The opening goes on behind a request, and the session may be gone by the time it starts: with
+/// no key held for the library there is nothing to open it with, and nothing is opened.
+#[tokio::test]
+async fn a_library_closed_before_its_opening_starts_is_not_opened() {
+    use leaf_server::api::scope::{bring_up_behind, Runtimes};
+    let mut h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    h.call("POST", "/libraries/personal/lock", &h.liseuse, None)
+        .await;
+    h.state.runtimes = Arc::new(Runtimes::new());
+    let root = h.server.dir.path().join("personal");
+    let done = bring_up_behind(&h.state, &library, root, "device", &h.camille)
+        .await
+        .unwrap();
+    assert!(done.is_ok());
+    assert_eq!(h.state.runtimes.count(), 0);
 }

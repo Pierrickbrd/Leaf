@@ -310,3 +310,64 @@ fn a_library_opens_at_a_count_a_restart_cannot_repeat() {
         );
     }
 }
+
+/// A client reads the words, and a word that were wrong for one domain would send it to reload another.
+#[test]
+fn every_domain_has_its_own_word() {
+    let words: Vec<&str> = Domain::ALL.into_iter().map(Domain::name).collect();
+    assert_eq!(
+        vec![
+            "catalogue",
+            "progress",
+            "profiles",
+            "devices",
+            "libraries",
+            "scan"
+        ],
+        words
+    );
+}
+
+/// A transaction that says whose reading it wrote tells that profile, once however many lines it
+/// wrote, and nobody else.
+#[test]
+fn a_write_that_says_whose_reading_it_took_tells_that_profile_only() {
+    let db = a_library();
+    let before = db.ticks().counts();
+    db.write(|cx| {
+        cx.wrote_reading_of("p2");
+        cx.wrote_reading_of("p2");
+        cx.execute(
+            "INSERT INTO progress (profile_id, entry_id, edition_id, page, finished, times_finished, updated_at)
+             VALUES ('p2', 'v1', 'e', 2, 0, 0, 1)",
+            [],
+        )?;
+        Ok(())
+    })
+    .expect("writing");
+    let after = db.ticks().counts();
+    assert!(after.reading_of("p2") > before.reading_of("p2"));
+    assert_eq!(after.reading_of("default"), before.reading_of("default"));
+}
+
+/// A deferred constraint is only checked when the transaction commits: what failed there never
+/// landed, so nothing is told of it.
+#[test]
+fn a_transaction_the_commit_refuses_moves_nothing() {
+    let db = a_library();
+    let before = db.ticks().counts();
+    let refused = db.write(|cx| {
+        cx.execute("PRAGMA defer_foreign_keys = ON", [])?;
+        cx.execute(
+            "INSERT INTO progress (profile_id, entry_id, edition_id, page, finished, times_finished, updated_at)
+             VALUES ('nobody', 'v1', 'e', 2, 0, 0, 1)",
+            [],
+        )?;
+        Ok(())
+    });
+    assert!(
+        refused.is_err(),
+        "the commit found the progress of a profile that does not exist"
+    );
+    assert_eq!(db.ticks().counts(), before);
+}

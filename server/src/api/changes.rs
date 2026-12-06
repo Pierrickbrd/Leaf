@@ -121,16 +121,6 @@ fn line_of(who: &Who) -> String {
     }
 }
 
-#[cfg(test)]
-mod lines {
-    use super::*;
-
-    #[test]
-    fn two_callers_that_are_not_devices_do_not_share_a_line() {
-        assert_ne!(line_of(&Who::Open), line_of(&Who::Open));
-    }
-}
-
 #[derive(Debug, Deserialize)]
 pub struct ChangesQuery {
     /// The `token` of the last answer. Absent: answered at once with where things stand.
@@ -246,5 +236,15 @@ pub async fn changes(
             }
         }
         return answer(standing(&state, &profile));
+    }
+}
+
+#[cfg(test)]
+mod lines {
+    use super::*;
+
+    #[test]
+    fn two_callers_that_are_not_devices_do_not_share_a_line() {
+        assert_ne!(line_of(&Who::Open), line_of(&Who::Open));
     }
 }

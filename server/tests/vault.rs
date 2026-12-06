@@ -115,3 +115,42 @@ fn a_revoked_device_and_a_deleted_library_close_what_they_held() {
     vault.close_library("personal:p3");
     assert_eq!(vault.open_personal_count(), 0);
 }
+
+/// What the idle watch asks of a session: whether it still has its seat. The common library has
+/// none to lose, and a library nobody opened has no seat to be in.
+#[test]
+fn a_session_is_seated_only_in_a_library_it_opened() {
+    let vault = Vault::new();
+    assert!(!vault.is_seated(PERSONAL, "phone", "p1"), "nothing is open");
+    vault.open_common("common", key(1));
+    assert!(
+        vault.is_seated("common", "any", "one"),
+        "the common library has no seats"
+    );
+    vault.open_personal(PERSONAL, key(2), "phone", "p1", NOW);
+    assert!(vault.is_seated(PERSONAL, "phone", "p1"));
+    assert!(!vault.is_seated(PERSONAL, "tablet", "p1"), "another device");
+    assert!(!vault.is_seated(PERSONAL, "phone", "p2"), "another profile");
+}
+
+/// The server's own work of bringing a library up needs its key whoever opened it, and a closed
+/// library has none to give.
+#[test]
+fn the_key_of_an_open_library_is_given_to_the_server_whoever_holds_it() {
+    let vault = Vault::new();
+    assert!(vault.any_key(PERSONAL).is_none());
+    vault.open_personal(PERSONAL, key(2), "phone", "p1", NOW);
+    assert_eq!(vault.any_key(PERSONAL).unwrap().as_bytes(), &[2u8; 32]);
+    vault.close_personal(PERSONAL, "phone", "p1");
+    assert!(vault.any_key(PERSONAL).is_none());
+}
+
+/// Closing what was never open, or a seat that is not held, closes nothing and says nothing.
+#[test]
+fn closing_a_seat_that_is_not_held_changes_nothing() {
+    let vault = Vault::new();
+    vault.close_personal(PERSONAL, "phone", "p1");
+    vault.open_personal(PERSONAL, key(2), "phone", "p1", NOW);
+    vault.close_personal(PERSONAL, "tablet", "p1");
+    assert!(vault.is_open(PERSONAL), "the phone still holds it");
+}
