@@ -55,19 +55,65 @@ import kotlinx.coroutines.withContext
 @Composable
 fun WhoReads(api: Api, seating: Seating, onSeated: (Seating) -> Unit, onAdd: () -> Unit, onClose: () -> Unit) {
     val scope = rememberCoroutineScope()
+    val form = remember { WhoForm(api, seating, scope) }
+    androidx.compose.runtime.SideEffect { form.seating = seating }
+
+    BackHandler(form.asking != null) { form.asking = null }
+    BackHandler(form.asking == null && form.leavable) { onClose() }
+
+    Box(Modifier.fillMaxSize().background(Leaf.colors.paper)) {
+        val dim by animateFloatAsState(if (form.asking != null) 0.38f else 1f, tween(260), label = "dim")
+        Column(Modifier.fillMaxSize().alpha(dim)) {
+            WhoReadsBar(form, onClose)
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(28.dp),
+            ) {
+                ProfileTiles(form, onAdd) { form.choose(it, onSeated, onClose) }
+                form.said?.let { Text(it, style = Leaf.type.body13, color = Leaf.colors.alert) }
+            }
+            Column(
+                Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                if (!form.seating.locked) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                        Text(Words.KEEP_ON_DEVICE, style = Leaf.type.body14, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
+                        LeafSwitch(form.keep) { form.keep = it }
+                    }
+                }
+                if (form.leavable) LeafButton(Words.BACK_TO_SHELF, enabled = !form.busy, filled = false, onClick = onClose)
+            }
+        }
+
+        LeafSheet(form.asking != null, onClose = { form.asking = null; form.forgot = false }) {
+            if (form.forgot) CodeRecover(api, onDone = { form.forgot = false; form.wrong = false }, onBack = { form.forgot = false }) else CodeAsk(
+                wrong = form.wrong, busy = form.busy, said = form.said,
+                onChange = { form.wrong = false; form.said = null },
+                onCancel = { form.asking = null },
+                onValidate = { code -> form.asking?.let { form.seat(it, code, onSeated) } },
+                onForgot = { form.forgot = true },
+            )
+        }
+    }
+}
+
+/** What the page holds while a profile is being chosen: the switch, the profile a code is asked for, and what was said. */
+private class WhoForm(val api: Api, seating: Seating, val scope: kotlinx.coroutines.CoroutineScope) {
+    var seating by mutableStateOf(seating)
     // What the device already does: coming back to this page finds the switch as it was left.
-    var keep by remember { mutableStateOf(seating.kept) }
-    var asking by remember { mutableStateOf<Profile?>(null) }
-    var wrong by remember { mutableStateOf(false) }
-    var forgot by remember { mutableStateOf(false) }
-    var said by remember { mutableStateOf<String?>(null) }
-    var busy by remember { mutableStateOf(false) }
-    val closable = !seating.locked && !seating.choosing
-    val leavable = !seating.choosing
+    var keep by mutableStateOf(seating.kept)
+    var asking by mutableStateOf<Profile?>(null)
+    var wrong by mutableStateOf(false)
+    var forgot by mutableStateOf(false)
+    var said by mutableStateOf<String?>(null)
+    var busy by mutableStateOf(false)
+    val closable get() = !seating.locked && !seating.choosing
+    val leavable get() = !seating.choosing
 
-    fun keeps(target: Profile) = keep && target.kind != Kind.Restricted
+    private fun keeps(target: Profile) = keep && target.kind != Kind.Restricted
 
-    fun seat(target: Profile, code: String?) {
+    fun seat(target: Profile, code: String?, onSeated: (Seating) -> Unit) {
         busy = true
         said = null
         scope.launch {
@@ -82,13 +128,13 @@ fun WhoReads(api: Api, seating: Seating, onSeated: (Seating) -> Unit, onAdd: () 
         }
     }
 
-    fun choose(target: Profile) {
+    fun choose(target: Profile, onSeated: (Seating) -> Unit, onClose: () -> Unit) {
         if (busy) return
         val stays = target.kind != Kind.Principal || !seating.needsCode(target)
         if (target.id == seating.current?.id && leavable && stays) {
             // The current profile again, but the switch was turned (on or off): that is a choice to
             // send, not a page to leave.
-            if (keeps(target) || (keep != seating.kept && target.kind != Kind.Restricted)) seat(target, null) else onClose()
+            if (keeps(target) || (keep != seating.kept && target.kind != Kind.Restricted)) seat(target, null, onSeated) else onClose()
             return
         }
         if (seating.needsCode(target)) {
@@ -96,66 +142,36 @@ fun WhoReads(api: Api, seating: Seating, onSeated: (Seating) -> Unit, onAdd: () 
             asking = target
             return
         }
-        seat(target, null)
+        seat(target, null, onSeated)
     }
+}
 
-    BackHandler(asking != null) { asking = null }
-    BackHandler(asking == null && leavable) { onClose() }
-
-    Box(Modifier.fillMaxSize().background(Leaf.colors.paper)) {
-        val dim by animateFloatAsState(if (asking != null) 0.38f else 1f, tween(260), label = "dim")
-        Column(Modifier.fillMaxSize().alpha(dim)) {
-            Row(
-                Modifier.fillMaxWidth().statusBarPadding().padding(start = 16.dp, end = 8.dp).height(64.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(Words.WHO_READS, style = Leaf.type.title30, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
-                if (closable) {
-                    Box(Modifier.size(48.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
-                        Glyph(R.drawable.ic_close, Leaf.colors.inkSoft, 24.dp)
-                    }
-                }
-            }
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(28.dp),
-            ) {
-                // « Ajouter » is a tile like the others, last in the grid: null stands for it.
-                val tiles: List<Profile?> = seating.profiles +
-                    if (!seating.locked && !seating.choosing) listOf(null) else emptyList()
-                tiles.chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pair.forEach { profile ->
-                            if (profile == null) AddTile(Modifier.weight(1f), onAdd)
-                            else Tile(profile, seating.current?.id == profile.id, Modifier.weight(1f)) { choose(profile) }
-                        }
-                        if (pair.size == 1) Box(Modifier.weight(1f))
-                    }
-                }
-                said?.let { Text(it, style = Leaf.type.body13, color = Leaf.colors.alert) }
-            }
-            Column(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                if (!seating.locked) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text(Words.KEEP_ON_DEVICE, style = Leaf.type.body14, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
-                        LeafSwitch(keep) { keep = it }
-                    }
-                }
-                if (leavable) LeafButton(Words.BACK_TO_SHELF, enabled = !busy, filled = false, onClick = onClose)
+@Composable
+private fun WhoReadsBar(form: WhoForm, onClose: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().statusBarPadding().padding(start = 16.dp, end = 8.dp).height(64.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(Words.WHO_READS, style = Leaf.type.title30, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
+        if (form.closable) {
+            Box(Modifier.size(48.dp).clickable(onClick = onClose), contentAlignment = Alignment.Center) {
+                Glyph(R.drawable.ic_close, Leaf.colors.inkSoft, 24.dp)
             }
         }
+    }
+}
 
-        LeafSheet(asking != null, onClose = { asking = null; forgot = false }) {
-            if (forgot) CodeRecover(api, onDone = { forgot = false; wrong = false }, onBack = { forgot = false }) else CodeAsk(
-                wrong = wrong, busy = busy, said = said,
-                onChange = { wrong = false; said = null },
-                onCancel = { asking = null },
-                onValidate = { code -> asking?.let { seat(it, code) } },
-                onForgot = { forgot = true },
-            )
+/** The profiles two by two, and « Ajouter » as a tile like the others, last in the grid: null stands for it. */
+@Composable
+private fun ProfileTiles(form: WhoForm, onAdd: () -> Unit, onChoose: (Profile) -> Unit) {
+    val tiles: List<Profile?> = form.seating.profiles + if (form.closable) listOf(null) else emptyList()
+    tiles.chunked(2).forEach { pair ->
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEach { profile ->
+                if (profile == null) AddTile(Modifier.weight(1f), onAdd)
+                else Tile(profile, form.seating.current?.id == profile.id, Modifier.weight(1f)) { onChoose(profile) }
+            }
+            if (pair.size == 1) Box(Modifier.weight(1f))
         }
     }
 }

@@ -34,22 +34,31 @@ object Ean {
     fun read(written: String): Code? {
         val groups = groupsOf(written)
         val bare = groups.joinToString("")
-        val digits: String
-        var lines: List<String> = emptyList()
-        if (bare.length == 13) {
-            if (!bare.all { it in '0'..'9' } || check(bare.take(12)) != bare[12]) return null
-            if (!bare.startsWith("978") && !bare.startsWith("979")) return null
-            digits = bare
-            if (groups.size == 5) lines = listOf(groups.take(3).joinToString("-"), groups.drop(3).joinToString("-"))
-        } else if (bare.length == 10) {
-            if (!bare.take(9).all { it in '0'..'9' } || !(bare[9] in '0'..'9' || bare[9] == 'X' || bare[9] == 'x') || !isbn10Holds(bare)) return null
-            val twelve = "978" + bare.take(9)
-            digits = twelve + check(twelve)
-            if (groups.size == 4 && groups[3].length == 1) lines = listOf("978-${groups[0]}-${groups[1]}", "${groups[2]}-${digits.last()}")
-        } else return null
-        if (lines.isEmpty()) lines = listOf("${digits.take(3)} ${digits.substring(3, 7)}", "${digits.substring(7, 12)} ${digits.substring(12)}")
+        val (digits, hyphenated) = when (bare.length) {
+            13 -> thirteen(bare, groups)
+            10 -> ten(bare, groups)
+            else -> null
+        } ?: return null
+        val lines = hyphenated.ifEmpty { listOf("${digits.take(3)} ${digits.substring(3, 7)}", "${digits.substring(7, 12)} ${digits.substring(12)}") }
         val modules = modulesOf(digits)
         return Code(digits, modules, barsOf(modules), lines)
+    }
+
+    /** The digits of a written EAN-13 and the two lines it was hyphenated into, if it was; `null` when it is not one. */
+    private fun thirteen(bare: String, groups: List<String>): Pair<String, List<String>>? {
+        if (!bare.all { it in '0'..'9' } || check(bare.take(12)) != bare[12]) return null
+        if (!bare.startsWith("978") && !bare.startsWith("979")) return null
+        val lines = if (groups.size == 5) listOf(groups.take(3).joinToString("-"), groups.drop(3).joinToString("-")) else emptyList()
+        return bare to lines
+    }
+
+    /** The same for an ISBN-10, which is read as the EAN-13 it is the old way of writing. */
+    private fun ten(bare: String, groups: List<String>): Pair<String, List<String>>? {
+        if (!bare.take(9).all { it in '0'..'9' } || !(bare[9] in '0'..'9' || bare[9] == 'X' || bare[9] == 'x') || !isbn10Holds(bare)) return null
+        val twelve = "978" + bare.take(9)
+        val digits = twelve + check(twelve)
+        val lines = if (groups.size == 4 && groups[3].length == 1) listOf("978-${groups[0]}-${groups[1]}", "${groups[2]}-${digits.last()}") else emptyList()
+        return digits to lines
     }
 
     /** The 95 modules of thirteen digits. */

@@ -71,20 +71,7 @@ class Live(
         while (currentCoroutineContext().isActive) {
             val reply = ask(last?.token, HOLD_S)
             when {
-                reply is Reply.Answered && reply.status == 200 -> {
-                    val now = LiveModel.parse(reply.body)
-                    if (now == null) {
-                        listener.live(false)
-                        pause = next(pause)
-                        sleep(pause)
-                        continue
-                    }
-                    pause = 0
-                    listener.live(true)
-                    val moved = LiveModel.moved(last, now)
-                    last = now
-                    if (moved.isNotEmpty()) listener.moved(moved)
-                }
+                reply is Reply.Answered && reply.status == 200 -> pause = answered(reply.body, listener, pause)
                 // An older server does not know the route: nothing to wait for, and the screens that asked on a
                 // timer go on doing so. Asked again in a while, in case it was updated.
                 reply is Reply.Answered && reply.status == 404 -> {
@@ -97,16 +84,35 @@ class Live(
                     listener.live(false)
                     return
                 }
-                else -> {
-                    listener.live(false)
-                    if (reply is Reply.Answered && reply.status == 423) listener.shut()
-                    if (reply is Reply.Answered && reply.status == 409) listener.mustChoose()
-                    pause = next(pause)
-                    val said = ((reply as? Reply.Answered)?.retryAfter ?: 0) * 1000L
-                    sleep(maxOf(pause, minOf(said, LONGEST_PAUSE_MS)))
-                }
+                else -> pause = refused(reply, listener, pause)
             }
         }
+    }
+
+    /** What the server said to the question, read: the pause to start from next time, which is none when it made sense. */
+    private suspend fun answered(body: String, listener: Listener, pause: Long): Long {
+        val now = LiveModel.parse(body)
+        if (now == null) {
+            listener.live(false)
+            return next(pause).also { sleep(it) }
+        }
+        listener.live(true)
+        val moved = LiveModel.moved(last, now)
+        last = now
+        if (moved.isNotEmpty()) listener.moved(moved)
+        return 0
+    }
+
+    /** Anything else: said to the listener when it is about it, then waited for longer each time, or as long as the server asked. */
+    private suspend fun refused(reply: Reply, listener: Listener, pause: Long): Long {
+        listener.live(false)
+        val status = (reply as? Reply.Answered)?.status
+        if (status == 423) listener.shut()
+        if (status == 409) listener.mustChoose()
+        val longer = next(pause)
+        val said = ((reply as? Reply.Answered)?.retryAfter ?: 0) * 1000L
+        sleep(maxOf(longer, minOf(said, LONGEST_PAUSE_MS)))
+        return longer
     }
 
     private fun next(pause: Long) = if (pause == 0L) FIRST_PAUSE_MS else minOf(pause * 2, LONGEST_PAUSE_MS)

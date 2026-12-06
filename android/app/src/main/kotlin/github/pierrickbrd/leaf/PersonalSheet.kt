@@ -51,27 +51,59 @@ fun ColumnScope.PersonalSheet(
     /** A password the fingerprint has just given: tried at once, so the sheet only shows what happens to it. */
     autoPassword: String? = null,
 ) {
-    val scope = rememberCoroutineScope()
-    var step by remember { mutableStateOf(if (library.state == LibraryState.Absent) Step.Create else Step.Entry) }
-    var busy by remember { mutableStateOf(false) }
-    var said by remember { mutableStateOf<String?>(null) }
-    var key by remember { mutableStateOf("") }
-    // Where the key goes on from once it has been written down: the library it opens.
-    var opened by remember { mutableStateOf(library) }
-    val password = rememberTextFieldState()
-    val again = rememberTextFieldState()
-    val typedKey = rememberTextFieldState()
-    var color by remember { mutableStateOf(Palettes.all.first().id) }
-    val clipboard = LocalClipboard.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val fingerprint = remember { Fingerprint(context) }
-    val owner = library.id.removePrefix("personal:")
-    var fingerprintOwner by remember { mutableStateOf(fingerprint.owner) }
-    val canFingerprint = remember { fingerprint.available() }
-    // Asked for with the password: it is sealed once the password is known to be the right one.
-    var useFingerprint by remember { mutableStateOf(false) }
+    val form = rememberPersonalForm(library, api)
 
-    fun say(result: Entered): Boolean = when (result) {
+    androidx.compose.runtime.LaunchedEffect(autoPassword) {
+        if (autoPassword != null) form.unlockWith(autoPassword) { onEnter(library) }
+    }
+
+    Text(Words.PERSONAL_TITLE, style = Leaf.type.title20, color = Leaf.colors.ink)
+    Column(
+        Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        when (form.step) {
+            Step.Entry -> EntryFields(form, library, active, profiles)
+            Step.Create -> CreateFields(form)
+            Step.Key -> KeyFields(form)
+            Step.Recover -> RecoverFields(form)
+        }
+        form.said?.let { FieldError(it) }
+    }
+
+    when (form.step) {
+        Step.Entry -> EntryButtons(form, library, active, onEnter, onLeave, onClose)
+        Step.Create -> CreateButtons(form, library, onClose)
+        Step.Key -> KeyButtons(form, onEnter)
+        Step.Recover -> RecoverButtons(form, library)
+    }
+}
+
+/** What the sheet holds while it is open: the step it is at, what was typed, what was said, and what is being waited for. */
+private class PersonalForm(
+    val api: Api, library: Library, val context: android.content.Context, val scope: kotlinx.coroutines.CoroutineScope,
+    val password: androidx.compose.foundation.text.input.TextFieldState,
+    val again: androidx.compose.foundation.text.input.TextFieldState,
+    val typedKey: androidx.compose.foundation.text.input.TextFieldState,
+) {
+    val fingerprint = Fingerprint(context)
+    var step by mutableStateOf(if (library.state == LibraryState.Absent) Step.Create else Step.Entry)
+    var busy by mutableStateOf(false)
+    var said by mutableStateOf<String?>(null)
+    var key by mutableStateOf("")
+    // Where the key goes on from once it has been written down: the library it opens.
+    var opened by mutableStateOf(library)
+    var color by mutableStateOf(Palettes.all.first().id)
+    val owner = library.id.removePrefix("personal:")
+    var fingerprintOwner by mutableStateOf(fingerprint.owner)
+    val canFingerprint = fingerprint.available()
+    // Asked for with the password: it is sealed once the password is known to be the right one.
+    var useFingerprint by mutableStateOf(false)
+
+    /** Whether the fingerprint on this phone is the one of this library. */
+    val fingerprintIsOurs get() = canFingerprint && fingerprintOwner == owner
+
+    private fun say(result: Entered): Boolean = when (result) {
         Entered.WrongSecret -> { said = if (step == Step.Recover) Words.PERSONAL_WRONG_KEY else Words.PERSONAL_WRONG_PASSWORD; false }
         Entered.TooShort -> { said = Words.PERSONAL_PASSWORD_SHORT; false }
         is Entered.TooMany -> { said = Words.tooManyCodes(result.seconds); false }
@@ -89,131 +121,143 @@ fun ColumnScope.PersonalSheet(
         }
     }
 
-    androidx.compose.runtime.LaunchedEffect(autoPassword) {
-        if (autoPassword != null) {
-            run({ Libraries.unlock(api, autoPassword).also { if (it == Entered.WrongSecret) fingerprint.clear() } }) { onEnter(library) }
-        }
-    }
+    /** A password given by the fingerprint: a wrong one is the one answer worth forgetting the copy for. */
+    fun unlockWith(saved: String, then: (Entered) -> Unit) =
+        run({ Libraries.unlock(api, saved).also { if (it == Entered.WrongSecret) fingerprint.clear() } }, then)
+}
 
-    Text(Words.PERSONAL_TITLE, style = Leaf.type.title20, color = Leaf.colors.ink)
-    Column(
-        Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        when (step) {
-            Step.Entry -> when {
-                library.state == LibraryState.Suspended -> InfoNote(Words.PERSONAL_SUSPENDED)
-                active -> InfoNote(Words.PERSONAL_OPEN_NOTE)
-                else -> {
-                    if (busy) InfoNote(Words.PERSONAL_OPENING_NOTE)
-                    LeafField("", password, Words.PERSONAL_PASSWORD, KeyboardType.Password, secret = true)
-                    if (canFingerprint && fingerprintOwner != owner) {
-                        SwitchRow(Words.FINGERPRINT_USE, useFingerprint) { useFingerprint = it }
-                        val other = profiles.firstOrNull { it.id == fingerprintOwner }?.name
-                        Text(
-                            if (other != null) Words.fingerprintTaken(other) else Words.FINGERPRINT_NOTE,
-                            style = Leaf.type.body12, color = Leaf.colors.inkSoft,
-                        )
-                    }
-                    // Links, not buttons: the way out of a forgotten password and of the fingerprint are rare.
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        TextLink(Words.PERSONAL_FORGOTTEN, !busy) {
-                            said = null
-                            password.edit { replace(0, length, "") }
-                            step = Step.Recover
-                        }
-                        if (fingerprintOwner == owner) TextLink(Words.FINGERPRINT_STOP, !busy) { fingerprint.clear(); fingerprintOwner = null }
-                    }
-                }
-            }
-            Step.Create -> {
-                InfoNote(Words.PERSONAL_CREATE_NOTE)
-                LeafField(Words.PERSONAL_PASSWORD, password, "", KeyboardType.Password, help = Words.PERSONAL_PASSWORD_HELP, secret = true)
-                LeafField(Words.PERSONAL_PASSWORD_AGAIN, again, "", KeyboardType.Password, secret = true)
-                FormSection(Words.FIELD_COLOR)
-                PalettePicker(color) { color = it }
-                Text(Palettes.of(color)?.let { Words.paletteName(it.id) }.orEmpty(), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
-            }
-            Step.Key -> {
-                InfoNote(Words.PERSONAL_KEY_NOTE)
+@Composable
+private fun rememberPersonalForm(library: Library, api: Api): PersonalForm {
+    val scope = rememberCoroutineScope()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val password = rememberTextFieldState()
+    val again = rememberTextFieldState()
+    val typedKey = rememberTextFieldState()
+    return remember { PersonalForm(api, library, context, scope, password, again, typedKey) }
+}
+
+@Composable
+private fun EntryFields(form: PersonalForm, library: Library, active: Boolean, profiles: List<Profile>) {
+    when {
+        library.state == LibraryState.Suspended -> InfoNote(Words.PERSONAL_SUSPENDED)
+        active -> InfoNote(Words.PERSONAL_OPEN_NOTE)
+        else -> {
+            if (form.busy) InfoNote(Words.PERSONAL_OPENING_NOTE)
+            LeafField("", form.password, Words.PERSONAL_PASSWORD, KeyboardType.Password, secret = true)
+            if (form.canFingerprint && form.fingerprintOwner != form.owner) {
+                SwitchRow(Words.FINGERPRINT_USE, form.useFingerprint) { form.useFingerprint = it }
+                val other = profiles.firstOrNull { it.id == form.fingerprintOwner }?.name
                 Text(
-                    key, style = Leaf.type.label15, color = Leaf.colors.ink,
-                    modifier = Modifier.fillMaxWidth().background(Leaf.colors.paper, RoundedCornerShape(12.dp))
-                        .border(1.dp, Leaf.colors.rule, RoundedCornerShape(12.dp)).padding(14.dp),
+                    if (other != null) Words.fingerprintTaken(other) else Words.FINGERPRINT_NOTE,
+                    style = Leaf.type.body12, color = Leaf.colors.inkSoft,
                 )
             }
-            Step.Recover -> {
-                InfoNote(Words.PERSONAL_RECOVER_NOTE)
-                LeafField(Words.PERSONAL_RECOVERY_KEY, typedKey, "", KeyboardType.Ascii)
-                LeafField(Words.PERSONAL_NEW_PASSWORD, password, "", KeyboardType.Password, help = Words.PERSONAL_PASSWORD_HELP, secret = true)
+            // Links, not buttons: the way out of a forgotten password and of the fingerprint are rare.
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextLink(Words.PERSONAL_FORGOTTEN, !form.busy) {
+                    form.said = null
+                    form.password.edit { replace(0, length, "") }
+                    form.step = Step.Recover
+                }
+                if (form.fingerprintOwner == form.owner) TextLink(Words.FINGERPRINT_STOP, !form.busy) { form.fingerprint.clear(); form.fingerprintOwner = null }
             }
         }
-        said?.let { FieldError(it) }
     }
+}
 
-    when (step) {
-        Step.Entry -> when {
-            library.state == LibraryState.Suspended -> LeafButton(Words.CLOSE, enabled = true, filled = false, onClick = onClose)
-            active -> {
-                LeafButton(Words.PERSONAL_LEAVE, enabled = !busy) {
-                    run({ Libraries.lock(api) }) { onLeave() }
-                }
-                LeafButton(Words.CANCEL, enabled = !busy, filled = false, onClick = onClose)
+@Composable
+private fun CreateFields(form: PersonalForm) {
+    InfoNote(Words.PERSONAL_CREATE_NOTE)
+    LeafField(Words.PERSONAL_PASSWORD, form.password, "", KeyboardType.Password, help = Words.PERSONAL_PASSWORD_HELP, secret = true)
+    LeafField(Words.PERSONAL_PASSWORD_AGAIN, form.again, "", KeyboardType.Password, secret = true)
+    FormSection(Words.FIELD_COLOR)
+    PalettePicker(form.color) { form.color = it }
+    Text(Palettes.of(form.color)?.let { Words.paletteName(it.id) }.orEmpty(), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
+}
+
+@Composable
+private fun KeyFields(form: PersonalForm) {
+    InfoNote(Words.PERSONAL_KEY_NOTE)
+    Text(
+        form.key, style = Leaf.type.label15, color = Leaf.colors.ink,
+        modifier = Modifier.fillMaxWidth().background(Leaf.colors.paper, RoundedCornerShape(12.dp))
+            .border(1.dp, Leaf.colors.rule, RoundedCornerShape(12.dp)).padding(14.dp),
+    )
+}
+
+@Composable
+private fun RecoverFields(form: PersonalForm) {
+    InfoNote(Words.PERSONAL_RECOVER_NOTE)
+    LeafField(Words.PERSONAL_RECOVERY_KEY, form.typedKey, "", KeyboardType.Ascii)
+    LeafField(Words.PERSONAL_NEW_PASSWORD, form.password, "", KeyboardType.Password, help = Words.PERSONAL_PASSWORD_HELP, secret = true)
+}
+
+@Composable
+private fun EntryButtons(form: PersonalForm, library: Library, active: Boolean, onEnter: (Library) -> Unit, onLeave: () -> Unit, onClose: () -> Unit) {
+    when {
+        library.state == LibraryState.Suspended -> LeafButton(Words.CLOSE, enabled = true, filled = false, onClick = onClose)
+        active -> {
+            LeafButton(Words.PERSONAL_LEAVE, enabled = !form.busy) {
+                form.run({ Libraries.lock(form.api) }) { onLeave() }
             }
-            else -> {
-                if (canFingerprint && fingerprintOwner == owner) {
-                    LeafButton(Words.FINGERPRINT_OPEN, enabled = !busy) {
-                        said = null
-                        fingerprint.open(
-                            context, Words.FINGERPRINT_TITLE, Words.CANCEL,
-                            failed = { said = Words.FINGERPRINT_FAILED; fingerprintOwner = fingerprint.owner },
-                        ) { saved ->
-                            // A password changed since is the one wrong answer worth forgetting the copy for.
-                            run({ Libraries.unlock(api, saved).also { if (it == Entered.WrongSecret) fingerprint.clear() } }) { onEnter(library) }
+            LeafButton(Words.CANCEL, enabled = !form.busy, filled = false, onClick = onClose)
+        }
+        else -> {
+            if (form.fingerprintIsOurs) {
+                LeafButton(Words.FINGERPRINT_OPEN, enabled = !form.busy) {
+                    form.said = null
+                    form.fingerprint.open(
+                        form.context, Words.FINGERPRINT_TITLE, Words.CANCEL,
+                        failed = { form.said = Words.FINGERPRINT_FAILED; form.fingerprintOwner = form.fingerprint.owner },
+                    ) { saved -> form.unlockWith(saved) { onEnter(library) } }
+                }
+            }
+            LeafButton(if (form.busy) Words.PERSONAL_OPENING else Words.PERSONAL_OPEN, enabled = !form.busy && form.password.text.isNotEmpty(), filled = !form.fingerprintIsOurs) {
+                val typed = form.password.text.toString()
+                form.run({ Libraries.unlock(form.api, typed) }) {
+                    if (form.useFingerprint && form.canFingerprint) {
+                        form.fingerprint.enable(form.context, form.owner, typed, Words.FINGERPRINT_TITLE, Words.CANCEL) { _ ->
+                            form.fingerprintOwner = form.fingerprint.owner
+                            onEnter(library)
                         }
-                    }
-                }
-                LeafButton(if (busy) Words.PERSONAL_OPENING else Words.PERSONAL_OPEN, enabled = !busy && password.text.isNotEmpty(), filled = !(canFingerprint && fingerprintOwner == owner)) {
-                    val typed = password.text.toString()
-                    run({ Libraries.unlock(api, typed) }) {
-                        if (useFingerprint && canFingerprint) {
-                            fingerprint.enable(context, owner, typed, Words.FINGERPRINT_TITLE, Words.CANCEL) { _ ->
-                                fingerprintOwner = fingerprint.owner
-                                onEnter(library)
-                            }
-                        } else onEnter(library)
-                    }
-                }
-
-            }
-        }
-        Step.Create -> {
-            val typed = password.text.toString()
-            LeafButton(Words.PERSONAL_CREATE, enabled = !busy && typed.length >= 8 && typed == again.text.toString()) {
-                run({ Libraries.create(api, typed, color) }) {
-                    key = (it as? Entered.Made)?.recoveryKey.orEmpty()
-                    opened = library.copy(state = LibraryState.Open, color = color)
-                    step = Step.Key
+                    } else onEnter(library)
                 }
             }
-            if (typed.isNotEmpty() && again.text.isNotEmpty() && typed != again.text.toString()) FieldError(Words.PERSONAL_PASSWORDS_DIFFER)
-            LeafButton(Words.CANCEL, enabled = !busy, filled = false, onClick = onClose)
-        }
-        Step.Key -> {
-            LeafButton(Words.PERSONAL_COPY_KEY, enabled = true, filled = false) { scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("", key))) } }
-            LeafButton(Words.PERSONAL_KEY_WRITTEN, enabled = true) { onEnter(opened) }
-        }
-        Step.Recover -> {
-            LeafButton(Words.PERSONAL_RECOVER, enabled = !busy && typedKey.text.isNotBlank() && password.text.length >= 8) {
-                run({ Libraries.recover(api, typedKey.text.toString().trim(), password.text.toString()) }) {
-                    key = (it as? Entered.Made)?.recoveryKey.orEmpty()
-                    opened = library.copy(state = LibraryState.Open)
-                    step = Step.Key
-                }
-            }
-            LeafButton(Words.CANCEL, enabled = !busy, filled = false) { said = null; step = Step.Entry }
         }
     }
+}
+
+@Composable
+private fun CreateButtons(form: PersonalForm, library: Library, onClose: () -> Unit) {
+    val typed = form.password.text.toString()
+    LeafButton(Words.PERSONAL_CREATE, enabled = !form.busy && typed.length >= 8 && typed == form.again.text.toString()) {
+        form.run({ Libraries.create(form.api, typed, form.color) }) {
+            form.key = (it as? Entered.Made)?.recoveryKey.orEmpty()
+            form.opened = library.copy(state = LibraryState.Open, color = form.color)
+            form.step = Step.Key
+        }
+    }
+    if (typed.isNotEmpty() && form.again.text.isNotEmpty() && typed != form.again.text.toString()) FieldError(Words.PERSONAL_PASSWORDS_DIFFER)
+    LeafButton(Words.CANCEL, enabled = !form.busy, filled = false, onClick = onClose)
+}
+
+@Composable
+private fun KeyButtons(form: PersonalForm, onEnter: (Library) -> Unit) {
+    val clipboard = LocalClipboard.current
+    LeafButton(Words.PERSONAL_COPY_KEY, enabled = true, filled = false) { form.scope.launch { clipboard.setClipEntry(ClipEntry(android.content.ClipData.newPlainText("", form.key))) } }
+    LeafButton(Words.PERSONAL_KEY_WRITTEN, enabled = true) { onEnter(form.opened) }
+}
+
+@Composable
+private fun RecoverButtons(form: PersonalForm, library: Library) {
+    LeafButton(Words.PERSONAL_RECOVER, enabled = !form.busy && form.typedKey.text.isNotBlank() && form.password.text.length >= 8) {
+        form.run({ Libraries.recover(form.api, form.typedKey.text.toString().trim(), form.password.text.toString()) }) {
+            form.key = (it as? Entered.Made)?.recoveryKey.orEmpty()
+            form.opened = library.copy(state = LibraryState.Open)
+            form.step = Step.Key
+        }
+    }
+    LeafButton(Words.CANCEL, enabled = !form.busy, filled = false) { form.said = null; form.step = Step.Entry }
 }
 
 /** A small underlined word that does something: for what is rare, and should not weigh as much as a button. */

@@ -9,6 +9,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.horizontalScroll
@@ -148,17 +149,7 @@ internal fun SettingsScreen(
     }
     LaunchedEffect(scanning) {
         if (!scanning) return@LaunchedEffect
-        withContext(Dispatchers.IO) {
-            api.call("POST", "/scan")
-            // A scan already running answers « conflict »: it is followed all the same.
-            var tries = 0
-            while (tries++ < 600) {
-                kotlinx.coroutines.delay(1000)
-                val state = (api.call("GET", "/scan") as? Reply.Answered)?.body?.let { runCatching { org.json.JSONObject(it).optString("state") }.getOrNull() }
-                if (state != "RUNNING") break
-            }
-            library = LibraryModel.load(api)
-        }
+        library = scanAndRead(api)
         scanning = false
         scanned++
         Changes.happened()
@@ -188,111 +179,11 @@ internal fun SettingsScreen(
                 verticalArrangement = Arrangement.spacedBy(20.dp),
             ) {
                 when (part) {
-                    Part.General -> {
-                        Group(Words.SETTINGS_LANGUAGE) {
-                            SettingRow(Words.SETTINGS_LANGUAGE, R.drawable.ic_language, languageLine(languageTag), onClick = { asking = Asking.Language })
-                        }
-                        Group(Words.SETTINGS_APPEARANCE) {
-                            SettingRow(
-                                Words.SETTINGS_THEME,
-                                // The icon says what is shown: « automatic » takes the phone's own mode.
-                                if (when (theme) { ThemeChoice.Dark -> true; ThemeChoice.Light -> false; ThemeChoice.System -> androidx.compose.foundation.isSystemInDarkTheme() }) R.drawable.ic_dark_mode else R.drawable.ic_light_mode,
-                                themeWord(theme), onClick = { asking = Asking.Theme })
-                        }
-                        Group(Words.SETTINGS_READER) {
-                            SettingRow(Words.SETTINGS_DIRECTION, R.drawable.ic_swap_horiz, directionWord(reading.direction), onClick = { asking = Asking.Direction })
-                            SettingRow(Words.SETTINGS_FIT, R.drawable.ic_fullscreen, fitWord(reading.fit), onClick = { asking = Asking.Fit })
-                            SettingRow(Words.SETTINGS_BACKDROP, R.drawable.ic_contrast, backdropWord(reading.backdrop), onClick = { asking = Asking.Backdrop })
-                            SettingRow(Words.SETTINGS_PAGE_CHANGE, R.drawable.ic_view_list, changeWord(reading.change), onClick = { asking = Asking.Change })
-                            SettingRow(Words.SETTINGS_KEEP_AWAKE, R.drawable.ic_contrast, null, chevron = false, onClick = { reading.keepAwake(!reading.keepAwake) }) {
-                                LeafSwitch(reading.keepAwake) { reading.keepAwake(it) }
-                            }
-                        }
-                    }
-                    Part.Profiles -> {
-                        Group(Words.SETTINGS_PROFILES, action = { IconPill(R.drawable.ic_add, lit = true, onClick = onAdd) }) {
-                            seating.profiles.forEach { profile ->
-                                SettingRow(profile.name, R.drawable.ic_edit, null, profileLine(profile, profile.id == seating.current?.id), face = profile, onClick = { editing = profile; editingShown = profile })
-                            }
-                        }
-                        Text(Words.SETTINGS_MANAGED, style = Leaf.type.body12, color = Leaf.colors.inkFaint, modifier = Modifier.padding(horizontal = 24.dp))
-                        RecoveryGroup(seating, recoveryUi)
-                    }
+                    Part.General -> GeneralPart(theme, reading, languageTag) { asking = it }
+                    Part.Profiles -> ProfilesPart(seating, recoveryUi, onAdd) { editing = it; editingShown = it }
                     Part.Devices -> DevicesPart(api, bond, seating, devicesUi, onWho)
-                    Part.Library -> {
-                        PersonalGroup(api, seating, personal, personalUi)
-                        Group(Words.SETTINGS_CONNECTION) {
-                            SettingRow(Words.SETTINGS_SERVER, R.drawable.ic_dns, bond.address?.substringAfter("://")?.trimEnd('/'), chevron = false)
-                            library?.let { (reachable, info) ->
-                                SettingRow(
-                                    Words.SETTINGS_SERVER_STATE, if (reachable) R.drawable.ic_cloud_done else R.drawable.ic_cloud_off,
-                                    if (reachable) Words.SETTINGS_CONNECTED else Words.SETTINGS_UNREACHABLE, chevron = false,
-                                )
-                                info?.let { SettingRow(Words.SETTINGS_SERVER_VERSION, R.drawable.ic_info, it.serverVersion, chevron = false) }
-                            }
-                        }
-                        library?.second?.let { info ->
-                            info.counts?.let { c ->
-                                Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Text(Words.SETTINGS_CONTENT, style = Leaf.type.body13, color = Leaf.colors.inkSoft, modifier = Modifier.padding(start = 8.dp))
-                                    val figures = buildList {
-                                        if (c.universes > 0) add(Words.SETTINGS_UNIVERSES to c.universes)
-                                        add(Words.SETTINGS_SERIES to c.editions)
-                                        add(Words.SETTINGS_ELEMENTS to c.entries)
-                                        if (c.chapters > 0) add(Words.SETTINGS_CHAPTERS to c.chapters)
-                                        add(Words.SETTINGS_PAGES to c.pages)
-                                        add(Words.SETTINGS_PROGRESS_KEPT to c.carried)
-                                    }
-                                    figures.chunked(3).forEach { row ->
-                                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                            row.forEach { (name, number) -> Figure(name, number, Modifier.weight(1f)) }
-                                            repeat(3 - row.size) { Box(Modifier.weight(1f)) }
-                                        }
-                                    }
-                                }
-                            }
-                            Group {
-                                SettingRow(Words.SETTINGS_LAST_SCAN, R.drawable.ic_calendar_month, scanDate(info.finishedAt), chevron = false)
-                                SettingRow(
-                                    if (scanning || info.scanState == "RUNNING") Words.SETTINGS_SCANNING else Words.SETTINGS_SCAN,
-                                    R.drawable.ic_refresh, null, chevron = false, enabled = !scanning && info.scanState != "RUNNING",
-                                    onClick = { scanning = true },
-                                )
-                            }
-                            if (info.findings.isNotEmpty()) Group(Words.SETTINGS_FINDINGS) { info.findings.forEach { Finding(it) } }
-                        }
-                        Group(Words.SETTINGS_LINK) {
-                            SettingRow(Words.SETTINGS_UNLINK, R.drawable.ic_add_link, null, chevron = false, alert = true, enabled = !leaving, onClick = { leaving = true })
-                        }
-                    }
-                    Part.About -> {
-                        Group {
-                            SettingRow(Words.SETTINGS_VERSION, R.drawable.ic_info, BuildConfig.VERSION_NAME, chevron = false)
-                            SettingRow(Words.SETTINGS_THIS_PHONE, R.drawable.ic_dns, bond.name, chevron = false)
-                        }
-                        // A later release is said, and installed from here: downloaded, checked against the release's sums, handed to Android.
-                        Releases.newer?.let { version ->
-                            Group {
-                                SettingRow(Words.updateAvailable(version), R.drawable.ic_info, null, note = Releases.trouble, chevron = false)
-                                SettingRow(
-                                    if (Releases.busy) Words.UPDATE_DOWNLOADING else Words.UPDATE_INSTALL, R.drawable.ic_refresh, null,
-                                    chevron = false, enabled = !Releases.busy, onClick = { updating = true },
-                                )
-                            }
-                        }
-                        if (Releases.behind) Releases.server?.let { server ->
-                            Group {
-                                SettingRow(Words.SERVER_BEHIND, R.drawable.ic_dns, null, note = Words.serverBehindDetail(server, BuildConfig.VERSION_NAME), chevron = false, alert = true)
-                            }
-                            Text(Words.SERVER_UPDATE_HOW, style = Leaf.type.body12, color = Leaf.colors.inkSoft, modifier = Modifier.padding(horizontal = 24.dp))
-                        }
-                        Group {
-                            SettingRow(
-                                Words.CHECK_UPDATES, R.drawable.ic_refresh, null, note = Words.CHECK_UPDATES_DETAIL, chevron = false,
-                                onClick = { Releases.check(!Releases.checking) },
-                            ) { LeafSwitch(Releases.checking) { Releases.check(it) } }
-                        }
-                    }
+                    Part.Library -> LibraryPart(api, bond, seating, personal, personalUi, library, scanning, leaving, onScan = { scanning = true }, onLeave = { leaving = true })
+                    Part.About -> AboutPart(bond) { updating = true }
                 }
             }
         }
@@ -306,31 +197,173 @@ internal fun SettingsScreen(
                 }
             }
         }
-        LeafSheet(asking == Asking.Language, onClose = { asking = Asking.None }) {
-            Choices(Words.SETTINGS_LANGUAGE, listOf("" to Words.LANGUAGE_SYSTEM) + Language.all, languageTag) {
-                asking = Asking.None
-                Language.choose(context, it)
-                languageTag = it
-                // The words are read when the activity is made: make it again, in the new language.
-                (context as? android.app.Activity)?.recreate()
-            }
-        }
-        LeafSheet(asking == Asking.Theme, onClose = { asking = Asking.None }) {
-            Choices(Words.SETTINGS_THEME, ThemeChoice.entries.map { it to themeWord(it) }, theme) { onTheme(it); asking = Asking.None }
-        }
-        LeafSheet(asking == Asking.Direction, onClose = { asking = Asking.None }) {
-            Choices(Words.SETTINGS_DIRECTION, ReadingDirection.entries.map { it to directionWord(it) }, reading.direction) { reading.choose(it); asking = Asking.None }
-        }
-        LeafSheet(asking == Asking.Backdrop, onClose = { asking = Asking.None }) {
-            Choices(Words.SETTINGS_BACKDROP, Backdrop.entries.map { it to backdropWord(it) }, reading.backdrop) { reading.choose(it); asking = Asking.None }
-        }
-        LeafSheet(asking == Asking.Change, onClose = { asking = Asking.None }) {
-            Choices(Words.SETTINGS_PAGE_CHANGE, PageChange.entries.map { it to changeWord(it) }, reading.change) { reading.choose(it); asking = Asking.None }
-        }
-        LeafSheet(asking == Asking.Fit, onClose = { asking = Asking.None }) {
-            Choices(Words.SETTINGS_FIT, PageFit.entries.map { it to fitWord(it) }, reading.fit) { reading.choose(it); asking = Asking.None }
+        ChoiceSheets(asking, { asking = it }, theme, onTheme, reading, languageTag) { languageTag = it }
+    }
+}
+
+/** The general settings: language, appearance and the way the reader reads. */
+@Composable
+private fun GeneralPart(theme: ThemeChoice, reading: ReadingPrefs, languageTag: String, ask: (Asking) -> Unit) {
+    Group(Words.SETTINGS_LANGUAGE) {
+        SettingRow(Words.SETTINGS_LANGUAGE, R.drawable.ic_language, languageLine(languageTag), onClick = { ask(Asking.Language) })
+    }
+    Group(Words.SETTINGS_APPEARANCE) {
+        SettingRow(
+            Words.SETTINGS_THEME,
+            // The icon says what is shown: « automatic » takes the phone's own mode.
+            if (when (theme) { ThemeChoice.Dark -> true; ThemeChoice.Light -> false; ThemeChoice.System -> androidx.compose.foundation.isSystemInDarkTheme() }) R.drawable.ic_dark_mode else R.drawable.ic_light_mode,
+            themeWord(theme), onClick = { ask(Asking.Theme) })
+    }
+    Group(Words.SETTINGS_READER) {
+        SettingRow(Words.SETTINGS_DIRECTION, R.drawable.ic_swap_horiz, directionWord(reading.direction), onClick = { ask(Asking.Direction) })
+        SettingRow(Words.SETTINGS_FIT, R.drawable.ic_fullscreen, fitWord(reading.fit), onClick = { ask(Asking.Fit) })
+        SettingRow(Words.SETTINGS_BACKDROP, R.drawable.ic_contrast, backdropWord(reading.backdrop), onClick = { ask(Asking.Backdrop) })
+        SettingRow(Words.SETTINGS_PAGE_CHANGE, R.drawable.ic_view_list, changeWord(reading.change), onClick = { ask(Asking.Change) })
+        SettingRow(Words.SETTINGS_KEEP_AWAKE, R.drawable.ic_contrast, null, chevron = false, onClick = { reading.keepAwake(!reading.keepAwake) }) {
+            LeafSwitch(reading.keepAwake) { reading.keepAwake(it) }
         }
     }
+}
+
+/** The profiles, which only the principal manages, and the way back in when the code is lost. */
+@Composable
+private fun ProfilesPart(seating: Seating, recoveryUi: RecoveryUi, onAdd: () -> Unit, edit: (Profile) -> Unit) {
+    Group(Words.SETTINGS_PROFILES, action = { IconPill(R.drawable.ic_add, lit = true, onClick = onAdd) }) {
+        seating.profiles.forEach { profile ->
+            SettingRow(profile.name, R.drawable.ic_edit, null, profileLine(profile, profile.id == seating.current?.id), face = profile, onClick = { edit(profile) })
+        }
+    }
+    Text(Words.SETTINGS_MANAGED, style = Leaf.type.body12, color = Leaf.colors.inkFaint, modifier = Modifier.padding(horizontal = 24.dp))
+    RecoveryGroup(seating, recoveryUi)
+}
+
+/** The library as the server says it is, the link to it, and the way to leave it. */
+@Composable
+private fun LibraryPart(
+    api: Api, bond: Bond, seating: Seating, personal: PersonalControls, personalUi: PersonalUi,
+    library: Pair<Boolean, LibraryInfo?>?, scanning: Boolean, leaving: Boolean, onScan: () -> Unit, onLeave: () -> Unit,
+) {
+    PersonalGroup(api, seating, personal, personalUi)
+    Group(Words.SETTINGS_CONNECTION) {
+        SettingRow(Words.SETTINGS_SERVER, R.drawable.ic_dns, bond.address?.substringAfter("://")?.trimEnd('/'), chevron = false)
+        library?.let { (reachable, info) ->
+            SettingRow(
+                Words.SETTINGS_SERVER_STATE, if (reachable) R.drawable.ic_cloud_done else R.drawable.ic_cloud_off,
+                if (reachable) Words.SETTINGS_CONNECTED else Words.SETTINGS_UNREACHABLE, chevron = false,
+            )
+            info?.let { SettingRow(Words.SETTINGS_SERVER_VERSION, R.drawable.ic_info, it.serverVersion, chevron = false) }
+        }
+    }
+    library?.second?.let { info ->
+        info.counts?.let { c ->
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(Words.SETTINGS_CONTENT, style = Leaf.type.body13, color = Leaf.colors.inkSoft, modifier = Modifier.padding(start = 8.dp))
+                val figures = buildList {
+                    if (c.universes > 0) add(Words.SETTINGS_UNIVERSES to c.universes)
+                    add(Words.SETTINGS_SERIES to c.editions)
+                    add(Words.SETTINGS_ELEMENTS to c.entries)
+                    if (c.chapters > 0) add(Words.SETTINGS_CHAPTERS to c.chapters)
+                    add(Words.SETTINGS_PAGES to c.pages)
+                    add(Words.SETTINGS_PROGRESS_KEPT to c.carried)
+                }
+                figures.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        row.forEach { (name, number) -> Figure(name, number, Modifier.weight(1f)) }
+                        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        Group {
+            SettingRow(Words.SETTINGS_LAST_SCAN, R.drawable.ic_calendar_month, scanDate(info.finishedAt), chevron = false)
+            SettingRow(
+                if (scanning || info.scanState == "RUNNING") Words.SETTINGS_SCANNING else Words.SETTINGS_SCAN,
+                R.drawable.ic_refresh, null, chevron = false, enabled = !scanning && info.scanState != "RUNNING",
+                onClick = onScan,
+            )
+        }
+        if (info.findings.isNotEmpty()) Group(Words.SETTINGS_FINDINGS) { info.findings.forEach { Finding(it) } }
+    }
+    Group(Words.SETTINGS_LINK) {
+        SettingRow(Words.SETTINGS_UNLINK, R.drawable.ic_add_link, null, chevron = false, alert = true, enabled = !leaving, onClick = onLeave)
+    }
+}
+
+/** This application: its version, the update that may be waiting, and the server that may be behind. */
+@Composable
+private fun AboutPart(bond: Bond, onUpdate: () -> Unit) {
+    Group {
+        SettingRow(Words.SETTINGS_VERSION, R.drawable.ic_info, BuildConfig.VERSION_NAME, chevron = false)
+        SettingRow(Words.SETTINGS_THIS_PHONE, R.drawable.ic_dns, bond.name, chevron = false)
+    }
+    // A later release is said, and installed from here: downloaded, checked against the release's sums, handed to Android.
+    Releases.newer?.let { version ->
+        Group {
+            SettingRow(Words.updateAvailable(version), R.drawable.ic_info, null, note = Releases.trouble, chevron = false)
+            SettingRow(
+                if (Releases.busy) Words.UPDATE_DOWNLOADING else Words.UPDATE_INSTALL, R.drawable.ic_refresh, null,
+                chevron = false, enabled = !Releases.busy, onClick = onUpdate,
+            )
+        }
+    }
+    if (Releases.behind) Releases.server?.let { server ->
+        Group {
+            SettingRow(Words.SERVER_BEHIND, R.drawable.ic_dns, null, note = Words.serverBehindDetail(server, BuildConfig.VERSION_NAME), chevron = false, alert = true)
+        }
+        Text(Words.SERVER_UPDATE_HOW, style = Leaf.type.body12, color = Leaf.colors.inkSoft, modifier = Modifier.padding(horizontal = 24.dp))
+    }
+    Group {
+        SettingRow(
+            Words.CHECK_UPDATES, R.drawable.ic_refresh, null, note = Words.CHECK_UPDATES_DETAIL, chevron = false,
+            onClick = { Releases.check(!Releases.checking) },
+        ) { LeafSwitch(Releases.checking) { Releases.check(it) } }
+    }
+}
+
+/** The sheets the rows of the general settings open, one for each thing that is chosen. */
+@Composable
+private fun BoxScope.ChoiceSheets(
+    asking: Asking, ask: (Asking) -> Unit, theme: ThemeChoice, onTheme: (ThemeChoice) -> Unit,
+    reading: ReadingPrefs, languageTag: String, onLanguage: (String) -> Unit,
+) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LeafSheet(asking == Asking.Language, onClose = { ask(Asking.None) }) {
+        Choices(Words.SETTINGS_LANGUAGE, listOf("" to Words.LANGUAGE_SYSTEM) + Language.all, languageTag) {
+            ask(Asking.None)
+            Language.choose(context, it)
+            onLanguage(it)
+            // The words are read when the activity is made: make it again, in the new language.
+            (context as? android.app.Activity)?.recreate()
+        }
+    }
+    LeafSheet(asking == Asking.Theme, onClose = { ask(Asking.None) }) {
+        Choices(Words.SETTINGS_THEME, ThemeChoice.entries.map { it to themeWord(it) }, theme) { onTheme(it); ask(Asking.None) }
+    }
+    LeafSheet(asking == Asking.Direction, onClose = { ask(Asking.None) }) {
+        Choices(Words.SETTINGS_DIRECTION, ReadingDirection.entries.map { it to directionWord(it) }, reading.direction) { reading.choose(it); ask(Asking.None) }
+    }
+    LeafSheet(asking == Asking.Backdrop, onClose = { ask(Asking.None) }) {
+        Choices(Words.SETTINGS_BACKDROP, Backdrop.entries.map { it to backdropWord(it) }, reading.backdrop) { reading.choose(it); ask(Asking.None) }
+    }
+    LeafSheet(asking == Asking.Change, onClose = { ask(Asking.None) }) {
+        Choices(Words.SETTINGS_PAGE_CHANGE, PageChange.entries.map { it to changeWord(it) }, reading.change) { reading.choose(it); ask(Asking.None) }
+    }
+    LeafSheet(asking == Asking.Fit, onClose = { ask(Asking.None) }) {
+        Choices(Words.SETTINGS_FIT, PageFit.entries.map { it to fitWord(it) }, reading.fit) { reading.choose(it); ask(Asking.None) }
+    }
+}
+
+/** A scan asked for from here, followed until the server says it is no longer running; then the library as it reads now. */
+private suspend fun scanAndRead(api: Api): Pair<Boolean, LibraryInfo?> = withContext(Dispatchers.IO) {
+    api.call("POST", "/scan")
+    // A scan already running answers « conflict »: it is followed all the same.
+    var tries = 0
+    while (tries++ < 600) {
+        kotlinx.coroutines.delay(1000)
+        val state = (api.call("GET", "/scan") as? Reply.Answered)?.body?.let { runCatching { org.json.JSONObject(it).optString("state") }.getOrNull() }
+        if (state != "RUNNING") break
+    }
+    LibraryModel.load(api)
 }
 
 private fun partWord(part: Part) = when (part) {

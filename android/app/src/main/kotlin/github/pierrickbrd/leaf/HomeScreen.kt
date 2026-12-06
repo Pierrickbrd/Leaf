@@ -155,16 +155,9 @@ fun BoxScope.BottomTabs(current: Tab, onTab: (Tab) -> Unit) {
     }
 }
 
-/** The home of the mockup: what to take up again, what is under way, what follows. */
+/** What keeps the home true without being asked for it: a patch for each series that changes, an end to the waiting, a new try on return. */
 @Composable
-fun HomeScreen(api: Api, seating: Seating, home: Home, onHome: (Home) -> Unit, onShelf: () -> Unit, onWho: () -> Unit) {
-    val openReader = LocalOpenReader.current
-    var round by remember { mutableIntStateOf(0) }
-    // The last answer stays on screen while the next is fetched: coming back to the home must not
-    // blank it, and a refresh that changes nothing must change nothing.
-    LaunchedEffect(round, Changes.tick, Changes.reading) {
-        onHome(withContext(Dispatchers.IO) { HomeModel.load(api) })
-    }
+private fun KeepTheHomeAnswered(api: Api, home: Home, onHome: (Home) -> Unit, askAgain: () -> Unit) {
     // An action that names a series changes that series' offers, where they stand: it is asked for
     // alone and swapped into the lists, which keep their place. Only a home left with nothing to stand
     // on asks again whole.
@@ -179,7 +172,7 @@ fun HomeScreen(api: Api, seating: Seating, home: Home, onHome: (Home) -> Unit, o
         if (current == Home.Loading) onHome(Home.Unreachable)
     }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) {
-        if (current == Home.Loading || current == Home.Unreachable) round++
+        if (current == Home.Loading || current == Home.Unreachable) askAgain()
     }
     LaunchedEffect(Unit) {
         Changes.series.collect { id ->
@@ -188,6 +181,19 @@ fun HomeScreen(api: Api, seating: Seating, home: Home, onHome: (Home) -> Unit, o
             onHome(patched ?: withContext(Dispatchers.IO) { HomeModel.load(api) })
         }
     }
+}
+
+/** The home of the mockup: what to take up again, what is under way, what follows. */
+@Composable
+fun HomeScreen(api: Api, seating: Seating, home: Home, onHome: (Home) -> Unit, onShelf: () -> Unit, onWho: () -> Unit) {
+    val openReader = LocalOpenReader.current
+    var round by remember { mutableIntStateOf(0) }
+    // The last answer stays on screen while the next is fetched: coming back to the home must not
+    // blank it, and a refresh that changes nothing must change nothing.
+    LaunchedEffect(round, Changes.tick, Changes.reading) {
+        onHome(withContext(Dispatchers.IO) { HomeModel.load(api) })
+    }
+    KeepTheHomeAnswered(api, home, onHome) { round++ }
     val scroll = rememberScrollState()
     val vanishing = remember(scroll) { Vanishing { scroll.value } }
     CompositionLocalProvider(LocalVanishing provides vanishing) {

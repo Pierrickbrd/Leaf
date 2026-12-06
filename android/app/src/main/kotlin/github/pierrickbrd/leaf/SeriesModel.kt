@@ -227,23 +227,36 @@ object SeriesModel {
         var saga: Arc? = null
         var stretch: Arc? = null
         for (v in volumes) {
-            val n = v.number
-            val top = if (n == null) null else tops.firstOrNull { n in it.from..it.to }
-            val inner = if (n == null || top == null) null else children[top.id]?.firstOrNull { n in it.from..it.to }
-            val asArc = top != null && children[top.id].isNullOrEmpty()
-            if (top?.id != saga?.id) {
-                saga = top
+            val place = placeOf(v, tops, children)
+            if (place.top?.id != saga?.id) {
+                saga = place.top
                 stretch = null
-                if (top != null) out.add(if (asArc) Line.Stretch(top) else Line.Saga(top, top.id in folded))
+                place.opening(folded)?.let { out.add(it) }
             }
-            if (top != null && !asArc && top.id in folded) continue
-            if (inner?.id != stretch?.id) {
-                stretch = inner
-                if (inner != null) out.add(Line.Stretch(inner))
+            if (place.foldedAway(folded)) continue
+            if (place.inner?.id != stretch?.id) {
+                stretch = place.inner
+                place.inner?.let { out.add(Line.Stretch(it)) }
             }
             out.add(Line.Row(v))
         }
         return out
+    }
+
+    /** Where a volume stands among the arcs: the one it is under, the stretch inside it, and whether that one is only a stretch. */
+    private class Place(val top: Arc?, val inner: Arc?, val asArc: Boolean) {
+        /** The header drawn above the volume that opens its arc, if it has one. */
+        fun opening(folded: Set<String>): Line? = top?.let { if (asArc) Line.Stretch(it) else Line.Saga(it, it.id in folded) }
+
+        /** A volume of a saga that is folded is left out of the list. */
+        fun foldedAway(folded: Set<String>) = top != null && !asArc && top.id in folded
+    }
+
+    private fun placeOf(v: Volume, tops: List<Arc>, children: Map<String?, List<Arc>>): Place {
+        val n = v.number ?: return Place(null, null, false)
+        val top = tops.firstOrNull { n in it.from..it.to } ?: return Place(null, null, false)
+        val below = children[top.id]
+        return Place(top, below?.firstOrNull { n in it.from..it.to }, below.isNullOrEmpty())
     }
 
     /** Where the button leads: the volume open in the middle, else the first not finished, else the first again. */

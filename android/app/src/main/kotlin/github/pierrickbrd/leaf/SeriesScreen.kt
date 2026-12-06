@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -113,11 +114,7 @@ fun SeriesScreen(api: Api, id: String, profile: String?, onBack: () -> Unit, onO
     Box(Modifier.fillMaxSize().background(Leaf.colors.paper).clickable(interactionSource = null, indication = null) {}) {
         val d = detail
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_arrow_back, Leaf.colors.ink) }
-                Spacer(Modifier.weight(1f))
-                if (d != null) Box(Modifier.size(48.dp).clickable { menu = true }, contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_more_vert, Leaf.colors.ink) }
-            }
+            SeriesBar(hasMenu = d != null, onBack = onBack, onMenu = { menu = true })
             when {
                 d != null -> {
                     val list = rememberLazyListState()
@@ -128,7 +125,13 @@ fun SeriesScreen(api: Api, id: String, profile: String?, onBack: () -> Unit, onO
                         val shown = if (tab in tabs) tab else tabs.firstOrNull() ?: tab
                         if (tabs.isNotEmpty()) stickyHeader { Tabs(tabs, shown, d.info.noun) { tab = it } }
                         when (shown) {
-                            SeriesTab.Volumes -> volumes(api, d, grid, { openReader(ReaderTarget(id, it.id)) }, { grid = it; prefs.edit().putBoolean("grid:" + (profile ?: ""), it).apply() }, folded.orEmpty(), { f -> folded = f }) { volumeMenu = it; shownVolume = it }
+                            SeriesTab.Volumes -> volumes(api, d, VolumeList(
+                                grid, folded.orEmpty(),
+                                onRead = { openReader(ReaderTarget(id, it.id)) },
+                                onGrid = { grid = it; prefs.edit().putBoolean("grid:" + (profile ?: ""), it).apply() },
+                                onFold = { f -> folded = f },
+                                onMenu = { volumeMenu = it; shownVolume = it },
+                            ))
                             SeriesTab.Description -> item { Describe(d) }
                             SeriesTab.Also -> item { Also(api, d, onOpen) }
                         }
@@ -150,24 +153,38 @@ fun SeriesScreen(api: Api, id: String, profile: String?, onBack: () -> Unit, onO
         LeafSheet(volumeMenu != null, onClose = { volumeMenu = null }) {
             val v = shownVolume
             val s = detail
-            if (v != null && s != null) {
-                val mark = s.marks[v.id]
-                val read = mark?.finished == true
-                val started = !read && mark != null && mark.page > 0
-                Text(volumeTitle(v), style = Leaf.type.title20, color = Leaf.colors.ink)
-                Text(listOfNotNull(volumeSub(v, s.info.medium == "webtoon"), s.info.name).joinToString(" · "), style = Leaf.type.body13, color = Leaf.colors.inkSoft)
-                // Read: only « unread »; begun: both; never opened: only « read ».
-                if (!read) MenuLine(R.drawable.ic_done_all, Words.VOLUME_MARK_READ) {
-                    send("PATCH", "/entries/${v.id}/progress", JSONObject().put("finished", true), s.marked(true, v))
-                }
-                // Forgotten, not moved: `finished: false` keeps the page, and a book read to the end came back at 98 %.
-                if (read || started) MenuLine(R.drawable.ic_close, Words.VOLUME_MARK_UNREAD) {
-                    send("DELETE", "/entries/${v.id}/progress", null, s.marked(false, v))
-                }
-                MenuLine(R.drawable.ic_menu_book, Words.MENU_INFO) { volumeMenu = null; aboutVolume = v }
-            }
+            if (v != null && s != null) VolumeMenu(v, s, send = ::send, onAbout = { volumeMenu = null; aboutVolume = v })
         }
     }
+}
+
+/** The bar over the page: the way back, and the menu of the series once there is a series to have one. */
+@Composable
+private fun SeriesBar(hasMenu: Boolean, onBack: () -> Unit, onMenu: () -> Unit) {
+    Row(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(48.dp).clickable(onClick = onBack), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_arrow_back, Leaf.colors.ink) }
+        Spacer(Modifier.weight(1f))
+        if (hasMenu) Box(Modifier.size(48.dp).clickable(onClick = onMenu), contentAlignment = Alignment.Center) { Glyph(R.drawable.ic_more_vert, Leaf.colors.ink) }
+    }
+}
+
+/** What a volume offers when it is held down: to be read or unread as the mark says, and its card. */
+@Composable
+private fun ColumnScope.VolumeMenu(v: Volume, s: Detail, send: (String, String, JSONObject?, Detail?) -> Unit, onAbout: () -> Unit) {
+    val mark = s.marks[v.id]
+    val read = mark?.finished == true
+    val started = !read && mark != null && mark.page > 0
+    Text(volumeTitle(v), style = Leaf.type.title20, color = Leaf.colors.ink)
+    Text(listOfNotNull(volumeSub(v, s.info.medium == "webtoon"), s.info.name).joinToString(" · "), style = Leaf.type.body13, color = Leaf.colors.inkSoft)
+    // Read: only « unread »; begun: both; never opened: only « read ».
+    if (!read) MenuLine(R.drawable.ic_done_all, Words.VOLUME_MARK_READ) {
+        send("PATCH", "/entries/${v.id}/progress", JSONObject().put("finished", true), s.marked(true, v))
+    }
+    // Forgotten, not moved: `finished: false` keeps the page, and a book read to the end came back at 98 %.
+    if (read || started) MenuLine(R.drawable.ic_close, Words.VOLUME_MARK_UNREAD) {
+        send("DELETE", "/entries/${v.id}/progress", null, s.marked(false, v))
+    }
+    MenuLine(R.drawable.ic_menu_book, Words.MENU_INFO, onClick = onAbout)
 }
 
 /**
@@ -247,25 +264,27 @@ private fun Tabs(tabs: List<SeriesTab>, current: SeriesTab, noun: Noun, onTab: (
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.volumes(
-    api: Api, d: Detail, grid: Boolean, onRead: (Volume) -> Unit, onGrid: (Boolean) -> Unit, folded: Set<String>, onFold: (Set<String>) -> Unit, onMenu: (Volume) -> Unit,
-) {
-    val lines = SeriesModel.lines(d.volumes, d.arcs, folded)
-    val sagas = d.arcs.count { a -> a.unit == "VOLUME" && a.parentId == null && d.arcs.any { it.parentId == a.id } }
-    item {
-      Column {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                if (sagas > 0) Words.seriesSagas(d.volumes.size, sagas, d.info.noun) else Words.seriesCount(d.volumes.size, d.info.read, d.info.noun),
-                style = Leaf.type.body13, color = Leaf.colors.inkSoft, modifier = Modifier.weight(1f),
-            )
-            ModeButton(R.drawable.ic_view_list, !grid) { onGrid(false) }
-            ModeButton(R.drawable.ic_grid_view, grid) { onGrid(true) }
+/** What the list of volumes is drawn as, and what touching it does: the one place the series page hands its choices to it. */
+private class VolumeList(
+    val grid: Boolean, val folded: Set<String>,
+    val onRead: (Volume) -> Unit, val onGrid: (Boolean) -> Unit, val onFold: (Set<String>) -> Unit, val onMenu: (Volume) -> Unit,
+)
+
+private fun androidx.compose.foundation.lazy.LazyListScope.volumes(api: Api, d: Detail, list: VolumeList) {
+    val lines = SeriesModel.lines(d.volumes, d.arcs, list.folded)
+    item { VolumesHeader(d, list) }
+    groupedLines(lines, list.grid).forEach { g ->
+        when (g) {
+            is Line.Saga -> item { SagaHeader(g, list) }
+            is Line.Stretch -> item { StretchHeader(g.arc) }
+            is Line.Row -> item { Column { VolumeRow(g.volume, d.marks[g.volume.id], d.info.medium == "webtoon", onClick = { list.onRead(g.volume) }) { list.onMenu(g.volume) }; Rule(16.dp, 16.dp) } }
+            is List<*> -> g.chunked(3).forEach { row -> item { VolumeGridRow(api, d, row.filterIsInstance<Volume>(), list) } }
         }
-        Rule(16.dp, 16.dp)
-      }
     }
-    // A grid is rows of three between the headers; the headers cut it where a saga or an arc begins.
+}
+
+/** A grid is rows of three between the headers; the headers cut it where a saga or an arc begins. */
+private fun groupedLines(lines: List<Line>, grid: Boolean): List<Any> {
     var run = ArrayList<Volume>()
     val groups = ArrayList<Any>()
     for (line in lines) {
@@ -273,37 +292,56 @@ private fun androidx.compose.foundation.lazy.LazyListScope.volumes(
         else { if (run.isNotEmpty()) { groups.add(run); run = ArrayList() }; groups.add(line) }
     }
     if (run.isNotEmpty()) groups.add(run)
-    groups.forEach { g ->
-        when (g) {
-            is Line.Saga -> item {
-                Row(
-                    Modifier.fillMaxWidth().background(Leaf.colors.surface).clickable {
-                        onFold(if (g.arc.id in folded) folded - g.arc.id else folded + g.arc.id)
-                    }.padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    Glyph(if (g.collapsed) R.drawable.ic_chevron_right else R.drawable.ic_expand_more, Leaf.colors.ink, 20.dp)
-                    Text(g.arc.name, style = Leaf.type.label14, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
-                    Text(Words.stretchRange(g.arc.from, g.arc.to), style = Leaf.type.body12, color = Leaf.colors.inkFaint)
-                }
-            }
-            is Line.Stretch -> item {
-                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Box(Modifier.width(2.dp).height(16.dp).background(Leaf.colors.accent))
-                    Text(g.arc.name, style = Leaf.type.body13, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
-                    Text(Words.stretchRange(g.arc.from, g.arc.to), style = Leaf.type.body12, color = Leaf.colors.inkFaint)
-                }
-            }
-            is Line.Row -> item { Column { VolumeRow(g.volume, d.marks[g.volume.id], d.info.medium == "webtoon", onClick = { onRead(g.volume) }) { onMenu(g.volume) }; Rule(16.dp, 16.dp) } }
-            is List<*> -> g.chunked(3).forEach { row ->
-                item {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { v -> if (v is Volume) Box(Modifier.weight(1f)) { VolumeTile(api, v, d.marks[v.id], d.info.medium == "webtoon", d.volumes.any { it.chapter } && d.volumes.any { !it.chapter }, onClick = { onRead(v) }) { onMenu(v) } } }
-                        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
-                    }
-                }
-            }
+    return groups
+}
+
+/** How many there are, and the two ways to look at them. */
+@Composable
+private fun VolumesHeader(d: Detail, list: VolumeList) {
+    val sagas = d.arcs.count { a -> a.unit == "VOLUME" && a.parentId == null && d.arcs.any { it.parentId == a.id } }
+    Column {
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                if (sagas > 0) Words.seriesSagas(d.volumes.size, sagas, d.info.noun) else Words.seriesCount(d.volumes.size, d.info.read, d.info.noun),
+                style = Leaf.type.body13, color = Leaf.colors.inkSoft, modifier = Modifier.weight(1f),
+            )
+            ModeButton(R.drawable.ic_view_list, !list.grid) { list.onGrid(false) }
+            ModeButton(R.drawable.ic_grid_view, list.grid) { list.onGrid(true) }
         }
+        Rule(16.dp, 16.dp)
+    }
+}
+
+@Composable
+private fun SagaHeader(g: Line.Saga, list: VolumeList) {
+    Row(
+        Modifier.fillMaxWidth().background(Leaf.colors.surface).clickable {
+            list.onFold(if (g.arc.id in list.folded) list.folded - g.arc.id else list.folded + g.arc.id)
+        }.padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Glyph(if (g.collapsed) R.drawable.ic_chevron_right else R.drawable.ic_expand_more, Leaf.colors.ink, 20.dp)
+        Text(g.arc.name, style = Leaf.type.label14, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
+        Text(Words.stretchRange(g.arc.from, g.arc.to), style = Leaf.type.body12, color = Leaf.colors.inkFaint)
+    }
+}
+
+@Composable
+private fun StretchHeader(arc: Arc) {
+    Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 16.dp, top = 12.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.width(2.dp).height(16.dp).background(Leaf.colors.accent))
+        Text(arc.name, style = Leaf.type.body13, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
+        Text(Words.stretchRange(arc.from, arc.to), style = Leaf.type.body12, color = Leaf.colors.inkFaint)
+    }
+}
+
+/** Three volumes across, the last row filled up with air so that its tiles are the width of the others. */
+@Composable
+private fun VolumeGridRow(api: Api, d: Detail, row: List<Volume>, list: VolumeList) {
+    val mixed = d.volumes.any { it.chapter } && d.volumes.any { !it.chapter }
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        row.forEach { v -> Box(Modifier.weight(1f)) { VolumeTile(api, v, d.marks[v.id], d.info.medium == "webtoon", mixed, onClick = { list.onRead(v) }) { list.onMenu(v) } } }
+        repeat(3 - row.size) { Box(Modifier.weight(1f)) }
     }
 }
 
@@ -570,63 +608,75 @@ internal fun VolumeInfo(api: Api, v: Volume, series: String, mark: Mark?, webtoo
             (api.call("GET", "/entries/${v.id}/chapters") as? Reply.Answered)?.takeIf { it.status == 200 }?.body?.let { SeriesModel.parseChapters(it) }
         }.orEmpty()
     }
-    val facts = listOfNotNull(
-        Words.INFO_SERIES to series,
-        v.authors.takeIf { it.isNotEmpty() }?.let { Words.INFO_AUTHORS to it.joinToString(", ") },
-        v.artists.takeIf { it.isNotEmpty() }?.let { Words.INFO_ARTISTS to it.joinToString(", ") },
-        v.pages.takeIf { it > 0 && !webtoon }?.let { Words.INFO_PAGES to it.toString() },
-        v.chapters.takeIf { it > 0 }?.let { Words.INFO_CHAPTERS to it.toString() },
-        v.published?.let { Words.INFO_PUBLISHED to Words.publishedOn(it) },
-        v.isbn?.takeIf { code == null }?.let { Words.INFO_ISBN to it },
-    )
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
         Cover(api, Covers.ofEntry(v.id), volumeTitle(v), Modifier.size(112.dp, 168.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            facts.forEach { (name, value) ->
+            infoFacts(v, series, webtoon, code).forEach { (name, value) ->
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(name, style = Leaf.type.body12, color = Leaf.colors.inkFaint, modifier = Modifier.width(78.dp))
                     Text(value, style = Leaf.type.body13, color = Leaf.colors.ink, modifier = Modifier.weight(1f))
                 }
             }
-            if (started) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(Words.INFO_READ, style = Leaf.type.body12, color = Leaf.colors.inkFaint, modifier = Modifier.width(78.dp))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        if (finished) Words.VOLUME_READ else if (webtoon) Words.VOLUME_STARTED else Words.pageOf(mark.page, v.pages),
-                        style = Leaf.type.body13, color = Leaf.colors.ink,
-                    )
-                    if (!webtoon && !finished && v.pages > 0) Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Leaf.colors.rule)) {
-                        Box(Modifier.fillMaxWidth((mark.page.toFloat() / v.pages).coerceIn(0f, 1f)).fillMaxHeight().background(Leaf.colors.accent))
-                    }
-                }
-            }
+            mark?.takeIf { started }?.let { ReadingFact(v, it, finished, webtoon) }
         }
     }
     v.summary?.let { Text(it, style = Leaf.type.body13, color = Leaf.colors.inkSoft) }
-    if (chapters.isNotEmpty()) {
-        Text(Words.INFO_CHAPTER_LIST, style = Leaf.type.label13, color = Leaf.colors.inkFaint, letterSpacing = 1.sp)
-        // The chapter the reader is in: the last that begins on or before the page.
-        val now = mark?.takeIf { !finished && it.page > 0 }?.let { m -> chapters.indexOfLast { c -> c.startPage != null && c.startPage + 1 <= m.page } }
-        Column {
-            chapters.forEachIndexed { at, c ->
-                val here = at == now
-                Row(
-                    Modifier.fillMaxWidth().background(if (here) Leaf.colors.accentWash else Color.Transparent, RoundedCornerShape(10.dp))
-                        .then(if (onChapter != null && c.startPage != null) Modifier.clickable { onChapter(c.startPage) } else Modifier)
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (here) Glyph(R.drawable.ic_play_arrow, Leaf.colors.accent, 16.dp)
-                    Text(
-                        c.label, style = if (here) Leaf.type.label14 else Leaf.type.body14,
-                        color = if (here) Leaf.colors.accent else Leaf.colors.ink, modifier = Modifier.weight(1f),
-                    )
-                    if (!webtoon) c.startPage?.let { Text(Words.chapterPage(it + 1), style = Leaf.type.body12, color = Leaf.colors.inkFaint) }
-                }
+    if (chapters.isNotEmpty()) ChapterList(chapters, mark, finished, webtoon, onChapter)
+    code?.let { IsbnKey(it) }
+}
+
+/** The facts of a volume that it has an answer for, in the order the card says them. */
+private fun infoFacts(v: Volume, series: String, webtoon: Boolean, code: Ean.Code?): List<Pair<String, String>> = listOfNotNull(
+    Words.INFO_SERIES to series,
+    v.authors.takeIf { it.isNotEmpty() }?.let { Words.INFO_AUTHORS to it.joinToString(", ") },
+    v.artists.takeIf { it.isNotEmpty() }?.let { Words.INFO_ARTISTS to it.joinToString(", ") },
+    v.pages.takeIf { it > 0 && !webtoon }?.let { Words.INFO_PAGES to it.toString() },
+    v.chapters.takeIf { it > 0 }?.let { Words.INFO_CHAPTERS to it.toString() },
+    v.published?.let { Words.INFO_PUBLISHED to Words.publishedOn(it) },
+    v.isbn?.takeIf { code == null }?.let { Words.INFO_ISBN to it },
+)
+
+/** How far the volume is read, and a bar for it when pages can be counted. */
+@Composable
+private fun ReadingFact(v: Volume, mark: Mark, finished: Boolean, webtoon: Boolean) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(Words.INFO_READ, style = Leaf.type.body12, color = Leaf.colors.inkFaint, modifier = Modifier.width(78.dp))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                if (finished) Words.VOLUME_READ else if (webtoon) Words.VOLUME_STARTED else Words.pageOf(mark.page, v.pages),
+                style = Leaf.type.body13, color = Leaf.colors.ink,
+            )
+            if (!webtoon && !finished && v.pages > 0) Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(Leaf.colors.rule)) {
+                Box(Modifier.fillMaxWidth((mark.page.toFloat() / v.pages).coerceIn(0f, 1f)).fillMaxHeight().background(Leaf.colors.accent))
             }
         }
     }
-    code?.let { IsbnKey(it) }
+}
+
+/** The chapters of a volume, the one the reader is in lit, each opening the page it begins on when the caller can take it there. */
+@Composable
+private fun ChapterList(chapters: List<ChapterMark>, mark: Mark?, finished: Boolean, webtoon: Boolean, onChapter: ((Int) -> Unit)?) {
+    Text(Words.INFO_CHAPTER_LIST, style = Leaf.type.label13, color = Leaf.colors.inkFaint, letterSpacing = 1.sp)
+    // The chapter the reader is in: the last that begins on or before the page.
+    val now = mark?.takeIf { !finished && it.page > 0 }?.let { m -> chapters.indexOfLast { c -> c.startPage != null && c.startPage + 1 <= m.page } }
+    Column {
+        chapters.forEachIndexed { at, c ->
+            val here = at == now
+            Row(
+                Modifier.fillMaxWidth().background(if (here) Leaf.colors.accentWash else Color.Transparent, RoundedCornerShape(10.dp))
+                    .then(if (onChapter != null && c.startPage != null) Modifier.clickable { onChapter(c.startPage) } else Modifier)
+                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (here) Glyph(R.drawable.ic_play_arrow, Leaf.colors.accent, 16.dp)
+                Text(
+                    c.label, style = if (here) Leaf.type.label14 else Leaf.type.body14,
+                    color = if (here) Leaf.colors.accent else Leaf.colors.ink, modifier = Modifier.weight(1f),
+                )
+                if (!webtoon) c.startPage?.let { Text(Words.chapterPage(it + 1), style = Leaf.type.body12, color = Leaf.colors.inkFaint) }
+            }
+        }
+    }
 }
 
 /** The lines under « Description »: only those the series has an answer for. */

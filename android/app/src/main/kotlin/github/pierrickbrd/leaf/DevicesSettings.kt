@@ -127,6 +127,49 @@ private fun seenDate(millis: Long): String =
         .withLocale(Strings.locale)
         .format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()))
 
+/** Asks for a code, shows it, and follows it until it is used, runs out or the sheet closes; then withdraws what is left of it. */
+private suspend fun offerALink(api: Api, ui: DevicesUi) {
+    ui.issued = null
+    ui.said = null
+    ui.served = false
+    ui.linkedName = null
+    ui.copied = false
+    var id: String? = null
+    try {
+        when (val made = withContext(Dispatchers.IO) { Devices.issue(api) }) {
+            is Issued.Made -> {
+                id = made.code.id
+                ui.issued = made.code
+                if (!followTheCode(api, ui, made.code)) id = null
+            }
+            Issued.OnlyHere -> ui.said = Words.DEVICES_LINK_ONLY_HERE
+            Issued.Refused -> ui.said = Words.DEVICES_LINK_REFUSED
+            is Issued.Failed -> ui.said = Words.personalFailed((made.reply as? Reply.Answered)?.status, api.lastFailure)
+        }
+    } finally {
+        val waiting = id
+        if (waiting != null) withContext(NonCancellable + Dispatchers.IO) { Devices.withdraw(api, waiting) }
+    }
+}
+
+/** Counts the code down and asks the server about it every two seconds; `false` once the server has taken it back or used it. */
+private suspend fun followTheCode(api: Api, ui: DevicesUi, code: IssuedCode): Boolean {
+    val deadline = System.currentTimeMillis() + minOf(code.expiresAt - System.currentTimeMillis(), 600_000L).coerceAtLeast(0)
+    var turn = 0
+    while (true) {
+        ui.seconds = ((deadline - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
+        if (ui.seconds == 0) { ui.said = Words.DEVICES_LINK_EXPIRED; ui.issued = null; return true }
+        if (turn++ % 2 == 0) {
+            when (val followed = withContext(Dispatchers.IO) { Devices.follow(api, code.id) }) {
+                is Followed.Served -> { ui.linkedName = followed.name; ui.served = true; return false }
+                Followed.Gone -> { ui.said = Words.DEVICES_LINK_EXPIRED; ui.issued = null; return false }
+                Followed.Waiting -> Unit
+            }
+        }
+        delay(1000)
+    }
+}
+
 /** The sheets of [DevicesPart]: the name of this device, and the link that relates another. */
 @Composable
 internal fun BoxScope.DevicesSheets(api: Api, bond: Bond, ui: DevicesUi) {
@@ -136,43 +179,7 @@ internal fun BoxScope.DevicesSheets(api: Api, bond: Bond, ui: DevicesUi) {
 
     // The code is asked for when the sheet opens and withdrawn when it closes, used or not: a code left
     // behind is a way in that nobody is looking at. Followed every two seconds while it is waiting.
-    LaunchedEffect(linking, ui.round) {
-        if (!linking) return@LaunchedEffect
-        ui.issued = null
-        ui.said = null
-        ui.served = false
-        ui.linkedName = null
-        ui.copied = false
-        var id: String? = null
-        try {
-            when (val made = withContext(Dispatchers.IO) { Devices.issue(api) }) {
-                is Issued.Made -> {
-                    id = made.code.id
-                    ui.issued = made.code
-                    val deadline = System.currentTimeMillis() + minOf(made.code.expiresAt - System.currentTimeMillis(), 600_000L).coerceAtLeast(0)
-                    var turn = 0
-                    while (true) {
-                        ui.seconds = ((deadline - System.currentTimeMillis()) / 1000).toInt().coerceAtLeast(0)
-                        if (ui.seconds == 0) { ui.said = Words.DEVICES_LINK_EXPIRED; ui.issued = null; break }
-                        if (turn++ % 2 == 0) {
-                            when (val followed = withContext(Dispatchers.IO) { Devices.follow(api, made.code.id) }) {
-                                is Followed.Served -> { ui.linkedName = followed.name; ui.served = true; id = null; break }
-                                Followed.Gone -> { ui.said = Words.DEVICES_LINK_EXPIRED; ui.issued = null; id = null; break }
-                                Followed.Waiting -> Unit
-                            }
-                        }
-                        delay(1000)
-                    }
-                }
-                Issued.OnlyHere -> ui.said = Words.DEVICES_LINK_ONLY_HERE
-                Issued.Refused -> ui.said = Words.DEVICES_LINK_REFUSED
-                is Issued.Failed -> ui.said = Words.personalFailed((made.reply as? Reply.Answered)?.status, api.lastFailure)
-            }
-        } finally {
-            val waiting = id
-            if (waiting != null) withContext(NonCancellable + Dispatchers.IO) { Devices.withdraw(api, waiting) }
-        }
-    }
+    LaunchedEffect(linking, ui.round) { if (linking) offerALink(api, ui) }
 
     LeafSheet(ui.face != DevicesFace.None, onClose = { if (!ui.busy) ui.close() }) {
         when (ui.shown) {

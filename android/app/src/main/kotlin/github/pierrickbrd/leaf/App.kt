@@ -249,10 +249,6 @@ private fun Unreachable(said: String, retry: () -> Unit, another: () -> Unit) {
 /** The bottom bar and the place it stands on; the places not built yet say so. */
 @Composable
 private fun Home(bond: Bond, api: Api, seating: Seating, shell: Shell, theme: ThemeChoice, onTheme: (ThemeChoice) -> Unit, active: Library?, onEnter: (Library) -> Unit, onLeave: () -> Unit, onWho: () -> Unit, onAdd: () -> Unit, onSeating: (Seating) -> Unit, onUnlinked: () -> Unit, onRecolour: (String) -> Unit) {
-    var tab by shell::tab
-    var home by shell::home
-    val shelf = shell.shelf
-    val search = shell.search
     val context = androidx.compose.ui.platform.LocalContext.current
     val reading = remember { ReadingPrefs(context) }
     // Its own, and only if the server says this profile may have one.
@@ -268,125 +264,21 @@ private fun Home(bond: Bond, api: Api, seating: Seating, shell: Shell, theme: Th
     var shownMine by remember { mutableStateOf<Library?>(null) }
     var pending by remember { mutableStateOf<String?>(null) }
     val fingerprint = remember { Fingerprint(context) }
-    // The home is kept fresh from here, and not from its own screen: it is left for another place and
-    // came back showing, for a moment, what it showed when it was left, before the answer replaced it.
-    // Told by the server when something moved (`Live`), so nothing is asked on a timer while it says so. Against
-    // a server that does not — an older one, a connection that dropped — what another device reads is announced
-    // to nobody, and the home is asked for again every few seconds, whichever place is shown, and never behind
-    // the book being read.
-    var live by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        (context as androidx.activity.ComponentActivity).lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            while (true) {
-                if (!live && home != Home.Loading && shell.reader == null) home = withContext(Dispatchers.IO) { HomeModel.load(api) }
-                kotlinx.coroutines.delay(HomeModel.WATCH_MS)
-            }
-        }
-    }
+    val watch = remember { HomeWatch() }
+    WatchTheHome(api, shell, watch)
     // Asked again when the settings say that something changed on the server: its colour, its state.
-    var mineRound by remember { mutableIntStateOf(0) }
-    LaunchedEffect(seating.current?.id, active?.id, mineRound) { mine = withContext(Dispatchers.IO) { Libraries.personal(api) } }
-    // Inside, the list is asked every half minute and again when the phone is picked up: a library
-    // the server closed meanwhile sends the phone back to the common one without a touch. Once the server
-    // says by itself when the list moves, this is only what it falls back to.
-    LaunchedEffect(active?.id) {
-        if (active == null) return@LaunchedEffect
-        (context as androidx.activity.ComponentActivity).lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            while (true) {
-                if (!live) {
-                    val listed = withContext(Dispatchers.IO) { Libraries.personal(api) }
-                    if (Libraries.closedBehindUs(true, listed)) onLeave()
-                }
-                kotlinx.coroutines.delay(Libraries.WATCH_MS)
-            }
-        }
-    }
-    // The question held open, for as long as the application is in front. What the library on screen is, and who
-    // reads, decide what is asked: the counters of another library or another profile are not these.
-    val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var readingBehindTheBook by remember { mutableStateOf(false) }
-    val waiting = remember(active?.id, seating.current?.id) { Live({ since, wait ->
-        withContext(Dispatchers.IO) { api.call("GET", Live.path(since, wait), null, Live.PATIENCE_MS) }
-    }) }
-    LaunchedEffect(waiting) {
-        (context as androidx.activity.ComponentActivity).lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
-            waiting.run(object : Live.Listener {
-                override fun live(on: Boolean) { live = on }
-                override fun moved(domains: Set<Domain>) {
-                    // A page turned on another device is drawn when the book is shut: nobody looks at what is under it.
-                    if (shell.reader != null && Domain.Progress in domains) {
-                        readingBehindTheBook = true
-                        Changes.said(domains - Domain.Progress)
-                    } else Changes.said(domains)
-                    if (Domain.Libraries in domains) {
-                        mineRound++
-                    }
-                    if (Domain.Profiles in domains) scope.launch {
-                        Changes.profileMoved()
-                        val (fresh, _) = withContext(Dispatchers.IO) { Profiles.list(api) }
-                        when {
-                            fresh == null -> Unit
-                            fresh.choosing || fresh.held -> onWho()
-                            fresh != seating -> onSeating(fresh)
-                        }
-                    }
-                }
-                // The server closed the library this phone was reading: back to the common one, as the list says.
-                override fun shut() {
-                    if (active == null) return
-                    scope.launch {
-                        val listed = withContext(Dispatchers.IO) { Libraries.personal(api) }
-                        if (Libraries.closedBehindUs(true, listed)) onLeave()
-                    }
-                }
-                override fun mustChoose() { onWho() }
-            })
-        }
-    }
-    // Once a run, when the application is ready: which release the server is — a server older than this application
-    // by a minor release is said so in the settings — and whether a later release of the application is out, if the
-    // person allows asking GitHub.
-    LaunchedEffect(Unit) {
-        Releases.keep(context)
-        Releases.heardServer(withContext(Dispatchers.IO) { (api.call("GET", "/health") as? Reply.Answered)?.takeIf { it.status == 200 }?.body?.let { LibraryModel.versionOf(it) } })
-        Releases.ask()
-    }
-    // The reading choices the profile keeps — the backdrop, the way a page changes — follow it from device to
-    // device: taken when this profile starts reading, and again when the server says the profiles moved.
-    // What is chosen here is written over what the server holds then, so that a key the desktop wrote stays.
-    LaunchedEffect(seating.current?.id, Changes.profiles) {
-        SharedReading.let { withContext(Dispatchers.IO) { it.fetch(api) } }?.let { reading.adopt(it) }
-    }
-    DisposableEffect(reading, api) {
-        reading.shared = { backdrop, change -> scope.launch(Dispatchers.IO) { SharedReading.keep(api, backdrop, change) } }
-        onDispose { reading.shared = null }
-    }
+    LaunchedEffect(seating.current?.id, active?.id, watch.mineRound) { mine = withContext(Dispatchers.IO) { Libraries.personal(api) } }
+    WatchTheLibraries(api, active, watch, onLeave)
+    AskWhatMoved(api, shell, seating, active, watch, HomeActions(onWho, onSeating, onLeave))
+    KeepTheReleases(api)
+    KeepTheReading(api, seating, reading)
     // The book is shut: what it hid is drawn.
     LaunchedEffect(shell.reader == null) {
-        if (shell.reader == null && readingBehindTheBook) { readingBehindTheBook = false; Changes.readingMoved() }
+        if (shell.reader == null && watch.behindTheBook) { watch.behindTheBook = false; Changes.readingMoved() }
     }
     // Another profile reads from here on: the library of the one that left is closed by the server.
     LaunchedEffect(seating.current?.id) { if (active != null && active.id != "personal:${seating.current?.id}") onLeave() }
-    // A series never opened has nothing to draw when it slides in: the page was composed whole in the middle of
-    // the slide, once its answer came, and a recording at 90 images a second showed four to seven of every twenty
-    // of that slide frozen (6 December 2026). So the page is asked before it moves, for at most [OPEN_WAIT_MS]:
-    // one already kept opens at once, as it always did, and a server slower than that opens on its skeleton.
-    val openSeries: (String) -> Unit = remember(api, seating.current?.id) {
-        { id ->
-            scope.launch {
-                val profile = seating.current?.id
-                // Read now: the library may change during the wait, and the answer belongs to this one.
-                val library = api.library
-                if (SeriesCache.get(library, profile, id) == null) {
-                    // Not cancelled when the wait is over: a slow answer still lands in the cache, and the page
-                    // that slid in on its skeleton finds it there instead of asking the same thing twice.
-                    val asked = scope.async { SeriesModel.load(api, id)?.also { SeriesCache.put(library, profile, id, it) } }
-                    kotlinx.coroutines.withTimeoutOrNull(OPEN_WAIT_MS) { asked.await() }
-                }
-                if (shell.series.lastOrNull() != id) shell.series.add(id)
-            }
-        }
-    }
+    val openSeries = rememberOpenSeries(api, seating, shell)
     androidx.compose.runtime.CompositionLocalProvider(
         LocalOpenSeries provides openSeries,
         LocalMenuSeries provides { menuSeries = it },
@@ -411,60 +303,18 @@ private fun Home(bond: Bond, api: Api, seating: Seating, shell: Shell, theme: Th
     ) {
     androidx.compose.runtime.key(shell) {
     Box(Modifier.fillMaxSize()) {
-        // The places sit side by side in the bar, so changing place scrolls: the new one comes in
-        // from the side its tab is on, the old one leaves by the other, and the bar's pill slides
-        // the same way over the same time. The two pages travel together, never one waiting.
-        AnimatedContent(
-            tab,
-            transitionSpec = {
-                val way = if (targetState.ordinal > initialState.ordinal) 1 else -1
-                val glide = tween<IntOffset>(TAB_MS, easing = FastOutSlowInEasing)
-                (slideInHorizontally(glide) { it * way }) togetherWith (slideOutHorizontally(glide) { -it * way })
-            },
-            label = "tabs",
-        ) { shown ->
-            when (shown) {
-                Tab.Home -> HomeScreen(api, seating, home, onHome = { home = it }, onShelf = { tab = Tab.Shelf }, onWho = onWho)
-                Tab.Shelf -> ShelfScreen(api, seating, shelf, onWho)
-                Tab.Search -> SearchScreen(api, seating, search, onWho)
-                Tab.Settings -> SettingsScreen(bond, api, seating, theme, onTheme, shell.part, { shell.part = it }, reading, onWho, onAdd, onSeating, onUnlinked,
-                    PersonalControls(mine, active != null, { shownMine = mine; pending = null; sheet = true }, onLeave, onRecolour) { mineRound++ })
-            }
-        }
+        Places(
+            bond, api, seating, shell, theme, onTheme, reading, onWho, onAdd, onSeating, onUnlinked,
+            PersonalControls(mine, active != null, { shownMine = mine; pending = null; sheet = true }, onLeave, onRecolour) { watch.mineRound++ },
+        )
         // Away while a sheet is up: it would otherwise be drawn over the sheet and answer through its veil.
         AnimatedVisibility(
             SheetCover.open == 0, Modifier.align(Alignment.BottomCenter),
             enter = fadeIn(tween(200)) + slideInVertically(tween(240)) { it },
             exit = fadeOut(tween(120)) + slideOutVertically(tween(160)) { it },
-        ) { BottomTabs(tab) { tab = it } }
-        AnimatedVisibility(
-            shell.series.isNotEmpty(), Modifier.fillMaxSize(),
-            enter = slideInHorizontally(tween(TAB_MS, easing = FastOutSlowInEasing)) { it },
-            exit = slideOutHorizontally(tween(TAB_MS, easing = FastOutSlowInEasing)) { it },
-        ) {
-            // The last id stays drawn while the page slides away, so that it does not empty first.
-            var shown by remember { mutableStateOf("") }
-            shell.series.lastOrNull()?.let { shown = it }
-            androidx.compose.runtime.key(shown) {
-                SeriesScreen(api, shown, seating.current?.id, onBack = { shell.series.removeLastOrNull() }, onOpen = openSeries)
-            }
-        }
-        AnimatedVisibility(
-            shell.reader != null, Modifier.fillMaxSize(),
-            enter = fadeIn(tween(200)), exit = fadeOut(tween(160)),
-        ) {
-            var shownReader by remember { mutableStateOf<ReaderTarget?>(null) }
-            shell.reader?.let { shownReader = it }
-            shownReader?.let { r ->
-                androidx.compose.runtime.key(r) {
-                    ReaderScreen(
-                        api, r, reading, onClose = { shell.reader = null },
-                        onOpen = { shell.reader = it },
-                        onBackToSeries = { shell.reader = null },
-                    )
-                }
-            }
-        }
+        ) { BottomTabs(shell.tab) { shell.tab = it } }
+        TheSeriesOpen(api, seating, shell, openSeries)
+        TheBookOpen(api, shell, reading)
         SeriesMenu(
             api, shownMenuSeries, menuSeries != null, onClose = { menuSeries = null },
             onInfo = { infoSeries = shownMenuSeries }, onChanged = {},
@@ -485,5 +335,232 @@ private fun Home(bond: Bond, api: Api, seating: Seating, shell: Shell, theme: Th
         }
     }
     }
+    }
+}
+
+/** What the home watches of the server: whether it says by itself when something moves, and what moved while a book was open. */
+private class HomeWatch {
+    var live by mutableStateOf(false)
+    var behindTheBook by mutableStateOf(false)
+    var mineRound by mutableIntStateOf(0)
+}
+
+/** What the server's word can send the phone to: the question of who reads, another seating, the common library. */
+private class HomeActions(val onWho: () -> Unit, val onSeating: (Seating) -> Unit, val onLeave: () -> Unit)
+
+/**
+ * The home is kept fresh from here, and not from its own screen: it is left for another place and
+ * came back showing, for a moment, what it showed when it was left, before the answer replaced it.
+ * Told by the server when something moved (`Live`), so nothing is asked on a timer while it says so. Against
+ * a server that does not — an older one, a connection that dropped — what another device reads is announced
+ * to nobody, and the home is asked for again every few seconds, whichever place is shown, and never behind
+ * the book being read.
+ */
+@Composable
+private fun WatchTheHome(api: Api, shell: Shell, watch: HomeWatch) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        (context as androidx.activity.ComponentActivity).lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                if (!watch.live && shell.home != Home.Loading && shell.reader == null) shell.home = withContext(Dispatchers.IO) { HomeModel.load(api) }
+                kotlinx.coroutines.delay(HomeModel.WATCH_MS)
+            }
+        }
+    }
+}
+
+/**
+ * Inside, the list is asked every half minute and again when the phone is picked up: a library
+ * the server closed meanwhile sends the phone back to the common one without a touch. Once the server
+ * says by itself when the list moves, this is only what it falls back to.
+ */
+@Composable
+private fun WatchTheLibraries(api: Api, active: Library?, watch: HomeWatch, onLeave: () -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(active?.id) {
+        if (active == null) return@LaunchedEffect
+        (context as androidx.activity.ComponentActivity).lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            while (true) {
+                if (!watch.live) {
+                    val listed = withContext(Dispatchers.IO) { Libraries.personal(api) }
+                    if (Libraries.closedBehindUs(true, listed)) onLeave()
+                }
+                kotlinx.coroutines.delay(Libraries.WATCH_MS)
+            }
+        }
+    }
+}
+
+/**
+ * The question held open, for as long as the application is in front. What the library on screen is, and who
+ * reads, decide what is asked: the counters of another library or another profile are not these.
+ */
+@Composable
+private fun AskWhatMoved(api: Api, shell: Shell, seating: Seating, active: Library?, watch: HomeWatch, actions: HomeActions) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val waiting = remember(active?.id, seating.current?.id) { Live({ since, wait ->
+        withContext(Dispatchers.IO) { api.call("GET", Live.path(since, wait), null, Live.PATIENCE_MS) }
+    }) }
+    LaunchedEffect(waiting) {
+        (context as androidx.activity.ComponentActivity).lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
+            waiting.run(object : Live.Listener {
+                override fun live(on: Boolean) { watch.live = on }
+                override fun moved(domains: Set<Domain>) {
+                    // A page turned on another device is drawn when the book is shut: nobody looks at what is under it.
+                    if (shell.reader != null && Domain.Progress in domains) {
+                        watch.behindTheBook = true
+                        Changes.said(domains - Domain.Progress)
+                    } else Changes.said(domains)
+                    if (Domain.Libraries in domains) watch.mineRound++
+                    if (Domain.Profiles in domains) scope.launch { profilesMoved(api, seating, actions) }
+                }
+                // The server closed the library this phone was reading: back to the common one, as the list says.
+                override fun shut() {
+                    if (active == null) return
+                    scope.launch {
+                        val listed = withContext(Dispatchers.IO) { Libraries.personal(api) }
+                        if (Libraries.closedBehindUs(true, listed)) actions.onLeave()
+                    }
+                }
+                override fun mustChoose() { actions.onWho() }
+            })
+        }
+    }
+}
+
+/** The profiles moved: who reads is asked again, and the phone follows the answer. */
+private suspend fun profilesMoved(api: Api, seating: Seating, actions: HomeActions) {
+    Changes.profileMoved()
+    val (fresh, _) = withContext(Dispatchers.IO) { Profiles.list(api) }
+    when {
+        fresh == null -> Unit
+        fresh.choosing || fresh.held -> actions.onWho()
+        fresh != seating -> actions.onSeating(fresh)
+    }
+}
+
+/**
+ * Once a run, when the application is ready: which release the server is — a server older than this application
+ * by a minor release is said so in the settings — and whether a later release of the application is out, if the
+ * person allows asking GitHub.
+ */
+@Composable
+private fun KeepTheReleases(api: Api) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(Unit) {
+        Releases.keep(context)
+        Releases.heardServer(withContext(Dispatchers.IO) { (api.call("GET", "/health") as? Reply.Answered)?.takeIf { it.status == 200 }?.body?.let { LibraryModel.versionOf(it) } })
+        Releases.ask()
+    }
+}
+
+/**
+ * The reading choices the profile keeps — the backdrop, the way a page changes — follow it from device to
+ * device: taken when this profile starts reading, and again when the server says the profiles moved.
+ * What is chosen here is written over what the server holds then, so that a key the desktop wrote stays.
+ */
+@Composable
+private fun KeepTheReading(api: Api, seating: Seating, reading: ReadingPrefs) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    LaunchedEffect(seating.current?.id, Changes.profiles) {
+        SharedReading.let { withContext(Dispatchers.IO) { it.fetch(api) } }?.let { reading.adopt(it) }
+    }
+    DisposableEffect(reading, api) {
+        reading.shared = { backdrop, change -> scope.launch(Dispatchers.IO) { SharedReading.keep(api, backdrop, change) } }
+        onDispose { reading.shared = null }
+    }
+}
+
+/**
+ * A series never opened has nothing to draw when it slides in: the page was composed whole in the middle of
+ * the slide, once its answer came, and a recording at 90 images a second showed four to seven of every twenty
+ * of that slide frozen (6 December 2026). So the page is asked before it moves, for at most [OPEN_WAIT_MS]:
+ * one already kept opens at once, as it always did, and a server slower than that opens on its skeleton.
+ */
+@Composable
+private fun rememberOpenSeries(api: Api, seating: Seating, shell: Shell): (String) -> Unit {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    return remember(api, seating.current?.id) {
+        { id ->
+            scope.launch {
+                val profile = seating.current?.id
+                // Read now: the library may change during the wait, and the answer belongs to this one.
+                val library = api.library
+                if (SeriesCache.get(library, profile, id) == null) {
+                    // Not cancelled when the wait is over: a slow answer still lands in the cache, and the page
+                    // that slid in on its skeleton finds it there instead of asking the same thing twice.
+                    val asked = scope.async { SeriesModel.load(api, id)?.also { SeriesCache.put(library, profile, id, it) } }
+                    kotlinx.coroutines.withTimeoutOrNull(OPEN_WAIT_MS) { asked.await() }
+                }
+                if (shell.series.lastOrNull() != id) shell.series.add(id)
+            }
+        }
+    }
+}
+
+/**
+ * The places sit side by side in the bar, so changing place scrolls: the new one comes in
+ * from the side its tab is on, the old one leaves by the other, and the bar's pill slides
+ * the same way over the same time. The two pages travel together, never one waiting.
+ */
+@Composable
+private fun Places(
+    bond: Bond, api: Api, seating: Seating, shell: Shell, theme: ThemeChoice, onTheme: (ThemeChoice) -> Unit, reading: ReadingPrefs,
+    onWho: () -> Unit, onAdd: () -> Unit, onSeating: (Seating) -> Unit, onUnlinked: () -> Unit, personal: PersonalControls,
+) {
+    AnimatedContent(
+        shell.tab,
+        transitionSpec = {
+            val way = if (targetState.ordinal > initialState.ordinal) 1 else -1
+            val glide = tween<IntOffset>(TAB_MS, easing = FastOutSlowInEasing)
+            (slideInHorizontally(glide) { it * way }) togetherWith (slideOutHorizontally(glide) { -it * way })
+        },
+        label = "tabs",
+    ) { shown ->
+        when (shown) {
+            Tab.Home -> HomeScreen(api, seating, shell.home, onHome = { shell.home = it }, onShelf = { shell.tab = Tab.Shelf }, onWho = onWho)
+            Tab.Shelf -> ShelfScreen(api, seating, shell.shelf, onWho)
+            Tab.Search -> SearchScreen(api, seating, shell.search, onWho)
+            Tab.Settings -> SettingsScreen(bond, api, seating, theme, onTheme, shell.part, { shell.part = it }, reading, onWho, onAdd, onSeating, onUnlinked, personal)
+        }
+    }
+}
+
+/** The series page slides in over the places. */
+@Composable
+private fun TheSeriesOpen(api: Api, seating: Seating, shell: Shell, openSeries: (String) -> Unit) {
+    AnimatedVisibility(
+        shell.series.isNotEmpty(), Modifier.fillMaxSize(),
+        enter = slideInHorizontally(tween(TAB_MS, easing = FastOutSlowInEasing)) { it },
+        exit = slideOutHorizontally(tween(TAB_MS, easing = FastOutSlowInEasing)) { it },
+    ) {
+        // The last id stays drawn while the page slides away, so that it does not empty first.
+        var shown by remember { mutableStateOf("") }
+        shell.series.lastOrNull()?.let { shown = it }
+        androidx.compose.runtime.key(shown) {
+            SeriesScreen(api, shown, seating.current?.id, onBack = { shell.series.removeLastOrNull() }, onOpen = openSeries)
+        }
+    }
+}
+
+/** The reader fades in over everything. */
+@Composable
+private fun TheBookOpen(api: Api, shell: Shell, reading: ReadingPrefs) {
+    AnimatedVisibility(
+        shell.reader != null, Modifier.fillMaxSize(),
+        enter = fadeIn(tween(200)), exit = fadeOut(tween(160)),
+    ) {
+        var shownReader by remember { mutableStateOf<ReaderTarget?>(null) }
+        shell.reader?.let { shownReader = it }
+        shownReader?.let { r ->
+            androidx.compose.runtime.key(r) {
+                ReaderScreen(
+                    api, r, reading, onClose = { shell.reader = null },
+                    onOpen = { shell.reader = it },
+                    onBackToSeries = { shell.reader = null },
+                )
+            }
+        }
     }
 }

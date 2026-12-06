@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -59,32 +60,12 @@ class ShelfState {
     var unreachable by mutableStateOf(false)
 }
 
-/** « Étagère » of the mockup: the series as covers, three to a row, filtered and sorted. */
-@OptIn(ExperimentalFoundationApi::class)
+/**
+ * An action that names a series changes that series' card, where it stands: nothing is asked again,
+ * the list keeps its place, and a card that no longer fits the filter leaves it.
+ */
 @Composable
-fun ShelfScreen(api: Api, seating: Seating, state: ShelfState, onWho: () -> Unit) {
-    var round by remember { mutableIntStateOf(0) }
-    var sorting by remember { mutableStateOf(false) }
-    var filtering by remember { mutableStateOf(false) }
-    var more by remember { mutableStateOf(false) }
-
-    // The covers on screen stay until the new ones are there: a chip pressed must not blank the page.
-    LaunchedEffect(state.read, state.narrowing, state.sorting, round, Changes.tick, Changes.reading) {
-        val answer = withContext(Dispatchers.IO) {
-            (api.call("GET", ShelfModel.seriesPath(state.read, state.narrowing, state.sorting, 0)) as? Reply.Answered)
-                ?.takeIf { it.status == 200 }?.let { ShelfModel.parseSeries(it.body) }
-        }
-        if (answer == null) {
-            state.unreachable = true
-        } else {
-            state.unreachable = false
-            state.cards = answer.cards
-            state.total = answer.total
-        }
-    }
-
-    // An action that names a series changes that series' card, where it stands: nothing is asked again,
-    // the list keeps its place, and a card that no longer fits the filter leaves it.
+private fun KeepEachCardWhereItStands(api: Api, state: ShelfState) {
     LaunchedEffect(Unit) {
         Changes.series.collect { id ->
             val before = state.cards ?: return@collect
@@ -98,9 +79,12 @@ fun ShelfScreen(api: Api, seating: Seating, state: ShelfState, onWho: () -> Unit
             state.cards = kept
         }
     }
+}
 
-    val grid = rememberLazyGridState()
-    val vanishing = remember(grid) { Vanishing { grid.firstVisibleItemIndex * 1_000_000 + grid.firstVisibleItemScrollOffset } }
+/** The next page of covers, asked for when the grid is within six of the last one it holds. */
+@Composable
+private fun AskForTheNextPages(api: Api, state: ShelfState, grid: LazyGridState) {
+    var more by remember { mutableStateOf(false) }
     val loaded = state.cards?.size ?: 0
     LaunchedEffect(grid, loaded, state.total) {
         snapshotFlow { grid.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.distinctUntilChanged().collect { last ->
@@ -117,6 +101,36 @@ fun ShelfScreen(api: Api, seating: Seating, state: ShelfState, onWho: () -> Unit
             }
         }
     }
+}
+
+/** « Étagère » of the mockup: the series as covers, three to a row, filtered and sorted. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+fun ShelfScreen(api: Api, seating: Seating, state: ShelfState, onWho: () -> Unit) {
+    var round by remember { mutableIntStateOf(0) }
+    var sorting by remember { mutableStateOf(false) }
+    var filtering by remember { mutableStateOf(false) }
+
+    // The covers on screen stay until the new ones are there: a chip pressed must not blank the page.
+    LaunchedEffect(state.read, state.narrowing, state.sorting, round, Changes.tick, Changes.reading) {
+        val answer = withContext(Dispatchers.IO) {
+            (api.call("GET", ShelfModel.seriesPath(state.read, state.narrowing, state.sorting, 0)) as? Reply.Answered)
+                ?.takeIf { it.status == 200 }?.let { ShelfModel.parseSeries(it.body) }
+        }
+        if (answer == null) {
+            state.unreachable = true
+        } else {
+            state.unreachable = false
+            state.cards = answer.cards
+            state.total = answer.total
+        }
+    }
+
+    KeepEachCardWhereItStands(api, state)
+
+    val grid = rememberLazyGridState()
+    val vanishing = remember(grid) { Vanishing { grid.firstVisibleItemIndex * 1_000_000 + grid.firstVisibleItemScrollOffset } }
+    AskForTheNextPages(api, state, grid)
 
     BackHandler(sorting || filtering) { sorting = false; filtering = false }
 

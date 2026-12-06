@@ -218,41 +218,7 @@ private fun BoxScope.Reading(
     val page = current.coerceIn(0, (count - 1).coerceAtLeast(0))
     val starts = remember(book) { ReaderModel.starts(book.chapters) }
 
-    // What the server holds, updated as it is told, and whether the first word must say « backwards ».
-    var held by remember(book) { mutableIntStateOf(book.held) }
-    var rewindFirst by remember(book) { mutableStateOf(book.finishedBefore) }
-    var sent by remember(book) { mutableIntStateOf(-1) }
-    fun write(at: Int) {
-        if (count == 0 || at == sent) return
-        val body = ReaderModel.record(at, count, held, rewindFirst)
-        sent = at
-        held = at
-        rewindFirst = false
-        // As the desktop: a write that did not land is still owed, and still owed its `rewind` — lost, the
-        // server keeps the old position and ignores every lower page of the re-read after it.
-        val rewound = body.optBoolean("rewind")
-        ProgressWriter.send(api, target.entry, body) {
-            sent = -1
-            if (rewound) rewindFirst = true
-        }
-    }
-    val latest = rememberUpdatedState(page)
-    LaunchedEffect(page) {
-        delay(1000)
-        write(page)
-    }
-    DisposableEffect(book) {
-        onDispose {
-            write(latest.value)
-            ProgressWriter.afterWrites { Changes.touched(target.series) }
-        }
-    }
-    // The pages near the one shown are asked for before they are needed.
-    LaunchedEffect(page) {
-        withContext(Dispatchers.IO) {
-            for (n in (page - 1)..(page + 2)) book.pages.getOrNull(n)?.let { PageImages.load(api, target.entry, it.number, width) }
-        }
-    }
+    KeepTheProgress(api, book, target, page, width)
 
     fun goto(index: Int) {
         val to = index.coerceIn(0, (count - 1).coerceAtLeast(0))
@@ -291,11 +257,95 @@ private fun BoxScope.Reading(
     var moved by remember { mutableStateOf(false) }
     var offer by remember { mutableStateOf(false) }
     var offerClosed by remember(book) { mutableStateOf(false) }
-    LaunchedEffect(auto, book.webtoon) {
-        if (!auto || !book.webtoon) return@LaunchedEffect
-        moved = true
+    ScrollAlone(auto, book.webtoon, strip, screenHeight, reading.stripAutoSpeed, onStart = { moved = true }, onFoot = { auto = false })
+    OfferTheNext(atBottom, moved, offerClosed, offer, book.next != null) { offer = it }
+    HideTheBars(book.webtoon, reading, strip, screenHeight, rememberUpdatedState(auto), controlsOn)
+
+    if (book.webtoon) {
+        Webtoon(
+            api, book, target, reading, width, strip, offer = offer, onTouch = onTouch,
+            onHandScroll = { auto = false; moved = true },
+            lastImageShowsEnd = atBottom && moved && !offerClosed,
+            onOpen = { v -> offer = false; onOpen(ReaderTarget(target.series, v.id)) }, onBackToSeries = onBackToSeries,
+            onStay = { offerClosed = true; offer = false },
+        )
+    } else {
+        Pages(
+            api, book, target, reading, width, pager, vertical, rtl, zoomed, onTouch, onZoomed = { zoomed = it },
+            onOpen = onOpen, onBackToSeries = onBackToSeries, onStay = { goto(count - 1) },
+        )
+    }
+
+    Bars(
+        book, controls, auto, starts, page, rtl, onClose, onSheet = { sheet = it }, onAuto = { auto = !auto },
+        onOpen = { onOpen(ReaderTarget(target.series, it.id)) }, goto = ::goto,
+    )
+
+    LeafSheet(sheet == Sheet.Volume, onClose = { sheet = Sheet.None }) {
+        VolumeInfo(
+            api, book.entry, book.info.name, Mark(page + 1, count, false), book.webtoon, onClose = { sheet = Sheet.None },
+            onChapter = { start -> sheet = Sheet.None; goto(start) },
+        )
+    }
+    LeafSheet(sheet == Sheet.Settings, onClose = { sheet = Sheet.None }) {
+        SettingsSheet(api, book, reading, direction, onDirection = { direction = it }) { sheet = Sheet.None }
+    }
+}
+
+/**
+ * What the server holds of this volume, updated as it is told, and whether the first word must say « backwards »:
+ * the page shown is written a second after it settles, and once more when the reader leaves. The pages near it are
+ * asked for before they are needed.
+ */
+@Composable
+private fun KeepTheProgress(api: Api, book: ReaderBook, target: ReaderTarget, page: Int, width: Int) {
+    val count = book.pages.size
+    var held by remember(book) { mutableIntStateOf(book.held) }
+    var rewindFirst by remember(book) { mutableStateOf(book.finishedBefore) }
+    var sent by remember(book) { mutableIntStateOf(-1) }
+    fun write(at: Int) {
+        if (count == 0 || at == sent) return
+        val body = ReaderModel.record(at, count, held, rewindFirst)
+        sent = at
+        held = at
+        rewindFirst = false
+        // As the desktop: a write that did not land is still owed, and still owed its `rewind` — lost, the
+        // server keeps the old position and ignores every lower page of the re-read after it.
+        val rewound = body.optBoolean("rewind")
+        ProgressWriter.send(api, target.entry, body) {
+            sent = -1
+            if (rewound) rewindFirst = true
+        }
+    }
+    val latest = rememberUpdatedState(page)
+    LaunchedEffect(page) {
+        delay(1000)
+        write(page)
+    }
+    DisposableEffect(book) {
+        onDispose {
+            write(latest.value)
+            ProgressWriter.afterWrites { Changes.touched(target.series) }
+        }
+    }
+    LaunchedEffect(page) {
+        withContext(Dispatchers.IO) {
+            for (n in (page - 1)..(page + 2)) book.pages.getOrNull(n)?.let { PageImages.load(api, target.entry, it.number, width) }
+        }
+    }
+}
+
+/** The strip scrolls by itself while [auto] is on, by [speedSetting] — and stops at the foot, which is then said by [onFoot]. */
+@Composable
+private fun ScrollAlone(
+    auto: Boolean, webtoon: Boolean, strip: androidx.compose.foundation.lazy.LazyListState, screenHeight: Float, speedSetting: Int,
+    onStart: () -> Unit, onFoot: () -> Unit,
+) {
+    LaunchedEffect(auto, webtoon) {
+        if (!auto || !webtoon) return@LaunchedEffect
+        onStart()
         // A twenty-fifth of a screen a second at the slowest step, four tenths at the fastest, as the desktop's A.
-        val speed = screenHeight * 0.04f * Math.pow(10.0, reading.stripAutoSpeed / 10.0).toFloat()
+        val speed = screenHeight * 0.04f * Math.pow(10.0, speedSetting / 10.0).toFloat()
         var before = androidx.compose.runtime.withFrameNanos { it }
         while (true) {
             val now = androidx.compose.runtime.withFrameNanos { it }
@@ -305,20 +355,33 @@ private fun BoxScope.Reading(
             strip.scrollBy(speed * dt)
         }
         // The foot: it stops there, and what follows is offered.
-        auto = false
+        onFoot()
     }
-    // The foot of a chapter reached by the reader offers the next one for six seconds; leaving it puts the offer away.
-    // Put away by its cross it stays away for this chapter; run out, it comes back at the foot (the desktop's `ReaderNextPopup`).
-    LaunchedEffect(atBottom, moved, offerClosed) { offer = atBottom && moved && !offerClosed }
+}
+
+/**
+ * The foot of a chapter reached by the reader offers the next one for fifteen seconds; leaving it puts the offer away.
+ * Put away by its cross it stays away for this chapter; run out, it comes back at the foot (the desktop's `ReaderNextPopup`).
+ */
+@Composable
+private fun OfferTheNext(atBottom: Boolean, moved: Boolean, closed: Boolean, offer: Boolean, hasNext: Boolean, setOffer: (Boolean) -> Unit) {
+    LaunchedEffect(atBottom, moved, closed) { setOffer(atBottom && moved && !closed) }
     LaunchedEffect(offer) {
-        if (!offer || book.next == null) return@LaunchedEffect
+        if (!offer || !hasNext) return@LaunchedEffect
         delay(OFFER_MS.toLong())
-        offer = false
+        setOffer(false)
     }
-    val autoNow = rememberUpdatedState(auto)
-    // When the bars go: scrolling down sends them away, and they come back as the reader chose.
-    LaunchedEffect(book.webtoon, reading.stripControls, reading.stripAtRest) {
-        if (!book.webtoon) return@LaunchedEffect
+}
+
+/** When the bars go: scrolling down sends them away, and they come back as the reader chose. */
+@Composable
+private fun HideTheBars(
+    webtoon: Boolean, reading: ReadingPrefs, strip: androidx.compose.foundation.lazy.LazyListState, screenHeight: Float,
+    autoNow: androidx.compose.runtime.State<Boolean>, controlsOn: androidx.compose.runtime.MutableState<Boolean>,
+) {
+    var controls by controlsOn
+    LaunchedEffect(webtoon, reading.stripControls, reading.stripAtRest) {
+        if (!webtoon) return@LaunchedEffect
         var last = strip.firstVisibleItemIndex.toFloat() * screenHeight / 2 + strip.firstVisibleItemScrollOffset
         var up = 0f
         var down = 0f
@@ -338,77 +401,82 @@ private fun BoxScope.Reading(
             }
         }
     }
-    LaunchedEffect(book.webtoon, reading.stripControls, reading.stripAtRest) {
-        if (!book.webtoon || !reading.stripAtRest || reading.stripControls == StripControls.OnClick) return@LaunchedEffect
+    LaunchedEffect(webtoon, reading.stripControls, reading.stripAtRest) {
+        if (!webtoon || !reading.stripAtRest || reading.stripControls == StripControls.OnClick) return@LaunchedEffect
         snapshotFlow { strip.firstVisibleItemIndex to strip.firstVisibleItemScrollOffset }.collectLatest {
             delay(5000)
             controls = true
         }
     }
-    if (book.webtoon) {
-        Strip(
-            api, book, target.entry, width, strip,
-            // A finger is not a wheel notch: the desktop's six times would leave the strip running away from it.
-            Math.pow(1.6, (reading.stripSensitivity - 5) / 5.0).toFloat(), reading.stripFit, onTouch,
-            onHandScroll = { auto = false; moved = true },
-        )
-        // Over the last image, as the desktop: the next chapter's offer, or the book's end when nothing follows.
-        val next = book.next
-        androidx.compose.animation.AnimatedVisibility(
-            if (next != null) offer else atBottom && moved && !offerClosed, Modifier.fillMaxSize(),
-            enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)),
-            exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(260)),
-        ) {
-            EndCard(
-                api, book, onOpen = { v -> offer = false; onOpen(ReaderTarget(target.series, v.id)) }, onBack = onBackToSeries,
-                onStay = { offerClosed = true; offer = false }, holdMs = if (next != null) OFFER_MS else null,
-            )
+}
+
+/** A webtoon: its strip, and over the last image the next chapter's offer, or the book's end when nothing follows. */
+@Composable
+private fun Webtoon(
+    api: Api, book: ReaderBook, target: ReaderTarget, reading: ReadingPrefs, width: Int, strip: androidx.compose.foundation.lazy.LazyListState,
+    offer: Boolean, onTouch: (Offset) -> Unit, onHandScroll: () -> Unit, lastImageShowsEnd: Boolean,
+    onOpen: (Volume) -> Unit, onBackToSeries: () -> Unit, onStay: () -> Unit,
+) {
+    Strip(
+        api, book, target.entry, width, strip,
+        // A finger is not a wheel notch: the desktop's six times would leave the strip running away from it.
+        Math.pow(1.6, (reading.stripSensitivity - 5) / 5.0).toFloat(), reading.stripFit, onTouch, onHandScroll,
+    )
+    val next = book.next
+    androidx.compose.animation.AnimatedVisibility(
+        if (next != null) offer else lastImageShowsEnd, Modifier.fillMaxSize(),
+        enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(260)),
+        exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(260)),
+    ) {
+        EndCard(api, book, onOpen = onOpen, onBack = onBackToSeries, onStay = onStay, holdMs = if (next != null) OFFER_MS else null)
+    }
+}
+
+/** The pages, one at a time, turned the way the book turns, with the card of the end after the last. */
+@Composable
+private fun Pages(
+    api: Api, book: ReaderBook, target: ReaderTarget, reading: ReadingPrefs, width: Int, pager: androidx.compose.foundation.pager.PagerState,
+    vertical: Boolean, rtl: Boolean, zoomed: Boolean, onTouch: (Offset) -> Unit, onZoomed: (Boolean) -> Unit,
+    onOpen: (ReaderTarget) -> Unit, onBackToSeries: () -> Unit, onStay: () -> Unit,
+) {
+    val count = book.pages.size
+    val modifier = Modifier.fillMaxSize()
+    val itemOf: @Composable (Int) -> Unit = { index ->
+        if (index >= count) Box(Modifier.fillMaxSize()) {
+            if (count > 0) PageView(api, target.entry, book.pages[count - 1], width, reading.fit, {}, onZoomed = {})
+            EndCard(api, book, onOpen = { next -> onOpen(ReaderTarget(target.series, next.id)) }, onBack = onBackToSeries, onStay = onStay)
         }
-    } else {
-        val modifier = Modifier.fillMaxSize()
-        val itemOf: @Composable (Int) -> Unit = { index ->
-            if (index >= count) Box(Modifier.fillMaxSize()) {
-                if (count > 0) PageView(api, target.entry, book.pages[count - 1], width, reading.fit, {}, onZoomed = {})
-                EndCard(api, book, onOpen = { next -> onOpen(ReaderTarget(target.series, next.id)) }, onBack = onBackToSeries, onStay = { goto(count - 1) })
-            }
-            else PageView(
-                api, target.entry, book.pages[index], width, reading.fit, onTouch, onZoomed = { zoomed = it },
-            )
-        }
-        if (vertical) VerticalPager(pager, modifier, userScrollEnabled = !zoomed, key = { it }) { itemOf(it) }
-        else androidx.compose.runtime.CompositionLocalProvider(
-            androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
-        ) {
-            HorizontalPager(pager, modifier, userScrollEnabled = !zoomed, key = { it }) { index ->
-                // The page itself is drawn the way round it was made, whichever way the book turns.
-                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { itemOf(index) }
-            }
+        else PageView(api, target.entry, book.pages[index], width, reading.fit, onTouch, onZoomed = onZoomed)
+    }
+    if (vertical) VerticalPager(pager, modifier, userScrollEnabled = !zoomed, key = { it }) { itemOf(it) }
+    else androidx.compose.runtime.CompositionLocalProvider(
+        androidx.compose.ui.platform.LocalLayoutDirection provides if (rtl) androidx.compose.ui.unit.LayoutDirection.Rtl else androidx.compose.ui.unit.LayoutDirection.Ltr,
+    ) {
+        HorizontalPager(pager, modifier, userScrollEnabled = !zoomed, key = { it }) { index ->
+            // The page itself is drawn the way round it was made, whichever way the book turns.
+            androidx.compose.runtime.CompositionLocalProvider(androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr) { itemOf(index) }
         }
     }
+}
 
-    // The bars: the book's name above, the card below, and nothing over the page when it is not asked.
+/** The bars: the book's name above, the card below, and nothing over the page when it is not asked. */
+@Composable
+private fun BoxScope.Bars(
+    book: ReaderBook, controls: Boolean, auto: Boolean, starts: List<Int>, page: Int, rtl: Boolean,
+    onClose: () -> Unit, onSheet: (Sheet) -> Unit, onAuto: () -> Unit, onOpen: (Volume) -> Unit, goto: (Int) -> Unit,
+) {
     androidx.compose.animation.AnimatedVisibility(
         controls, Modifier.align(Alignment.TopCenter),
         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { -it / 3 },
         exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450)) + androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(450)) { -it / 3 },
-    ) { TopBar(book, onClose, onVolume = { sheet = Sheet.Volume }, onSettings = { sheet = Sheet.Settings }) }
+    ) { TopBar(book, onClose, onVolume = { onSheet(Sheet.Volume) }, onSettings = { onSheet(Sheet.Settings) }) }
     androidx.compose.animation.AnimatedVisibility(
-        controls && count > 0, Modifier.align(Alignment.BottomCenter),
+        controls && book.pages.isNotEmpty(), Modifier.align(Alignment.BottomCenter),
         enter = androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(220)) + androidx.compose.animation.slideInVertically(androidx.compose.animation.core.tween(260)) { it / 3 },
         exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(450)) + androidx.compose.animation.slideOutVertically(androidx.compose.animation.core.tween(450)) { it / 3 },
     ) {
-        if (book.webtoon) StripDock(book, auto, onAuto = { auto = !auto }, onOpen = { onOpen(ReaderTarget(target.series, it.id)) })
-        else Dock(book, starts, page, rtl, ::goto)
-    }
-
-    LeafSheet(sheet == Sheet.Volume, onClose = { sheet = Sheet.None }) {
-        VolumeInfo(
-            api, book.entry, book.info.name, Mark(page + 1, count, false), book.webtoon, onClose = { sheet = Sheet.None },
-            onChapter = { start -> sheet = Sheet.None; goto(start) },
-        )
-    }
-    LeafSheet(sheet == Sheet.Settings, onClose = { sheet = Sheet.None }) {
-        SettingsSheet(api, book, reading, direction, onDirection = { direction = it }) { sheet = Sheet.None }
+        if (book.webtoon) StripDock(book, auto, onAuto = onAuto, onOpen = onOpen)
+        else Dock(book, starts, page, rtl, goto)
     }
 }
 
@@ -630,14 +698,70 @@ private fun Strip(
     api: Api, book: ReaderBook, entry: String, width: Int, state: androidx.compose.foundation.lazy.LazyListState, gain: Float, fit: PageFit,
     onTouch: (Offset) -> Unit, onHandScroll: () -> Unit,
 ) {
-    var scale by remember { mutableFloatStateOf(1f) }
-    var shift by remember { mutableFloatStateOf(0f) }
-    var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
-    val density = LocalDensity.current
-    // Three screens ahead and one behind, as the desktop's `cacheBuffer`, and the next chapter's first pages and cover once
-    // the foot is near: the images come before the eye does, and the next chapter opens on pages that are there.
-    val screen = with(density) { box.height.toFloat() }
-    LaunchedEffect(state, box.height, entry) {
+    val zoom = remember { StripZoom() }
+    PrefetchAhead(api, book, entry, width, state, zoom)
+    val connection = rememberGainConnection(gain, state, onHandScroll)
+    Box(
+        Modifier.fillMaxSize().onSizeChanged { zoom.box = it }
+            // Looked at first, before the list: two fingers belong to the zoom, and so does the sideways pull of a zoomed strip.
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                    do {
+                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
+                        zoom.follow(event)
+                    } while (event.changes.any { it.pressed })
+                }
+            }
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { onTouch(Offset(it.x / size.width, it.y / size.height)) },
+                    onDoubleTap = { zoom.toggle() },
+                )
+            }
+            .nestedScrolling(connection),
+    ) {
+        LazyColumn(
+            Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.shift },
+            state,
+        ) {
+            items(book.pages.size, key = { it }) { at -> StripImage(api, entry, book.pages[at], width, fit) }
+        }
+    }
+}
+
+/** How far a strip is zoomed and pulled sideways, and the size of the box it is zoomed in. */
+private class StripZoom {
+    var scale by mutableFloatStateOf(1f)
+    var shift by mutableFloatStateOf(0f)
+    var box by mutableStateOf(androidx.compose.ui.unit.IntSize.Zero)
+
+    private fun room() = box.width * (scale - 1) / 2
+
+    /** One event of the gesture: two fingers zoom and pull, one finger pulls only once zoomed. */
+    fun follow(event: androidx.compose.ui.input.pointer.PointerEvent) {
+        if (event.changes.count { it.pressed } >= 2) {
+            scale = (scale * event.calculateZoom()).coerceIn(1f, 4f)
+            shift = (shift + event.calculatePan().x).coerceIn(-room(), room())
+            event.changes.forEach { if (it.positionChanged()) it.consume() }
+        } else if (scale > 1.01f) {
+            shift = (shift + event.calculatePan().x).coerceIn(-room(), room())
+        }
+    }
+
+    fun toggle() {
+        if (scale > 1.01f) { scale = 1f; shift = 0f } else scale = 2.5f
+    }
+}
+
+/**
+ * Three screens ahead and one behind, as the desktop's `cacheBuffer`, and the next chapter's first pages and cover once
+ * the foot is near: the images come before the eye does, and the next chapter opens on pages that are there.
+ */
+@Composable
+private fun PrefetchAhead(api: Api, book: ReaderBook, entry: String, width: Int, state: androidx.compose.foundation.lazy.LazyListState, zoom: StripZoom) {
+    val screen = zoom.box.height.toFloat()
+    LaunchedEffect(state, zoom.box.height, entry) {
         snapshotFlow { state.firstVisibleItemIndex }.collect { first ->
             withContext(Dispatchers.IO) {
                 var covered = 0f
@@ -645,7 +769,7 @@ private fun Strip(
                 while (at < book.pages.size && covered < screen * 4) {
                     val p = book.pages[at]
                     PageImages.load(api, entry, p.number, width)
-                    covered += if (p.width != null && p.height != null && p.width > 0) box.width.toFloat() * p.height / p.width else screen
+                    covered += if (p.width != null && p.height != null && p.width > 0) zoom.box.width.toFloat() * p.height / p.width else screen
                     at++
                 }
                 val next = book.next
@@ -656,9 +780,13 @@ private fun Strip(
             }
         }
     }
-    fun room() = box.width * (scale - 1) / 2
-    // The drag is moved by the gain the reader chose, and what it lets go of goes on at the same pace.
-    val connection = remember(gain) {
+}
+
+/** The drag is moved by the gain the reader chose, and what it lets go of goes on at the same pace. */
+@Composable
+private fun rememberGainConnection(gain: Float, state: androidx.compose.foundation.lazy.LazyListState, onHandScroll: () -> Unit): androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    val density = LocalDensity.current
+    return remember(gain) {
         object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
             override fun onPreScroll(available: Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): Offset {
                 if (source == androidx.compose.ui.input.nestedscroll.NestedScrollSource.UserInput) {
@@ -678,58 +806,25 @@ private fun Strip(
             }
         }
     }
-    Box(
-        Modifier.fillMaxSize().onSizeChanged { box = it }
-            // Looked at first, before the list: two fingers belong to the zoom, and so does the sideways pull of a zoomed strip.
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                    do {
-                        val event = awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial)
-                        val fingers = event.changes.count { it.pressed }
-                        if (fingers >= 2) {
-                            val zoom = event.calculateZoom()
-                            val pan = event.calculatePan()
-                            scale = (scale * zoom).coerceIn(1f, 4f)
-                            shift = (shift + pan.x).coerceIn(-room(), room())
-                            event.changes.forEach { if (it.positionChanged()) it.consume() }
-                        } else if (scale > 1.01f) {
-                            shift = (shift + event.calculatePan().x).coerceIn(-room(), room())
-                        }
-                    } while (event.changes.any { it.pressed })
-                }
-            }
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { onTouch(Offset(it.x / size.width, it.y / size.height)) },
-                    onDoubleTap = { if (scale > 1.01f) { scale = 1f; shift = 0f } else scale = 2.5f },
-                )
-            }
-            .nestedScrolling(connection),
-    ) {
-        LazyColumn(
-            Modifier.fillMaxSize().graphicsLayer { scaleX = scale; scaleY = scale; translationX = shift },
-            state,
-        ) {
-            items(book.pages.size, key = { it }) { at ->
-                val p = book.pages[at]
-                val ratio = if (p.width != null && p.height != null && p.height > 0) p.width.toFloat() / p.height else 0.7f
-                val image by produceState<Result?>(PageImages.peek(entry, p.number, width)?.let { Result.Done(it) }, entry, p.number) {
-                    if (value is Result.Done) return@produceState
-                    value = withContext(Dispatchers.IO) { PageImages.load(api, entry, p.number, width) }?.let { Result.Done(it) } ?: Result.Failed
-                }
-                // Height and width are the same for a strip, which is as tall as it is long; the files' own size is another.
-                val own = fit == PageFit.Original && image is Result.Done
-                Box(if (own) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().aspectRatio(ratio), contentAlignment = Alignment.TopCenter) {
-                    when (val r = image) {
-                        is Result.Done -> if (own) with(LocalDensity.current) {
-                            Image(r.bitmap.asImageBitmap(), null, Modifier.size(r.bitmap.width.toDp(), r.bitmap.height.toDp()), contentScale = ContentScale.None)
-                        } else Image(r.bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth)
-                        Result.Failed -> Text(Words.READER_PAGE_FAILED, style = Leaf.type.body13, color = Color.White.copy(alpha = 0.7f))
-                        null -> Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.06f)))
-                    }
-                }
-            }
+}
+
+/** One image of a strip: as tall as its own ratio says, or at the files' own size. */
+@Composable
+private fun StripImage(api: Api, entry: String, p: PageInfo, width: Int, fit: PageFit) {
+    val ratio = if (p.width != null && p.height != null && p.height > 0) p.width.toFloat() / p.height else 0.7f
+    val image by produceState<Result?>(PageImages.peek(entry, p.number, width)?.let { Result.Done(it) }, entry, p.number) {
+        if (value is Result.Done) return@produceState
+        value = withContext(Dispatchers.IO) { PageImages.load(api, entry, p.number, width) }?.let { Result.Done(it) } ?: Result.Failed
+    }
+    // Height and width are the same for a strip, which is as tall as it is long; the files' own size is another.
+    val own = fit == PageFit.Original && image is Result.Done
+    Box(if (own) Modifier.fillMaxWidth() else Modifier.fillMaxWidth().aspectRatio(ratio), contentAlignment = Alignment.TopCenter) {
+        when (val r = image) {
+            is Result.Done -> if (own) with(LocalDensity.current) {
+                Image(r.bitmap.asImageBitmap(), null, Modifier.size(r.bitmap.width.toDp(), r.bitmap.height.toDp()), contentScale = ContentScale.None)
+            } else Image(r.bitmap.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.FillWidth)
+            Result.Failed -> Text(Words.READER_PAGE_FAILED, style = Leaf.type.body13, color = Color.White.copy(alpha = 0.7f))
+            null -> Box(Modifier.fillMaxSize().background(Color.White.copy(alpha = 0.06f)))
         }
     }
 }

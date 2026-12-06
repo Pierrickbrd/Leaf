@@ -29,6 +29,12 @@ data class Link(
 
         private fun loopback(host: String) = host == "127.0.0.1" || host == "localhost" || host == "::1"
 
+        /** The fingerprint a query carries: empty when it carries none, `null` when what it carries is not one. */
+        private fun fingerprintIn(query: String): String? {
+            val pin = query.split('&').firstOrNull { it.substringBefore('=') == "empreinte" } ?: return ""
+            return pin.substringAfter('=', "").lowercase().takeIf { FINGERPRINT.matches(it) }
+        }
+
         fun read(typed: String): Link? {
             // Whitespace anywhere, not only at the ends: a link wrapped by a mail client or a
             // chat arrives with a line break in the middle, and no part of a valid link holds
@@ -48,15 +54,7 @@ data class Link(
             val code = path.removePrefix("/lier/").replace("-", "").uppercase()
             if (!CODE.matches(code)) return null
 
-            var fingerprint = ""
-            val query = found.groupValues[4]
-            if (query.isNotEmpty()) {
-                val pin = query.split('&').firstOrNull { it.substringBefore('=') == "empreinte" }
-                if (pin != null) {
-                    fingerprint = pin.substringAfter('=', "").lowercase()
-                    if (!FINGERPRINT.matches(fingerprint)) return null
-                }
-            }
+            val fingerprint = fingerprintIn(found.groupValues[4]) ?: return null
 
             val plain = loopback(host)
             val port = given ?: if (plain) 80 else 443
