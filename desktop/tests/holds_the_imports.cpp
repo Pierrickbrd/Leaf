@@ -3584,6 +3584,39 @@ private slots:
         QVERIFY(!announcementOf(u"Koro"_s).contains(u"target"_s));
     }
 
+    /// Each way the server may say a file stands against the volume it aims at is one chip on its
+    /// row, and the ones that need a decision are the ones drawn as attention.
+    void every_outcome_the_server_gives_a_file_has_its_chip_and_its_tone()
+    {
+        const QList<std::pair<QByteArray, Words::Aim>> outcomes{
+            {"OTHER_NUMBER", Words::Aim::OtherNumber},
+            {"OTHER_SERIES", Words::Aim::OtherSeries},
+            {"UNNUMBERED", Words::Aim::Unnumbered},
+            {"TWICE", Words::Aim::Twice},
+            {"SAME", Words::Aim::Same},
+        };
+        for (const auto &[word, aim] : outcomes) {
+            m_pretend->answerFor = reimportAnswering(aMatch("Tome 1.cbz", word));
+            m_offers->reimport(u"ENTRY"_s, u"en-2"_s, u"Tome 2"_s,
+                               {aFolder() + u"/Tome 1.cbz"_s});
+            QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
+            const Card &card = m_imports->cards().constFirst();
+            const QVariantList rows = Aimed::rows(card, 0, true, QString(), QString());
+            bool seen = false;
+            for (const QVariant &row : rows) {
+                if (row.toMap().value(u"chip"_s).toString() == Words::aimChip(aim)) {
+                    seen = true;
+                    const bool quiet = aim == Words::Aim::Same;
+                    QCOMPARE(row.toMap().value(u"chipTone"_s).toInt() == int(Card::Tone::Quiet),
+                             quiet);
+                }
+            }
+            QVERIFY2(seen, word.constData());
+            m_imports->abandon(0);
+            QCOMPARE(m_imports->count(), 0);
+        }
+    }
+
     /// The aimed volume replaced anyway is a number corrected: typing 2 over the 1 the file
     /// declared drops the session and announces the file again as volume 2.
     void replacing_the_aimed_volume_anyway_is_a_number_corrected_and_announced_again()
