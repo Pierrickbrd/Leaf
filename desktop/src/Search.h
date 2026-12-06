@@ -32,7 +32,7 @@ class Search final : public QAbstractListModel
     QML_SINGLETON
 
     Q_PROPERTY(int count READ count NOTIFY changed)
-    Q_PROPERTY(int total READ total NOTIFY changed)
+    Q_PROPERTY(int total READ fileTotal NOTIFY changed)
     /// Every file the search found, and not only those in hand: what a heading counts. On a
     /// server that predates the page envelope it is what came back, which is all this client
     /// can honestly claim to know.
@@ -66,7 +66,6 @@ public:
     void fetchMore(const QModelIndex &parent) override;
 
     int count() const { return rowCount(); }
-    int total() const { return m_fileTotal; }
     int fileTotal() const { return m_fileTotal; }
     int remaining() const { return m_fileTotal > count() ? m_fileTotal - count() : 0; }
     bool expanded() const { return !canFetchMore({}); }

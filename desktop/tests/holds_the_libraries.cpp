@@ -551,6 +551,25 @@ private slots:
     /// A window left behind a locked screen for thirty minutes: nothing is asked of the shelf, so
     /// no 423 ever comes, and the library stayed on screen until the first scroll. The list
     /// says it is closed, and the client must go back without being touched.
+    /// The server answers a request that names the personal library that it is still being built:
+    /// the screen is told so, once, and only when it is that library that is on screen.
+    void a_request_told_the_library_is_being_built_says_so_only_inside_it()
+    {
+        QSignalSpy changed(m_libraries, &Libraries::changed);
+        emit m_server->personalOpening();
+        QCOMPARE(changed.size(), 0);
+        QVERIFY(m_libraries->personalState() != u"opening"_s);
+
+        entered();
+        changed.clear();
+        emit m_server->personalOpening();
+        QCOMPARE(m_libraries->personalState(), u"opening"_s);
+        QCOMPARE(changed.size(), 1);
+        // Said already: not said again.
+        emit m_server->personalOpening();
+        QCOMPARE(changed.size(), 1);
+    }
+
     void a_library_closed_while_nobody_looked_sends_the_client_back_on_its_own()
     {
         entered();

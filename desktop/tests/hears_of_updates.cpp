@@ -8,8 +8,12 @@
 #include "Words.h"
 
 #include <QCoreApplication>
+#include <QSettings>
 #include <QSignalSpy>
+#include <QTemporaryDir>
 #include <QTest>
+
+#include <memory>
 
 using namespace Qt::StringLiterals;
 
@@ -140,6 +144,50 @@ private slots:
                              "releases/tag/v1.0.0\r\nContent-Length: 0\r\n\r\n"),
                  QString());
         QCOMPARE(noticeHeard("HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n"), QString());
+    }
+
+    /// Switched off while the answer was on its way: it is not said, nor taken for news.
+    void an_answer_that_lands_after_the_switch_was_turned_off_says_nothing()
+    {
+        Pretend pretend;
+        QVERIFY(pretend.listen(QHostAddress::LocalHost));
+        pretend.answer = "HTTP/1.1 302 Found\r\nLocation: https://example.org/o/Leaf/"
+                         "releases/tag/v99.0.0\r\nContent-Length: 0\r\n\r\n";
+        qputenv("LEAF_UPDATE_URL", "http://127.0.0.1:" + QByteArray::number(pretend.serverPort()));
+        Updates updates;
+        QSignalSpy found(&updates, &Updates::found);
+        updates.ask();
+        updates.setChecking(false);
+        QTest::qWait(300);
+        QCOMPARE(found.size(), 0);
+        QVERIFY(updates.notice().isEmpty());
+    }
+
+    /// The switch is kept in the preferences file, so that a run that turned it off is still off
+    /// at the next: written by the one that is told to keep, read by the one that follows.
+    void the_switch_is_kept_for_the_next_run_when_it_is_told_to_keep()
+    {
+        QTemporaryDir home;
+        QVERIFY(home.isValid());
+        QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, home.path());
+        {
+            Updates first(nullptr, true);
+            QVERIFY(first.checking());
+            first.setChecking(false);
+        }
+        {
+            Updates second(nullptr, true);
+            QVERIFY(!second.checking());
+            second.setChecking(true);
+        }
+        std::unique_ptr<Updates> made(Updates::create(nullptr, nullptr));
+        QVERIFY(made);
+        QVERIFY(made->checking());
+        // Not told to keep, it leaves the file as it is.
+        Updates loose;
+        loose.setChecking(false);
+        Updates again(nullptr, true);
+        QVERIFY(again.checking());
     }
 
     void switched_off_it_asks_nothing()

@@ -8,9 +8,13 @@
 
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QQmlEngine>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
+
+#include <memory>
 
 using namespace Qt::StringLiterals;
 
@@ -343,6 +347,47 @@ private slots:
         m_pretend->release();
         QTest::qWait(250);
         QCOMPARE(asked(m_pretend->heard), asking);
+    }
+
+    /// A loop nobody asked to listen is asked nothing by the screens that restart it or ask it
+    /// again — a window opening must not start a question the settings turned off.
+    void a_loop_that_is_not_listening_asks_nothing_whoever_asks_it_to()
+    {
+        m_changes->restart();
+        m_changes->again();
+        QTest::qWait(100);
+        QCOMPARE(asked(m_pretend->heard), 0);
+        QVERIFY(!m_changes->live());
+    }
+
+    /// The key is the one thing no pause mends: once the server has refused it, the loop stops
+    /// asking, and asking it again changes nothing.
+    void a_server_that_refused_the_key_for_good_is_not_asked_again()
+    {
+        // As the server says it: a 403 whose error is the key itself, not a 401 for a missing one.
+        m_refuse = 403;
+        m_pretend->answerFor = [](const QByteArray &) {
+            return http(403, R"({"error":"unknown key"})");
+        };
+        m_changes->setListening(true);
+        QTRY_VERIFY_WITH_TIMEOUT(m_server->stopped(), 3000);
+        const qsizetype asking = asked(m_pretend->heard);
+        m_changes->again();
+        m_changes->restart();
+        QTest::qWait(150);
+        QCOMPARE(asked(m_pretend->heard), asking);
+    }
+
+    /// Without the server singleton there is nothing to listen to: the loop is made, says so
+    /// once, and stays quiet.
+    void the_singleton_is_made_without_a_server_and_says_so()
+    {
+        QQmlEngine engine;
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"error resolving the Server singleton"_s));
+        std::unique_ptr<Changes> made(Changes::create(&engine, nullptr));
+        QVERIFY(made);
+        made->setListening(true);
+        QVERIFY(!made->live());
     }
 
     void no_server_is_a_loop_that_stays_quiet()

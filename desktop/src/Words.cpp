@@ -133,9 +133,16 @@ QString entry(Api::UpNext::Kind kind, double value, bool briefly)
                    : say("Tome %1").arg(Words::number(value));
 }
 
+/// What the band can say of how far the reader is: nothing yet, or a per cent for a webtoon.
+struct Standing
+{
+    bool notStarted;
+    QString percent;
+};
+
 QString line(Api::UpNext::Kind kind, std::optional<double> number_, std::optional<int> page,
              int pageCount, const std::optional<QString> &chapter, bool briefly,
-             bool notStarted, const QString &percent)
+             const Standing &standing)
 {
     QStringList parts;
     const bool named = chapter && !chapter->isEmpty();
@@ -147,7 +154,7 @@ QString line(Api::UpNext::Kind kind, std::optional<double> number_, std::optiona
     else if (number_.has_value())
         parts << entry(kind, *number_, briefly);
 
-    if (notStarted)
+    if (standing.notStarted)
         //: In the line under a series' name, for a volume nobody has opened yet: « Tome 2 · Pas commencé ».
         parts << say("Pas commencé");
     else if (page.has_value() && pageCount > 0)
@@ -155,8 +162,8 @@ QString line(Api::UpNext::Kind kind, std::optional<double> number_, std::optiona
         parts << say("Page %1/%2").arg(*page).arg(pageCount);
 
     // A webtoon says how far through in per cent, as its tile does, and never a page.
-    if (!percent.isEmpty())
-        parts << percent;
+    if (!standing.percent.isEmpty())
+        parts << standing.percent;
 
     // A chapter entry already said which chapter it is; repeating it would read as two. The
     // name is the server's, never rewritten here: the band once turned « #13 » into
@@ -944,14 +951,14 @@ QString where(Api::UpNext::Kind kind, std::optional<double> number_, std::option
               int pageCount, const std::optional<QString> &chapter, bool notStarted,
               const QString &percent)
 {
-    return line(kind, number_, page, pageCount, chapter, false, notStarted, percent);
+    return line(kind, number_, page, pageCount, chapter, false, {notStarted, percent});
 }
 
 QString whereShort(Api::UpNext::Kind kind, std::optional<double> number_,
                    std::optional<int> page, int pageCount, bool notStarted,
                    const QString &percent)
 {
-    return line(kind, number_, page, pageCount, std::nullopt, true, notStarted, percent);
+    return line(kind, number_, page, pageCount, std::nullopt, true, {notStarted, percent});
 }
 
 QString resumeAction(Api::UpNext::Reason reason)

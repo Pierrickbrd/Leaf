@@ -91,7 +91,7 @@ bool notStarted(const Api::UpNext &card)
 /// « 30 % » for a webtoon read that far: its tile says the same, and no page.
 QString percentOf(const Api::UpNext &card)
 {
-    if (!pageless(card) || notStarted(card) || !card.page || *card.page <= 0 || card.pageCount <= 0)
+    if (!pageless(card) || notStarted(card) || card.page.value_or(0) <= 0 || card.pageCount <= 0)
         return {};
     return Words::percentRead(qreal(*card.page) / qreal(card.pageCount));
 }

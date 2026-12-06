@@ -1211,6 +1211,49 @@ private slots:
         QCOMPARE(got.value->pageCount, 190);
     }
 
+    /// The medium of the series rides on every card: a webtoon's is read from it, a word this
+    /// client has never met is `Other` and the card stands, and none at all leaves it unsaid.
+    void a_band_card_says_the_medium_of_its_series_when_it_knows_it()
+    {
+        const auto card = [this](const QJsonValue &medium) {
+            QJsonObject body{
+                {u"seriesId"_s, u"ed-1"_s},
+                {u"seriesName"_s, u"Tower"_s},
+                {u"reason"_s, u"NEXT_UP"_s},
+                {u"entry"_s, anEntry()},
+            };
+            if (!medium.isUndefined())
+                body.insert(u"seriesMedium"_s, medium);
+            return Api::upNext(body);
+        };
+        const auto webtoon = card(u"webtoon"_s);
+        QVERIFY2(webtoon.ok(), qPrintable(webtoon.trouble));
+        QCOMPARE(webtoon.value->medium, std::optional<Api::Medium>(Api::Medium::Webtoon));
+        const auto unheard = card(u"hologram"_s);
+        QVERIFY(unheard.ok());
+        QCOMPARE(unheard.value->medium, std::optional<Api::Medium>(Api::Medium::Other));
+        const auto unsaid = card(QJsonValue::Undefined);
+        QVERIFY(unsaid.ok());
+        QVERIFY(!unsaid.value->medium.has_value());
+    }
+
+    /// What /changes says is a token and one counter per domain; one missing is a refusal that
+    /// names it, never a loop that would take the absent counter for a still one.
+    void an_answer_of_changes_without_its_token_or_a_counter_is_refused()
+    {
+        QJsonObject counters{{u"catalogue"_s, 1}, {u"progress"_s, 2}, {u"profiles"_s, 3},
+                             {u"devices"_s, 4},   {u"libraries"_s, 5}, {u"scan"_s, 6}};
+        const auto whole = Api::changes({{u"token"_s, u"a.b"_s}, {u"counters"_s, counters}});
+        QVERIFY2(whole.ok(), qPrintable(whole.trouble));
+        QCOMPARE(whole.value->scan, qint64(6));
+
+        QVERIFY(!Api::changes({{u"counters"_s, counters}}).ok());
+        counters.remove(u"scan"_s);
+        const auto lacking = Api::changes({{u"token"_s, u"a.b"_s}, {u"counters"_s, counters}});
+        QVERIFY(!lacking.ok());
+        QVERIFY2(lacking.trouble.contains(u"scan"_s), qPrintable(lacking.trouble));
+    }
+
     void a_band_card_with_no_entry_refuses()
     {
         const QJsonObject body{

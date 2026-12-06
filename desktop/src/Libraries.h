@@ -217,8 +217,7 @@ public:
     /// timer that asked it every half minute, to learn that the server had closed the personal
     /// library, has nothing left to learn and stays quiet. It asks again the moment the server
     /// stops saying — an older one, or a connection that dropped.
-    Q_PROPERTY(bool told READ told WRITE setTold NOTIFY toldChanged)
-    bool told() const { return m_told; }
+    Q_PROPERTY(bool told MEMBER m_told WRITE setTold NOTIFY toldChanged)
     void setTold(bool on);
 
     /// Whether `typed` is a recovery key, as the server reads one: 52 symbols of its alphabet,

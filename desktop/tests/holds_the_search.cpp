@@ -236,7 +236,7 @@ private slots:
         QVERIFY(m_pretend->heard.contains("read=UNREAD"));
         QVERIFY(m_pretend->heard.contains("medium=manga"));
 
-        QCOMPARE(m_search->total(), 2);
+        QCOMPARE(m_search->fileTotal(), 2);
         QCOMPARE(m_search->count(), 2);
         QCOMPARE(m_captions->heading(), u"Fichiers · 2"_s);
         QCOMPARE(m_search->data(m_search->index(0), role(Search::Role::Label)).toString(),
@@ -275,7 +275,7 @@ private slots:
         m_search->searchFor(u"tome"_s, {}, {});
         settle();
 
-        QCOMPARE(m_search->total(), 6);
+        QCOMPARE(m_search->fileTotal(), 6);
         QCOMPARE(m_search->count(), 4);
         QCOMPARE(m_search->remaining(), 2);
         QCOMPARE(m_captions->moreLabel(), u"Voir les 2 autres"_s);

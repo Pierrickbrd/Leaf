@@ -13,6 +13,40 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
+/// One line of the panel, said only when it has something to say.
+void addNamed(QVariantList &lines, const QString &name, const QString &value)
+{
+    if (!value.isEmpty())
+        lines << QVariantMap{{u"name"_s, name}, {u"value"_s, value}};
+}
+
+/// What the panel of a volume says of it, in the order the reader's panel says the same things;
+/// the file's own lines come after, since they are what the library knows and the reader does not.
+QVariantList factLines(const Listing::Line &line, bool webtoon, bool started, bool finished)
+{
+    using Words::FileFact;
+    using Words::ReaderFact;
+    QVariantList lines;
+    for (const Words::CreditLine &credit :
+         Words::creditLines(line.file.credits.authors, line.file.credits.artists))
+        addNamed(lines, credit.label, credit.names.join(u", "_s));
+    const bool paged = !webtoon && line.file.pageCount > 0;
+    addNamed(lines, Words::readerFact(ReaderFact::Pages),
+             paged ? QString::number(line.file.pageCount) : QString());
+    addNamed(lines, Words::readerFact(ReaderFact::Published),
+             line.file.publishedOn ? Words::readerPublished(*line.file.publishedOn) : QString());
+    addNamed(lines, Words::readerFact(ReaderFact::Isbn), line.file.isbn.value_or(QString()));
+    addNamed(lines, Words::readerFact(ReaderFact::Read),
+             started ? Words::readerReadAt(line.read->page, line.file.pageCount, finished, webtoon)
+                     : QString());
+    addNamed(lines, Words::fileFact(FileFact::File), line.file.file);
+    addNamed(lines, Words::fileFact(FileFact::Size),
+             line.file.size > 0 ? Words::size(line.file.size) : QString());
+    addNamed(lines, Words::fileFact(FileFact::Added),
+             line.file.addedAt.has_value() ? Words::moment(*line.file.addedAt) : QString());
+    return lines;
+}
+
 /// « 54 p. » — what a file weighs in pages, and nothing at nought: a volume whose page count
 /// was never read says so by saying nothing rather than by claiming none.
 QString pagesOf(int pages)
@@ -647,36 +681,12 @@ void Entries::dropCache()
 
 QVariantMap Entries::describe(const QString &entryId, bool webtoon) const
 {
-    using Words::FileFact;
-    using Words::ReaderFact;
     for (const Line &line : m_files) {
         if (line.file.id != entryId)
             continue;
-        QVariantList lines;
-        const auto add = [&lines](const QString &name, const QString &value) {
-            if (!value.isEmpty())
-                lines << QVariantMap{{u"name"_s, name}, {u"value"_s, value}};
-        };
         const bool finished = line.read && line.read->finished;
         const bool started = line.read && (line.read->page > 0 || finished);
-        // The panel of the open volume says the same things in the same order; the file's own
-        // lines come after, since they are what the library knows and the reader does not.
-        for (const Words::CreditLine &credit :
-             Words::creditLines(line.file.credits.authors, line.file.credits.artists))
-            add(credit.label, credit.names.join(u", "_s));
-        add(Words::readerFact(ReaderFact::Pages),
-            !webtoon && line.file.pageCount > 0 ? QString::number(line.file.pageCount) : QString());
-        add(Words::readerFact(ReaderFact::Published),
-            line.file.publishedOn ? Words::readerPublished(*line.file.publishedOn) : QString());
-        add(Words::readerFact(ReaderFact::Isbn), line.file.isbn.value_or(QString()));
-        add(Words::readerFact(ReaderFact::Read),
-            started ? Words::readerReadAt(line.read->page, line.file.pageCount, finished, webtoon)
-                    : QString());
-        add(Words::fileFact(FileFact::File), line.file.file);
-        add(Words::fileFact(FileFact::Size), line.file.size > 0 ? Words::size(line.file.size)
-                                                                : QString());
-        add(Words::fileFact(FileFact::Added),
-            line.file.addedAt.has_value() ? Words::moment(*line.file.addedAt) : QString());
+        const QVariantList lines = factLines(line, webtoon, started, finished);
         const qreal how = howFarRead(line.read, finished);
         return {{u"lines"_s, lines},
                 {u"copyName"_s, line.file.downloadName.isEmpty() ? line.file.file

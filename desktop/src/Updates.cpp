@@ -16,6 +16,7 @@
 #include <array>
 #include <utility>
 #include <functional>
+#include <memory>
 
 using namespace Qt::StringLiterals;
 
@@ -68,7 +69,8 @@ Updates::Updates(QObject *parent, bool keeps) : QObject(parent), m_keeps(keeps)
 
 Updates *Updates::create(QQmlEngine *, QJSEngine *)
 {
-    return new Updates(nullptr, true);
+    // QML takes the singleton and deletes it: released from the pointer that made it, not `new`ed bare.
+    return std::make_unique<Updates>(nullptr, true).release();
 }
 
 void Updates::setChecking(bool on)
