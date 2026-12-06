@@ -52,7 +52,7 @@ object Pinning {
         // they were made with, so one made anew for every request meant a full handshake for every
         // request — and no session to resume — on a screen of thirty covers.
         connection.sslSocketFactory = factories.getOrPut(pin) {
-            val context = SSLContext.getInstance("TLS")
+            val context = SSLContext.getInstance("TLSv1.3")
             context.init(null, arrayOf<TrustManager>(Pinned(pin)), null)
             context.socketFactory
         }
