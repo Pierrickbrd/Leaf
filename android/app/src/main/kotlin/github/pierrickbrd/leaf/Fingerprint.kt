@@ -4,14 +4,9 @@ import android.content.Context
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
-import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
-import android.security.keystore.KeyProperties
 import android.util.Base64
-import java.security.KeyStore
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
@@ -44,7 +39,7 @@ class Fingerprint(context: Context) {
     fun enable(context: Context, profileId: String, password: String, title: String, cancel: String, done: (Boolean) -> Unit) {
         val cipher = try {
             forgetKey()
-            Cipher.getInstance(TRANSFORM).also { it.init(Cipher.ENCRYPT_MODE, newKey()) }
+            Cipher.getInstance(TRANSFORM).also { it.init(Cipher.ENCRYPT_MODE, Keys.vault.create(ALIAS, fingerprint = true)) }
         } catch (_: Exception) { return done(false) }
         ask(context, cipher, title, cancel, onFail = { done(false) }) { sealed ->
             try {
@@ -63,7 +58,7 @@ class Fingerprint(context: Context) {
         val sealed = file.getString("sealed", null)?.let { Base64.decode(it, Base64.NO_WRAP) }
         if (iv == null || sealed == null) { clear(); return failed() }
         val cipher = try {
-            val key = keystore().getKey(ALIAS, null) as? SecretKey ?: run { clear(); return failed() }
+            val key = Keys.vault.find(ALIAS) ?: run { clear(); return failed() }
             Cipher.getInstance(TRANSFORM).also { it.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv)) }
         } catch (_: KeyPermanentlyInvalidatedException) {
             // A fingerprint was added or removed: the key is gone for good, and the password is asked again.
@@ -93,24 +88,7 @@ class Fingerprint(context: Context) {
     }
 
     private fun forgetKey() {
-        try { keystore().deleteEntry(ALIAS) } catch (_: Exception) { /* nothing to delete */ }
-    }
-
-    private fun keystore() = KeyStore.getInstance("AndroidKeyStore").also { it.load(null) }
-
-    private fun newKey(): SecretKey {
-        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        generator.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .setUserAuthenticationRequired(true)
-                .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
-                .setInvalidatedByBiometricEnrollment(true)
-                .build(),
-        )
-        return generator.generateKey()
+        try { Keys.vault.delete(ALIAS) } catch (_: Exception) { /* nothing to delete */ }
     }
 
     private companion object {

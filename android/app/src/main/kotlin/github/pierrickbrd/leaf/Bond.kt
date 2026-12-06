@@ -1,14 +1,19 @@
 package github.pierrickbrd.leaf
 
 import android.content.Context
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyProperties
 import android.util.Base64
-import java.security.KeyStore
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+
+/** What a request needs of the link: where to send it, whom to trust there, and the key to send. */
+interface Wire {
+    val address: String?
+    val fingerprint: String
+    val kindKept: Boolean
+    fun key(): String?
+    fun keepKind()
+}
 
 /**
  * What links this phone to a server: the address, the fingerprint to trust, the name, and the key.
@@ -17,15 +22,15 @@ import javax.crypto.spec.GCMParameterSpec
  * cannot leave it, and what is kept in the application's private storage is only its ciphertext:
  * a copy of that file, taken off the phone, opens nothing.
  */
-class Bond(context: Context) {
+class Bond(context: Context) : Wire {
     private val file = context.getSharedPreferences("bond", Context.MODE_PRIVATE)
 
-    val address: String? get() = file.getString("address", null)
-    val fingerprint: String get() = file.getString("fingerprint", "").orEmpty()
+    override val address: String? get() = file.getString("address", null)
+    override val fingerprint: String get() = file.getString("fingerprint", "").orEmpty()
     val name: String? get() = file.getString("name", null)
     val linked: Boolean get() = address != null && file.contains("key")
 
-    fun key(): String? {
+    override fun key(): String? {
         val sealed = file.getString("key", null) ?: return null
         return try {
             open(sealed)
@@ -41,9 +46,9 @@ class Bond(context: Context) {
      * makes it; one made before the server had the word has not, and says it with `X-Leaf-Kind` on each
      * request until the server has answered one.
      */
-    val kindKept: Boolean get() = file.getBoolean("kindKept", false)
+    override val kindKept: Boolean get() = file.getBoolean("kindKept", false)
 
-    fun keepKind() { if (!kindKept) file.edit().putBoolean("kindKept", true).apply() }
+    override fun keepKind() { if (!kindKept) file.edit().putBoolean("kindKept", true).apply() }
 
     fun keep(link: Link, name: String, key: String) {
         file.edit()
@@ -62,19 +67,7 @@ class Bond(context: Context) {
         file.edit().clear().apply()
     }
 
-    private fun secret(): SecretKey {
-        val store = KeyStore.getInstance(PROVIDER).apply { load(null) }
-        (store.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        val maker = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, PROVIDER)
-        maker.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        return maker.generateKey()
-    }
+    private fun secret(): SecretKey = Keys.vault.find(ALIAS) ?: Keys.vault.create(ALIAS, fingerprint = false)
 
     private fun seal(clear: String): String {
         val cipher = Cipher.getInstance(TRANSFORM).apply { init(Cipher.ENCRYPT_MODE, secret()) }
@@ -91,7 +84,6 @@ class Bond(context: Context) {
     }
 
     private companion object {
-        const val PROVIDER = "AndroidKeyStore"
         const val ALIAS = "leaf-device-key"
         const val TRANSFORM = "AES/GCM/NoPadding"
         const val IV = 12

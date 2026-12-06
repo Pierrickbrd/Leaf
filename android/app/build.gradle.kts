@@ -1,3 +1,5 @@
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
@@ -61,6 +63,21 @@ android {
         buildConfig = true
     }
 
+    testOptions {
+        // Robolectric reads the application's own resources, so a test sees the words and the manifest that ship.
+        unitTests.isIncludeAndroidResources = true
+        // A test lets the JVM's HTTP client speak PATCH, as the phone's does (see `LocalServer`).
+        unitTests.all {
+            it.jvmArgs("--add-opens=java.base/java.net=ALL-UNNAMED")
+            // Robolectric loads the application's classes through its own loader: without this JaCoCo
+            // sees none of what a Robolectric test runs, and reports it as untested.
+            it.extensions.configure<JacocoTaskExtension> {
+                isIncludeNoLocationClasses = true
+                excludes = listOf("jdk.internal.*")
+            }
+        }
+    }
+
     sourceSets {
         // The fonts are the desktop's own files: one copy for both clients.
         getByName("main").assets.directories.add("../../assets/fonts")
@@ -87,5 +104,10 @@ dependencies {
     implementation("com.google.zxing:core:3.5.4")
 
     testImplementation("junit:junit:4.13.2")
+    // The platform on the JVM, for what needs a Context or a screen: preferences, resources, and the Compose
+    // interface itself, counted by JaCoCo like the rest and run by CI without a phone.
+    testImplementation("org.robolectric:robolectric:4.18.1")
+    testImplementation("androidx.compose.ui:ui-test-junit4")
+    debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.json:json:20250517")
 }

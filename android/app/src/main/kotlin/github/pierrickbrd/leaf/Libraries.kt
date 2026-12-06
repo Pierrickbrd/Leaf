@@ -78,12 +78,13 @@ object Libraries {
 
     /** Three seconds apart, for ten minutes: longer than any library has taken to open. */
     private const val OPENING_ROUNDS = 200
+    private const val OPENING_PAUSE_MS = 3000L
 
-    fun unlock(api: Api, password: String): Entered {
+    fun unlock(api: Api, password: String, pause: (Long) -> Unit = Thread::sleep): Entered {
         val reply = api.call("POST", "/libraries/personal/unlock", JSONObject().put("password", password))
         if (!stillOpening(reply)) return answer(reply, 204)
         repeat(OPENING_ROUNDS) {
-            Thread.sleep(3000)
+            pause(OPENING_PAUSE_MS)
             val mine = personal(api)
             if (mine?.state == LibraryState.Open) return Entered.Done
             // Locked again: it could not be built, and waiting longer will not change that.

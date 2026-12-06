@@ -26,7 +26,7 @@ val Reply.landed: Boolean get() = this is Reply.Answered && status in 200..299
  * The calls of a linked device: the address and the fingerprint it was linked to, and its key,
  * which only goes out as the `X-Leaf-Key` header of a request to that address.
  */
-class Api(private val bond: Bond) {
+class Api(private val bond: Wire) {
     /**
      * The library every request reads, as the `X-Leaf-Library` header says it: `null` is the common
      * one. Set at the moment the screen changes library, so that nothing asked for afterwards reads
