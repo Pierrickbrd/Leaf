@@ -14,6 +14,7 @@ import json
 import pathlib
 import tempfile
 import unittest
+import unittest.mock
 
 import bytes_stay_utf8
 import client_knows_the_contract as contract
@@ -994,6 +995,29 @@ class AndroidSpeaksEveryLanguage(unittest.TestCase):
             })
             lines, _ = phone_words.gaps(res)
         self.assertEqual(lines, [])
+
+    def test_a_gap_makes_the_guard_fail_and_says_how_many(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">a</string><string name="b">b</string>',
+                "values-en": '<string name="a">a</string>',
+                "values-de": '<string name="a">a</string><string name="b">b</string>',
+            })
+            said = io.StringIO()
+            with unittest.mock.patch.object(phone_words, "RES", res), \
+                    contextlib.redirect_stderr(said):
+                self.assertEqual(phone_words.main(), 1)
+        self.assertIn("« b » is not translated", said.getvalue())
+        self.assertIn("1 gap(s)", said.getvalue())
+
+    def test_a_guard_that_finds_no_translation_says_it_is_broken_and_not_the_application(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {"values": '<string name="a">a</string>'})
+            said = io.StringIO()
+            with unittest.mock.patch.object(phone_words, "RES", res), \
+                    contextlib.redirect_stderr(said):
+                self.assertEqual(phone_words.main(), 2)
+        self.assertIn("this guard is broken, not the application", said.getvalue())
 
     def test_the_translations_as_they_stand_are_complete(self):
         said = io.StringIO()
