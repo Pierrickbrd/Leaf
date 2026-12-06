@@ -44,6 +44,9 @@ android {
             // Beside the installed application, not over it: a build under test never replaces the one that is read with.
             applicationIdSuffix = ".essai"
             manifestPlaceholders["appLabel"] = "Leaf (essai)"
+            // The lines the unit tests reach, written as JaCoCo's XML for SonarCloud to read. Without it the
+            // analyser would grade the phone's code against no coverage at all, which reads as 0 %.
+            enableUnitTestCoverage = true
         }
         release {
             isMinifyEnabled = true

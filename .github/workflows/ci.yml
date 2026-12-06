@@ -604,7 +604,14 @@ jobs:
       # The platform this is compiled against is not on the runner: Gradle fetches it, once the
       # licences are accepted.
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - run: ./gradlew testDebugUnitTest assembleDebug
+      - run: ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport assembleDebug
+      # Where sonar-project.properties looks for it, by a name no other report takes.
+      - run: cp app/build/reports/coverage/test/debug/report.xml ../coverage-android.xml
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage-android
+          path: coverage-android.xml
+          if-no-files-found: error
 
       - name: the release, signed
         if: ${{ inputs.release }}
@@ -637,7 +644,7 @@ jobs:
     # Analyses; runs nothing. Every number it reads was written down by a job above, and it
     # starts once they have all passed — an analysis of a run that failed would grade a
     # repository half of whose tests did not finish.
-    needs: [tools, server, desktop-coverage]
+    needs: [tools, server, desktop-coverage, android]
     # Not from a release: its commit was analysed when main moved to it, and `release` refuses
     # one that did not pass.
     if: ${{ !inputs.release }}
