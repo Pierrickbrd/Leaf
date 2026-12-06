@@ -1831,6 +1831,113 @@ private slots:
         refuses(Api::installed({}), "a commit that does not list its orphans");
         refuses(Api::installed({{u"orphans"_s, QJsonArray{}}}), "a commit with no root");
     }
+
+    // ——— Ce que le client refuse de lire, et la façon de le dire ———————————————————
+
+    /// An answer with nothing in it is no answer to any question: each reader says so, and says
+    /// of what. Not one of them is read as « nothing to show », which would be the same screen
+    /// as a library that is empty.
+    void an_empty_answer_is_refused_by_every_reader_that_has_something_required()
+    {
+        const QJsonObject nothing;
+        const auto says = [](const auto &read, const QString &of) {
+            QVERIFY2(!read.ok(), qPrintable(of));
+            QVERIFY2(read.trouble.startsWith(of), qPrintable(read.trouble));
+        };
+        says(Api::linked(nothing), u"linked"_s);
+        says(Api::issuedCode(nothing), u"issued code"_s);
+        says(Api::codeState(nothing), u"code state"_s);
+        says(Api::deviceSeat(nothing), u"device"_s);
+        says(Api::deviceSeats(nothing), u"devices"_s);
+        says(Api::recoveryCode(nothing), u"recovery code"_s);
+        says(Api::progress(nothing), u"progress"_s);
+        says(Api::exportedFolder(nothing), u"folder"_s);
+        says(Api::exportedFile(nothing), u"file"_s);
+        says(Api::tree(nothing), u"tree"_s);
+        says(Api::upNext(nothing), u"upNext"_s);
+    }
+
+    /// A device link whose key is empty would be stored, sent, and refused on the first request
+    /// by a sentence about a key nobody chose: it is refused where the answer is still at hand.
+    void a_link_with_an_empty_key_or_a_broken_device_is_refused()
+    {
+        const QJsonObject device{{u"id"_s, u"d1"_s}, {u"name"_s, u"Salon"_s}};
+        const Api::Read<Api::Linked> good =
+            Api::linked(QJsonObject{{u"key"_s, u"k"_s}, {u"device"_s, device}});
+        QVERIFY2(good.ok(), qPrintable(good.trouble));
+        QCOMPARE(good.value->device.name, u"Salon"_s);
+
+        const Api::Read<Api::Linked> empty =
+            Api::linked(QJsonObject{{u"key"_s, u""_s}, {u"device"_s, device}});
+        QVERIFY(!empty.ok());
+        QVERIFY2(empty.trouble.contains(u"key is empty"_s), qPrintable(empty.trouble));
+
+        const Api::Read<Api::Linked> nameless = Api::linked(
+            QJsonObject{{u"key"_s, u"k"_s}, {u"device"_s, QJsonObject{{u"id"_s, u"d1"_s}}}});
+        QVERIFY(!nameless.ok());
+        QVERIFY2(nameless.trouble.startsWith(u"linked"_s), qPrintable(nameless.trouble));
+    }
+
+    /// A code the server issued needs everything to be shown to the other device, and whether it
+    /// is reachable from there at all; none of it may be empty.
+    void an_issued_code_missing_what_it_is_shown_with_is_refused()
+    {
+        QJsonObject code{{u"id"_s, u"c1"_s}, {u"code"_s, u"ABCD-EFGH"_s}, {u"expiresAt"_s, 5},
+                         {u"link"_s, u"leaf://x/lier/ABCD-EFGH"_s}, {u"localNetwork"_s, true}};
+        QVERIFY(Api::issuedCode(code).ok());
+
+        QJsonObject noNetwork = code;
+        noNetwork.remove(u"localNetwork"_s);
+        const Api::Read<Api::IssuedCode> unknown = Api::issuedCode(noNetwork);
+        QVERIFY(!unknown.ok());
+        QVERIFY2(unknown.trouble.contains(u"localNetwork"_s), qPrintable(unknown.trouble));
+
+        QJsonObject blank = code;
+        blank[u"link"_s] = u""_s;
+        const Api::Read<Api::IssuedCode> empty = Api::issuedCode(blank);
+        QVERIFY(!empty.ok());
+        QVERIFY2(empty.trouble.contains(u"empty"_s), qPrintable(empty.trouble));
+    }
+
+    /// One broken device in the list refuses the list, by its place in it; one broken folder or
+    /// file of an export refuses the tree, by which of the two it was.
+    void a_broken_element_refuses_the_list_it_stands_in_and_says_where()
+    {
+        const QJsonObject seat{{u"id"_s, u"d1"_s}, {u"name"_s, u"Salon"_s},
+                               {u"profile"_s, u"p1"_s}, {u"kept"_s, true}, {u"here"_s, false}};
+        const Api::Read<QList<Api::DeviceSeat>> good =
+            Api::deviceSeats(QJsonObject{{u"devices"_s, QJsonArray{seat}}});
+        QVERIFY2(good.ok(), qPrintable(good.trouble));
+        QCOMPARE(good.value->size(), 1);
+
+        const Api::Read<QList<Api::DeviceSeat>> bad = Api::deviceSeats(
+            QJsonObject{{u"devices"_s, QJsonArray{seat, QJsonObject{}}}});
+        QVERIFY(!bad.ok());
+        QVERIFY2(bad.trouble.startsWith(u"devices[1]"_s), qPrintable(bad.trouble));
+
+        const QJsonObject folder{{u"path"_s, u"A"_s}, {u"level"_s, u"series"_s}};
+        const QJsonObject file{{u"path"_s, u"A/1.cbz"_s}, {u"kind"_s, u"volume"_s}, {u"size"_s, 3}};
+        QVERIFY(Api::tree(QJsonObject{{u"folders"_s, QJsonArray{folder}},
+                                      {u"files"_s, QJsonArray{file}}}).ok());
+        const Api::Read<Api::Tree> badFolder = Api::tree(
+            QJsonObject{{u"folders"_s, QJsonArray{QJsonObject{}}}, {u"files"_s, QJsonArray{}}});
+        QVERIFY2(badFolder.trouble.startsWith(u"tree.folders"_s), qPrintable(badFolder.trouble));
+        const Api::Read<Api::Tree> badFile = Api::tree(
+            QJsonObject{{u"folders"_s, QJsonArray{}}, {u"files"_s, QJsonArray{QJsonObject{}}}});
+        QVERIFY2(badFile.trouble.startsWith(u"tree.files"_s), qPrintable(badFile.trouble));
+    }
+
+    /// A card on the home whose volume has no identifier or no length cannot be opened: refused by
+    /// the part of it that is wrong, so the answer can be found in the server's own output.
+    void a_card_whose_volume_cannot_be_opened_is_refused_by_the_volume()
+    {
+        const Api::Read<Api::UpNext> read = Api::upNext(QJsonObject{
+            {u"seriesId"_s, u"s1"_s}, {u"seriesName"_s, u"Dune"_s}, {u"reason"_s, u"NEXT_UP"_s},
+            {u"entry"_s, QJsonObject{{u"id"_s, u"e1"_s}}}});
+        QVERIFY(!read.ok());
+        QVERIFY2(read.trouble.startsWith(u"upNext.entry"_s), qPrintable(read.trouble));
+    }
+
 };
 
 // Any script, from the start.
@@ -1859,6 +1966,7 @@ void ReadsTheContract::anyScriptSurvives()
         QCOMPARE(read.value->name, name);
         QCOMPARE(read.value->work, name);
     }
+
 }
 
 QTEST_APPLESS_MAIN(ReadsTheContract)
