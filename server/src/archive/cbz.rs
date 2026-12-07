@@ -108,7 +108,10 @@ pub fn read(path: &Path, measure_dimensions: bool) -> Result<Content> {
 
     let mut pages: Vec<ArchivePage> = Vec::new();
     let mut sidecars: Vec<(String, Vec<u8>)> = Vec::new();
-    let mut reread: Vec<(usize, String)> = Vec::new();
+    // Member index, name, and the slot of its page when it is one (`None`: a possible sidecar).
+    // The slot is kept so that going back to a page is not a search through every page, which
+    // made a volume of a few thousand pages cost a quadratic number of comparisons.
+    let mut reread: Vec<(usize, String, Option<usize>)> = Vec::new();
     // Bytes of sidecars kept so far, against [`MAX_SIDECARS`].
     let mut kept: u64 = 0;
 
@@ -118,7 +121,7 @@ pub fn read(path: &Path, measure_dimensions: bool) -> Result<Content> {
         };
         match classify(&name, size, &head, measure_dimensions) {
             Member::Ignored => {}
-            Member::Later => reread.push((i, name)),
+            Member::Later => reread.push((i, name, None)),
             Member::Sidecar(bytes) => {
                 if kept + bytes.len() as u64 <= MAX_SIDECARS {
                     kept += bytes.len() as u64;
@@ -127,7 +130,7 @@ pub fn read(path: &Path, measure_dimensions: bool) -> Result<Content> {
             }
             Member::Page { page, again } => {
                 if again {
-                    reread.push((i, name));
+                    reread.push((i, name, Some(pages.len())));
                 }
                 pages.push(page);
             }
@@ -135,11 +138,11 @@ pub fn read(path: &Path, measure_dimensions: bool) -> Result<Content> {
     }
 
     // The few that the head did not settle, read in full — up to the ceiling.
-    for (index, name) in reread {
-        match pages.iter_mut().find(|p| p.name == name) {
-            Some(page) => {
+    for (index, name, slot) in reread {
+        match slot {
+            Some(slot) => {
                 let bytes = whole(&mut archive, index, MAX_PAGE)?;
-                page.dimension = crate::archive::images::dimension(&bytes);
+                pages[slot].dimension = crate::archive::images::dimension(&bytes);
             }
             None => {
                 // The size a member declares is written by whoever made the file: what is
@@ -230,20 +233,27 @@ fn head_of(
     archive: &mut zip::ZipArchive<Box<dyn ReadSeek>>,
     i: usize,
 ) -> Result<Option<(String, u64, Vec<u8>)>> {
-    let mut entry = archive.by_index(i)?;
+    // A member the zip reader cannot open (an encrypted one, a method it does not know) is a
+    // member left out, not an archive refused — but only those two answers: one password-protected `Thumbs.db` among two
+    // hundred pages used to make the whole volume unreadable.
+    let mut entry = match archive.by_index(i) {
+        Ok(entry) => entry,
+        // Left out: a member this reader does not support. Anything else (a header cut short, a
+        // damaged directory, an I/O failure) is a bad archive, and saying so beats listing it
+        // with a page missing.
+        Err(
+            zip::result::ZipError::UnsupportedArchive(_) | zip::result::ZipError::InvalidPassword,
+        ) => return Ok(None),
+        Err(e) => return Err(e.into()),
+    };
     if entry.is_dir() {
         return Ok(None);
     }
     OPENED.fetch_add(1, Ordering::Relaxed);
-    let mut head = vec![0u8; HEAD];
-    let mut filled = 0;
-    while filled < HEAD {
-        match entry.read(&mut head[filled..])? {
-            0 => break,
-            n => filled += n,
-        }
-    }
-    head.truncate(filled);
+    // `take` + `read_to_end` fills the head the way the loop did (a stream may give fewer bytes
+    // than asked), without zeroing 4 KiB first for a member that is a handful of bytes.
+    let mut head = Vec::with_capacity(HEAD);
+    (&mut entry).take(HEAD as u64).read_to_end(&mut head)?;
     Ok(Some((entry.name().to_string(), entry.size(), head)))
 }
 
@@ -328,6 +338,11 @@ fn digests_within(path: &Path, ceiling: u64) -> Result<Vec<PageDigest>> {
             }
             total += read as u64;
             if total > ceiling {
+                if !recognised {
+                    // Not a page, so never hashed: a 300 MiB stray video in a volume is no
+                    // reason to refuse the pages around it.
+                    break;
+                }
                 anyhow::bail!(
                     "{name} in {} decompresses past the {ceiling} bytes allowed for one page",
                     path.display()
@@ -336,11 +351,7 @@ fn digests_within(path: &Path, ceiling: u64) -> Result<Vec<PageDigest>> {
             hasher.update(&block[..read]);
         }
         if recognised {
-            let checksum = hasher
-                .finalize()
-                .iter()
-                .map(|b| format!("{b:02x}"))
-                .collect();
+            let checksum = crate::crypto::hex(&hasher.finalize());
             digests.push(PageDigest { name, checksum });
         }
     }
@@ -365,12 +376,14 @@ pub fn extract(path: &Path, entry_name: &str) -> Result<Option<Vec<u8>>> {
     let declared = entry.size();
     let mut bytes = Vec::with_capacity(declared.min(MAX_PAGE) as usize);
     entry
-        .take(MAX_PAGE)
+        .take(MAX_PAGE + 1)
         .read_to_end(&mut bytes)
         .with_context(|| format!("reading {entry_name}"))?;
-    if bytes.len() as u64 == MAX_PAGE && declared > MAX_PAGE {
+    // One byte past the ceiling is the proof that the stream goes on: a header that declares
+    // little and a stream that keeps going used to come back cut at the ceiling, as a page.
+    if bytes.len() as u64 > MAX_PAGE {
         anyhow::bail!(
-            "{entry_name} in {} claims {declared} bytes, past the {MAX_PAGE} allowed for one page",
+            "{entry_name} in {} runs past the {MAX_PAGE} bytes allowed for one page",
             path.display()
         );
     }
@@ -397,7 +410,9 @@ mod tests {
                 .compression_method(zip::CompressionMethod::Deflated),
         )
         .unwrap();
-        zip.write_all(&vec![0u8; 3 << 20]).unwrap();
+        let mut bomb = vec![0u8; 3 << 20];
+        bomb[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+        zip.write_all(&bomb).unwrap();
         zip.finish().unwrap();
 
         let refused = digests_within(&path, 1 << 20).unwrap_err();
@@ -406,5 +421,92 @@ mod tests {
             "{refused:#}"
         );
         assert!(digests_within(&path, 4 << 20).is_ok());
+    }
+
+    fn zip_of(path: &Path, members: &[(&str, &[u8])]) {
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+        for (name, bytes) in members {
+            zip.start_file::<_, ()>(
+                *name,
+                zip::write::SimpleFileOptions::default()
+                    .compression_method(zip::CompressionMethod::Deflated),
+            )
+            .unwrap();
+            zip.write_all(bytes).unwrap();
+        }
+        zip.finish().unwrap();
+    }
+
+    #[test]
+    fn a_stray_member_past_the_ceiling_does_not_refuse_the_pages_around_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("volume.cbz");
+        let page = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8];
+        zip_of(
+            &path,
+            &[("001.jpg", &page), ("extras.bin", &vec![7u8; 3 << 20])],
+        );
+        let digests = digests_within(&path, 1 << 20).unwrap();
+        assert_eq!(digests.len(), 1);
+        assert_eq!(digests[0].name, "001.jpg");
+    }
+
+    #[test]
+    fn a_member_the_reader_cannot_open_leaves_the_rest_of_the_archive_readable() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("locked.cbz");
+        let page = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8];
+        zip_of(&path, &[("001.jpg", &page), ("secret.txt", b"hello")]);
+        // Bit 0 of the general-purpose flags says "encrypted"; the central directory entry
+        // of the second member is the last occurrence of its name's header.
+        let mut bytes = std::fs::read(&path).unwrap();
+        let central: Vec<usize> = bytes
+            .windows(4)
+            .enumerate()
+            .filter(|(_, w)| *w == b"PK\x01\x02")
+            .map(|(i, _)| i)
+            .collect();
+        let second = *central.last().unwrap();
+        bytes[second + 8] |= 1;
+        std::fs::write(&path, &bytes).unwrap();
+
+        let content = read(&path, false).unwrap();
+        assert_eq!(content.pages.len(), 1);
+        assert_eq!(content.pages[0].name, "001.jpg");
+    }
+
+    #[test]
+    fn a_member_with_a_damaged_local_header_refuses_the_archive_and_is_not_skipped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("damaged.cbz");
+        let page = [0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3, 4, 5, 6, 7, 8];
+        zip_of(&path, &[("001.jpg", &page), ("002.jpg", &page)]);
+        let mut bytes = std::fs::read(&path).unwrap();
+        let locals: Vec<usize> = bytes
+            .windows(4)
+            .enumerate()
+            .filter(|(_, w)| *w == b"PK\x03\x04")
+            .map(|(i, _)| i)
+            .collect();
+        // The signature of the second member's local header, which the central directory still
+        // points at: the member exists, and cannot be read.
+        bytes[locals[1]] = 0;
+        std::fs::write(&path, &bytes).unwrap();
+
+        assert!(read(&path, false).is_err());
+    }
+
+    #[test]
+    fn a_page_that_runs_past_the_ceiling_is_refused_not_returned_cut() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("long.cbz");
+        let mut page = vec![0u8; (MAX_PAGE as usize) + 16];
+        page[..3].copy_from_slice(&[0xFF, 0xD8, 0xFF]);
+        zip_of(&path, &[("001.jpg", &page)]);
+        let refused = extract(&path, "001.jpg").unwrap_err();
+        assert!(
+            refused.to_string().contains("allowed for one page"),
+            "{refused:#}"
+        );
     }
 }

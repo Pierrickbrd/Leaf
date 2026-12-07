@@ -158,8 +158,8 @@ Roles rolesOf(const Drop &drop, const QString &card);
 /// Why the card cannot be sent as it stands — a declaration the nearest declaration above it
 /// leaves no room for, which the server refuses at the announcement: nothing inside an
 /// edition, only an edition inside a series, no universe inside a universe — as a sentence
-/// from `Words`; empty when nothing stops it. Both are sidecars on the disk, which no role
-/// chosen on the folders between changes: the card is stopped rather than greyed.
+/// from `Words`; empty when nothing stops it. What it reads are sidecars on the disk, which no
+/// role chosen on the folders between changes: the card is stopped rather than greyed.
 QString outOfPlace(const Drop &drop, const QString &card);
 
 /// What finding cards in a drop cost, for a test to assert on, as `Review::cost` does: the
@@ -170,5 +170,9 @@ struct Cost {
     qint64 looks = 0;
 };
 Cost cost();
+
+/// The role a node of this level plays, and the sidecar its folder is written to.
+Role roleOf(Manifest::Level level);
+QString sidecarOf(Manifest::Level level);
 
 } // namespace Shape

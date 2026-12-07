@@ -1083,11 +1083,11 @@ fn preparing_a_page_does_not_ask_for_four_more() {
     pages.start_warming(2, 8);
 
     pages.warm_ahead("v1", 0, 400);
-    let mut waited = 0;
-    while pages.pending() > 0 && waited < 100 {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while pages.pending() > 0 && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(50));
-        waited += 1;
     }
+    assert_eq!(0, pages.pending(), "the page was never prepared");
 
     // The preparation must not feed itself. It did once: every page prepared asked for the
     // four after it, which asked for four more, and fetching a grid of covers quietly
@@ -1412,9 +1412,9 @@ fn nothing_is_read_ahead_when_no_queue_was_ever_started() {
     let pages = f.pages();
     // Without a queue there is nowhere to put the work, and asking is not an error.
     pages.warm_ahead("v1", 0, 400);
-    pages.warm_opening("v1", Some(400));
+    pages.warm_opening("default", "v1", Some(400));
     // And without a width there is nothing to prepare: serving the source costs nothing.
-    pages.warm_opening("v1", None);
+    pages.warm_opening("default", "v1", None);
     assert_eq!(pages.pending(), 0);
 }
 
@@ -1512,6 +1512,113 @@ fn a_cover_file_that_cannot_be_read_is_nothing_rather_than_an_error() {
     // Put back readable: this fixture's directory outlives the test, and a file left at 0
     // would still be sitting there, wrongly, for whatever runs in it next.
     writable(&beside);
+}
+
+/// A `cover.jpg` was read whole whatever its size: a folder with a video renamed to it filled the
+/// memory of a server that only wanted a tile.
+#[test]
+fn a_cover_file_above_the_ceiling_is_nothing_and_is_not_read() {
+    let f = Fixture::new();
+    let folder = f.dir.path().join("huge");
+    std::fs::create_dir(&folder).unwrap();
+    let beside = folder.join("cover.jpg");
+    let file = std::fs::File::create(&beside).unwrap();
+    file.set_len(21 * 1024 * 1024).unwrap();
+    f.db.write(|cx| {
+        cx.execute(
+            "UPDATE entry SET cover_file = ?1 WHERE id = 'v1'",
+            [beside.to_string_lossy().to_string()],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+
+    let pages = f.pages();
+    assert!(pages
+        .cover("v1", Some(300), &Ceiling::NONE)
+        .unwrap()
+        .is_none());
+}
+
+/// What a person looking for why a cover does not show had nothing to read: a file above the
+/// ceiling vanished from the shelf in silence. It is said once, with its name and size.
+#[test]
+fn a_cover_above_the_ceiling_is_said_in_the_log_once() {
+    #[derive(Clone, Default)]
+    struct Sink(Arc<std::sync::Mutex<Vec<u8>>>);
+    impl std::io::Write for Sink {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(bytes);
+            Ok(bytes.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for Sink {
+        type Writer = Sink;
+        fn make_writer(&'a self) -> Sink {
+            self.clone()
+        }
+    }
+
+    let f = Fixture::new();
+    let folder = f.dir.path().join("enormous");
+    std::fs::create_dir(&folder).unwrap();
+    let beside = folder.join("cover.jpg");
+    std::fs::File::create(&beside)
+        .unwrap()
+        .set_len(21 * 1024 * 1024)
+        .unwrap();
+    f.db.write(|cx| {
+        cx.execute(
+            "UPDATE entry SET cover_file = ?1 WHERE id = 'v1'",
+            [beside.to_string_lossy().to_string()],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let pages = f.pages();
+    let sink = Sink::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(sink.clone())
+        .with_ansi(false)
+        .finish();
+
+    tracing::subscriber::with_default(subscriber, || {
+        for _ in 0..3 {
+            assert!(pages
+                .cover("v1", Some(300), &Ceiling::NONE)
+                .unwrap()
+                .is_none());
+        }
+    });
+
+    let said = String::from_utf8(sink.0.lock().unwrap().clone()).unwrap();
+    assert_eq!(1, said.matches("larger than the ceiling").count(), "{said}");
+    assert!(said.contains("cover.jpg"), "{said}");
+}
+
+/// Each decode holds a whole bitmap, up to 64 megapixels; nothing bounded how many chosen covers
+/// were being validated at once but the blocking pool.
+#[test]
+fn chosen_covers_are_not_decoded_more_than_four_at_a_time() {
+    let big = jpeg(1800, 2400);
+    let threads: Vec<_> = (0..16)
+        .map(|_| {
+            let bytes = big.clone();
+            std::thread::spawn(move || leaf_server::api::cover_choice::validated(&bytes).is_ok())
+        })
+        .collect();
+    for thread in threads {
+        assert!(thread.join().unwrap(), "every cover is still validated");
+    }
+    let peak = leaf_server::api::cover_choice::peak_decodes();
+    assert!(peak >= 1, "the decodes were counted");
+    assert!(
+        peak <= leaf_server::api::pages::MAX_DECODES,
+        "{peak} decodes at once"
+    );
 }
 
 #[test]
@@ -2139,13 +2246,19 @@ fn a_volume_of_seventy(dir: &Path, progress: Option<(i64, bool)>) -> Arc<Db> {
 fn prepared_by_opening(progress: Option<(i64, bool)>, width: Option<u32>) -> Vec<i64> {
     let dir = tempfile::tempdir().unwrap();
     let db = a_volume_of_seventy(dir.path(), progress);
-    let pages = Arc::new(pages_over(&db, dir.path()));
+    prepared_as("default", &db, dir.path(), width)
+}
+
+/// [`prepared_by_opening`] for a volume already made, opened by this profile.
+fn prepared_as(profile: &str, db: &Arc<Db>, dir: &Path, width: Option<u32>) -> Vec<i64> {
+    let pages = Arc::new(pages_over(db, dir));
     pages.start_warming(2, 16);
-    pages.warm_opening("v1", width);
+    pages.warm_opening(profile, "v1", width);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
     while pages.pending() > 0 && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    assert_eq!(0, pages.pending(), "the opening was never prepared");
     let mut prepared = Vec::new();
     for n in 0..70 {
         let before = pages.decodes();
@@ -2185,6 +2298,30 @@ fn opening_a_finished_volume_prepares_from_the_start_as_the_client_opens_it() {
     );
 }
 
+/// The row it read was whichever the table gave first: with two readers on one volume, the pages
+/// warmed for the second were those the first had stopped at.
+#[test]
+fn opening_a_volume_prepares_from_the_page_of_the_profile_that_opens_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let db = a_volume_of_seventy(dir.path(), Some((10, false)));
+    db.write(|cx| {
+        cx.execute(
+            "INSERT INTO profile (id, name, name_key, created_at) VALUES ('kid', 'Kid', 'kid', 1)",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO progress (profile_id, entry_id, edition_id, page, finished, updated_at)
+             VALUES ('kid', 'v1', 'e', 40, 0, 1)",
+            [],
+        )
+    })
+    .unwrap();
+    assert_eq!(
+        vec![40, 41, 42, 43, 44],
+        prepared_as("kid", &db, dir.path(), Some(200))
+    );
+}
+
 #[test]
 fn opening_without_a_width_prepares_nothing() {
     assert!(prepared_by_opening(Some((57, false)), None).is_empty());
@@ -2221,6 +2358,7 @@ fn a_page_asked_for_while_it_is_being_warmed_is_made_once() {
     while pages.pending() > 0 && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
+    assert_eq!(0, pages.pending(), "the prefetch never ended");
     let kept = pages
         .page("v1", 0, Some(600), &Ceiling::NONE)
         .unwrap()

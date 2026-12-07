@@ -12,7 +12,10 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::StatusCode;
-use common::{archive_bytes, json_body, request, Server, ERASER, IMPORTER, READ_ONLY};
+use common::{
+    archive_bytes, device_id, entry_of, get, json_body, request, series_of, Server, ERASER,
+    IMPORTER, READ_ONLY,
+};
 use leaf_server::metadata::sidecars::EntryJson;
 use leaf_server::store::devices::Devices;
 use leaf_server::store::profiles::{CodeScope, NewProfile, Profiles, Rights};
@@ -119,48 +122,6 @@ fn a_household(server: &Server) -> Household {
     }
 }
 
-fn device_id(server: &Server, name: &str) -> String {
-    server
-        .db
-        .read(|cx| {
-            cx.query_one("SELECT id FROM device WHERE name = ?1", [name], |r| {
-                r.get::<_, String>(0)
-            })
-        })
-        .unwrap()
-        .expect("the device")
-}
-
-fn series_of(server: &Server, work: &str) -> String {
-    server
-        .db
-        .read(|cx| {
-            cx.query_one(
-                "SELECT e.id FROM edition e JOIN work w ON w.id = e.work_id WHERE w.name = ?1",
-                [work],
-                |r| r.get::<_, String>(0),
-            )
-        })
-        .unwrap()
-        .unwrap_or_else(|| panic!("no series for {work}"))
-}
-
-/// The volume of a work at a position, first being 0.
-fn entry_of(server: &Server, work: &str, nth: i64) -> String {
-    let series = series_of(server, work);
-    server
-        .db
-        .read(|cx| {
-            cx.query_one(
-                "SELECT id FROM entry WHERE edition_id = ?1 ORDER BY sort_key LIMIT 1 OFFSET ?2",
-                rusqlite::params![series, nth],
-                |r| r.get::<_, String>(0),
-            )
-        })
-        .unwrap()
-        .expect("an entry")
-}
-
 async fn call(
     server: &Server,
     method: &str,
@@ -177,10 +138,6 @@ async fn call(
         None => builder.body(Body::empty()).unwrap(),
     };
     server.send(request).await
-}
-
-async fn get(server: &Server, uri: &str, key: &str) -> (StatusCode, serde_json::Value) {
-    call(server, "GET", uri, key, None).await
 }
 
 fn a_rating() -> Option<serde_json::Value> {
@@ -317,7 +274,6 @@ async fn only_the_principal_cleans_up_and_links() {
             "/cleanup",
             Some(serde_json::json!({"root": "Petit", "files": []})),
         ),
-        ("DELETE", "/cache", None),
         ("DELETE", "/cache", None),
         ("POST", "/link/codes", None),
         ("GET", "/link/codes/nothing", None),
@@ -677,4 +633,101 @@ async fn a_profile_exports_the_shelf_it_may_see_and_no_other() {
 
     let (status, _) = get(&server, "/profile/export", "A".repeat(43).as_str()).await;
     assert_eq!(StatusCode::FORBIDDEN, status);
+}
+
+// ------------------------------------------------- every write route, at its door
+
+/// What a reader that nobody ticked anything for is told at every route that writes, whatever the
+/// route: the guard is the first thing a handler reads, before its body and before it looks for the
+/// thing it was asked about, so an id that is nowhere is still a `403` and never a `404`.
+#[tokio::test]
+async fn a_reader_without_rights_is_refused_at_every_route_that_writes() {
+    let server = a_library();
+    let household = a_household(&server);
+    let nothing = serde_json::json!({});
+    let routes: [(&str, &str); 22] = [
+        ("PATCH", "/entries/nowhere"),
+        ("POST", "/entries"),
+        ("POST", "/preflight"),
+        ("POST", "/drop"),
+        ("GET", "/intake/nowhere"),
+        ("DELETE", "/intake/nowhere"),
+        ("PUT", "/intake/nowhere/file"),
+        ("POST", "/intake/nowhere/file"),
+        ("POST", "/import"),
+        ("DELETE", "/import/nowhere"),
+        ("PUT", "/import/nowhere/file?path=a.cbz"),
+        ("POST", "/import/nowhere/commit"),
+        ("POST", "/works/nowhere/move"),
+        ("POST", "/series/nowhere/rescan"),
+        ("POST", "/entries/nowhere/rescan"),
+        ("PUT", "/series/nowhere/cover"),
+        ("DELETE", "/series/nowhere/cover"),
+        ("PUT", "/entries/nowhere/cover"),
+        ("DELETE", "/entries/nowhere/cover"),
+        ("DELETE", "/series/nowhere"),
+        ("DELETE", "/entries/nowhere"),
+        ("POST", "/cleanup"),
+    ];
+    for (method, uri) in routes {
+        let (status, said) = call(
+            &server,
+            method,
+            uri,
+            &household.reader,
+            Some(nothing.clone()),
+        )
+        .await;
+        assert_eq!(StatusCode::FORBIDDEN, status, "{method} {uri}: {said}");
+    }
+}
+
+/// A phone reads. Linked on the principal profile it reaches every right the profile has, and
+/// every route that needs one still refuses it: a key taken out of a phone must not write to the
+/// disk, nor make a restricted profile, which only the principal does.
+#[tokio::test]
+async fn a_phone_on_the_principal_profile_does_not_write_or_manage_profiles() {
+    let server = a_library();
+    let household = a_household(&server);
+    server
+        .db
+        .write(|cx| {
+            cx.execute(
+                "UPDATE device SET kind = 'phone' WHERE name = 'Portable'",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let phone = &household.principal;
+    let petit = series_of(&server, "Petit");
+    let entry = entry_of(&server, "Petit", 2);
+
+    for (method, uri, body) in [
+        ("PATCH", format!("/series/{petit}"), a_rating()),
+        ("DELETE", format!("/entries/{entry}"), None),
+        ("GET", "/import".to_string(), None),
+        (
+            "POST",
+            "/cleanup".to_string(),
+            Some(serde_json::json!({"root": "Petit", "files": []})),
+        ),
+        ("DELETE", "/cache".to_string(), None),
+        (
+            "POST",
+            "/profiles".to_string(),
+            Some(
+                serde_json::json!({"name": "Intrus", "color": "bleu", "kind": "restricted", "maxAge": 10}),
+            ),
+        ),
+    ] {
+        let (status, said) = call(&server, method, &uri, phone, body).await;
+        assert_eq!(StatusCode::FORBIDDEN, status, "{method} {uri}: {said}");
+    }
+    assert!(
+        server.library().join("Petit/Tome 2.cbz").exists(),
+        "a refused delete takes nothing"
+    );
+    let (status, said) = get(&server, "/series", phone).await;
+    assert_eq!(StatusCode::OK, status, "a phone still reads: {said}");
 }

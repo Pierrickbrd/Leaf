@@ -65,7 +65,9 @@ QString Wire::activeLibrary()
 
 bool Wire::besideTheGate(const QString &path)
 {
-    static const std::array prefixes{u"/libraries"_s, u"/profile"_s, u"/devices"_s, u"/device"_s,
+    // Prefixes: « /profile » is also `/profiles`, « /device » also `/devices` (which was listed
+    // beside it, saying nothing more).
+    static const std::array prefixes{u"/libraries"_s, u"/profile"_s, u"/device"_s,
                                      u"/health"_s,    u"/format"_s,  u"/link"_s};
     return std::ranges::any_of(
         prefixes, [&path](const QString &prefix) { return path.startsWith(prefix); });
@@ -144,6 +146,16 @@ Server *Server::create(QQmlEngine *engine, QJSEngine *)
 QString Wire::address() const
 {
     return tidy(m_settings->address());
+}
+
+QString Server::seriesCover(const QString &address, const QString &id)
+{
+    return address + u"/series/"_s + segment(id) + u"/cover"_s;
+}
+
+QString Server::entryCover(const QString &address, const QString &id)
+{
+    return address + u"/entries/"_s + segment(id) + u"/cover"_s;
 }
 
 QString Server::segment(const QString &id)
@@ -333,9 +345,9 @@ void Wire::dress(QNetworkRequest &request, const Sending &what, const QString &l
         request.setRawHeader(KindHeader, Kind);
     if (!library.isEmpty())
         request.setRawHeader(LibraryHeader, library.toUtf8());
-    // Never followed: the key is on this request, and a redirect names an address the
-    // library's owner did not write. Qt carries custom headers across one, to another host
-    // as to the same, so a server that answered with a 302 was handed the key by the client.
+    // Never followed: the key is on this request, and a redirect names an address nobody
+    // configured here. Qt carries custom headers across one, to another host as to the same, so
+    // a server that answered with a 302 was handed the key by the client.
     // A Leaf server never redirects; the answer is the redirect itself, and says so.
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::ManualRedirectPolicy);

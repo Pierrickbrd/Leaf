@@ -31,6 +31,35 @@ Rectangle {
 
     signal pressed()
 
+    // A screen reader announced a bare rectangle for every chip, genre and tab drawn on this
+    // base: the ones that carry their own name and role had to say so themselves, and the
+    // ones that forgot said nothing. The base answers for the common case — a button called
+    // by its label, pressed by the same signal as the pointer — and a pill that is something
+    // else (a link, a tab, a toggle) overrides the role and adds what it knows.
+    Accessible.role: Accessible.Button
+    Accessible.name: pill.label
+    Accessible.focusable: true
+    Accessible.focused: pill.activeFocus
+    Accessible.onPressAction: pill.pressed()
+
+    // Pressed from the keys as from the pointer, once for a key held down, with the ring that
+    // says where the keys are. Every pill of the application wrote the same handler and the
+    // same ring (the chips, the genres, the cover's « Changer », the import's filters and
+    // tabs), and the chips alone forgot the held key: Enter held toggled a filter at the rate
+    // of the keyboard's repeat. Whether a pill is a stop is its user's to say.
+    Keys.onPressed: event => {
+        if (Press.activates(event)) {
+            if (!event.isAutoRepeat)
+                pill.pressed()
+            event.accepted = true
+        }
+    }
+
+    FocusRing {
+        objectName: pill.objectName + "-focus"
+        cornerRadius: pill.radius
+    }
+
     readonly property bool hovered: pointer.hovered
     /// How tall the word stands, for a pill that takes its height from it.
     readonly property real wordHeight: said.implicitHeight

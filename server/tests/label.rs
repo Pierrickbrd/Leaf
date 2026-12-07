@@ -126,3 +126,11 @@ fn a_hyphen_joined_to_a_word_is_not_a_minus_sign() {
     assert_eq!(Some(-3.0), parse("Prologue -3").number);
     assert_eq!(Some(12.0), parse("Tome 12").number);
 }
+
+#[test]
+fn a_number_too_long_to_be_a_number_is_not_one() {
+    // Four hundred digits parse as an infinity, which no volume is numbered.
+    let read = parse(&format!("Chap.{}", "9".repeat(400)));
+    assert_eq!(None, read.number);
+    assert_eq!("BONUS", read.kind);
+}

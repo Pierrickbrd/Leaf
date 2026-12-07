@@ -370,10 +370,7 @@ fn has_code(cx: &Cx<'_>) -> Result<bool> {
 }
 
 fn new_id() -> Result<String> {
-    let mut bytes = [0u8; 8];
-    getrandom::fill(&mut bytes)
-        .map_err(|e| anyhow!("drawing from the system's randomness: {e}"))?;
-    Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
+    crate::crypto::random_hex(8).map_err(|e| anyhow!("drawing from the system's randomness: {e}"))
 }
 
 impl Profiles {

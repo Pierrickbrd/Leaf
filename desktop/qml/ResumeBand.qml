@@ -24,13 +24,13 @@ Item {
     // A precise search removes the offer without replacing the model's own availability.
     property bool suppressed: false
 
-    // Under 1100 px the long line no longer fits beside a button: the wording shortens, the
-    // track halves, and the button keeps its arrow and drops its word. Read from Widths, which
-    // is where the two breaks are decided, and never from a width compared here.
     // The one stop this band puts in the focus chain. ShelfView needs to recognise it there:
     // see the comment on `enterFromFocusChain`.
     readonly property Item button: action
 
+    // Under 1100 px the long line no longer fits beside a button: the wording shortens, the
+    // track halves, and the button keeps its arrow and drops its word. Read from Widths, which
+    // is where the two breaks are decided, and never from a width compared here.
     readonly property bool compact: Widths.band !== Widths.Band.Wide
     /// Under 700 high, one line: at 800 × 560 the band of 120 took 145 pixels of the 502 the
     /// shelf had, and left one row of covers cut in half (audit, 23/10/2026). A small cover,
@@ -38,8 +38,8 @@ Item {
     readonly property bool oneLine: Widths.short
     /// The paper left of the card, above it, and the gap under it: the page's gutter, the
     /// page's top and one block, on the shelf, where the band is the first thing under the
-    /// bar and must stand where every page's first block stands — the owner compared it with
-    /// the search's tabs on 23/10/2026 and found them at 16 and 9. None of the three on the
+    /// bar and must stand where every page's first block stands — compared with
+    /// the search's tabs on 23/10/2026, they stood at 16 and 9. None of the three on the
     /// series page, whose column has its margins already — inset twice there, the card's
     /// edge matched neither the header above it nor the tabs below.
     property int inset: Widths.space.gutter
@@ -81,7 +81,7 @@ Item {
         // The page's whole width inside its gutters, as the grid under it. Bounded to
         // column(760) on 23/10/2026 so that the button stood nearer the name, it read at 1920
         // as a card that had lost half its width and stopped short of the edge the covers
-        // keep on the right (owner, 25/10/2026).
+        // keep on the right (25/10/2026).
         width: Math.max(0, band.width - 2 * band.inset)
         // The tallest of what it holds, and not the cover alone: words that follow the
         // desktop's text size can outgrow a cover of 93, and a card held to it cut them.

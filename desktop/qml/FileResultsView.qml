@@ -100,8 +100,7 @@ ListView {
 
     Keys.onPressed: event => {
         // The line the keys are on, opened: the row holds no focus of its own to hear it.
-        if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-             || event.key === Qt.Key_Space) && currentItem && currentIndex < navigableCount) {
+        if ((Press.activates(event)) && currentItem && currentIndex < navigableCount) {
             currentItem.activated()
             event.accepted = true
             return
@@ -140,6 +139,7 @@ ListView {
 
     delegate: FileResultRow {
         width: list.width
+        rowHeight: list.rowHeight
         selected: list.navigationCursor.region === list
                   && list.navigationCursor.index === index
         onPointerEntered: list.pointAt(index)

@@ -680,6 +680,61 @@ async fn nobody_reaches_the_personal_library_of_another_profile_or_one_that_does
     );
 }
 
+/// The routes that belong to the household and not to a library answer whichever library the
+/// header names. Two lists of them, one kept in `commune` and one in `scope`, had drifted: the
+/// device's own routes were on one and not the other, and a client that sent its header on every
+/// request was told 501 for renaming itself.
+#[tokio::test]
+async fn a_device_renames_itself_whichever_library_the_request_names() {
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+    let library = camille_library(&h);
+    let request = request("PATCH", "/device", &h.principal)
+        .header("X-Leaf-Library", &library)
+        .header("Content-Type", "application/json")
+        .body(json_body(json!({"name": "Liseuse du salon"})))
+        .unwrap();
+    let response = router(h.state.clone()).oneshot(request).await.unwrap();
+    assert_ne!(StatusCode::NOT_IMPLEMENTED, response.status());
+    assert_eq!(StatusCode::OK, response.status());
+    let (status, _) = h.call_in("/devices", &h.principal, &library).await;
+    assert_ne!(StatusCode::NOT_IMPLEMENTED, status);
+}
+
+/// A server killed without a chance to drop a personal library left its pages, in the clear, in
+/// memory until the machine restarted: only the common library's `leaf-common-<pid>-…` was ever
+/// looked for by the next process.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn opening_a_personal_library_sweeps_what_a_dead_process_left_and_names_its_own_by_process() {
+    let memory = std::path::Path::new("/dev/shm");
+    assert!(memory.is_dir(), "the machine has a folder in memory");
+    // Above the largest process number a Linux kernel hands out: no such process exists.
+    let dead = memory.join("leaf-personal-4194999-0123456789abcdef");
+    let foreign = memory.join("leaf-personal-notanumber-0123456789abcdef");
+    std::fs::create_dir_all(&dead).unwrap();
+    std::fs::create_dir_all(&foreign).unwrap();
+
+    let h = Household::new();
+    h.make(&h.liseuse).await;
+
+    let swept = !dead.exists();
+    let kept = foreign.exists();
+    let own = format!("leaf-personal-{}-", std::process::id());
+    let named = std::fs::read_dir(memory)
+        .unwrap()
+        .flatten()
+        .any(|e| e.file_name().to_string_lossy().starts_with(&own));
+    let _ = std::fs::remove_dir_all(&dead);
+    let _ = std::fs::remove_dir_all(&foreign);
+    assert!(swept, "the folder of a process that is gone is removed");
+    assert!(kept, "a name that does not say a process is left alone");
+    assert!(
+        named,
+        "the open library keeps its pages under this process's number"
+    );
+}
+
 #[tokio::test]
 async fn a_route_that_is_not_scoped_refuses_a_personal_library_rather_than_answer_from_the_common_one(
 ) {

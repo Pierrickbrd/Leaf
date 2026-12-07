@@ -25,6 +25,28 @@ use super::schema::DEFAULT_PROFILE;
 /// used.
 pub const CODE_LIFETIME: i64 = 10 * 60 * 1000;
 
+/// The most codes that may wait to be typed at once. A code is a way into the library for whoever
+/// types it within ten minutes; with no ceiling, a device that asked in a loop left thousands of
+/// them live, each one a guess for someone else.
+pub const MOST_LIVE_CODES: i64 = 20;
+
+/// The share of those that one creator (a device, the terminal, an old key) may hold.
+pub const MOST_LIVE_CODES_PER_CREATOR: i64 = 10;
+
+/// Raised by [`Devices::issue`] when [`MOST_LIVE_CODES`] are already waiting, or
+/// [`MOST_LIVE_CODES_PER_CREATOR`] of them for the one asking. Carried in the
+/// `anyhow::Error`, so a route can answer "too many" with `downcast_ref` and not a 500.
+#[derive(Debug)]
+pub struct TooManyCodes;
+
+impl std::fmt::Display for TooManyCodes {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "too many link codes are already waiting to be used")
+    }
+}
+
+impl std::error::Error for TooManyCodes {}
+
 /// A device seen less than a minute ago is not written again. `recognise` runs on every
 /// request; without this, reading a volume would be one write per page.
 const SEEN_REFRESH: i64 = 60 * 1000;
@@ -234,6 +256,35 @@ impl Devices {
                 }
             };
 
+            // Two ceilings: one for all, so the table cannot be filled, and one for each creator,
+            // so a phone that asks in a loop uses up its own share and not everybody's.
+            let waiting = |cx: &Cx<'_>, own: bool| -> Result<i64> {
+                let (sql, who): (&str, Option<&str>) = if !own {
+                    ("SELECT COUNT(*) FROM link_code WHERE served_device IS NULL", None)
+                } else if let Some(device) = &creator_device {
+                    (
+                        "SELECT COUNT(*) FROM link_code
+                         WHERE served_device IS NULL AND creator_device = ?1",
+                        Some(device.as_str()),
+                    )
+                } else {
+                    (
+                        "SELECT COUNT(*) FROM link_code
+                         WHERE served_device IS NULL AND creator_device IS NULL AND created_by = ?1",
+                        Some(created_by.as_str()),
+                    )
+                };
+                Ok(match who {
+                    None => cx.query_one(sql, [], |r| r.get(0))?,
+                    Some(who) => cx.query_one(sql, [who], |r| r.get(0))?,
+                }
+                .unwrap_or(0))
+            };
+            if waiting(cx, false)? >= MOST_LIVE_CODES || waiting(cx, true)? >= MOST_LIVE_CODES_PER_CREATOR
+            {
+                return Err(TooManyCodes.into());
+            }
+
             let code = loop {
                 let code = draw_code()?;
                 let taken = cx
@@ -283,14 +334,33 @@ impl Devices {
         self.db.write(|cx| {
             // The code is looked at before the name, so that someone without a valid code
             // cannot use this route to learn which names the library's devices go by.
-            let live: Option<(String, String)> = cx.query_one(
-                "SELECT id, created_by FROM link_code
+            let live: Option<(String, String, Option<String>)> = cx.query_one(
+                "SELECT id, created_by, creator_device FROM link_code
                  WHERE code_digest = ?1 AND served_device IS NULL AND expires_at > ?2",
                 params![&code_digest[..], now],
-                |r| Ok((r.get(0)?, r.get(1)?)),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )?;
-            let Some((code_id, created_by)) = live else {
+            let Some((code_id, created_by, creator_device)) = live else {
                 return Ok(Err(Refusal::CodeNotValid));
+            };
+            // A phone only reads, and what it makes it makes in its own image: the kind is
+            // declared by whoever types the code, so a code a phone had made linked a
+            // "desktop" with every right of the principal's profile to whoever found the
+            // phone — the one thing the phone's narrower rights were there to prevent.
+            let kind = match &creator_device {
+                Some(maker) => {
+                    let made_by: Option<String> = cx.query_one(
+                        "SELECT kind FROM device WHERE id = ?1",
+                        [maker.as_str()],
+                        |r| r.get(0),
+                    )?;
+                    if made_by.as_deref() == Some(DeviceKind::Phone.name()) {
+                        DeviceKind::Phone
+                    } else {
+                        kind
+                    }
+                }
+                None => kind,
             };
             // Before anything is written, so a name already taken leaves the code as valid
             // as it was: the person picks another name and types the same code.
@@ -698,7 +768,7 @@ fn draw_code() -> Result<String> {
 /// Sixteen hexadecimal characters, the shape every other id in the index has. Random rather
 /// than derived: a device has nothing stable to derive one from.
 fn new_id() -> Result<String> {
-    Ok(random::<8>()?.iter().map(|b| format!("{b:02x}")).collect())
+    Ok(crate::crypto::random_hex(8)?)
 }
 
 fn random<const N: usize>() -> Result<[u8; N]> {

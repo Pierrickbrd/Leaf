@@ -56,7 +56,7 @@ void Library::touched(const QString &seriesId)
     if (!m_server || seriesId.isEmpty())
         return;
     const int mine = ++m_asked[seriesId];
-    m_server->get(u"/series/"_s + seriesId, this,
+    m_server->get(u"/series/"_s + Server::segment(seriesId), this,
                   [this, seriesId, mine](const Server::Answer &answer) {
                       if (m_asked.value(seriesId) != mine)
                           return;

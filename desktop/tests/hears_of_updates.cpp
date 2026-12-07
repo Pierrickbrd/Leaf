@@ -46,6 +46,10 @@ private slots:
         qunsetenv("LEAF_UPDATE_CHECK");
     }
 
+    /// The address of a listener that has gone must not outlive the test that made it: the
+    /// next `Updates` in this process would ask a dead port, or a new one on the same number.
+    void cleanup() { qunsetenv("LEAF_UPDATE_URL"); }
+
     void a_later_release_is_one_whose_numbers_are_larger()
     {
         QVERIFY(Updates::newerThan(u"1.0.10"_s, u"1.0.9"_s));
@@ -201,6 +205,16 @@ private slots:
         QTest::qWait(200);
         qunsetenv("LEAF_UPDATE_CHECK");
         QVERIFY2(pretend.heard.isEmpty(), pretend.heard.constData());
+    }
+
+    /// An installer is run as it comes, and its list of checksums with it: fetched over plain
+    /// http from another machine, both are whatever the network says. https, or the loopback.
+    void an_installer_is_fetched_over_https_or_from_this_machine_only()
+    {
+        QVERIFY(Updates::mayInstallFrom(QUrl(u"https://github.com/leaf/leaf/releases/tag/v1.2.0"_s)));
+        QVERIFY(Updates::mayInstallFrom(QUrl(u"http://127.0.0.1:8081/releases/tag/v1.2.0"_s)));
+        QVERIFY(!Updates::mayInstallFrom(QUrl(u"http://example.org/releases/tag/v1.2.0"_s)));
+        QVERIFY(!Updates::mayInstallFrom(QUrl()));
     }
 };
 

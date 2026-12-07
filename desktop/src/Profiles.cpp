@@ -86,7 +86,7 @@ QJsonObject bodyOf(const QVariantMap &from)
 
 QString at(const QString &root, const QString &id)
 {
-    return root + QString::fromUtf8(QUrl::toPercentEncoding(id));
+    return root + Server::segment(id);
 }
 
 } // namespace
@@ -409,6 +409,9 @@ QString ProfilesWords::sayProfileLine(const QVariantMap &profile, const QStringL
 
 void ProfilesSeating::take(const Api::Seating &seating)
 {
+    // A seating taken is newer than every question still out: a switch answered while the
+    // list asked before it was on its way back was put back to the profile it had just left.
+    ++m_generation;
     m_seating = seating;
     // The server's own word on whether this device must choose is the truth again.
     m_mustChoose = false;
@@ -419,7 +422,7 @@ void ProfilesSeating::take(const Api::Seating &seating)
     }
 }
 
-bool ProfilesSeating::failed(const Server::Answer &answer)
+bool ProfilesSeating::failed(const Server::Answer &answer, int)
 {
     if (answer.went()) {
         m_trouble.clear();
@@ -429,18 +432,17 @@ bool ProfilesSeating::failed(const Server::Answer &answer)
     return true;
 }
 
-bool Profiles::failed(const Server::Answer &answer)
+bool Profiles::failed(const Server::Answer &answer, int intent)
 {
     if (answer.went()) {
-        return ProfilesSeating::failed(answer);
+        return ProfilesSeating::failed(answer, intent);
     }
     // `code` is the server's word for a missing or wrong code on any route that takes one.
     // `Server` words a 403 as the key's refusal, which is a different sentence about a
     // different thing.
-    const bool recovering = std::exchange(m_recovering, false);
-    const bool drawing = std::exchange(m_drawing, false);
-    if (const bool afterNewCode = std::exchange(m_afterNewCode, false);
-        drawing && afterNewCode) {
+    const bool recovering = intent == Recovering;
+    const bool drawing = intent == Drawing || intent == DrawingAfterNewCode;
+    if (intent == DrawingAfterNewCode) {
         emit recoveryFailed(Words::recoveryNotDrawn(answer.trouble));
         return true;
     }
@@ -460,7 +462,8 @@ bool Profiles::failed(const Server::Answer &answer)
     return true;
 }
 
-void ProfilesSeating::ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok)
+void ProfilesSeating::ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok,
+                          int intent)
 {
     if (!m_server) {
         m_trouble = Words::notSetUp(Words::Asking::State);
@@ -470,9 +473,9 @@ void ProfilesSeating::ask(Verb verb, const QString &path, const QJsonObject &bod
     ++m_out;
     emit changed();
 
-    const Then then = [this, ok](const Server::Answer &answer) {
+    const Then then = [this, ok, intent](const Server::Answer &answer) {
         --m_out;
-        if (failed(answer)) {
+        if (failed(answer, intent)) {
             emit changed();
             return;
         }
@@ -602,16 +605,17 @@ void Profiles::setCode(const QString &code, const QString &again, const QString 
 
 void Profiles::drawRecoveryAfterNewCode(const QString &current)
 {
-    m_afterNewCode = true;
-    drawRecovery(current);
+    drawRecoveryAs(current, true);
 }
 
 void Profiles::drawRecovery(const QString &current)
 {
-    m_drawing = true;
-    ask(Verb::Post, u"/profiles/code/recovery"_s, {{u"currentCode"_s, current}}, [this](const Server::Answer &answer) {
-        m_drawing = false;
-        const bool afterNewCode = std::exchange(m_afterNewCode, false);
+    drawRecoveryAs(current, false);
+}
+
+void Profiles::drawRecoveryAs(const QString &current, bool afterNewCode)
+{
+    ask(Verb::Post, u"/profiles/code/recovery"_s, {{u"currentCode"_s, current}}, [this, afterNewCode](const Server::Answer &answer) {
         const Api::Read<QString> read = Api::recoveryCode(answer.body.object());
         if (!read.ok()) {
             emit changed();
@@ -625,16 +629,14 @@ void Profiles::drawRecovery(const QString &current)
         // `busy` to fall, and this was the last one out.
         emit changed();
         emit recoveryDrawn(*read.value);
-    });
+    }, afterNewCode ? DrawingAfterNewCode : Drawing);
 }
 
 void Profiles::recover(const QString &recoveryCode, const QString &code, const QString &again)
 {
-    m_recovering = true;
     ask(Verb::Post, u"/profiles/code/recover"_s,
         {{u"recoveryCode"_s, recoveryCode}, {u"code"_s, code}, {u"codeAgain"_s, again}},
         [this](const Server::Answer &answer) {
-            m_recovering = false;
             const Api::Read<QString> read = Api::recoveryCode(answer.body.object());
             ask();
             if (!read.ok()) {
@@ -644,7 +646,7 @@ void Profiles::recover(const QString &recoveryCode, const QString &code, const Q
             }
             emit changed();
             emit codeRecovered(*read.value);
-        });
+        }, Recovering);
 }
 
 void Profiles::clearCode(const QString &current)

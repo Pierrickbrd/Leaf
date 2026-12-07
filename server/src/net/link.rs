@@ -13,8 +13,18 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use anyhow::{bail, Result};
 
-use crate::boot::is_loopback;
 use crate::net::tls::{observe, Presented};
+
+/// Whether a server bound to `host` can only be reached from the machine it runs on.
+///
+/// The spellings of the loopback and nothing else — `127.0.0.1`, `::1` with or without the
+/// brackets a person types around it, `localhost` — and not the rest of `127.0.0.0/8`: a host this
+/// does not recognise is treated as the network, which closes a library rather than opening one,
+/// and is how a test serves TLS on a second loopback address. Here and not in `boot`, which
+/// imports this module: a link needs the answer to say whether it is https.
+pub fn is_loopback(host: &str) -> bool {
+    matches!(host, "127.0.0.1" | "::1" | "[::1]") || host.eq_ignore_ascii_case("localhost")
+}
 
 /// A link to hand a device.
 #[derive(Clone, PartialEq, Eq)]
@@ -92,6 +102,11 @@ impl Address {
             bail!("\"{typed}\" is not an https address.");
         }
         let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+        // `https://name@host` would have been read as a host called `name@host`: a link to
+        // nowhere, printed as though it were fine.
+        if authority.contains('@') {
+            bail!("\"{typed}\": an address carries no user name; write https://host.");
+        }
         let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
             let Some((host, after)) = bracketed.split_once(']') else {
                 bail!("\"{typed}\": a bracket is not closed.");
@@ -123,7 +138,9 @@ impl Address {
         let port = match port {
             Some(port) => port
                 .parse::<u16>()
-                .map_err(|_| anyhow::anyhow!("\"{typed}\": \"{port}\" is not a port."))?,
+                .ok()
+                .filter(|&number| number != 0)
+                .ok_or_else(|| anyhow::anyhow!("\"{typed}\": \"{port}\" is not a port."))?,
             None if scheme == "http" => 80,
             None => 443,
         };
@@ -305,55 +322,7 @@ impl Reach {
     /// pins anything else.
     pub fn settle(&self) -> Relay {
         if let Some(typed) = &self.public_url {
-            let address = match Address::parse(typed) {
-                Ok(address) => address,
-                Err(e) => {
-                    tracing::warn!(
-                        "LEAF_PUBLIC_URL is not an address, no device can relay a link: {e}"
-                    );
-                    return Relay::Nowhere;
-                }
-            };
-            let own = || Ok(self.fingerprint.clone());
-            let fingerprint = if !address.https {
-                None
-            } else {
-                match decide(&address, &own) {
-                    Ok((fingerprint, notes)) if notes.is_empty() => fingerprint,
-                    Ok((_, notes)) => {
-                        for note in &notes {
-                            match note {
-                                Note::NotLeafs(theirs) => tracing::warn!(
-                                    fingerprint = %theirs,
-                                    "LEAF_PUBLIC_URL presents a certificate that is neither Leaf's nor publicly signed: relayed links pin nothing; check it and use `device add` to pin it"
-                                ),
-                                Note::Unreachable | Note::UnreachableNoCertificate => tracing::warn!(
-                                    "LEAF_PUBLIC_URL does not answer from this machine: relayed links pin nothing, and work only where a public authority signed what answers there"
-                                ),
-                            }
-                        }
-                        None
-                    }
-                    Err(e) => {
-                        tracing::warn!("Leaf's own certificate could not be read: {e}");
-                        None
-                    }
-                }
-            };
-            tracing::info!(
-                address = typed,
-                pinned = fingerprint.is_some(),
-                "Relayed links point at LEAF_PUBLIC_URL"
-            );
-            return Relay::To {
-                target: Target {
-                    label: None,
-                    address,
-                    fingerprint,
-                    notes: Vec::new(),
-                },
-                local_network: false,
-            };
+            return self.relay_to_public(typed);
         }
         if is_loopback(&self.host) {
             tracing::info!("Leaf listens only on this machine and LEAF_PUBLIC_URL is not set: no device can relay a link");
@@ -377,6 +346,68 @@ impl Reach {
                 notes: Vec::new(),
             },
             local_network: local_network(chosen.ip),
+        }
+    }
+}
+
+impl Reach {
+    /// The relay when `LEAF_PUBLIC_URL` is set: its address, and the certificate to pin there if
+    /// it can be said which one it is.
+    fn relay_to_public(&self, typed: &str) -> Relay {
+        let address = match Address::parse(typed) {
+            Ok(address) => address,
+            Err(e) => {
+                tracing::warn!(
+                    "LEAF_PUBLIC_URL is not an address, no device can relay a link: {e}"
+                );
+                return Relay::Nowhere;
+            }
+        };
+        let fingerprint = if address.https {
+            self.pinned_at(&address)
+        } else {
+            None
+        };
+        tracing::info!(
+            address = typed,
+            pinned = fingerprint.is_some(),
+            "Relayed links point at LEAF_PUBLIC_URL"
+        );
+        Relay::To {
+            target: Target {
+                label: None,
+                address,
+                fingerprint,
+                notes: Vec::new(),
+            },
+            local_network: false,
+        }
+    }
+
+    /// What a link to `address` pins: Leaf's own certificate or a private authority's when that is
+    /// what answers there and it could be checked, nothing in every other case, said in the log.
+    fn pinned_at(&self, address: &Address) -> Option<String> {
+        let own = || Ok(self.fingerprint.clone());
+        match decide(address, &own) {
+            Ok((fingerprint, notes)) if notes.is_empty() => fingerprint,
+            Ok((_, notes)) => {
+                for note in &notes {
+                    match note {
+                        Note::NotLeafs(theirs) => tracing::warn!(
+                            fingerprint = %theirs,
+                            "LEAF_PUBLIC_URL presents a certificate that is neither Leaf's nor publicly signed: relayed links pin nothing; check it and use `device add` to pin it"
+                        ),
+                        Note::Unreachable | Note::UnreachableNoCertificate => tracing::warn!(
+                            "LEAF_PUBLIC_URL does not answer from this machine: relayed links pin nothing, and work only where a public authority signed what answers there"
+                        ),
+                    }
+                }
+                None
+            }
+            Err(e) => {
+                tracing::warn!("Leaf's own certificate could not be read: {e}");
+                None
+            }
         }
     }
 }

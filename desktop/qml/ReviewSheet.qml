@@ -16,7 +16,7 @@ Item {
 
     /// Read once and only while the frame is shown, for the reason `ReviewList` gives.
     readonly property var sheet: panel.visible ? Review.sheet : ({})
-    readonly property var allFields: panel.sheet.fields === undefined ? [] : panel.sheet.fields
+    readonly property var allFields: panel.sheet.fields ?? []
     /// The series aimed at lists the values that differ as pairs, not as fields to type.
     readonly property bool pairs: panel.allFields.length > 0
                                   && panel.allFields[0].arriving !== undefined
@@ -25,7 +25,7 @@ Item {
     readonly property var fields: panel.pairs ? [] : panel.allFields
     readonly property var alarming: panel.sheet.alarming ?? ({})
     readonly property var progress: panel.sheet.progress ?? ({})
-    readonly property var notes: panel.sheet.notes === undefined ? [] : panel.sheet.notes
+    readonly property var notes: panel.sheet.notes ?? []
     /// The frame is a look at what already went: readings and places are shown, not chosen.
     property bool readOnly: false
     /// An archive at a universe's root: what it says is why it has to be given a place, and
@@ -51,7 +51,7 @@ Item {
 
     clip: true
 
-    Item {
+    SheetTitle {
         id: heading
 
         anchors.left: parent.left
@@ -59,41 +59,10 @@ Item {
         anchors.top: parent.top
         anchors.margins: Widths.space.card
         anchors.bottomMargin: 0
-        height: title.implicitHeight
-
-        Text {
-            id: title
-
-            objectName: "review-sheet-title"
-            anchors.left: parent.left
-            anchors.right: subtitle.left
-            anchors.rightMargin: Widths.space.label
-            anchors.top: parent.top
-            text: panel.sheet.title === undefined ? "" : panel.sheet.title
-            textFormat: Text.PlainText
-            color: Theme.ink
-            font.family: Theme.displayFamily
-            font.pixelSize: Widths.scale.title(26)
-            font.weight: Font.DemiBold
-            elide: Text.ElideRight
-        }
-
-        // On the title's baseline: a caption beside a heading.
-        Text {
-            id: subtitle
-
-            objectName: "review-sheet-subtitle"
-            anchors.right: parent.right
-            anchors.baseline: title.baseline
-            width: Math.min(implicitWidth, heading.width * 0.55)
-            text: panel.sheet.subtitle === undefined ? "" : panel.sheet.subtitle
-            textFormat: Text.PlainText
-            color: Theme.inkSoft
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(12)
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideRight
-        }
+        titleName: "review-sheet-title"
+        asideName: "review-sheet-subtitle"
+        title: panel.sheet.title ?? ""
+        aside: panel.sheet.subtitle ?? ""
     }
 
     Flickable {
@@ -191,6 +160,11 @@ Item {
                     width: Widths.scale.fit(72)
                     height: Widths.scale.fit(108)
 
+                    // The picture and its frame were an unnamed item: said as « Couverture »,
+                    // the word of the field's own title beside it.
+                    Accessible.role: Accessible.Graphic
+                    Accessible.name: Editing.words.cover
+
                     RoundedCover {
                         objectName: "review-cover-image"
                         anchors.fill: parent
@@ -258,6 +232,7 @@ Item {
                 width: column.width - 2 * panel.ringRoom
                 choices_: panel.sheet.choices ?? []
                 about: panel.sheet.id ?? ""
+                readOnly: panel.readOnly
                 topPadding: visible ? Widths.space.compact : 0
                 bottomPadding: visible ? Widths.space.compact : 0
             }
@@ -302,6 +277,7 @@ Item {
                     visible: panel.progress.ask === true
                     label: panel.progress.keepLabel ?? ""
                     chosen: panel.progress.reset !== true
+                    readOnly: panel.readOnly
                     onPicked: Review.edits.setReset(panel.sheet.id, false)
                 }
 
@@ -311,6 +287,7 @@ Item {
                     visible: panel.progress.ask === true
                     label: panel.progress.resetLabel ?? ""
                     chosen: panel.progress.reset === true
+                    readOnly: panel.readOnly
                     onPicked: Review.edits.setReset(panel.sheet.id, true)
                 }
             }
@@ -319,6 +296,7 @@ Item {
                 x: panel.ringRoom
                 width: column.width - 2 * panel.ringRoom
                 pairs: panel.pairs ? panel.allFields : []
+                readOnly: panel.readOnly
             }
 
             // The boxes are inset by the ring's room: the list clips at its edge, and a ring
@@ -335,8 +313,7 @@ Item {
             // every role is said or certain has nothing to choose between, and its sheet kept
             // the fields it always had, under a reading nobody asked about.
             ReviewReadings {
-                visible: panel.readingsShown && (readings.length > 0 || clues.length > 0
-                                                 || writes.length > 0)
+                offered: panel.readingsShown
                 x: panel.ringRoom
                 width: column.width - 2 * panel.ringRoom
                 sheet: panel.sheet
@@ -357,7 +334,7 @@ Item {
                     field: panel.fields[index] ?? ({ key: "", label: "", text: "", lacking: false,
                                                      placeholder: "",
                                                      choices: [], editable: false, doubt: "" })
-                    sheetId: panel.sheet.id === undefined ? "" : panel.sheet.id
+                    sheetId: panel.sheet.id ?? ""
                     sheet: panel.sheet
                 }
             }
@@ -464,41 +441,17 @@ Item {
     Component {
         id: noteBox
 
-        Rectangle {
+        QuietNote {
             id: note
 
             required property int index
             readonly property var said: panel.notes[index] ?? ({ text: "", alarming: false })
-            readonly property bool alarming: note.said.alarming === true
 
             objectName: "review-sheet-note-" + index
             width: parent.width
-            height: words.implicitHeight + 2 * Widths.space.row
-            radius: Widths.scale.size(10)
-            color: note.alarming ? Theme.alertWash : Theme.onPaper
-            // The quiet note is edged in the rule; the alarming one is its wash alone, an
-            // edge of the same colour as its fill being no edge at all.
-            border.color: Theme.rule
-            border.width: note.alarming ? 0 : 1
-
-            Text {
-                id: words
-
-                objectName: note.objectName + "-text"
-                anchors.fill: parent
-                anchors.margins: Widths.space.row
-                text: note.said.text
-                textFormat: Text.PlainText
-                color: note.alarming ? Theme.alert : Theme.inkSoft
-                font.family: Theme.textFamily
-                font.pixelSize: Widths.scale.caption(12)
-                font.weight: note.alarming ? Font.Medium : Font.Normal
-                lineHeight: 1.3
-                wrapMode: Text.WordWrap
-
-                Accessible.role: note.alarming ? Accessible.AlertMessage : Accessible.StaticText
-                Accessible.name: text
-            }
+            text: note.said.text
+            alarming: note.said.alarming === true
+            wordsName: note.objectName + "-text"
         }
     }
 }

@@ -59,14 +59,7 @@ Item {
     /// The keys went with the line that held them, rebuilt, and fell back on what holds the
     /// list — nothing a reader chose.
     function keysLost(): bool {
-        const held = list.Window.activeFocusItem
-        if (!held)
-            return true
-        for (let at = list; at; at = at.parent) {
-            if (at === held)
-                return true
-        }
-        return false
+        return Focus.lostFrom(list)
     }
 
     /// The line `step` lines after `from`, headers passed over, kept inside the list.
@@ -111,13 +104,11 @@ Item {
         if (list.keep === "")
             return
         list.keep = ""
-        for (let at = list.Window.activeFocusItem; at; at = at.parent) {
-            if (at === list)
-                return
-        }
+        if (Focus.within(list))
+            return
         for (let at = 0; at < lines.count; ++at) {
             const one = lines.itemAt(at)
-            if (one && one.objectName.startsWith("review-line-")) {
+            if (one && !one.header) {
                 one.forceActiveFocus(Qt.TabFocusReason)
                 return
             }
@@ -240,7 +231,7 @@ Item {
         Accessible.description: Review.ticks.tickedLabel
     }
 
-    Text {
+    Legend {
         id: caption
 
         objectName: "review-list-title"
@@ -256,13 +247,6 @@ Item {
         anchors.rightMargin: Widths.space.row + Widths.scale.size(10)
         horizontalAlignment: all.visible ? Text.AlignRight : Text.AlignLeft
         text: list.visible ? Review.listTitle : ""
-        textFormat: Text.PlainText
-        color: Theme.inkSoft
-        font.family: Theme.textFamily
-        font.pixelSize: Widths.scale.caption(11)
-        font.weight: Font.DemiBold
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: Widths.scale.letters(0.6)
         elide: Text.ElideRight
     }
 
@@ -297,8 +281,20 @@ Item {
 
                 model: list.rows.length
 
+                // A card read while the grip is held rebuilds the lines under the hand: the
+                // drop target is forgotten with them, or `interactive` stayed false and the
+                // list no longer scrolled.
+                onCountChanged: list.dropAt = -1
+
                 delegate: Item {
                     id: line
+
+                    // The same when the held line itself is the one destroyed, in the middle
+                    // of its settling, before `commit` ran.
+                    Component.onDestruction: {
+                        if (line.lifted)
+                            list.dropAt = -1
+                    }
 
                     required property int index
                     // As `ReviewRail`'s node: read once more past the end of a list that shrank.
@@ -321,7 +317,10 @@ Item {
 
                         Behavior on y {
                             enabled: !line.lifted
-                            NumberAnimation { duration: 150; easing.type: Easing.OutCubic }
+                            NumberAnimation {
+                                duration: Preferences.motion === Preferences.Instant ? 0 : 150
+                                easing.type: Easing.OutCubic
+                            }
                         }
                     }
 
@@ -330,7 +329,9 @@ Item {
 
                         target: line
                         property: "dragY"
-                        duration: 150
+                        // 1 and not 0: `onFinished` writes the order, and a zero-length animation
+                        // does not always finish.
+                        duration: Preferences.motion === Preferences.Instant ? 1 : 150
                         easing.type: Easing.OutCubic
                         onFinished: list.commit(line.index)
                     }
@@ -379,6 +380,9 @@ Item {
                     Accessible.selected: line.row.selected === true
                     Accessible.checkable: line.checkable
                     Accessible.checked: line.row.checked === true
+                    Accessible.focusable: !line.header
+                    Accessible.focused: line.activeFocus
+                    Accessible.onPressAction: if (!line.header) list.choose(line.row.id)
 
                     Keys.onPressed: event => {
                         if (line.header)
@@ -439,7 +443,7 @@ Item {
                         radius: Widths.scale.size(8)
                         color: Theme.onPaper
 
-                        Text {
+                        Legend {
                             id: groupText
 
                             anchors.left: parent.left
@@ -448,13 +452,6 @@ Item {
                             anchors.rightMargin: Widths.scale.size(10)
                             anchors.verticalCenter: parent.verticalCenter
                             text: line.header ? line.row.text : ""
-                            textFormat: Text.PlainText
-                            color: Theme.inkSoft
-                            font.family: Theme.textFamily
-                            font.pixelSize: Widths.scale.caption(11)
-                            font.weight: Font.DemiBold
-                            font.capitalization: Font.AllUppercase
-                            font.letterSpacing: Widths.scale.letters(0.6)
                             elide: Text.ElideRight
                         }
 

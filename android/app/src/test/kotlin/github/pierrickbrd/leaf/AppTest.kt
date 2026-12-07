@@ -35,6 +35,8 @@ class AppTest {
         Covers.forget()
         SeriesCache.forget()
         Releases.reset()
+        Session.api = null
+        Session.inPersonal = false
         server = LocalServer()
     }
 
@@ -43,6 +45,8 @@ class AppTest {
         server.close()
         Keys.vault = real
         Releases.reset()
+        Session.api = null
+        Session.inPersonal = false
     }
 
     private fun linked() = Bond(context).also { it.keep(linkTo(server.address), "Liseuse", "k") }
@@ -51,23 +55,21 @@ class AppTest {
     private fun profiles(choosing: Boolean = false, kept: Boolean = true) =
         """{"profiles":[{"id":"boss","name":"Pierrick","color":"ocre","kind":"principal"}],"active":"boss","kept":$kept,"choosing":$choosing,"held":false,"code":"none"}"""
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(20_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun a_phone_never_linked_opens_on_the_page_where_a_link_is_made() {
         launch()
-        waitFor(Words.LINK_INTRO)
+        compose.waitForText(Words.LINK_INTRO)
     }
 
     @Test fun a_server_nobody_answers_is_said_and_asked_again_or_left_for_another_library() {
         val bond = linked()
         server.on("/profiles", 500)
         launch()
-        waitFor(Words.SERVER_UNREACHABLE)
+        compose.waitForText(Words.SERVER_UNREACHABLE)
         compose.onNodeWithText(Words.RETRY).performClick()
-        waitFor(Words.SERVER_UNREACHABLE)
+        compose.waitForText(Words.SERVER_UNREACHABLE)
         compose.onNodeWithText(Words.LINK_ANOTHER_LIBRARY).performClick()
-        waitFor(Words.LINK_INTRO)
+        compose.waitForText(Words.LINK_INTRO)
         assertFalse(bond.linked)
     }
 
@@ -75,14 +77,14 @@ class AppTest {
         linked()
         server.answer = { server.send(it, 200, profiles(), mapOf("Leaf-Api" to "9")) }
         launch()
-        waitFor(Words.otherApi(9))
+        compose.waitForText(Words.otherApi(9))
     }
 
     @Test fun a_server_that_does_not_know_the_key_ends_the_bond_and_says_why() {
         val bond = linked()
         server.on("/profiles", 403, """{"error":"unknown key"}""")
         launch()
-        waitFor(Words.DEVICE_UNLINKED)
+        compose.waitForText(Words.DEVICE_UNLINKED)
         assertFalse(bond.linked)
     }
 
@@ -90,7 +92,7 @@ class AppTest {
         linked()
         server.on("/profiles", 200, profiles(choosing = true))
         launch()
-        waitFor(Words.WHO_READS)
+        compose.waitForText(Words.WHO_READS)
     }
 
     @Test fun a_linked_phone_lands_on_the_home_and_moves_between_its_places() {
@@ -113,17 +115,15 @@ class AppTest {
     private fun counters(token: String, profiles: Int, libraries: Int, progress: Int) =
         """{"token":"$token","counters":{"catalogue":0,"progress":$progress,"profiles":$profiles,"devices":0,"libraries":$libraries,"scan":0}}"""
 
-    private fun tabsShown() =
-        compose.waitUntil(20_000) { compose.onAllNodesWithContentDescription(Words.TAB_SHELF).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun a_profile_chosen_when_asked_who_reads_leads_to_the_home() {
         linked()
         server.on("GET", "/profiles", 200, two(choosing = true)).on("PUT", "/profiles/active", 200, two(choosing = false, active = "kid"))
             .on("/health", 200, """{"version":"1.1.0"}""").on("/series", 200, empty).on("/next", 500).on("/libraries", 200, """{"libraries":[]}""")
         launch()
-        waitFor(Words.WHO_READS)
+        compose.waitForText(Words.WHO_READS)
         compose.onNodeWithText("Camille").performClick()
-        tabsShown()
+        compose.waitForTabs()
         assertTrue(server.heard.any { it.method == "PUT" && it.path == "/profiles/active" })
     }
 
@@ -131,11 +131,11 @@ class AppTest {
         linked()
         server.on("/profiles", 200, two(choosing = false, kept = false))
         launch()
-        waitFor(Words.WHO_READS)
+        compose.waitForText(Words.WHO_READS)
         compose.onNodeWithText(Words.ADD_PROFILE).performClick()
-        waitFor(Words.NEW_PROFILE)
+        compose.waitForText(Words.NEW_PROFILE)
         compose.onAllNodes(clickWithoutWords)[0].performClick()
-        waitFor(Words.WHO_READS)
+        compose.waitForText(Words.WHO_READS)
     }
 
     @Test fun what_the_server_says_moved_is_drawn_again_and_a_profile_chosen_elsewhere_is_followed() {
@@ -159,7 +159,7 @@ class AppTest {
         }
         launch()
         // The home may be gone before it was looked at: the end of the story is the only thing that is certain.
-        waitFor(Words.WHO_READS)
+        compose.waitForText(Words.WHO_READS)
         assertTrue(asked >= 2)
     }
 
@@ -168,9 +168,9 @@ class AppTest {
         server.on("/profiles", 200, two(choosing = false)).on("/health", 200, """{"version":"1.1.0"}""").on("/series", 200, empty)
             .on("/next", 500).on("/libraries", 200, """{"libraries":[{"id":"personal:boss","kind":"personal","state":"locked","color":"ocre"}]}""")
         launch()
-        tabsShown()
+        compose.waitForTabs()
         compose.waitUntil(20_000) { runCatching { compose.onAllNodes(clickWithoutWords)[0].performClick() }.isSuccess }
-        waitFor(Words.PERSONAL_TITLE)
+        compose.waitForText(Words.PERSONAL_TITLE)
     }
     /** The server refuses to answer until a profile is chosen (409 on the held question): the phone asks who reads. */
     @Test fun a_server_that_asks_for_a_profile_while_the_home_is_open_sends_the_phone_back_to_the_question() {
@@ -187,7 +187,7 @@ class AppTest {
             }
         }
         launch()
-        waitFor(Words.WHO_READS)
+        compose.waitForText(Words.WHO_READS)
         assertTrue(asked >= 1)
     }
 
@@ -211,8 +211,10 @@ class AppTest {
             }
         }
         launch()
-        tabsShown()
+        compose.waitForTabs()
         compose.waitUntil(20_000) { listed >= 2 }
-        tabsShown()
+        // The question held open was asked again after it answered, and the profiles were read a second time.
+        assertTrue(asked >= 2)
+        assertTrue(listed >= 2)
     }
 }

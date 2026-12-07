@@ -123,6 +123,7 @@ private:
     void tookManySeries(const Server::Answer &answer, const QString &id);
     void tookManyEntries(const Server::Answer &answer, const QStringList &ids);
     void tookManyErasure(const Server::Answer &answer, const QString &series, const QString &entry);
+    void tookEntries(const Server::Answer &answer);
     void tookSeries(const Server::Answer &answer);
     void tookErasure(const Server::Answer &answer);
     Server *m_server;
@@ -133,6 +134,9 @@ private:
     QList<Api::Series> m_siblings;
     QString m_written;
     QString m_trouble;
+    /// The question was read wrongly (a list that did not come, an entry that would not parse):
+    /// nothing is confirmed on it. Not `m_trouble`, which also names what a refusal left.
+    bool m_unsure = false;
     bool m_asking = false;
     bool m_onScreen = false;
     /// What went, said once the modal has finished closing: see `drawn`.

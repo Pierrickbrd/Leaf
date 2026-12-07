@@ -127,12 +127,17 @@ Entries::State stateRead(const std::optional<Api::Progress> &read)
     return read->page > 0 ? InProgress : NeverRead;
 }
 
+/// How far a file is read: all of it when finished, whatever the page count says (a finished
+/// file whose count was lost read « 0 % » in the list and « all » in its card, from two copies
+/// of this arithmetic), the share of its pages otherwise.
 qreal fractionRead(const std::optional<Api::Progress> &read)
 {
-    if (!read.has_value() || read->pageCount <= 0)
+    if (!read.has_value())
         return 0.0;
     if (read->finished)
         return 1.0;
+    if (read->pageCount <= 0)
+        return 0.0;
     return std::clamp(qreal(read->page) / qreal(read->pageCount), qreal(0), qreal(1));
 }
 
@@ -153,7 +158,7 @@ QVariant fileRow(const Api::Entry &file, const std::optional<Api::Progress> &rea
         return file.id;
     case Cover:
         return address.isEmpty() ? QString()
-                                 : address + u"/entries/"_s + Server::segment(file.id) + u"/cover"_s;
+                                 : Server::entryCover(address, file.id);
     case FileName:
         return file.file;
     case Chapters:
@@ -195,15 +200,6 @@ QVariant fileRow(const Api::Entry &file, const std::optional<Api::Progress> &rea
         return {};
     }
     return {};
-}
-
-qreal howFarRead(const std::optional<Api::Progress> &read, bool finished)
-{
-    if (finished)
-        return 1.0;
-    if (read.has_value() && read->pageCount > 0)
-        return std::clamp(qreal(read->page) / qreal(read->pageCount), qreal(0), qreal(1));
-    return 0.0;
 }
 
 // The arcs woven into the list: `Listing`, in the header, says why these are not methods.
@@ -342,7 +338,7 @@ QList<Api::Arc> arcsIn(const Server::Answer &answer)
         if (const Api::Read<Api::Arc> read = Api::arc(one.toObject()); read.ok())
             arcs.append(*read.value);
     }
-    std::ranges::sort(arcs, {}, &Api::Arc::position);
+    std::ranges::stable_sort(arcs, {}, &Api::Arc::position);
     return arcs;
 }
 
@@ -533,7 +529,9 @@ void Entries::reload()
     const bool drawnAtOnce = kept != m_kept.constEnd();
     if (drawnAtOnce) {
         m_files = kept->files;
-        m_arcs = kept->arcs;
+        // The arcs of a list that had as many of them: when `follow` saw their number move, the
+        // ones kept are the old ones and were drawn again until the answer replaced them.
+        m_arcs = kept->arcs.size() == m_arcCount ? kept->arcs : QList<Api::Arc>();
         m_mixed = kept->mixed;
         m_all = woven(m_files, m_arcs);
         rebuild();
@@ -549,12 +547,12 @@ void Entries::reload()
     m_progressPending = true;
     m_arcsPending = m_arcCount > 0 && m_arcs.isEmpty();
     const int mine = m_generation;
-    m_server->get(u"/series/"_s + m_id + u"/entries"_s, this,
+    m_server->get(u"/series/"_s + Server::segment(m_id) + u"/entries"_s, this,
                   [this, mine](const Server::Answer &answer) {
         if (mine == m_generation)
             tookEntries(answer);
     });
-    m_server->get(u"/series/"_s + m_id + u"/progress"_s, this,
+    m_server->get(u"/series/"_s + Server::segment(m_id) + u"/progress"_s, this,
                   [this, mine](const Server::Answer &states) {
         if (mine != m_generation)
             return;
@@ -570,7 +568,7 @@ void Entries::reload()
     });
     if (!m_arcsPending)
         return;
-    m_server->get(u"/series/"_s + m_id + u"/arcs"_s, this,
+    m_server->get(u"/series/"_s + Server::segment(m_id) + u"/arcs"_s, this,
                   [this, mine](const Server::Answer &ranges) {
         if (mine != m_generation)
             return;
@@ -687,12 +685,11 @@ QVariantMap Entries::describe(const QString &entryId, bool webtoon) const
         const bool finished = line.read && line.read->finished;
         const bool started = line.read && (line.read->page > 0 || finished);
         const QVariantList lines = factLines(line, webtoon, started, finished);
-        const qreal how = howFarRead(line.read, finished);
+        const qreal how = fractionRead(line.read);
         return {{u"lines"_s, lines},
                 {u"copyName"_s, line.file.downloadName.isEmpty() ? line.file.file
                                                                  : line.file.downloadName},
-                {u"cover"_s, m_server ? m_server->address() + u"/entries/"_s + Server::segment(line.file.id)
-                                            + u"/cover"_s
+                {u"cover"_s, m_server ? Server::entryCover(m_server->address(), line.file.id)
                                       : QString()},
                 {u"summary"_s, line.file.summary.value_or(QString())},
                 {u"started"_s, started},
@@ -722,8 +719,7 @@ QVariantMap Entries::forEditing(const QString &entryId) const
                                      : QString()},
                 {u"pageCount"_s, line.file.pageCount},
                 {u"coverImage"_s, line.file.coverImage},
-                {u"cover"_s, m_server ? m_server->address() + u"/entries/"_s + Server::segment(line.file.id)
-                                            + u"/cover"_s
+                {u"cover"_s, m_server ? Server::entryCover(m_server->address(), line.file.id)
                                       : QString()},
                 {u"pages"_s, m_server ? m_server->address() + u"/entries/"_s
                                             + Server::segment(line.file.id) + u"/pages/"_s
@@ -753,7 +749,7 @@ void Entries::refreshProgress()
     // The generation is not bumped: this is not a new question about the list, and bumping
     // it would drop the answer to a `reload` still in flight.
     const int mine = m_generation;
-    m_server->get(u"/series/"_s + m_id + u"/progress"_s, this,
+    m_server->get(u"/series/"_s + Server::segment(m_id) + u"/progress"_s, this,
                   [this, mine](const Server::Answer &answer) {
         if (mine == m_generation)
             tookProgressAgain(answer);
@@ -833,7 +829,8 @@ void Entries::rebuild()
             const QString number = line.file.number.has_value()
                                        ? Words::number(*line.file.number)
                                        : QString();
-            const QString title = line.file.title.value_or(QString());
+            // The title as the line shows it: a chapter without one is found by « Chapitre 12 ».
+            const QString title = titleShown(line.file);
             if (number.contains(m_query, Qt::CaseInsensitive)
                 || title.contains(m_query, Qt::CaseInsensitive))
                 next.append(line);

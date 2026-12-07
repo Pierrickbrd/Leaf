@@ -17,8 +17,8 @@ Item {
     property int size: 16
     property color tint: Theme.inkSoft
 
-    // Named from outside, by the line that draws it — never here. `ImportNode` names its
-    // own three `Text` children the same way (`line.objectName + "-…"`); a mark left to
+    // Named from outside, by the line that draws it — never here. `ReviewList` names the
+    // texts of its own lines the same way (`line.objectName + "-…"`); a mark left to
     // name itself answered the same "level-mark" for every card, so a search caught
     // whichever one it asked first rather than the one it meant.
     implicitWidth: size

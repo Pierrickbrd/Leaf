@@ -3815,6 +3815,11 @@ QString number(double value)
     return spokenLocale().toString(value, 'g', 4);
 }
 
+QString decimal(double value)
+{
+    return spokenLocale().toString(value, 'g', 10);
+}
+
 QString tab(Tab which, Noun noun)
 {
     using enum Noun;
@@ -3891,7 +3896,7 @@ QList<CreditLine> creditLines(const QStringList &authors, const QStringList &art
     QList<CreditLine> lines;
     if (!both.isEmpty())
         //: Words::creditLines() — The label of the line of people who wrote and drew a work: « Auteur » for one, « Auteurs » for several. A comic's author does both.
-        lines << CreditLine{both.size() >= 2 ? say("Auteurs") : say("Auteur"), both};
+        lines << CreditLine{both.size() >= 2 ? say("Auteurs") : say("Auteur"), both, say("Auteur")};
     if (!script.isEmpty())
         //: Words::creditLines() — The label of the line of people who wrote the story of a work, in the credits under a series: « Scénario ».
         lines << CreditLine{say("Scénario"), script};
@@ -4017,6 +4022,11 @@ QString arcs(int count)
 {
     //: Words::arcs() — « 5 arcs », and nothing at all at nought.
     return count <= 0 ? QString() : say("%n arc(s)", nullptr, count);
+}
+
+QString dotted(const QString &first, const QString &second)
+{
+    return first + u" · "_s + second;
 }
 
 QString neverRead()
@@ -6124,6 +6134,18 @@ QString fieldLabel(const QString &key, Manifest::Level level, Entries entries)
         //: Words::fieldLabel() — The label of the announced count on a series that holds chapters and no volume: « Chapitres prévus ». The same field as « Tomes prévus ».
         return say("Chapitres prévus");
     return Labels.value(key, key);
+}
+
+QString yes()
+{
+    //: Words::yes() — « oui » — a yes-or-no value of a declaration, said in the middle of a line, in lower case.
+    return say("oui");
+}
+
+QString no()
+{
+    //: Words::no() — « non » — a yes-or-no value of a declaration, said in the middle of a line, in lower case.
+    return say("non");
 }
 
 QString notFilledIn()

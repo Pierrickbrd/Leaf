@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 mod common;
+use common::Receiving;
 
 use leaf_server::api::bulk_import::{
     ArchiveRewrite, BulkImport, ChapterSplice, Cut, ImportOpened, ImportRequest, ManifestFile,
@@ -2475,7 +2476,7 @@ fn a_commit_cut_after_the_set_aside_finishes_on_the_next() {
 fn a_commit_that_cannot_prepare_its_file_leaves_the_old_volume_whole() {
     use std::os::unix::fs::PermissionsExt;
 
-    if as_root() {
+    if !common::permissions_bind() {
         eprintln!("skipped: root writes into a folder whatever its permissions say");
         return;
     }
@@ -2641,13 +2642,6 @@ fn the_rescan_after_a_series_reimport_is_aimed_at_its_work() {
         .rescan_work(&aim)
         .unwrap();
     assert_eq!(1, report.entries);
-}
-
-/// Whether this test runs as root, which no folder permission stops.
-#[cfg(unix)]
-fn as_root() -> bool {
-    // SAFETY: geteuid has no preconditions and cannot fail.
-    unsafe { libc::geteuid() == 0 }
 }
 
 fn owned_volumes(library: &Library, series: &str) -> i64 {

@@ -20,7 +20,6 @@
 //! that is the trade this makes on purpose.
 
 use std::collections::HashMap;
-use std::hash::{BuildHasher, RandomState};
 use std::path::{Path, PathBuf};
 
 use crate::metadata::sidecars::{Document, FORMAT_VERSION};
@@ -164,13 +163,10 @@ fn settle(id: String, folder: &Path, claimed: &mut Claimed) -> String {
 /// Drawn rather than derived. Deriving from a path is the very thing being abandoned, and
 /// deriving from a name would collide two works called the same thing in two universes.
 pub fn minted() -> String {
-    // `RandomState` is seeded by the operating system, and a fresh one per call is what
-    // makes this a draw rather than a sequence.
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_nanos())
-        .unwrap_or_default();
-    format!("{:016x}", RandomState::new().hash_one(now))
+    // From the operating system's generator, which an identifier that is never to meet another
+    // deserves: the hasher this used to run over the clock is seeded for the sake of a hash table,
+    // not for being drawn from.
+    crate::crypto::random_hex(8).expect("the operating system has no random bytes to give")
 }
 
 /// The identifier of something that has no sidecar to carry one: an implicit edition, an

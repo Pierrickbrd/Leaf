@@ -320,10 +320,7 @@ async fn a_scan_is_a_change_of_the_library() {
 async fn a_caller_without_a_key_is_refused_like_for_any_other_route() {
     let home = a_home();
     let (status, _) = home.get("/changes", "not-a-key-it-knows").await;
-    assert!(
-        status == StatusCode::UNAUTHORIZED || status == StatusCode::FORBIDDEN,
-        "{status}"
-    );
+    assert_eq!(StatusCode::FORBIDDEN, status);
 }
 
 /// What an action says it changed: each route a screen shows the effect of, driven as a client

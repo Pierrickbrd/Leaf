@@ -22,7 +22,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 Column {
@@ -34,7 +33,7 @@ Column {
     property bool multiple: true
     /// The words held. For a single field, at most one.
     property var words: []
-    property string hint: ""
+    property string hint: Editing.words.list
     /// What the words stand for, said under the field: « Pour les albums ne précisant pas de
     /// scénariste ». Nothing when empty.
     property string note: ""
@@ -49,8 +48,8 @@ Column {
     property bool alarmed: false
     readonly property bool showsWords: field.multiple && (field.words.length > 0 || field.standing)
     readonly property bool takesKeys: !field.readOnly && (field.multiple || field.words.length === 0)
-    /// « Créer « %1 » » and « Ajouter », worded by the owner.
-    property string createLabel: ""
+    /// « Créer « %1 » » and « Ajouter », worded by the caller.
+    property string createLabel: Editing.words.create
     property alias input: input
     /// How a stored word is shown: « fr » held, « Français » read. Typing either finds it, and
     /// it is the stored word that is kept, so the field is the language's name to the eye and
@@ -113,21 +112,31 @@ Column {
     readonly property bool exact: field.vocabulary.some(one => field.matches(one, field.key))
                                   || field.words.some(one => field.matches(one, field.key))
 
+    /// `[{ word, plain, seen }]`: each word of the vocabulary with its folded forms, the word's
+    /// own and the one the reader sees.
+    readonly property var foldedVocabulary: field.vocabulary.map(one => ({
+        "word": one,
+        "plain": field.folded(one),
+        "seen": [field.folded(one), field.folded(field.worded(one))]
+    }))
+
     /// `[{ word, create }]`: the words that contain what is typed, then the ones a typo away,
     /// then the creation of exactly what is typed when nothing is that word already.
     readonly property var suggestions: {
         if (field.key.length === 0)
             return []
         const taken = field.words.map(one => field.folded(one))
-        const free = field.vocabulary.filter(one => !taken.includes(field.folded(one)))
-        const seen = one => [field.folded(one), field.folded(field.worded(one))]
-        const holding = free.filter(one => seen(one).some(text => text.includes(field.key)))
+        // The vocabulary is folded once, when it changes (`foldedVocabulary`), and not twice
+        // per word per keystroke: with thousands of authors that was tens of thousands of
+        // `Editing.searchKey` calls on every letter, then a distance on each.
+        const free = field.foldedVocabulary.filter(one => !taken.includes(one.plain))
+        const holding = free.filter(one => one.seen.some(text => text.includes(field.key)))
         const near = field.key.length < 4 ? [] : free.filter(one => {
             return !holding.includes(one)
-                   && seen(one).some(text => field.apart(text, field.key) <= 2)
+                   && one.seen.some(text => field.apart(text, field.key) <= 2)
         })
         const all = holding.concat(near).slice(0, 6).map(one => ({
-            "word": one, "shown": field.worded(one), "create": false }))
+            "word": one.word, "shown": field.worded(one.word), "create": false }))
         if (!field.exact)
             all.push({ "word": field.typed, "shown": field.typed, "create": true })
         return all
@@ -335,7 +344,12 @@ Column {
                 Accessible.description: field.chosen >= 0 && field.suggestions[field.chosen]
                                         ? field.shownOf(field.suggestions[field.chosen]) : ""
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
+                    if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                            && field.typed.length === 0 && field.chosen < 0) {
+                        // Nothing to take: the key is not this field's, and goes on to the
+                        // dialog behind it as it does from any other empty field.
+                        event.accepted = false
+                    } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
                             || event.text === ",") {
                         const chosen = field.suggestions[field.chosen]
                         field.take(chosen ? chosen.word : field.typed)

@@ -5,6 +5,7 @@
 
 import contextlib
 import io
+import os
 import pathlib
 import stat
 import tempfile
@@ -12,7 +13,6 @@ import unittest
 
 from scan_bench import (
     System,
-    _VARIANTS,
     disk_facts,
     main,
     check_the_arguments,
@@ -148,8 +148,9 @@ INTERNAL_LV = FakeSystem(
 )
 
 
-def _spinning_usb_for(corpus):
-    """The rotational-USB fixture, answering for a corpus that really exists."""
+def _spinning_usb():
+    """The rotational-USB fixture, answering for any corpus: every findmnt is told the same source,
+    so a corpus that exists only as a temporary folder is on the spinning disk too."""
     return FakeSystem(
         commands={"lsblk -ndo PKNAME /dev/sda1": "sda\n", "lsblk -ndo TRAN /dev/sda": "usb\n"},
         files=dict(SPINNING_USB.files),
@@ -486,11 +487,48 @@ class GuardsTheIndex(unittest.TestCase):
         # A pass unlinks the index it is given. Read progress is the only thing in
         # the installation a rescan cannot rebuild.
         with self.assertRaises(ValueError) as refusal:
-            refuse_the_production_index("/var/lib/leaf/leaf.sqlite")
+            refuse_the_production_index("/var/lib/leaf/leaf.sqlite", environment={}, env_file=None)
         self.assertIn("read progress", str(refusal.exception))
 
     def test_a_bench_index_of_its_own_is_accepted(self):
-        refuse_the_production_index("/srv/bench/index/bench.sqlite")
+        refuse_the_production_index("/srv/bench/index/bench.sqlite", environment={}, env_file=None)
+
+    def test_the_index_an_installation_put_elsewhere_is_refused_too(self):
+        # `/var/lib/leaf` is where the package puts it, not where an administrator may have:
+        # `LEAF_DB` says where the one in use is, and a bench pointed there deleted read progress.
+        for where in ("/data/leaf/leaf.sqlite", "/data/leaf/other.sqlite"):
+            with self.subTest(where=where):
+                with self.assertRaises(ValueError) as refusal:
+                    refuse_the_production_index(
+                        where, environment={"LEAF_DB": "/data/leaf/leaf.sqlite"}, env_file=None)
+                self.assertIn("read progress", str(refusal.exception))
+
+    def test_the_index_the_services_settings_name_is_refused(self):
+        with tempfile.TemporaryDirectory() as folder:
+            settings = pathlib.Path(folder, "server.env")
+            settings.write_text('LEAF_PORT=8081\nLEAF_DB="/srv/leaf/state/leaf.sqlite"\n')
+            with self.assertRaises(ValueError):
+                refuse_the_production_index("/srv/leaf/state/leaf.sqlite", environment={},
+                                            env_file=str(settings))
+            # Beside it, in another folder, is a bench index of its own.
+            refuse_the_production_index("/srv/bench/leaf.sqlite", environment={}, env_file=str(settings))
+
+    def test_a_relative_index_named_by_the_environment_does_not_refuse_the_working_folder(self):
+        # The server's own default is `data/leaf.sqlite`, relative to where the service runs:
+        # resolved against the bench's folder it named that folder, and every --db under it
+        # (a bench run from a checkout) was refused as if it were production.
+        with tempfile.TemporaryDirectory() as here:
+            was = os.getcwd()
+            os.chdir(here)
+            try:
+                refuse_the_production_index(os.path.join(here, "bench.sqlite"),
+                                            environment={"LEAF_DB": "data/leaf.sqlite"},
+                                            env_file=None)
+            finally:
+                os.chdir(was)
+
+    def test_a_settings_file_that_is_not_there_refuses_nothing_more(self):
+        refuse_the_production_index("/srv/bench/leaf.sqlite", environment={}, env_file="/no/such/file")
 
 
 def _bench(argv, system):
@@ -512,7 +550,7 @@ class RunsTheBench(unittest.TestCase):
                     "--corpus", folder,
                     "--db", "/var/lib/leaf/leaf.sqlite",
                 ],
-                _spinning_usb_for(folder),
+                _spinning_usb(),
             )
             self.assertEqual(code, 2)
             self.assertIn("read progress", said)
@@ -560,7 +598,7 @@ class RunsTheBench(unittest.TestCase):
                     "--db", str(pathlib.Path(folder, "bench.sqlite")),
                     "--passes", "3",
                 ],
-                _spinning_usb_for(folder),
+                _spinning_usb(),
             )
             self.assertEqual(code, 1)
             self.assertIn("error: the index will not open", said)
@@ -580,7 +618,7 @@ class RunsTheBench(unittest.TestCase):
                     "--db", str(pathlib.Path(folder, "bench.sqlite")),
                     "--passes", "2",
                 ],
-                _spinning_usb_for(folder),
+                _spinning_usb(),
             )
             self.assertEqual(code, 0)
             self.assertIn("first (coldest)", said)
@@ -637,7 +675,7 @@ class StopsBeforeTheClockStarts(unittest.TestCase):
                  "--corpus", folder,
                  "--db", str(pathlib.Path(folder, "i.sqlite")),
                  "--passes", "1"],
-                _spinning_usb_for(folder),
+                _spinning_usb(),
             )
             self.assertEqual(code, 2)
             self.assertIn("is not a file", said)
@@ -652,7 +690,7 @@ class StopsBeforeTheClockStarts(unittest.TestCase):
                  "--corpus", folder,
                  "--db", str(pathlib.Path(folder, "i.sqlite")),
                  "--passes", "1"],
-                _spinning_usb_for(folder),
+                _spinning_usb(),
             )
             self.assertEqual(code, 1)
             self.assertIn("not a report", said)

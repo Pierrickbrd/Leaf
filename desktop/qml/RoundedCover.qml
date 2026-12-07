@@ -26,6 +26,8 @@ Item {
     /// the picture inside it cannot carry the name the caller wants to find.
     property alias pictureName: picture.objectName
     property int radius: Theme.coverRadius
+    /// Which part of a picture taller than the box is kept: the top for a header that shows only the head of a cover.
+    property alias verticalAlignment: picture.verticalAlignment
 
     /// Whatever else belongs *under* the rounding — a progress bar along the bottom edge, the
     /// shade that keeps it off a green cover. Declared children land here, so they are masked
@@ -59,7 +61,6 @@ Item {
             }
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            cache: true
         }
     }
 

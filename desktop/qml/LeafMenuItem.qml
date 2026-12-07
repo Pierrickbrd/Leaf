@@ -86,7 +86,7 @@ MenuItem {
         border.width: option.checked ? 1 : 0
 
         Behavior on color {
-            ColorAnimation { duration: 90 }
+            ColorAnimation { duration: Preferences.motion === Preferences.Instant ? 0 : 90 }
         }
     }
 }

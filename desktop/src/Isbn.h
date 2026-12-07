@@ -3,7 +3,7 @@
 // An ISBN read as the EAN-13 printed on the back of the book: its bars, and the number shown
 // beside them.
 //
-// The owner chose on 22/10/2026 to show the ISBN of the open volume as a barcode on a key at
+// It was decided on 22/10/2026 to show the ISBN of the open volume as a barcode on a key at
 // the foot of its panel, rather than as one more line of facts: it is the one fact of a volume
 // that is copied elsewhere — into a bookseller's search, a library catalogue — and a line of
 // text gave no sign that it could be. The drawing is QML's; what the bars are is decided here,

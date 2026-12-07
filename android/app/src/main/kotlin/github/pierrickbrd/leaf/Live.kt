@@ -62,9 +62,6 @@ class Live(
 
     private var last: Standing? = null
 
-    /** Forgets where things stood: another library is on screen, or another profile reads. */
-    fun startOver() { last = null }
-
     /** Asks until cancelled, or until the key is refused for good. */
     suspend fun run(listener: Listener) {
         var pause = 0L

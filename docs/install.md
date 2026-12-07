@@ -7,6 +7,7 @@ Every way Leaf is installed, and every option of `install.sh`.
 - [The server with Docker](#the-server-with-docker)
 - [The server as one static binary](#the-server-as-one-static-binary)
 - [Windows](#windows)
+- [Android](#android)
 - [Updates](#updates)
 
 ## Debian, Ubuntu, Fedora, openSUSE: `install.sh`
@@ -182,6 +183,13 @@ certificate, whose fingerprint the link `device add` prints carries; set `LEAF_P
 the memory they are rendered in. `docker compose pull && docker compose up -d` updates to the
 latest release of the tag the file names.
 
+The library and `data/` are two mounts, and a rename does not cross a mount point even when both
+come from one disk: the inbox is in `data/`, so committing an import **copies** each volume into
+the library rather than renaming it, as it does when the two folders are not on one filesystem
+([docs/server.md](server.md)). That costs time and a second copy of the file while it lands, and
+nothing else. To keep the rename, mount one folder holding both and name the folders in the
+environment (`LEAF_LIBRARY=/srv/library`, `LEAF_INBOX=/srv/inbox` under one `/srv` mount).
+
 ## The server as one static binary
 
 Every release carries the server linked statically, `leaf-server-<version>-linux-x86_64` and
@@ -207,12 +215,17 @@ above. Notifications are the icon of the notification area, and the light or dar
 follows the one Windows has chosen.
 
 **The server.** `Leaf-Server-<version>-windows-x64.exe`, run as an administrator, asks where
-the library goes, the port and the public address, and whether the firewall opens that port
-to the network. It installs the program in `%ProgramFiles%\Leaf Server`, adds it to the
+the library goes (by default in `%ProgramData%\Leaf\library`), the port and the public address
+(empty, or starting with `https://`), and whether the firewall opens that port to the
+network — a question asked on a first installation only. It installs the program in `%ProgramFiles%\Leaf Server`, adds it to the
 `PATH` for the administration commands, and registers the service `Leaf`, started at boot and
 restarted when it stops on an error. Its settings are `%ProgramData%\Leaf\server.env`, written
-once and kept by every update; `%ProgramData%\Leaf`, which holds the index and the keys, is
-closed to everybody but the system and the administrators. In an administrator's terminal:
+once and kept by every update; `%ProgramData%\Leaf`, which holds the index, the keys, the cache,
+the inbox and the drop folder and, in `personal` and `sealed`, the personal libraries and the
+sealed common library, is closed to everybody but the system and the administrators. The
+service runs as the system: a library chosen in a folder every local user can write to would
+let any of them plant a link that the service then follows with the system's rights. In an
+administrator's terminal:
 
 ```powershell
 leaf-server device add --address https://leaf.example.net
@@ -220,11 +233,20 @@ leaf-server device add --address https://leaf.example.net
 
 Windows has no folder in memory for the pages of a sealed library, so the installer sets
 `LEAF_SEALED_CACHE_ON_DISK=1`: they are rendered in the temporary folder on the disk. The
-uninstaller removes the service and the program and leaves the library and
-`%ProgramData%\Leaf`.
+uninstaller stops the service and waits for it, removes it and the program, takes its folder
+out of the `PATH`, and leaves the library and `%ProgramData%\Leaf`.
 
 Neither installer is signed: Windows SmartScreen warns on the first run (« More info », then
 « Run anyway »).
+
+## Android
+
+`Leaf-<version>-android.apk`, on each release, for Android 12 and later. Opening the file
+asks once for the permission to install applications from the source it was opened from.
+The APK is signed with the project's key, and the application checks the next one against
+the release's `SHA256SUMS` before it hands it to the system; Android refuses an update
+signed with another key. The application needs a server to talk to and has none of its own:
+link it with a code from `leaf-server device add`, as any other device.
 
 ## Updates
 

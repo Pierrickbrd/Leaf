@@ -18,12 +18,6 @@ import java.net.InetSocketAddress
 class ApiTest {
     @get:Rule val french = French()
 
-    private class Link(override var address: String?, override val fingerprint: String = "", var key: String? = "the-key") : Wire {
-        override var kindKept = true
-        override fun key() = key
-        override fun keepKind() { kindKept = true }
-    }
-
     /** What the server last heard. */
     private class Heard(val method: String, val path: String, val headers: Map<String, String>, val body: String)
 
@@ -53,12 +47,12 @@ class ApiTest {
 
     @After fun stop() { server.stop(0) }
 
-    private fun api(link: Link = Link("http://127.0.0.1:${server.address.port}")) = Api(link)
+    private fun api(link: FixedWire = FixedWire("http://127.0.0.1:${server.address.port}")) = Api(link)
 
     @Test fun a_device_that_is_not_linked_asks_nobody() {
-        assertEquals(Reply.NobodyAnswers, api(Link(null)).call("GET", "/series"))
-        assertEquals(Reply.NobodyAnswers, api(Link("http://127.0.0.1:${server.address.port}", key = null)).call("GET", "/series"))
-        assertNull(api(Link(null)).image("/entries/a/cover"))
+        assertEquals(Reply.NobodyAnswers, api(FixedWire(null)).call("GET", "/series"))
+        assertEquals(Reply.NobodyAnswers, api(FixedWire("http://127.0.0.1:${server.address.port}", key = null)).call("GET", "/series"))
+        assertNull(api(FixedWire(null)).image("/entries/a/cover"))
         assertNull(heard)
     }
 
@@ -129,7 +123,7 @@ class ApiTest {
     }
 
     @Test fun the_kind_is_said_until_the_server_has_answered_one_and_not_for_a_format_check() {
-        val link = Link("http://127.0.0.1:${server.address.port}").also { it.kindKept = false }
+        val link = FixedWire("http://127.0.0.1:${server.address.port}").also { it.kindKept = false }
         val calling = Api(link)
         answer = { send(it, 200, "{}".toByteArray()) }
         calling.call("GET", "/format")
@@ -157,7 +151,7 @@ class ApiTest {
     @Test fun nobody_at_the_address_is_said_and_why() {
         val port = server.address.port
         server.stop(0)
-        val calling = api(Link("http://127.0.0.1:$port"))
+        val calling = api(FixedWire("http://127.0.0.1:$port"))
         assertEquals(Reply.NobodyAnswers, calling.call("GET", "/series"))
         assertNotNull(calling.lastFailure)
         assertNull(calling.image("/entries/a/cover"))
@@ -166,13 +160,13 @@ class ApiTest {
     @Test fun a_certificate_that_is_not_the_pinned_one_is_a_server_that_is_not_the_one_linked() {
         // A server that speaks no TLS at all, reached over https: the handshake fails as a refused certificate would.
         val port = server.address.port
-        val pinned = Api(Link("https://127.0.0.1:$port", fingerprint = "ab".repeat(32)))
+        val pinned = Api(FixedWire("https://127.0.0.1:$port", fingerprint = "ab".repeat(32)))
         assertEquals(Reply.WrongCertificate, pinned.call("GET", "/series"))
-        val unpinned = Api(Link("https://127.0.0.1:$port"))
+        val unpinned = Api(FixedWire("https://127.0.0.1:$port"))
         assertEquals(Reply.NobodyAnswers, unpinned.call("GET", "/series"))
     }
 
     @Test fun an_address_that_is_no_address_is_nobody() {
-        assertEquals(Reply.NobodyAnswers, Api(Link("not an address")).call("GET", "/series"))
+        assertEquals(Reply.NobodyAnswers, Api(FixedWire("not an address")).call("GET", "/series"))
     }
 }

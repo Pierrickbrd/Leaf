@@ -345,6 +345,14 @@ private slots:
                  u"&lt;b&gt;Tome&lt;/b&gt; &amp; &lt;a href=&quot;x&quot;&gt;y&lt;/a&gt;"_s);
     }
 
+    /// A daemon that does not read markup shows what is escaped for it as written: « Tom &amp;
+    /// Jerry ». Told so by the daemon, the body goes as it is.
+    void a_body_goes_unescaped_to_a_daemon_that_reads_no_markup()
+    {
+        const QDBusMessage call = Notifier::announcement(u"Scan terminé"_s, u"Tom & Jerry"_s, false);
+        QCOMPARE(call.arguments().at(4).toString(), u"Tom & Jerry"_s);
+    }
+
     /// And silent rather than noisy when there is nowhere to speak: a machine with no
     /// notification daemon is a machine that hears nothing, not a machine that breaks.
     void the_desktop_half_is_a_courtesy_and_never_a_failure()
@@ -355,7 +363,8 @@ private slots:
         // Neither of these may do anything at all, and neither may go wrong.
         bus.show(u"Scan terminé"_s, u"21 séries"_s);
         bus.show(QString(), u"sans titre, donc rien"_s);
-        QVERIFY(true);
+        // Still not reachable afterwards: neither call opened a connection by the way.
+        QVERIFY(!bus.reachable());
     }
 
     /// A later release of the application, and a server that is behind it, are each said once to
@@ -423,6 +432,35 @@ private slots:
         for (int i = 0; i < 30; ++i)
             m_said->scanFailed(u"raison %1"_s.arg(i));
         QCOMPARE(m_bubbles->history().size(), Toasts::Remembered);
+    }
+
+    /// `corner` answers from the preferences and says `changed`: the stack read it only when
+    /// the next bubble came, so a reader who moved the corner saw nothing move.
+    void moving_the_corner_tells_the_stack_at_once()
+    {
+        QSignalSpy changed(m_bubbles, &Toasts::changed);
+        m_preferences->putBubbles(Preferences::Corner::TopLeft);
+
+        QVERIFY(changed.count() >= 1);
+        QCOMPARE(m_bubbles->corner(), std::to_underlying(Preferences::Corner::TopLeft));
+    }
+
+    /// The fourth of a burst is a count behind the three drawn, and its time began when it
+    /// was raised: it ran out in the queue and took its place already gone, never read.
+    void a_bubble_waiting_behind_the_others_is_given_its_time_when_it_is_drawn()
+    {
+        for (int i = 0; i < 4; ++i) {
+            m_bubbles->say(Preferences::Warns::Failures, Toasts::Tone::Failed,
+                           u"bulle %1"_s.arg(i), QString(), Toasts::Offer::Nothing);
+        }
+        QCOMPARE(m_bubbles->count(), Toasts::AtOnce);
+        QCOMPARE(m_bubbles->more(), 1);
+
+        // The three drawn run out; the fourth, which the sweep that took them did not touch,
+        // is drawn in their place with its own time.
+        QTRY_COMPARE_WITH_TIMEOUT(m_bubbles->more(), 0, 3000);
+        QCOMPARE(m_bubbles->count(), 1);
+        QCOMPARE(at(0, "headline"), u"bulle 3"_s);
     }
 
     /// Another profile sitting down must not read what the last one was told.

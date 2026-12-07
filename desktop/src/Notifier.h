@@ -39,7 +39,8 @@ public:
     /// off. That order is the half of this class that can be wrong — a headline and a detail
     /// the wrong way round is a notification that says nothing — where « it reached the bus »
     /// is the half no test should be settling on somebody's desktop.
-    static QDBusMessage announcement(const QString &headline, const QString &detail);
+    static QDBusMessage announcement(const QString &headline, const QString &detail,
+                                     bool markup = true);
 
     /// Puts one on the bus. The application's own name and icon ride with it, because a
     /// notification nobody can attribute is a notification nobody trusts.
@@ -52,4 +53,6 @@ public:
 private:
     QDBusConnection m_bus;
     bool m_reachable = false;
+    /// Whether the daemon reads the body as markup, so that the detail is escaped for it.
+    bool m_markup = true;
 };

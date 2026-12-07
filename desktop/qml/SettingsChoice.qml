@@ -129,13 +129,14 @@ Item {
 
                 Accessible.role: Accessible.RadioButton
                 Accessible.name: modelData.label
+                Accessible.focusable: true
+                Accessible.focused: activeFocus
                 Accessible.checkable: true
                 Accessible.checked: lit
                 Accessible.onPressAction: choice.picked(modelData.value)
 
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter) {
+                    if (Press.activates(event)) {
                         if (!event.isAutoRepeat)
                             choice.picked(pill.modelData.value)
                         event.accepted = true

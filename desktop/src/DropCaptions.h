@@ -23,11 +23,9 @@ class DropCaptions final : public QObject
     QML_SINGLETON
 
     Q_PROPERTY(QString dropHereLabel READ dropHereLabel CONSTANT)
-    Q_PROPERTY(QString dropHowLabel READ dropHowLabel CONSTANT)
     Q_PROPERTY(QString dropWhatLabel READ dropWhatLabel CONSTANT)
     Q_PROPERTY(QString reassuranceLabel READ reassuranceLabel CONSTANT)
     Q_PROPERTY(QString importLimitLabel READ importLimitLabel CONSTANT)
-    Q_PROPERTY(QString chooseLeadLabel READ chooseLeadLabel CONSTANT)
     Q_PROPERTY(QString chooseFilesLabel READ chooseFilesLabel CONSTANT)
     Q_PROPERTY(QString chooseFilesTitle READ chooseFilesTitle CONSTANT)
     Q_PROPERTY(QString chooseFolderLabel READ chooseFolderLabel CONSTANT)
@@ -45,13 +43,11 @@ public:
     explicit DropCaptions(QObject *parent = nullptr);
 
     QString dropHereLabel() const;
-    QString dropHowLabel() const;
     QString dropWhatLabel() const;
     QString reassuranceLabel() const;
     /// Mirrors `MAX_OPEN_IMPORTS` of the server: one session per series, a hundred at most.
     static constexpr int MOST_AT_ONCE = 100;
     QString importLimitLabel() const;
-    QString chooseLeadLabel() const;
     QString chooseFilesLabel() const;
     QString chooseFilesTitle() const;
     QString chooseFolderLabel() const;

@@ -3,6 +3,7 @@ package github.pierrickbrd.leaf
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -33,7 +34,9 @@ class ContextTest {
         assertSame("no tag follows the phone", context, Strings.inLanguage(context, ""))
         assertSame(context, Strings.inLanguage(context, null))
         assertEquals("fr", Strings.inLanguage(context, "fr").resources.configuration.locales[0].language)
-        assertEquals(wrapped.resources.configuration.locales[0].language, "de")
+        assertEquals("de", wrapped.resources.configuration.locales[0].language)
+        // The German of this test stayed the words of whichever test came next in the same JVM.
+        Strings.use(FrenchStrings)
     }
 
     @Test fun a_word_and_a_plural_are_read_from_the_resources_that_ship() {
@@ -42,6 +45,6 @@ class ContextTest {
         val many = Strings.plural(R.plurals.noun_album, 12)
         assertEquals("1 album", one)
         assertEquals("12 albums", many)
-        assertEquals(true, Strings.fmt(R.string.failure_after, "IOException", 3).contains("IOException"))
+        assertTrue(Strings.fmt(R.string.failure_after, "IOException", 3).contains("IOException"))
     }
 }

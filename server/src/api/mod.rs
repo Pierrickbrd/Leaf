@@ -27,6 +27,13 @@ pub mod routes;
 pub mod scope;
 pub mod throttle;
 
+/// Whether an id of an import or of a file waiting is made of nothing a path could be: letters,
+/// digits and underscores. Both are folders named for it, so it is what keeps one from naming
+/// another place.
+pub(crate) fn is_plain_id(id: &str) -> bool {
+    id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
 /// A fault in the request rather than in the server.
 ///
 /// Carried inside an `anyhow::Error` like anything else and pulled back out at the edge —

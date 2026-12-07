@@ -39,24 +39,6 @@ Pill {
     readonly property bool filterChip: true
     activeFocusOnTab: false
 
-    Accessible.role: Accessible.Button
-    Accessible.name: chip.label
     Accessible.checkable: true
     Accessible.checked: chip.lit
-    Accessible.focusable: true
-    Accessible.focused: chip.activeFocus
-    Accessible.onPressAction: chip.toggled()
-
-    Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
-            chip.toggled()
-            event.accepted = true
-        }
-    }
-
-    FocusRing {
-        objectName: chip.objectName + "-focus"
-        cornerRadius: chip.height / 2
-    }
 }

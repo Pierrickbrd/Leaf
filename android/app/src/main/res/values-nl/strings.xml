@@ -16,7 +16,6 @@
     <string name="update_unverified">Het gedownloade bestand is niet dat van de release: er is niets geïnstalleerd.</string>
     <string name="server_behind">De server moet worden bijgewerkt</string>
     <string name="server_behind_detail">Hij draait %1$s en deze app %2$s: wat een ander apparaat wijzigt, komt hier niet altijd aan.</string>
-    <string name="server_behind_line">Bij te werken: deze app draait %1$s</string>
     <string name="check_updates">Zoeken naar nieuwe versies</string>
     <string name="check_updates_detail">Eén keer per start vraagt Leaf aan GitHub wat de nieuwste versie is. Er wordt niets over u of uw bibliotheek verstuurd.</string>
     <string name="server_update_how">Te installeren op de machine van de server: via de systeemupdates, met „docker compose pull”, of met het nieuwe installatieprogramma onder Windows.</string>
@@ -105,9 +104,7 @@
     <string name="fact_years">Verschijningsdatum</string>
     <string name="field_born">Geboortemaand</string>
     <string name="field_code">Code</string>
-    <string name="field_code_again">Code, nogmaals</string>
     <string name="field_color">Kleur</string>
-    <string name="field_max_age">Maximumleeftijd</string>
     <string name="field_name">Naam</string>
     <string name="field_role">Wat dit profiel mag doen</string>
     <string name="filter">Filteren</string>
@@ -134,19 +131,16 @@
     <string name="found">Bibliotheek gevonden: %1$s</string>
     <string name="found_verified">Geverifieerd · %1$s</string>
     <string name="in_progress">Bezig</string>
-    <string name="info_added">Toegevoegd op</string>
     <string name="info_artists">Tekeningen</string>
     <string name="info_authors">Scenario</string>
     <string name="info_chapter_list">HOOFDSTUKKEN</string>
     <string name="info_chapters">Hoofdstukken</string>
     <string name="info_content">Inhoud</string>
-    <string name="info_file">Bestand</string>
     <string name="info_isbn">ISBN</string>
     <string name="info_pages">Pagina’s</string>
     <string name="info_published">Verschenen op</string>
     <string name="info_read">Leesrichting</string>
     <string name="info_series">Reeks</string>
-    <string name="info_size">Grootte</string>
     <string name="info_status">Status</string>
     <string name="info_type">Type</string>
     <string name="info_universe">Universum</string>
@@ -205,7 +199,6 @@
     <string name="paste_card">Link plakken</string>
     <string name="paste_card_help">De link van een gekoppeld apparaat of van de persoon die de bibliotheek heeft geïnstalleerd: die begint met leaf://.</string>
     <string name="paste_instead">Plak in plaats daarvan de link</string>
-    <string name="personal_ask_password">Ze is versleuteld: bij elke opening wordt het wachtwoord gevraagd.</string>
     <string name="personal_change">Wijzigen</string>
     <string name="personal_change_title">Wachtwoord wijzigen</string>
     <string name="personal_colour">Kleur</string>
@@ -238,7 +231,6 @@
     <string name="personal_recover">Wachtwoord wijzigen</string>
     <string name="personal_recover_note">De herstelsleutel vervangt het wachtwoord. Daarna wordt ze vervangen door een nieuwe, die één keer wordt getoond.</string>
     <string name="personal_recovery_key">Herstelsleutel</string>
-    <string name="personal_settings">Persoonlijke bibliotheek</string>
     <string name="personal_state">Status</string>
     <string name="personal_state_absent">Nog niet aangemaakt</string>
     <string name="personal_state_locked">Vergrendeld</string>
@@ -277,10 +269,6 @@
     <string name="reader_last_volume">Laatste deel van de reeks</string>
     <string name="reader_next_chapter">Volgend hfst.</string>
     <string name="reader_next_chapter_label">Volgend hoofdstuk</string>
-    <string name="reader_next_chapter_up">Volgend hoofdstuk · %1$s</string>
-    <string name="reader_next_in">Volgend hoofdstuk over %1$d s</string>
-    <string name="reader_next_other">Verder</string>
-    <string name="reader_next_volume">Volgend deel · %1$s</string>
     <string name="reader_next_volume_label">Volgend deel</string>
     <string name="reader_on_device">Op dit apparaat</string>
     <string name="reader_page_failed">Deze pagina kon niet worden weergegeven</string>
@@ -355,7 +343,6 @@
     <string name="series_not_started">Nog niet begonnen</string>
     <string name="series_tab_also">Zie ook</string>
     <string name="series_tab_description">Beschrijving</string>
-    <string name="series_tab_volumes">Delen</string>
     <string name="series_unreachable">Reeks onbereikbaar</string>
     <string name="series_unreachable_help">Deze reeks kon niet worden geladen. Controleer de verbinding en probeer het opnieuw.</string>
     <string name="server_unreachable">De server is onbereikbaar.</string>
@@ -366,7 +353,6 @@
     <string name="settings_connected">Verbonden</string>
     <string name="settings_connection">Verbinding</string>
     <string name="settings_content">Inhoud</string>
-    <string name="settings_device">Apparaat</string>
     <string name="settings_devices">Apparaten</string>
     <string name="settings_direction">Leesrichting</string>
     <string name="settings_elements">Items</string>
@@ -375,7 +361,6 @@
     <string name="settings_general">Algemeen</string>
     <string name="settings_keep_awake">Scherm aan houden tijdens het lezen</string>
     <string name="settings_language">Taal</string>
-    <string name="settings_language_help">De keuze geldt meteen, alleen voor de app.</string>
     <string name="settings_last_scan">Laatste scan</string>
     <string name="settings_library">Bibliotheek</string>
     <string name="settings_link">Koppeling</string>
@@ -383,7 +368,6 @@
     <string name="settings_never_scanned">Geen</string>
     <string name="settings_page_change">Paginawissel</string>
     <string name="settings_pages">Pagina’s</string>
-    <string name="settings_profile">Profiel</string>
     <string name="settings_profiles">Profielen</string>
     <string name="settings_progress_kept">Leesvoortgang bewaard</string>
     <string name="settings_reader">Lezer</string>
@@ -429,10 +413,6 @@
     <string name="too_many_codes_in">Te veel mislukte pogingen. Probeer het over %1$s opnieuw.</string>
     <string name="too_many_codes_soon">Te veel mislukte pogingen. Probeer het zo meteen opnieuw.</string>
     <string name="too_many_tries">Te veel mislukte pogingen vanaf dit apparaat. Wacht %1$s.</string>
-    <string name="unit_byte">%1$d B</string>
-    <string name="unit_gio">%1$s GiB</string>
-    <string name="unit_kio">%1$d KiB</string>
-    <string name="unit_mio">%1$s MiB</string>
     <string name="up_next">Hierna</string>
     <string name="validate">Bevestigen</string>
     <string name="volume_mark_read">Deel als gelezen markeren</string>

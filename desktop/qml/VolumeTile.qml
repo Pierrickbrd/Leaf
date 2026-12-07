@@ -53,9 +53,9 @@ Item {
     required property real coverWidth
     required property real coverHeight
 
-    readonly property bool missing: state === 3
-    readonly property bool finished: state === 2
-    readonly property bool started: state === 1
+    readonly property bool missing: state === Entries.State.Missing
+    readonly property bool finished: state === Entries.State.Read
+    readonly property bool started: state === Entries.State.InProgress
     readonly property bool hovered: pointer.hovered
 
     signal opened()
@@ -88,14 +88,20 @@ Item {
     Accessible.role: Accessible.ListItem
     Accessible.name: tile.caption
     Accessible.description: tile.missing ? tile.title : tile.pages
+    Accessible.focusable: true
+    Accessible.focused: tile.activeFocus
     Accessible.selected: tile.picked
 
     /// A stop of the page's walk — see `KeyWalk` — unless it is a hole, which opens nothing.
     readonly property bool keyStop: !tile.missing
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
+            // A key held down is one press: Enter held reopened the volume in a loop.
+            if (event.isAutoRepeat) {
+                event.accepted = true
+                return
+            }
             if (event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))
                 Selection.toggle(tile.entryId, tile.seriesId, tile.noun)
             else
@@ -121,7 +127,7 @@ Item {
     scale: tile.hovered ? 1.03 : 1.0
     Behavior on scale {
         NumberAnimation {
-            duration: 90
+            duration: Preferences.motion === Preferences.Instant ? 0 : 90
             easing.type: Easing.OutQuad
         }
     }
@@ -158,8 +164,6 @@ Item {
         }
 
         RoundedCover {
-            id: clipped
-
             anchors.fill: parent
             source: tile.cover
             visible: !tile.missing
@@ -187,6 +191,8 @@ Item {
         // Nothing to show, so nothing is shown: a dashed frame in place of a cover, and the
         // word in the alert colour. A hole in a collection is drawn and left alone.
         Canvas {
+            id: dashedEdge
+
             anchors.fill: parent
             visible: tile.missing
             antialiasing: true
@@ -210,6 +216,16 @@ Item {
                 font.pixelSize: 12
                 horizontalAlignment: Text.AlignHCenter
                 wrapMode: Text.WordWrap
+            }
+
+            // The colours are read in `onPaint`, which no binding follows: a canvas stays in the
+            // palette it was painted in until it is asked to paint again.
+            Connections {
+                target: Theme
+
+                function onChanged() {
+                    dashedEdge.requestPaint()
+                }
             }
         }
 
@@ -288,7 +304,7 @@ Item {
         textFormat: Text.PlainText
         text: tile.missing || tile.state !== 0 ? (tile.webtoon ? tile.readPercent : tile.pages)
               : (tile.webtoon || tile.pages.length === 0
-                 ? tile.neverReadWord : tile.neverReadWord + " · " + tile.pages)
+                 ? tile.neverReadWord : SeriesCaptions.dotted(tile.neverReadWord, tile.pages))
         color: Theme.inkFaint
         font.family: Theme.textFamily
         font.pixelSize: 11

@@ -62,6 +62,16 @@ impl<'a> CoverChoice<'a> {
         }
     }
 
+    /// The records of this library, following a converted volume when it was told where the
+    /// library is.
+    fn records(&self) -> Records<'a> {
+        let records = Records::new(self.db);
+        match self.library {
+            Some(library) => records.in_library(library),
+            None => records,
+        }
+    }
+
     /// Makes `bytes` the cover of a series. `false` when there is no such series.
     pub fn set_series(&self, edition_id: &str, bytes: &[u8]) -> Result<bool> {
         let Some(place) = self.series_place(edition_id)? else {
@@ -106,7 +116,7 @@ impl<'a> CoverChoice<'a> {
         })?;
         // A sidecar is rewritten only when there is something to forget.
         if chosen.flatten().is_some() {
-            Records::new(self.db).patch_series(
+            self.records().patch_series(
                 edition_id,
                 &SeriesPatch {
                     cover_volume: Some(None),
@@ -141,12 +151,7 @@ impl<'a> CoverChoice<'a> {
                 "an image placed beside this file already covers it: remove it first",
             ));
         }
-        let records = Records::new(self.db);
-        let records = match self.library {
-            Some(library) => records.in_library(library),
-            None => records,
-        };
-        if !records.set_cover_page(entry_id, extension, bytes)? {
+        if !self.records().set_cover_page(entry_id, extension, bytes)? {
             return Ok(false);
         }
         remove_own(&place, None)?;
@@ -175,12 +180,7 @@ impl<'a> CoverChoice<'a> {
         // Rewriting the volume's sidecar costs a pass over the archive: only when there is
         // a page to forget.
         if chosen.flatten().is_some() {
-            let records = Records::new(self.db);
-            let records = match self.library {
-                Some(library) => records.in_library(library),
-                None => records,
-            };
-            records.patch_entry(
+            self.records().patch_entry(
                 entry_id,
                 &EntryPatch {
                     cover_page: Some(None),
@@ -265,8 +265,50 @@ pub fn validated(bytes: &[u8]) -> Result<&'static str> {
     if width == 0 || height == 0 || u64::from(width) * u64::from(height) > MAX_PIXELS {
         return Err(crate::api::invalid("the image is too large to be a cover"));
     }
+    // The decode holds the whole bitmap, up to 64 megapixels: about 256 MB of RGBA each, and
+    // nothing bounded how many requests were in it at once but the blocking pool. A cover
+    // waits for a seat as a page does for a place among its own decodes.
+    let _seat = take_a_seat();
     reader()
         .decode()
         .map_err(|_| crate::api::invalid("the image cannot be read"))?;
     Ok(extension)
+}
+
+/// How many covers are being decoded, and a place to wait for it to go down.
+static DECODING: std::sync::Mutex<usize> = std::sync::Mutex::new(0);
+static FREED: std::sync::Condvar = std::sync::Condvar::new();
+/// The most that were decoding at once since the process began.
+static PEAK: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// The most covers that have been decoded together, for the test that says they were bounded.
+pub fn peak_decodes() -> usize {
+    PEAK.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+struct Seat;
+
+impl Drop for Seat {
+    fn drop(&mut self) {
+        *DECODING
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) -= 1;
+        FREED.notify_one();
+    }
+}
+
+/// Waits until fewer than [`MAX_DECODES`](super::pages::MAX_DECODES) covers are being decoded,
+/// and counts this one until the seat is dropped.
+fn take_a_seat() -> Seat {
+    let mut now = DECODING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    while *now >= super::pages::MAX_DECODES {
+        now = FREED
+            .wait(now)
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+    }
+    *now += 1;
+    PEAK.fetch_max(*now, std::sync::atomic::Ordering::Relaxed);
+    Seat
 }

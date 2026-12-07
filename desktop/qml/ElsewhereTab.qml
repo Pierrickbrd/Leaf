@@ -73,9 +73,18 @@ Column {
                 /// A stop of the page's walk — see `KeyWalk`.
                 readonly property bool keyStop: true
 
+                // A line that unfolds the other ways: a button said with its state, since the
+                // Text it is drawn on has none to give.
+                Accessible.role: Accessible.Button
+                Accessible.name: chosen.text
+                Accessible.focusable: true
+                Accessible.focused: chosen.activeFocus
+                Accessible.checkable: true
+                Accessible.checked: ways.unfolded
+                Accessible.onPressAction: ways.unfolded = !ways.unfolded
+
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter) {
+                    if (Press.activates(event)) {
                         ways.unfolded = !ways.unfolded
                         event.accepted = true
                     }
@@ -129,9 +138,16 @@ Column {
                     /// A stop of the page's walk — see `KeyWalk`.
                     readonly property bool keyStop: true
 
+                    Accessible.role: Accessible.RadioButton
+                    Accessible.name: way.modelData.name
+                    Accessible.checkable: true
+                    Accessible.checked: way.modelData.chosen === true
+                    Accessible.focusable: true
+                    Accessible.focused: way.activeFocus
+                    Accessible.onPressAction: way.choose()
+
                     Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                                || event.key === Qt.Key_Enter) {
+                        if (Press.activates(event)) {
                             way.choose()
                             event.accepted = true
                         }

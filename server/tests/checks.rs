@@ -440,3 +440,16 @@ fn credits_the_volumes_carry_are_not_missing_from_the_work() {
         "{found}"
     );
 }
+
+/// A loose chapter has no volume number to give, and says so by being a chapter: the rule that
+/// asks a volume for a number or an anchor must not be asked of it.
+#[test]
+fn a_chapter_without_a_number_is_not_asked_for_one() {
+    let bare = EntryJson {
+        leaf: Some(1),
+        work: Some("Essai".into()),
+        kind: "CHAPTER".into(),
+        ..Default::default()
+    };
+    assert!(checks::entry("Chap 1.cbz", Some(&bare), "CHAPTER", false).is_empty());
+}

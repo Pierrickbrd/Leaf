@@ -166,7 +166,7 @@ void ImportRows::dropWhatWasLeft()
         // or not ours to drop (403). A server that was off at launch (status 0), a profile to
         // choose (409), a throttle (429) or a failure of its own (5xx) says nothing of the
         // kind, and forgetting then left the empty session on the disk for good.
-        m_server->remove(u"/import/"_s + id, this, [this, id](const Server::Answer &answer) {
+        m_server->remove(u"/import/"_s + Server::segment(id), this, [this, id](const Server::Answer &answer) {
             if (answer.went() || answer.status == 404 || answer.status == 403)
                 forget(id);
         });

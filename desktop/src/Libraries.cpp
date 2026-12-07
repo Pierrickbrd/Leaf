@@ -291,7 +291,14 @@ void Libraries::setTold(bool on)
 
 void Libraries::refresh()
 {
-    ask(Verb::Get, u"/libraries"_s, {}, [this](const Server::Answer &answer) {
+    // Armed for the list asked now, and for no other: one asked before the library existed
+    // cannot name it, and must not spend the arming. A list that did not come, or that names
+    // no personal library, used to leave it armed, and the next refresh — a scan, a lock —
+    // entered a library nobody had asked to enter at that moment.
+    const bool enterNow = state().enterWhenListed;
+    ask(Verb::Get, u"/libraries"_s, {}, [this, enterNow](const Server::Answer &answer) {
+        if (enterNow)
+            state().enterWhenListed = false;
         if (!answer.went()) {
             state().trouble = answer.trouble;
             emit changed();
@@ -306,8 +313,7 @@ void Libraries::refresh()
         take(*read.value);
         // A library just made, or recovered, is open on this device already; its id is what
         // this list is for.
-        if (state().enterWhenListed && !state().personalId.isEmpty()) {
-            state().enterWhenListed = false;
+        if (enterNow && !state().personalId.isEmpty()) {
             activate(state().personalId);
         }
         emit changed();
@@ -559,11 +565,6 @@ void Libraries::touch()
     server()->get(u"/series"_s, QUrlQuery(u"size=1"_s), this, [](const Server::Answer &) {
         // Nothing to read: the request is the sign of life, whatever it answers.
     });
-}
-
-bool Libraries::looksLikeAKey(const QString &typed) const
-{
-    return Api::typedKey(typed).has_value();
 }
 
 bool Libraries::eventFilter(QObject *, QEvent *event)

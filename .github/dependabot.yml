@@ -1,0 +1,22 @@
+# Every action in the workflows is pinned to a commit, so that a tag moved upstream cannot change
+# what runs here — the Android job holds the key every update of the phone application is
+# checked against. A pin that nobody advances rots instead: this proposes the next one, with the
+# tag it comes from in the diff, and the pull request runs every test against it.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+  - package-ecosystem: github-actions
+    directory: /.github/actions/qt
+    schedule:
+      interval: weekly
+  - package-ecosystem: cargo
+    directory: /server
+    schedule:
+      interval: weekly
+  - package-ecosystem: gradle
+    directory: /android
+    schedule:
+      interval: weekly

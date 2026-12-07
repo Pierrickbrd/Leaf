@@ -185,6 +185,31 @@ private slots:
         delete m_pretend;
     }
 
+    /// Another work's page does not wear the editions of the one before it: the siblings were
+    /// kept when the shelf of the new work never answered, and the switcher offered « Albums »
+    /// and « Intégrale » of Elfes on a series that is not Elfes.
+    void another_work_does_not_keep_the_editions_of_the_one_before()
+    {
+        m_page->point(u"albums"_s);
+        settle();
+        QCOMPARE(m_page->editions().size(), 2);
+
+        QJsonObject other = aSeries(u"Bleach"_s, {u"Tite Kubo"_s}, {u"Tite Kubo"_s});
+        other.insert(u"workId"_s, u"bleach"_s);
+        m_pretend->answerFor = [one = body(other)](const QByteArray &request) {
+            // The shelf of the new work does not answer.
+            const QByteArray reply = request.startsWith("GET /series?") ? QByteArray() : one;
+            if (reply.isEmpty())
+                return QByteArray("HTTP/1.1 500 .\r\nContent-Length: 0\r\n\r\n");
+            return "HTTP/1.1 200 .\r\nContent-Type: application/json\r\nContent-Length: "
+                   + QByteArray::number(reply.size()) + "\r\n\r\n" + reply;
+        };
+        m_page->point(u"one"_s);
+        settle();
+        QVERIFY(m_page->available());
+        QVERIFY2(m_page->editions().size() < 2, "the editions of Elfes are still offered");
+    }
+
     void a_new_page_holds_nothing_and_asks_for_nothing()
     {
         QVERIFY(!m_page->available());

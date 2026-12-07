@@ -11,7 +11,7 @@ rather than of every one.
 
 `gesturePolicy: TapHandler.ReleaseWithinBounds` takes the press exclusively, so it stops
 where it landed — and it is also what a button means: pressed here, released here. Every
-handler in the client says so. This guard is what keeps the twenty-ninth from being written
+handler in the client says so. This guard is what keeps the next one from being written
 the default way: nothing fails until something happens to be drawn over something else,
 and then only for the hand that clicks on that exact spot.
 
@@ -26,6 +26,8 @@ Exits non-zero, naming every handler with its line.
 import re
 import sys
 from pathlib import Path
+
+from _qml import masked, qml_files
 
 ROOT = Path(__file__).resolve().parent.parent
 QML = ROOT / "desktop" / "qml"
@@ -47,12 +49,12 @@ def own(lines: list[str], start: int) -> str:
 
 
 def handlers(file: Path) -> list[tuple[int, str]]:
-    lines = file.read_text(encoding="utf-8").splitlines()
+    lines = masked(file.read_text(encoding="utf-8")).splitlines()
     return [(i + 1, own(lines, i)) for i, line in enumerate(lines) if OPENS.match(line)]
 
 
 def main() -> int:
-    files = sorted(QML.glob("*.qml"))
+    files = qml_files(QML)
     seen = [(f, at, body) for f in files for at, body in handlers(f)]
 
     if not seen:

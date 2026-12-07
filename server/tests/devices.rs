@@ -49,9 +49,15 @@ impl Fixture {
 #[test]
 fn an_issued_code_reads_as_two_groups_of_four_unambiguous_letters() {
     let fx = Fixture::new();
-    for _ in 0..50 {
-        let code = fx.code(Creator::Terminal);
-        assert_eq!(code.len(), 9, "{code}");
+    for n in 0..50 {
+        // Each a lifetime after the last: the cap is on codes waiting, and fifty at once is not
+        // what is being asked here.
+        let code = fx
+            .devices
+            .issue(Creator::Terminal, NOW + n * (CODE_LIFETIME + 1))
+            .expect("issuing")
+            .code;
+        assert_eq!(9, code.len(), "{code}");
         assert_eq!(code.as_bytes()[4], b'-', "{code}");
         assert!(!code.chars().any(|c| "01IOL".contains(c)), "{code}");
         assert!(
@@ -71,9 +77,9 @@ fn a_code_links_one_device_and_hands_its_key_over_once() {
         .exchange(&code, "PC du salon", NOW)
         .unwrap()
         .expect("linked");
-    assert_eq!(linked.key.len(), 43);
-    assert_eq!(linked.device.name, "PC du salon");
-    assert_eq!(linked.device.profile_id, "default");
+    assert_eq!(43, linked.key.len());
+    assert_eq!("PC du salon", linked.device.name);
+    assert_eq!("default", linked.device.profile_id);
 
     let (known, profile) = fx
         .devices
@@ -81,8 +87,8 @@ fn a_code_links_one_device_and_hands_its_key_over_once() {
         .unwrap()
         .expect("recognised");
     assert_eq!(known.id, linked.device.id);
-    assert_eq!(known.name, "PC du salon");
-    assert_eq!(profile.id, "default", "and the profile it reads as");
+    assert_eq!("PC du salon", known.name);
+    assert_eq!("default", profile.id, "and the profile it reads as");
     assert!(fx.devices.recognise("not a key", NOW).unwrap().is_none());
     assert!(fx.devices.recognise("", NOW).unwrap().is_none());
 }
@@ -100,7 +106,7 @@ fn the_key_itself_is_never_stored() {
         })
         .unwrap();
     assert_ne!(digest, linked.key.as_bytes());
-    assert_eq!(digest.len(), 32);
+    assert_eq!(32, digest.len());
 
     // Every column of every row of both tables, read as text and as bytes.
     for table in ["device", "link_code"] {
@@ -180,15 +186,15 @@ fn the_same_code_exchanged_twice_at_once_links_one_device() {
         .collect();
     let outcomes: Vec<_> = handles.into_iter().map(|h| h.join().unwrap()).collect();
 
-    assert_eq!(outcomes.iter().filter(|o| o.is_ok()).count(), 1);
+    assert_eq!(1, outcomes.iter().filter(|o| o.is_ok()).count());
     assert_eq!(
+        1,
         outcomes
             .iter()
             .filter(|o| matches!(o, Err(Refusal::CodeNotValid)))
-            .count(),
-        1
+            .count()
     );
-    assert_eq!(fx.count("device"), 1);
+    assert_eq!(1, fx.count("device"));
 }
 
 #[test]
@@ -363,7 +369,7 @@ fn a_code_served_to_a_revoked_device_does_not_link_again() {
 fn a_pending_code_can_be_revoked_by_the_code_itself() {
     let fx = Fixture::new();
     let code = fx.code(Creator::Terminal);
-    assert_eq!(fx.devices.list(NOW).unwrap().1.len(), 1);
+    assert_eq!(1, fx.devices.list(NOW).unwrap().1.len());
     let typed = code.to_lowercase().replace('-', " ");
     assert_eq!(fx.devices.revoke(&typed).unwrap(), Ok(code.clone()));
     assert!(fx.devices.list(NOW).unwrap().1.is_empty());
@@ -396,7 +402,7 @@ fn renaming_follows_the_same_rule_as_linking() {
         Some(Refusal::NameTooLong)
     );
     let renamed = fx.devices.rename(id, "pc du salon").unwrap().unwrap();
-    assert_eq!(renamed.name, "pc du salon");
+    assert_eq!("pc du salon", renamed.name);
     assert_eq!(
         fx.devices.rename("nobody", "Liseuse").unwrap().err(),
         Some(Refusal::NoSuchDevice)
@@ -420,9 +426,9 @@ fn enrolling_follows_the_same_name_rule_as_linking() {
         Some(Refusal::NameTooLong)
     );
     let enrolled = fx.devices.enroll(" Tablette ", NOW).unwrap().unwrap();
-    assert_eq!(enrolled.device.name, "Tablette");
-    assert_eq!(enrolled.device.linked_by, "terminal");
-    assert_eq!(enrolled.key.len(), 43);
+    assert_eq!("Tablette", enrolled.device.name);
+    assert_eq!("terminal", enrolled.device.linked_by);
+    assert_eq!(43, enrolled.key.len());
     assert_eq!(
         fx.devices
             .recognise(&enrolled.key, NOW)
@@ -444,10 +450,10 @@ fn a_device_sees_whether_the_code_it_made_was_served_and_to_whom() {
     let me = &salon.device.id;
     assert_eq!(fx.devices.served(&issued.id, me, NOW).unwrap(), Some(None));
     assert_eq!(
+        None,
         fx.devices
             .served(&issued.id, &other.device.id, NOW)
-            .unwrap(),
-        None
+            .unwrap()
     );
     fx.devices
         .exchange(&issued.code, "Tablette", NOW)
@@ -458,19 +464,19 @@ fn a_device_sees_whether_the_code_it_made_was_served_and_to_whom() {
         Some(Some("Tablette".to_string()))
     );
     assert_eq!(
+        None,
         fx.devices
             .served(&issued.id, &other.device.id, NOW)
-            .unwrap(),
-        None
+            .unwrap()
     );
 
     // Never served and past its ten minutes: as good as unknown.
     let late = fx.devices.issue(Creator::Device(me), NOW).unwrap();
     assert_eq!(
+        None,
         fx.devices
             .served(&late.id, me, NOW + CODE_LIFETIME)
-            .unwrap(),
-        None
+            .unwrap()
     );
 }
 
@@ -517,13 +523,13 @@ fn the_list_names_who_linked_each_device() {
             .find(|d| d.name == name)
             .map(|d| d.linked_by.clone())
     };
-    assert_eq!(devices.len(), 3);
-    assert_eq!(by("PC du salon").as_deref(), Some("terminal"));
-    assert_eq!(by("Tablette").as_deref(), Some("PC du salon"));
-    assert_eq!(by("Liseuse").as_deref(), Some("old key desktop"));
-    assert_eq!(pending.len(), 1);
+    assert_eq!(3, devices.len());
+    assert_eq!(Some("terminal"), by("PC du salon").as_deref());
+    assert_eq!(Some("PC du salon"), by("Tablette").as_deref());
+    assert_eq!(Some("old key desktop"), by("Liseuse").as_deref());
+    assert_eq!(1, pending.len());
     assert_eq!(pending[0].id, waiting.id);
-    assert_eq!(pending[0].created_by, "terminal");
+    assert_eq!("terminal", pending[0].created_by);
     assert_eq!(pending[0].expires_at, NOW + CODE_LIFETIME);
 }
 
@@ -591,4 +597,46 @@ fn debugging_an_issued_code_never_shows_the_code() {
     let shown = format!("{issued:?}");
     assert!(!shown.contains(&issued.code), "{shown}");
     assert!(!shown.contains(&issued.code.replace('-', "")), "{shown}");
+}
+
+#[test]
+fn codes_waiting_to_be_used_are_capped_and_the_refusal_can_be_told_apart() {
+    use leaf_server::store::devices::{TooManyCodes, MOST_LIVE_CODES, MOST_LIVE_CODES_PER_CREATOR};
+    let fx = Fixture::new();
+    // Several creators, each under its own share: it is the whole that is full.
+    for n in 0..MOST_LIVE_CODES {
+        let name = format!("key{}", n / MOST_LIVE_CODES_PER_CREATOR);
+        fx.devices
+            .issue(Creator::OldKey(&name), NOW)
+            .expect("under the cap");
+    }
+    let refused = fx.devices.issue(Creator::Terminal, NOW).unwrap_err();
+    assert!(
+        refused.downcast_ref::<TooManyCodes>().is_some(),
+        "{refused:#}"
+    );
+    // Ten minutes later they have expired and are swept: the cap is on what is live.
+    assert!(fx
+        .devices
+        .issue(Creator::Terminal, NOW + CODE_LIFETIME + 1)
+        .is_ok());
+}
+
+#[test]
+fn one_creator_looping_uses_up_its_own_share_and_not_everybody_s() {
+    use leaf_server::store::devices::{TooManyCodes, MOST_LIVE_CODES_PER_CREATOR};
+    let fx = Fixture::new();
+    for _ in 0..MOST_LIVE_CODES_PER_CREATOR {
+        fx.devices
+            .issue(Creator::OldKey("phone"), NOW)
+            .expect("its share");
+    }
+    let refused = fx.devices.issue(Creator::OldKey("phone"), NOW).unwrap_err();
+    assert!(
+        refused.downcast_ref::<TooManyCodes>().is_some(),
+        "{refused:#}"
+    );
+    // The terminal, and another key, are not held up by it.
+    assert!(fx.devices.issue(Creator::Terminal, NOW).is_ok());
+    assert!(fx.devices.issue(Creator::OldKey("tablet"), NOW).is_ok());
 }

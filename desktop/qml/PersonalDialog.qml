@@ -292,8 +292,7 @@ LeafDialog {
         Accessible.name: text
         Accessible.onPressAction: dialog.ask("recover")
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                    || event.key === Qt.Key_Enter) {
+            if (Press.activates(event)) {
                 dialog.ask("recover")
                 event.accepted = true
             }

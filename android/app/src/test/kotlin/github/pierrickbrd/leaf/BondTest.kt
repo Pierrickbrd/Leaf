@@ -73,5 +73,6 @@ class BondTest {
         bond.keep(link(), "Salon", "k")
         vault.keys.clear()
         assertNull(bond.key())
+        assertFalse(bond.linked)
     }
 }

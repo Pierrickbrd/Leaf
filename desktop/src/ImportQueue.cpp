@@ -13,21 +13,39 @@ using Stage = Card::Stage;
 
 namespace {
 
-/// Starts the card at `row`, still at « Reviewing », as `startAll` does: held back, it waits;
-/// corrected, it is announced again first.
-void startReviewed(Carrier &carrier, Card &card, int row)
+/// Where a card goes once it is agreed to. A drop aimed at something already held settled its
+/// moves in the review, tick or no tick: asking again would leave it at « À vous de dire » with
+/// no screen to answer.
+Card::Stage afterAgreeing(const Card &card)
 {
-    using enum Card::Stage;
-    if (Carrier::heldBack(card))
-        return;
+    return card.road.moves.isEmpty() || card.road.target ? Card::Stage::Ready
+                                                         : Card::Stage::Deciding;
+}
+
+/// The press that agrees to a card, written once: it was three copies, `confirm`, `startAll` and
+/// the single card's, and a fourth line added to one of them is the one the others lacked.
+/// False when the card was corrected and is announced again first, the server's session having
+/// been announced without the correction.
+bool agree(Carrier &carrier, Card &card, int row)
+{
     card.road.confirmed = true;
     card.road.released = true;
     if (card.road.edited) {
         carrier.reannounce(row);
-        return;
+        return false;
     }
-    carrier.settle(row, card.road.moves.isEmpty() || card.road.target ? Ready : Deciding);
-    carrier.release(row, false);
+    carrier.settle(row, afterAgreeing(card));
+    return true;
+}
+
+/// Starts the card at `row`, still at « Reviewing », as `startAll` does: held back, it waits;
+/// corrected, it is announced again first.
+void startReviewed(Carrier &carrier, Card &card, int row)
+{
+    if (Carrier::heldBack(card))
+        return;
+    if (agree(carrier, card, row))
+        carrier.release(row, false);
 }
 
 } // namespace
@@ -64,16 +82,7 @@ void ImportQueue::confirm()
         // the card for it would hold it for ever.
         if (card.stage != Reviewing || Carrier::heldBack(card))
             continue;
-        card.road.confirmed = true;
-        card.road.released = true;
-        // A correction has to reach the server, whose session was announced without it.
-        if (card.road.edited) {
-            carrier.reannounce(row);
-            continue;
-        }
-        // A drop aimed at something already held settled its moves in the review, tick or
-        // no tick: asking again would leave it at « À vous de dire » with no screen to answer.
-        carrier.settle(row, card.road.moves.isEmpty() || card.road.target ? Ready : Deciding);
+        agree(carrier, card, row);
     }
     send();
 }
@@ -87,7 +96,7 @@ void ImportQueue::prepare() const
         const Card &card = rows.at(row);
         if (card.stage != Reviewing || card.road.edited || Carrier::heldBack(card))
             continue;
-        carrier.settle(row, card.road.moves.isEmpty() || card.road.target ? Ready : Deciding);
+        carrier.settle(row, afterAgreeing(card));
     }
 }
 
@@ -212,14 +221,8 @@ void ImportQueue::start(int row)
         // The press that agrees to a card, for this one card: what `confirm` does for all.
         if (Carrier::heldBack(card))
             return;
-        card.road.confirmed = true;
-        card.road.released = true;
-        if (card.road.edited) {
-            carrier.reannounce(row);
-            return;
-        }
-        carrier.settle(row, card.road.moves.isEmpty() || card.road.target ? Ready : Deciding);
-        carrier.release(row, true);
+        if (agree(carrier, card, row))
+            carrier.release(row, true);
         return;
     case Ready:
         if (card.road.released)
@@ -246,8 +249,8 @@ void ImportQueue::startAll()
     using enum Stage;
     QList<Card> &rows = m_imports->m_rows;
     Carrier &carrier = *m_imports->m_carrier;
-    // Rows can leave the list as they are visited (a card that would do nothing), so the list
-    // is walked from the end and each is asked by its token.
+    // Rows can leave the list as they are visited (a card that would do nothing), so each is
+    // asked by its token, taken here before any leaves.
     QList<quint64> tokens;
     for (const Card &card : rows)
         tokens << card.token;

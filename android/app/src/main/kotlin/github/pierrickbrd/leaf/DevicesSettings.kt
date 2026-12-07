@@ -1,10 +1,8 @@
 package github.pierrickbrd.leaf
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -110,7 +108,7 @@ internal fun DevicesPart(api: Api, bond: Bond, seating: Seating, ui: DevicesUi, 
                     device.name, R.drawable.ic_smartphone, null, chevron = false,
                     note = listOfNotNull(
                         profileName(device.profile)?.let { Words.devicesOpensOn(it) }.takeIf { device.kept },
-                        device.seenAt?.let { Words.devicesSeen(seenDate(it)) } ?: Words.devicesNeverSeen(),
+                        device.seenAt?.let { Words.devicesSeen(Words.dateTime(it)) } ?: Words.devicesNeverSeen(),
                     ).joinToString(" · "),
                 )
             }
@@ -121,11 +119,6 @@ internal fun DevicesPart(api: Api, bond: Bond, seating: Seating, ui: DevicesUi, 
         modifier = Modifier.padding(horizontal = 24.dp),
     )
 }
-
-private fun seenDate(millis: Long): String =
-    java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
-        .withLocale(Strings.locale)
-        .format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()))
 
 /** Asks for a code, shows it, and follows it until it is used, runs out or the sheet closes; then withdraws what is left of it. */
 private suspend fun offerALink(api: Api, ui: DevicesUi) {

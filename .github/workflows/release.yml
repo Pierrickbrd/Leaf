@@ -42,7 +42,7 @@ jobs:
     if: github.event_name != 'release'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: the tag, VERSION, the changelog and the Flatpak listing agree
         env:
           TAG: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
@@ -57,7 +57,7 @@ jobs:
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
         run: python3 tools/sonar_gate.py "$GITHUB_SHA"
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: notes
           path: notes.md
@@ -77,7 +77,7 @@ jobs:
     needs: check
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: install Qt 6 and the QML modules
         uses: ./.github/actions/qt
       - run: tools/build_debs.sh dist client
@@ -87,7 +87,7 @@ jobs:
         run: |
           sudo apt-get install -y --no-install-recommends ./dist/leaf-desktop_*.deb
           desktop/tests/opens.sh /usr/bin/leaf-desktop
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: leaf-desktop-deb
           path: dist/*.deb
@@ -101,8 +101,8 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v8
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           path: artifacts
       - name: the public key the packages are signed with
@@ -147,7 +147,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: the tools the repositories are built with
         run: |
           sudo apt-get update -q
@@ -159,7 +159,7 @@ jobs:
         run: |
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir packages \
             --pattern '*.deb' --pattern '*.rpm' --pattern '*.flatpak' --pattern SHA256SUMS
-          (cd packages && sha256sum --check --ignore-missing --strict SHA256SUMS)
+          tools/check_sums.sh packages
           rm packages/SHA256SUMS
       - name: the signing key
         env:
@@ -200,9 +200,9 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # cargo reads the dependency graph the licences are gathered from.
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - name: the release's static binaries, checked against its sums
         env:
           GH_TOKEN: ${{ github.token }}
@@ -211,7 +211,7 @@ jobs:
           version=${TAG#v}
           gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --dir downloaded \
             --pattern "leaf-server-$version-linux-*" --pattern SHA256SUMS
-          (cd downloaded && sha256sum --check --ignore-missing --strict SHA256SUMS)
+          tools/check_sums.sh downloaded
           mkdir image
           cp "downloaded/leaf-server-$version-linux-x86_64" image/leaf-server-amd64
           cp "downloaded/leaf-server-$version-linux-aarch64" image/leaf-server-arm64
@@ -222,14 +222,14 @@ jobs:
             "$repo" "$version" "$repo" "$major" "$minor" "$repo" "$major" "$repo" >> "$GITHUB_ENV"
       # The image's own steps (its account, the health check's client) run for each
       # architecture: arm64 through an emulator.
-      - uses: docker/setup-qemu-action@v3
-      - uses: docker/setup-buildx-action@v3
-      - uses: docker/login-action@v3
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ github.token }}
-      - uses: docker/build-push-action@v6
+      - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
         with:
           context: image
           file: packaging/docker/Dockerfile

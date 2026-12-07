@@ -111,14 +111,15 @@ Item {
 
                 Accessible.role: Accessible.Link
                 Accessible.name: header.universe
+                Accessible.focusable: true
+                Accessible.focused: activeFocus
                 Accessible.onPressAction: header.universeAsked()
 
                 /// A stop of the page's walk — see `KeyWalk`.
                 readonly property bool keyStop: true
 
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter) {
+                    if (Press.activates(event)) {
                         header.universeAsked()
                         event.accepted = true
                     }
@@ -268,8 +269,8 @@ Item {
             Item { width: 1; height: 8 }
 
             // Here and only here: they say at a glance what kind of book this is. The design
-            // drew them again at the foot of the description, and on 23/10/2026 the owner
-            // kept this one. See `GenrePill`.
+            // drew them again at the foot of the description, and on 23/10/2026 this
+            // one was kept. See `GenrePill`.
             Flow {
                 width: parent.width
                 spacing: 6

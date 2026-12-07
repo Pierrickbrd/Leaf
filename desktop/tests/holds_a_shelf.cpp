@@ -6,6 +6,7 @@
 // not QML.
 
 #include "Pretend.h"
+#include "Settles.h"
 #include "Server.h"
 #include "Settings.h"
 #include "Shelf.h"
@@ -87,14 +88,12 @@ private:
     /// been asked — and every assertion about what reached the server then read an empty
     /// `heard`. The first loop gives the settling twice its time to fire; a test that
     /// expects nothing to go out pays that wait and nothing else.
-    void settle()
+    [[nodiscard]] bool settle()
     {
         for (int i = 0; i < 40 && !m_shelf->loading(); ++i) {
             QTest::qWait(10);
         }
-        for (int i = 0; i < 200 && m_shelf->loading(); ++i) {
-            QTest::qWait(10);
-        }
+        return settleWhileLoading(m_shelf);
     }
 
     /// How many requests reached the server. One `GET` line per request, and `heard`
@@ -146,8 +145,7 @@ private slots:
                                        aSeries(u"ac"_s, u"Assassination Classroom"_s)},
                                       2));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 2);
         QCOMPARE(m_shelf->total(), 2);
         QVERIFY(m_shelf->trouble().isEmpty());
@@ -164,8 +162,7 @@ private slots:
                                        aSeries(u"ac"_s, u"Assassination Classroom"_s)},
                                       3));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         const QModelIndex first = m_shelf->index(0);
         const QModelIndex stale = m_shelf->index(1);
         QVERIFY(first.isValid());
@@ -181,8 +178,7 @@ private slots:
 
         m_pretend->answers(200, aPage({aSeries(u"pa"_s, u"Parasite"_s)}, 1));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(stale.isValid());
         QVERIFY(!m_shelf->data(stale, role(Shelf::Role::Name)).isValid());
     }
@@ -193,8 +189,7 @@ private slots:
         // the client did not choose is a page size no test here pins, and the server is free
         // to move its own default.
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("page=0"));
         QVERIFY(m_pretend->heard.contains("size=100"));
     }
@@ -206,8 +201,7 @@ private slots:
     {
         m_pretend->heard.clear();
         m_shelf->filterBy(by({u"UNREAD"_s, u"IN_PROGRESS"_s}, {u"manga"_s}));
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("read=UNREAD"));
         QVERIFY(m_pretend->heard.contains("read=IN_PROGRESS"));
         QVERIFY(m_pretend->heard.contains("medium=manga"));
@@ -222,16 +216,15 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 3));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         m_shelf->fetchMore({});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 2);
 
         m_pretend->heard.clear();
         m_pretend->answers(200, aPage({aSeries(u"ac"_s, u"Assassination Classroom"_s)}, 1));
         m_shelf->filterBy(by({u"READ"_s}, {}));
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("page=0"));
         QCOMPARE(m_shelf->rowCount(), 1);
         QCOMPARE(m_shelf->data(m_shelf->index(0), role(Shelf::Role::Name)).toString(),
@@ -246,7 +239,7 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 1));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 1);
 
         m_pretend->heard.clear();
@@ -264,11 +257,10 @@ private slots:
     void the_same_filter_asked_twice_goes_out_once()
     {
         m_shelf->filterBy(by({u"READ"_s}, {}));
-        settle();
-
+        QVERIFY(settle());
         m_pretend->heard.clear();
         m_shelf->filterBy(by({u"READ"_s}, {}));
-        settle();
+        QVERIFY(settle());
         QCOMPARE(requests(), 0);
     }
 
@@ -277,8 +269,7 @@ private slots:
     void a_blank_value_is_not_a_filter()
     {
         m_shelf->filterBy(by({u"READ"_s, QString()}, {QString()}));
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->readStatuses(), QStringList({u"READ"_s}));
         QVERIFY(m_shelf->media().isEmpty());
         QVERIFY(!m_pretend->heard.contains("medium="));
@@ -289,12 +280,12 @@ private slots:
     void it_asks_for_the_order_it_was_given()
     {
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("sort=name"));
 
         m_pretend->heard.clear();
         m_shelf->sortBy(u"added"_s);
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("sort=added"));
         QVERIFY(m_pretend->heard.contains("page=0"));
         QCOMPARE(m_shelf->sort(), u"added"_s);
@@ -308,12 +299,11 @@ private slots:
         // the wire: asked from `name`, an unknown word changes nothing and asks nothing, which
         // is the other half of the same rule.
         m_shelf->sortBy(u"volumes"_s);
-        settle();
+        QVERIFY(settle());
         m_pretend->heard.clear();
 
         m_shelf->sortBy(u"par la couleur de la tranche"_s);
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->sort(), u"name"_s);
         QVERIFY(m_pretend->heard.contains("sort=name"));
 
@@ -321,7 +311,7 @@ private slots:
         // still not the second click that reverses one: it changes nothing and asks nothing.
         m_pretend->heard.clear();
         m_shelf->sortBy(u"par la couleur de la tranche"_s);
-        settle();
+        QVERIFY(settle());
         QCOMPARE(requests(), 0);
         QVERIFY(!m_shelf->sortReversed());
     }
@@ -331,13 +321,13 @@ private slots:
     void the_same_order_asked_twice_turns_it_round()
     {
         m_shelf->sortBy(u"volumes"_s);
-        settle();
+        QVERIFY(settle());
         QVERIFY(!m_shelf->sortReversed());
         QVERIFY(m_pretend->heard.contains("direction=desc"));
 
         m_pretend->heard.clear();
         m_shelf->sortBy(u"volumes"_s);
-        settle();
+        QVERIFY(settle());
         QCOMPARE(requests(), 1);
         QVERIFY(m_shelf->sortReversed());
         QVERIFY(m_pretend->heard.contains("sort=volumes"));
@@ -346,7 +336,7 @@ private slots:
         // And a third time comes back, rather than staying reversed for good.
         m_pretend->heard.clear();
         m_shelf->sortBy(u"volumes"_s);
-        settle();
+        QVERIFY(settle());
         QVERIFY(!m_shelf->sortReversed());
         QVERIFY(m_pretend->heard.contains("direction=desc"));
     }
@@ -362,7 +352,7 @@ private slots:
                                        aSeries(u"c"_s, u"Blame"_s)},
                                       3));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->count(), 3);
 
         QSignalSpy reset(m_shelf, &QAbstractItemModel::modelAboutToBeReset);
@@ -389,8 +379,7 @@ private slots:
         QCOMPARE(m_shelf->data(m_shelf->index(0), role(Shelf::Role::Name)).toString(),
                  u"Akira"_s);
 
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->count(), 3);
         QCOMPARE(m_shelf->data(m_shelf->index(0), role(Shelf::Role::Name)).toString(),
                  u"Berserk"_s);
@@ -418,8 +407,7 @@ private slots:
                                        aSeries(u"c"_s, u"Blame"_s)},
                                       3));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QSignalSpy reset(m_shelf, &QAbstractItemModel::modelAboutToBeReset);
         QSignalSpy moved(m_shelf, &QAbstractItemModel::rowsMoved);
 
@@ -429,8 +417,7 @@ private slots:
                                        aSeries(u"a"_s, u"Akira"_s)},
                                       3));
         m_shelf->sortBy(u"name"_s);
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->count(), 3);
         QCOMPARE(m_shelf->data(m_shelf->index(0), role(Shelf::Role::Name)).toString(),
                  u"Blame"_s);
@@ -451,12 +438,12 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"a"_s, u"Akira"_s)}, 1));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->count(), 1);
 
         m_pretend->answers(200, aPage({}, 0));
         m_shelf->filterBy(by({u"READ"_s}, {}));
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->count(), 0);
         QCOMPARE(m_shelf->total(), 0);
     }
@@ -467,13 +454,12 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"a"_s, u"Akira"_s)}, 1));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->count(), 1);
 
         m_pretend->answers(500, QByteArrayLiteral("{}"));
         m_shelf->filterBy(by({u"UNREAD"_s}, {}));
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->count(), 1);
         QVERIFY(!m_shelf->trouble().isEmpty());
         QVERIFY(!m_shelf->loading());
@@ -489,10 +475,10 @@ private slots:
         QCOMPARE(m_shelf->sortDirection(), u"asc"_s);
 
         m_shelf->sortBy(u"added"_s);
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->sortDirection(), u"desc"_s);
         m_shelf->sortBy(u"added"_s);
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->sortDirection(), u"asc"_s);
     }
 
@@ -502,29 +488,29 @@ private slots:
     void every_criterion_remembers_the_way_it_was_left()
     {
         m_shelf->sortBy(u"name"_s);
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_shelf->sortReversed());
         QCOMPARE(m_shelf->sortDirection(), u"desc"_s);
 
         // Another criterion, untouched so far: its own familiar direction, not the alphabet's.
         m_shelf->sortBy(u"added"_s);
-        settle();
+        QVERIFY(settle());
         QVERIFY(!m_shelf->sortReversed());
         QCOMPARE(m_shelf->sortDirection(), u"desc"_s);
 
         m_shelf->sortBy(u"added"_s);
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->sortDirection(), u"asc"_s);
 
         // And back to the alphabet, which is still where it was left.
         m_shelf->sortBy(u"name"_s);
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_shelf->sortReversed());
         QCOMPARE(m_shelf->sortDirection(), u"desc"_s);
 
         // As is the one in between, when it is come back to in its turn.
         m_shelf->sortBy(u"added"_s);
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_shelf->sortReversed());
         QCOMPARE(m_shelf->sortDirection(), u"asc"_s);
     }
@@ -534,15 +520,13 @@ private slots:
     void what_was_typed_goes_out_beside_the_lit_chips()
     {
         m_shelf->filterBy(by({u"UNREAD"_s}, {}));
-        settle();
-
+        QVERIFY(settle());
         m_pretend->heard.clear();
         m_shelf->searchFor(u"  assassinat  "_s);
         // Waited for rather than settled: what is asked waits for the typing to stop, so
         // there is nothing in flight to settle until it does.
         QTRY_VERIFY(m_pretend->heard.contains("q=assassinat"));
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("read=UNREAD"));
         QVERIFY(m_pretend->heard.contains("page=0"));
         QCOMPARE(m_shelf->query(), u"assassinat"_s);
@@ -552,14 +536,12 @@ private slots:
     void a_cleared_field_is_not_a_search()
     {
         m_shelf->searchFor(u"assassinat"_s);
-        settle();
-
+        QVERIFY(settle());
         m_pretend->heard.clear();
         m_shelf->searchFor(u"   "_s);
         // Clearing does not wait: the request is already in flight when this returns.
         QVERIFY(m_shelf->loading());
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_shelf->query().isEmpty());
         QVERIFY(!m_pretend->heard.contains("q="));
         QVERIFY(m_pretend->heard.contains("page=0"));
@@ -569,8 +551,7 @@ private slots:
     {
         m_shelf->searchFor(u"parasite"_s);
         QTRY_VERIFY(m_pretend->heard.contains("q=parasite"));
-        settle();
-
+        QVERIFY(settle());
         m_pretend->heard.clear();
         m_shelf->searchFor(u"parasite"_s);
         QTest::qWait(300);
@@ -600,7 +581,7 @@ private slots:
             m_shelf->searchFor(sofar);
 
         QTRY_VERIFY(m_pretend->heard.contains("q=paras"));
-        settle();
+        QVERIFY(settle());
         QCOMPARE(requests(), 1);
         QVERIFY2(!m_pretend->heard.contains("q=p&"), "no question for a half-typed word");
     }
@@ -609,14 +590,13 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 3));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_shelf->canFetchMore({}));
 
         m_pretend->heard.clear();
         m_pretend->answers(200, aPage({aSeries(u"ac"_s, u"Assassination Classroom"_s)}, 3, 1));
         m_shelf->fetchMore({});
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("page=1"));
         QCOMPARE(m_shelf->rowCount(), 2);
         QCOMPARE(m_shelf->data(m_shelf->index(1), role(Shelf::Role::Name)).toString(),
@@ -627,8 +607,7 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 1));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(!m_shelf->canFetchMore({}));
     }
 
@@ -639,13 +618,12 @@ private slots:
         // actually arrived is what the shelf believes.
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 9));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_shelf->canFetchMore({}));
 
         m_pretend->answers(200, aPage({}, 9, 1));
         m_shelf->fetchMore({});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 1);
         QVERIFY(!m_shelf->canFetchMore({}));
     }
@@ -654,7 +632,7 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 9));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_shelf->canFetchMore({}));
 
         // Both calls in one turn of the loop, and from a shelf holding one of nine — so
@@ -666,8 +644,7 @@ private slots:
         m_pretend->answers(200, aPage({aSeries(u"ac"_s, u"Assassination Classroom"_s)}, 9, 1));
         m_shelf->fetchMore({});
         m_shelf->fetchMore({});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(requests(), 1);
         QCOMPARE(m_shelf->rowCount(), 2);
     }
@@ -676,8 +653,7 @@ private slots:
     {
         m_pretend->answers(500, "{}");
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 0);
         QVERIFY(!m_shelf->trouble().isEmpty());
         QVERIFY(!m_shelf->loading());
@@ -692,8 +668,7 @@ private slots:
         nameless.remove(u"name"_s);
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s), nameless}, 2));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 0);
         QVERIFY(m_shelf->trouble().contains(u"items[1]"_s));
     }
@@ -704,13 +679,12 @@ private slots:
                                        aSeries(u"ac"_s, u"Assassination Classroom"_s)},
                                       2));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 2);
 
         m_pretend->answers(200, aPage({aSeries(u"pa"_s, u"Parasite"_s)}, 1));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 1);
         QCOMPARE(m_shelf->total(), 1);
     }
@@ -723,7 +697,7 @@ private slots:
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 1));
         m_shelf->reload();
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         // Long enough for a straggler: without the guard the first answer lands here and the
         // shelf holds two.
         QTest::qWait(200);
@@ -739,8 +713,7 @@ private slots:
         rich[u"ownedVolumes"_s] = 21;
         m_pretend->answers(200, aPage({rich}, 1));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         const QModelIndex first = m_shelf->index(0);
         QCOMPARE(m_shelf->data(first, role(Shelf::Role::Medium)).toString(), u"Manga"_s);
         QCOMPARE(m_shelf->data(first, role(Shelf::Role::Volumes)).toString(), u"21 tomes"_s);
@@ -756,8 +729,7 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"a/../b?x=1"_s, u"Piégée"_s)}, 1));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->data(m_shelf->index(0), role(Shelf::Role::Cover)).toString(),
                  m_settings->address() + u"/series/a%2F..%2Fb%3Fx%3D1/cover"_s);
     }
@@ -770,8 +742,7 @@ private slots:
         alone[u"oneShotEntry"_s] = u"lco-1"_s;
         m_pretend->answers(200, aPage({alone, aSeries(u"dn"_s, u"Death Note"_s)}, 2));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_shelf->data(m_shelf->index(0), role(Shelf::Role::OneShotEntry)).toString(),
                  u"lco-1"_s);
         QCOMPARE(m_shelf->data(m_shelf->index(1), role(Shelf::Role::OneShotEntry)).toString(),
@@ -789,8 +760,7 @@ private slots:
         finished[u"readStatus"_s] = u"READ"_s;
         m_pretend->answers(200, aPage({reading, finished, aSeries(u"pa"_s, u"Parasite"_s)}, 3));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_shelf->data(m_shelf->index(0), role(Shelf::Role::InProgress)).toBool());
         QVERIFY(!m_shelf->data(m_shelf->index(1), role(Shelf::Role::InProgress)).toBool());
         QVERIFY(!m_shelf->data(m_shelf->index(2), role(Shelf::Role::InProgress)).toBool());
@@ -808,7 +778,7 @@ private slots:
         reading[u"readStatus"_s] = u"IN_PROGRESS"_s;
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s), reading}, 2));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         m_pretend->heard.clear();
 
         QSignalSpy repainted(m_shelf, &QAbstractItemModel::dataChanged);
@@ -840,7 +810,7 @@ private slots:
         reading[u"readStatus"_s] = u"IN_PROGRESS"_s;
         m_pretend->answers(200, aPage({reading}, 1));
         m_shelf->narrowTo(by({u"IN_PROGRESS"_s}));
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 1);
         m_pretend->heard.clear();
 
@@ -853,7 +823,7 @@ private slots:
 
         m_pretend->answers(200, aPage({}, 0));
         m_shelf->narrowTo(by({u"READ"_s}));
-        settle();
+        QVERIFY(settle());
         QSignalSpy outOfOrder(m_shelf, &Shelf::outOfOrder);
         m_shelf->take(*Api::series(done).value);
         QCOMPARE(outOfOrder.count(), 1);
@@ -864,7 +834,7 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"kq"_s, u"Koro Quest"_s)}, 1));
         m_shelf->sortBy(u"read"_s);
-        settle();
+        QVERIFY(settle());
         QSignalSpy outOfOrder(m_shelf, &Shelf::outOfOrder);
         QJsonObject done = aSeries(u"kq"_s, u"Koro Quest"_s);
         done[u"readStatus"_s] = u"READ"_s;
@@ -878,7 +848,7 @@ private slots:
                                        aSeries(u"kq"_s, u"Koro Quest"_s)},
                                       2));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         m_pretend->heard.clear();
 
         m_shelf->forget(u"dn"_s);
@@ -898,8 +868,7 @@ private slots:
                                        aSeries(u"kq"_s, u"Koro Quest"_s)},
                                       2));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         int rowsWhenTold = -1;
         QString told;
         connect(m_shelf, &Shelf::forgetting, this, [&](const QString &id) {
@@ -920,8 +889,7 @@ private slots:
     {
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 1));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         int rowsWhenTold = -1;
         QSignalSpy told(m_shelf, &Shelf::arriving);
         connect(m_shelf, &Shelf::arriving, this, [&] { rowsWhenTold = m_shelf->rowCount(); });
@@ -931,7 +899,7 @@ private slots:
         m_shelf->refreshForArrivals();
         QCOMPARE(told.count(), 1);
         QCOMPARE(rowsWhenTold, 1);
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 2);
     }
 
@@ -944,7 +912,7 @@ private slots:
                                        aSeries(u"kq"_s, u"Koro Quest"_s)},
                                       2));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         m_shelf->setErasureLead(300);
 
         QSignalSpy told(m_shelf, &Shelf::forgetting);
@@ -966,13 +934,13 @@ private slots:
             first << aSeries(u"s%1"_s.arg(i, 3, 10, QChar(u'0')), u"S%1"_s.arg(i));
         m_pretend->answers(200, aPage(first, 150));
         m_shelf->reload();
-        settle();
+        QVERIFY(settle());
         QJsonArray second;
         for (int i = 100; i < 150; ++i)
             second << aSeries(u"s%1"_s.arg(i, 3, 10, QChar(u'0')), u"S%1"_s.arg(i));
         m_pretend->answers(200, aPage(second, 150, 1));
         m_shelf->fetchMore({});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_shelf->rowCount(), 150);
 
         m_pretend->heard.clear();
@@ -981,7 +949,7 @@ private slots:
             all.append(one);
         m_pretend->answers(200, aPage(all, 150));
         m_shelf->refresh();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(requests(), 1);
         QVERIFY(m_pretend->heard.contains("size=200"));
         QCOMPARE(m_shelf->rowCount(), 150);
@@ -1011,8 +979,7 @@ private slots:
         // and a tile labelled with a guess is worse than one labelled with nothing.
         m_pretend->answers(200, aPage({aSeries(u"dn"_s, u"Death Note"_s)}, 1));
         m_shelf->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_shelf->data(m_shelf->index(0), role(Shelf::Role::Medium)).toString().isEmpty());
     }
 

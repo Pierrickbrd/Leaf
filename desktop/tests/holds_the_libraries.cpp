@@ -6,6 +6,7 @@
 // requests went, which header they carried, and which did not go at all.
 
 #include "Api.h"
+#include "Settles.h"
 #include "Libraries.h"
 #include "Pretend.h"
 #include "Server.h"
@@ -67,10 +68,9 @@ class HoldsTheLibraries : public QObject
     Server *m_server = nullptr;
     Libraries *m_libraries = nullptr;
 
-    void settle(const std::function<bool()> &until)
+    [[nodiscard]] bool settle(const std::function<bool()> &until)
     {
-        for (int i = 0; i < 500 && !until(); ++i)
-            QTest::qWait(10);
+        return settleUntil(until);
     }
 
     /// How many times the server heard `line` (a verb and a path, as the request starts).
@@ -92,9 +92,9 @@ class HoldsTheLibraries : public QObject
             return reply(200, QByteArray("{}"));
         });
         m_libraries->refresh();
-        settle([&] { return m_libraries->available(); });
+        QVERIFY(settle([&] { return m_libraries->available(); }));
         m_libraries->enter(u"un mot de passe"_s);
-        settle([&] { return m_libraries->inPersonal(); });
+        QVERIFY(settle([&] { return m_libraries->inPersonal(); }));
         QVERIFY(m_libraries->inPersonal());
     }
 
@@ -129,7 +129,7 @@ private slots:
     {
         answering([](const QByteArray &) { return reply(200, listed({common()})); });
         m_libraries->refresh();
-        settle([&] { return m_pretend->heard.contains("GET /libraries "); });
+        QVERIFY(settle([&] { return m_pretend->heard.contains("GET /libraries "); }));
         QTest::qWait(50);
 
         QCOMPARE(m_libraries->personalState(), u"none"_s);
@@ -143,8 +143,7 @@ private slots:
             return reply(200, listed({common(), personal(u"suspended"_s, u"prune"_s)}));
         });
         m_libraries->refresh();
-        settle([&] { return m_libraries->personalState() == u"suspended"_s; });
-
+        QVERIFY(settle([&] { return m_libraries->personalState() == u"suspended"_s; }));
         QCOMPARE(m_libraries->personalState(), u"suspended"_s);
         QVERIFY(!m_libraries->available());
     }
@@ -155,8 +154,7 @@ private slots:
             return reply(200, listed({common(), personal(u"absent"_s)}));
         });
         m_libraries->refresh();
-        settle([&] { return m_libraries->available(); });
-
+        QVERIFY(settle([&] { return m_libraries->available(); }));
         QCOMPARE(m_libraries->personalState(), u"absent"_s);
         QVERIFY(m_libraries->available());
     }
@@ -171,14 +169,14 @@ private slots:
         });
         Server::Answer first;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { first = a; });
-        settle([&] { return first.status != 0; });
+        QVERIFY(settle([&] { return first.status != 0; }));
         QCOMPARE(first.status, 423);
         QCOMPARE(m_libraries->commonState(), u"closed"_s);
 
         m_pretend->heard.clear();
         Server::Answer second;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { second = a; });
-        settle([&] { return second.status != 0; });
+        QVERIFY(settle([&] { return second.status != 0; }));
         QCOMPARE(second.status, 423);
         QCOMPARE(second.trouble, Words::libraryClosed());
         QVERIFY(m_pretend->heard.isEmpty());
@@ -196,14 +194,13 @@ private slots:
         });
         Server::Answer shelf;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
-        settle([&] { return shelf.status != 0; });
-
+        QVERIFY(settle([&] { return shelf.status != 0; }));
         for (const QString &path : {u"/profiles"_s, u"/devices"_s, u"/libraries"_s, u"/health"_s,
                                     u"/link"_s}) {
             m_pretend->heard.clear();
             Server::Answer one;
             m_server->get(path, this, [&](const Server::Answer &a) { one = a; });
-            settle([&] { return one.status != 0; });
+            QVERIFY(settle([&] { return one.status != 0; }));
             QVERIFY2(!m_pretend->heard.isEmpty(), qPrintable(path));
         }
     }
@@ -220,7 +217,7 @@ private slots:
         });
         Server::Answer shelf;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
-        settle([&] { return shelf.status != 0; });
+        QVERIFY(settle([&] { return shelf.status != 0; }));
         QCOMPARE(shelf.status, 503);
         QCOMPARE(m_libraries->commonState(), u"opening"_s);
 
@@ -233,7 +230,7 @@ private slots:
         m_pretend->heard.clear();
         Server::Answer again;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { again = a; });
-        settle([&] { return again.status != 0; });
+        QVERIFY(settle([&] { return again.status != 0; }));
         QVERIFY(heard("GET /series ") == 1);
     }
 
@@ -248,10 +245,11 @@ private slots:
         });
         Server::Answer shelf;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
-        settle([&] { return shelf.status != 0; });
-
+        QVERIFY(settle([&] { return shelf.status != 0; }));
         m_pretend->heard.clear();
-        QTest::qWait(2600);
+        // The building is asked about again every two seconds: waited for until it has been,
+        // and not for a fixed 2.6 s that a loaded machine could miss.
+        QVERIFY(settle([&] { return heard("GET /libraries ") >= 1; }));
         QVERIFY(heard("GET /libraries ") >= 1);
         QCOMPARE(heard("GET /scan "), 0);
         QCOMPARE(heard("GET /series "), 0);
@@ -268,8 +266,7 @@ private slots:
             return reply(200, listed({common(u"opening"_s)}));
         });
         m_libraries->unlockCommon(u" 7km2 q9x4-tw6z 3dnc-f5jv-2l8b-q4rg-tx9m-3ke7-hnp2-wcvd-6szq-f000 "_s);
-        settle([&] { return m_libraries->commonState() == u"opening"_s; });
-
+        QVERIFY(settle([&] { return m_libraries->commonState() == u"opening"_s; }));
         // L read as 1, as the server reads it, and the case and the separators are the
         // client's to settle: what is sent is one spelling.
         QVERIFY(sent.contains(R"("recoveryKey":"7KM2-Q9X4-TW6Z-3DNC-F5JV-218B-Q4RG-TX9M-3KE7-HNP2-WCVD-6SZQ-F000")"));
@@ -289,8 +286,7 @@ private slots:
     {
         answering([](const QByteArray &) { return reply(401, error(u"not the key"_s)); });
         m_libraries->unlockCommon(TheKey);
-        settle([&] { return m_libraries->refused(); });
-
+        QVERIFY(settle([&] { return m_libraries->refused(); }));
         QVERIFY(m_libraries->refused());
         QCOMPARE(m_libraries->trouble(), Words::recoveryKeyRefused());
         QCOMPARE(m_libraries->waitSeconds(), 0);
@@ -298,7 +294,7 @@ private slots:
 
         m_pretend->heard.clear();
         m_libraries->unlockCommon(TheKey);
-        settle([&] { return m_pretend->heard.contains("POST /libraries/common/unlock "); });
+        QVERIFY(settle([&] { return m_pretend->heard.contains("POST /libraries/common/unlock "); }));
         QVERIFY(m_pretend->heard.contains("POST /libraries/common/unlock "));
     }
 
@@ -312,7 +308,7 @@ private slots:
             return reply(200, QByteArray("{}"));
         });
         m_libraries->unlockCommon(TheKey);
-        settle([&] { return m_libraries->waitSeconds() > 0; });
+        QVERIFY(settle([&] { return m_libraries->waitSeconds() > 0; }));
         QVERIFY(m_libraries->waitSeconds() >= 2);
         QVERIFY(!m_libraries->refused());
 
@@ -323,13 +319,13 @@ private slots:
 
         Server::Answer other;
         m_server->get(u"/profiles"_s, this, [&](const Server::Answer &a) { other = a; });
-        settle([&] { return other.status != 0; });
+        QVERIFY(settle([&] { return other.status != 0; }));
         QCOMPARE(other.status, 200);
 
-        settle([&] { return m_libraries->waitSeconds() == 0; });
+        QVERIFY(settle([&] { return m_libraries->waitSeconds() == 0; }));
         QCOMPARE(m_libraries->waitSeconds(), 0);
         m_libraries->unlockCommon(TheKey);
-        settle([&] { return m_pretend->heard.contains("POST /libraries/common/unlock "); });
+        QVERIFY(settle([&] { return m_pretend->heard.contains("POST /libraries/common/unlock "); }));
         QVERIFY(m_pretend->heard.contains("POST /libraries/common/unlock "));
     }
 
@@ -341,7 +337,7 @@ private slots:
         m_pretend->heard.clear();
         Server::Answer shelf;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
-        settle([&] { return shelf.status != 0; });
+        QVERIFY(settle([&] { return shelf.status != 0; }));
         QVERIFY(m_pretend->heard.contains("X-Leaf-Library: personal:p1"));
         QCOMPARE(Server::activeLibrary(), u"personal:p1"_s);
     }
@@ -354,14 +350,14 @@ private slots:
         QVERIFY(!m_settings->kindKept());
         Server::Answer first;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { first = a; });
-        settle([&] { return first.status != 0; });
+        QVERIFY(settle([&] { return first.status != 0; }));
         QVERIFY(m_pretend->heard.contains("X-Leaf-Kind: desktop"));
         QVERIFY(m_settings->kindKept());
 
         m_pretend->heard.clear();
         Server::Answer second;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { second = a; });
-        settle([&] { return second.status != 0; });
+        QVERIFY(settle([&] { return second.status != 0; }));
         QCOMPARE(second.status, 200);
         QVERIFY(!m_pretend->heard.toLower().contains("x-leaf-kind"));
     }
@@ -371,7 +367,7 @@ private slots:
         answering([](const QByteArray &) { return reply(200, QByteArray("{}")); });
         Server::Answer shelf;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
-        settle([&] { return shelf.status != 0; });
+        QVERIFY(settle([&] { return shelf.status != 0; }));
         QVERIFY(!m_pretend->heard.toLower().contains("x-leaf-library"));
     }
 
@@ -383,10 +379,9 @@ private slots:
             return reply(401, error(u"not the password"_s));
         });
         m_libraries->refresh();
-        settle([&] { return m_libraries->available(); });
+        QVERIFY(settle([&] { return m_libraries->available(); }));
         m_libraries->enter(u"faux"_s);
-        settle([&] { return m_libraries->refused(); });
-
+        QVERIFY(settle([&] { return m_libraries->refused(); }));
         QVERIFY(m_libraries->refused());
         QVERIFY(!m_libraries->inPersonal());
         QCOMPARE(m_libraries->trouble(), Words::wrongPassword());
@@ -408,10 +403,10 @@ private slots:
             return reply(200, QByteArray("{}"));
         });
         m_libraries->refresh();
-        settle([&] { return m_libraries->available(); });
+        QVERIFY(settle([&] { return m_libraries->available(); }));
         QSignalSpy opened(m_libraries, &Libraries::personalOpened);
         m_libraries->enter(u"un mot de passe"_s);
-        settle([&] { return m_libraries->inPersonal(); });
+        QVERIFY(settle([&] { return m_libraries->inPersonal(); }));
         QCOMPARE(m_libraries->personalState(), u"opening"_s);
         QCOMPARE(opened.size(), 0);
 
@@ -439,7 +434,7 @@ private slots:
         QSignalSpy opened(m_libraries, &Libraries::personalOpened);
         Server::Answer shelf;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
-        settle([&] { return shelf.status != 0; });
+        QVERIFY(settle([&] { return shelf.status != 0; }));
         QCOMPARE(m_libraries->personalState(), u"opening"_s);
         QVERIFY(m_libraries->inPersonal());
 
@@ -459,7 +454,7 @@ private slots:
         QCOMPARE(switched.size(), 1);
         QVERIFY(m_libraries->accent().isEmpty());
         QVERIFY(Server::activeLibrary().isEmpty());
-        settle([&] { return m_pretend->heard.contains("POST /libraries/personal/lock "); });
+        QVERIFY(settle([&] { return m_pretend->heard.contains("POST /libraries/personal/lock "); }));
         QVERIFY(m_pretend->heard.contains("POST /libraries/personal/lock "));
         QCOMPARE(m_libraries->personalState(), u"locked"_s);
     }
@@ -517,8 +512,7 @@ private slots:
         m_libraries->leave();
         QVERIFY(!m_libraries->inPersonal());
         // The lock it sends on the way out is answered before the next thing is counted.
-        settle([&] { return m_pretend->heard.contains("POST /libraries/personal/lock "); });
-
+        QVERIFY(settle([&] { return m_pretend->heard.contains("POST /libraries/personal/lock "); }));
         m_libraries->setHeld(true);
         m_pretend->heard.clear();
         m_libraries->enter(u"un mot de passe"_s);
@@ -539,8 +533,7 @@ private slots:
         QSignalSpy locked(m_libraries, &Libraries::lockedByServer);
         Server::Answer shelf;
         m_server->get(u"/series"_s, this, [&](const Server::Answer &a) { shelf = a; });
-        settle([&] { return shelf.status != 0; });
-
+        QVERIFY(settle([&] { return shelf.status != 0; }));
         QCOMPARE(locked.size(), 1);
         QVERIFY(!m_libraries->inPersonal());
         QVERIFY(Server::activeLibrary().isEmpty());
@@ -588,7 +581,7 @@ private slots:
         QCOMPARE(locked.size(), 0);
 
         *open = false;
-        settle([&] { return !m_libraries->inPersonal(); });
+        QVERIFY(settle([&] { return !m_libraries->inPersonal(); }));
         QCOMPARE(locked.size(), 1);
         QVERIFY(Server::activeLibrary().isEmpty());
         QCOMPARE(m_libraries->commonState(), u"open"_s);
@@ -611,7 +604,7 @@ private slots:
         QCOMPARE(heard("GET /libraries "), 0);
 
         m_libraries->setTold(false);
-        settle([&] { return heard("GET /libraries ") >= 2; });
+        QVERIFY(settle([&] { return heard("GET /libraries ") >= 2; }));
         QVERIFY(heard("GET /libraries ") >= 2);
     }
 
@@ -624,7 +617,7 @@ private slots:
         QTest::qWait(250);
         QKeyEvent key(QEvent::KeyPress, Qt::Key_A, Qt::NoModifier);
         QCoreApplication::sendEvent(this, &key);
-        settle([&] { return heard("GET /series?size=1 ") == 1; });
+        QVERIFY(settle([&] { return heard("GET /series?size=1 ") == 1; }));
         QCOMPARE(heard("GET /series?size=1 "), 1);
 
         // Three more at once: the same minute, so nothing more is asked.
@@ -635,7 +628,7 @@ private slots:
 
         QTest::qWait(250);
         QCoreApplication::sendEvent(this, &key);
-        settle([&] { return heard("GET /series?size=1 ") == 2; });
+        QVERIFY(settle([&] { return heard("GET /series?size=1 ") == 2; }));
         QCOMPARE(heard("GET /series?size=1 "), 2);
     }
 
@@ -658,8 +651,7 @@ private slots:
         });
         QSignalSpy toShow(m_libraries, &Libraries::keyToShow);
         m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
-        settle([&] { return m_libraries->inPersonal(); });
-
+        QVERIFY(settle([&] { return m_libraries->inPersonal(); }));
         QCOMPARE(toShow.size(), 1);
         QVERIFY(m_libraries->inPersonal());
         QCOMPARE(m_libraries->accent(), u"ocre"_s);
@@ -669,11 +661,34 @@ private slots:
         QVERIFY(m_libraries->recoveryKey().isEmpty());
     }
 
+    /// The entering a made library asks for is spent on the list asked for it, and on no other:
+    /// a list that did not come left it armed, and the next refresh — a scan, a lock — entered
+    /// a library nobody had asked to enter at that moment.
+    void a_list_that_did_not_come_does_not_leave_the_entering_armed()
+    {
+        answering([](const QByteArray &request) {
+            if (request.startsWith("POST /libraries/personal "))
+                return reply(201, QJsonDocument(QJsonObject{{u"recoveryKey"_s, TheKey}})
+                                      .toJson(QJsonDocument::Compact));
+            return reply(503, QByteArrayLiteral("{}"));
+        });
+        m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
+        QVERIFY(settle([&] { return !m_libraries->trouble().isEmpty(); }));
+        QVERIFY(!m_libraries->inPersonal());
+
+        answering([](const QByteArray &) {
+            return reply(200, listed({common(), personal(u"open"_s, u"ocre"_s)}));
+        });
+        m_libraries->refresh();
+        QTest::qWait(300);
+        QVERIFY2(!m_libraries->inPersonal(), "a refresh entered a library nobody asked for");
+    }
+
     void a_second_library_for_the_same_profile_is_refused_in_words()
     {
         answering([](const QByteArray &) { return reply(409, error(u"already"_s)); });
         m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
-        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY(settle([&] { return !m_libraries->trouble().isEmpty(); }));
         QCOMPARE(m_libraries->trouble(), Words::alreadyHasAPersonalLibrary());
         QVERIFY(!m_libraries->inPersonal());
     }
@@ -687,8 +702,7 @@ private slots:
             return reply(200, listed({common(), personal(u"open"_s, u"ocre"_s)}));
         });
         m_libraries->recover(TheKey, u"un nouveau mot de passe"_s);
-        settle([&] { return m_libraries->inPersonal(); });
-
+        QVERIFY(settle([&] { return m_libraries->inPersonal(); }));
         QVERIFY(m_libraries->inPersonal());
         QCOMPARE(m_libraries->recoveryKey(), TheKey);
     }
@@ -698,7 +712,7 @@ private slots:
         entered();
         answering([](const QByteArray &) { return reply(204, {}); });
         m_libraries->chooseColor(u"lavande"_s);
-        settle([&] { return m_libraries->personalColor() == u"lavande"_s; });
+        QVERIFY(settle([&] { return m_libraries->personalColor() == u"lavande"_s; }));
         QCOMPARE(m_libraries->accent(), u"lavande"_s);
         QVERIFY(m_pretend->heard.contains("PUT /libraries/personal/color "));
     }
@@ -708,7 +722,7 @@ private slots:
         entered();
         answering([](const QByteArray &) { return reply(200, listed({common()})); });
         m_libraries->refresh();
-        settle([&] { return !m_libraries->inPersonal(); });
+        QVERIFY(settle([&] { return !m_libraries->inPersonal(); }));
         QVERIFY(!m_libraries->inPersonal());
     }
 
@@ -721,9 +735,9 @@ private slots:
             return reply(200, listed({common(), personal(u"absent"_s)}));
         });
         m_libraries->remove(u"p1"_s);
-        settle([&] { return !m_libraries->inPersonal(); });
+        QVERIFY(settle([&] { return !m_libraries->inPersonal(); }));
         QVERIFY(!m_libraries->inPersonal());
-        settle([&] { return m_libraries->personalState() == u"absent"_s; });
+        QVERIFY(settle([&] { return m_libraries->personalState() == u"absent"_s; }));
         QCOMPARE(m_libraries->personalState(), u"absent"_s);
     }
 
@@ -777,7 +791,7 @@ private slots:
             return reply(200, listed({common(), personal(u"open"_s, u"ocre"_s)}));
         });
         m_libraries->enter(u"un mot de passe"_s);
-        settle([&] { return m_libraries->inPersonal(); });
+        QVERIFY(settle([&] { return m_libraries->inPersonal(); }));
         QVERIFY(m_libraries->inPersonal());
         QCOMPARE(m_libraries->accent(), u"ocre"_s);
     }
@@ -788,13 +802,13 @@ private slots:
     {
         answering([](const QByteArray &) { return reply(500, error(u"disk full"_s)); });
         m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
-        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY(settle([&] { return !m_libraries->trouble().isEmpty(); }));
         QVERIFY(!m_libraries->trouble().isEmpty());
         QVERIFY(m_libraries->recoveryKey().isEmpty());
 
         answering([](const QByteArray &) { return reply(201, QByteArray("{}")); });
         m_libraries->create(u"un mot de passe"_s, u"ocre"_s);
-        settle([&] { return m_libraries->trouble().contains(u"recoveryKey"_s); });
+        QVERIFY(settle([&] { return m_libraries->trouble().contains(u"recoveryKey"_s); }));
         QVERIFY2(m_libraries->trouble().contains(u"recoveryKey"_s),
                  qPrintable(m_libraries->trouble()));
         QVERIFY(m_libraries->recoveryKey().isEmpty());
@@ -805,7 +819,7 @@ private slots:
     {
         answering([](const QByteArray &) { return reply(200, QByteArray("{}")); });
         m_libraries->recover(TheKey, u"un nouveau mot de passe"_s);
-        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY(settle([&] { return !m_libraries->trouble().isEmpty(); }));
         QVERIFY2(m_libraries->trouble().contains(u"recoveryKey"_s),
                  qPrintable(m_libraries->trouble()));
         QVERIFY(!m_libraries->inPersonal());
@@ -818,23 +832,23 @@ private slots:
         entered();
         answering([](const QByteArray &) { return reply(500, error(u"nope"_s)); });
         m_libraries->chooseColor(u"lavande"_s);
-        settle([&] { return !m_libraries->trouble().isEmpty(); });
+        QVERIFY(settle([&] { return !m_libraries->trouble().isEmpty(); }));
         QVERIFY(!m_libraries->trouble().isEmpty());
         QCOMPARE(m_libraries->personalColor(), u"prune"_s);
 
         m_libraries->remove(u"p1"_s);
-        settle([&] { return heard("DELETE /libraries/personal/p1 ") > 0; });
+        QVERIFY(settle([&] { return heard("DELETE /libraries/personal/p1 ") > 0; }));
         QVERIFY(m_libraries->inPersonal());
 
         answering([](const QByteArray &) { return reply(204, {}); });
         QSignalSpy changed(m_libraries, &Libraries::changed);
         m_libraries->changePassword(u"un mot de passe"_s, u"un autre"_s);
-        settle([&] { return heard("PUT /libraries/personal/password ") > 0; });
+        QVERIFY(settle([&] { return heard("PUT /libraries/personal/password ") > 0; }));
         QVERIFY(changed.size() > 0);
 
         answering([](const QByteArray &) { return reply(401, error(u"wrong"_s)); });
         m_libraries->changePassword(u"mauvais"_s, u"un autre"_s);
-        settle([&] { return m_libraries->refused(); });
+        QVERIFY(settle([&] { return m_libraries->refused(); }));
         QVERIFY(m_libraries->refused());
         QCOMPARE(m_libraries->trouble(), Words::wrongPassword());
         m_libraries->forgetRefusal();

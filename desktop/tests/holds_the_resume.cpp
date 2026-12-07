@@ -1,6 +1,7 @@
 // The single offer above the shelf, against a real HTTP boundary and no window.
 
 #include "Pretend.h"
+#include "Settles.h"
 #include "Resume.h"
 #include "Server.h"
 #include "Settings.h"
@@ -56,10 +57,9 @@ class HoldsTheResume : public QObject
     Server *m_server = nullptr;
     Resume *m_resume = nullptr;
 
-    void settle()
+    [[nodiscard]] bool settle()
     {
-        for (int i = 0; i < 200 && m_resume->loading(); ++i)
-            QTest::qWait(10);
+        return settleWhileLoading(m_resume);
     }
 
 private slots:
@@ -67,7 +67,7 @@ private slots:
     {
         m_pretend->answers(200, offers({42}));
         m_resume->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_resume->trouble(), u"upNext[0]: expected an object"_s);
         QVERIFY(m_resume->entryId().isEmpty());
     }
@@ -132,8 +132,7 @@ private slots:
     {
         m_pretend->answers(200, offers({anOffer()}));
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("GET /next?limit=1 "));
         QVERIFY(m_resume->available());
         QVERIFY(!m_resume->loading());
@@ -159,8 +158,7 @@ private slots:
                                                 QJsonObject{{u"page"_s, 0},
                                                             {u"pageCount"_s, 190}})}));
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_resume->where(), u"Tome 12 · Page 1/190"_s);
         QCOMPARE(m_resume->whereShort(), u"T12 · Page 1/190"_s);
     }
@@ -170,8 +168,7 @@ private slots:
     {
         m_pretend->answers(200, offers({anOffer()}));
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_resume->whereShort(), u"T12 · Page 48/190"_s);
     }
 
@@ -179,8 +176,7 @@ private slots:
     {
         m_pretend->answers(200, offers({anOffer(u"NEXT_UP"_s, QJsonValue::Null, 13)}));
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_resume->available());
         QCOMPARE(m_resume->where(), u"Tome 13 · Pas commencé"_s);
         QCOMPARE(m_resume->action(), u"Continuer"_s);
@@ -195,8 +191,7 @@ private slots:
         m_pretend->answers(200, offers({anOffer(u"NEXT_UP"_s,
                                                 QJsonObject{{u"page"_s, 0}, {u"pageCount"_s, 5}}, 2)}));
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_resume->where(), u"Tome 2 · Pas commencé"_s);
         QCOMPARE(m_resume->whereShort(), u"T2 · Pas commencé"_s);
         QVERIFY(!m_resume->hasProgress());
@@ -212,7 +207,7 @@ private slots:
 
         m_pretend->answers(200, offers({begun}));
         m_resume->reload();
-        settle();
+        QVERIFY(settle());
         // Page 47 of 190 recorded: a quarter through, said in per cent and never as a page.
         QCOMPARE(m_resume->where(), u"Tome 12 · "_s + Words::percentRead(47.0 / 190.0) + u" · Chapitre 98"_s);
         QCOMPARE(m_resume->whereShort(), u"T12 · "_s + Words::percentRead(47.0 / 190.0));
@@ -220,7 +215,7 @@ private slots:
 
         m_pretend->answers(200, offers({waiting}));
         m_resume->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_resume->where(), u"Tome 13 · Pas commencé"_s);
     }
 
@@ -228,13 +223,12 @@ private slots:
     {
         m_pretend->answers(200, offers({anOffer()}));
         m_resume->reload();
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_resume->available());
 
         m_pretend->answers(200, offers({}));
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(!m_resume->available());
         QVERIFY(m_resume->trouble().isEmpty());
         QVERIFY(m_resume->seriesName().isEmpty());
@@ -250,7 +244,7 @@ private slots:
     {
         m_pretend->answers(200, offers({anOffer()}));
         m_resume->reload();
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_resume->available());
         const QString held = m_resume->seriesName();
 
@@ -258,7 +252,7 @@ private slots:
         QVERIFY2(m_resume->available(), "the band went out while the question was in flight");
         QCOMPARE(m_resume->seriesName(), held);
         QVERIFY(m_resume->loading());
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_resume->available());
     }
 
@@ -268,13 +262,12 @@ private slots:
     {
         m_pretend->answers(200, offers({anOffer()}));
         m_resume->reload();
-        settle();
+        QVERIFY(settle());
         const QString held = m_resume->seriesName();
 
         m_pretend->answers(500, "{}");
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_resume->available());
         QCOMPARE(m_resume->seriesName(), held);
         QVERIFY(!m_resume->loading());
@@ -287,14 +280,14 @@ private slots:
     {
         m_pretend->answers(200, offers({anOffer()}));
         m_resume->reload();
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_resume->available());
 
         m_resume->forget();
         QVERIFY(!m_resume->available());
         m_pretend->answers(403, "{}");
         m_resume->reload();
-        settle();
+        QVERIFY(settle());
         QVERIFY(!m_resume->available());
     }
 
@@ -302,8 +295,7 @@ private slots:
     {
         m_pretend->answers(500, "{}");
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(!m_resume->available());
         QVERIFY(!m_resume->loading());
         QVERIFY(!m_resume->trouble().isEmpty());
@@ -313,8 +305,7 @@ private slots:
     {
         m_pretend->answers(200, "{}");
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(!m_resume->available());
         QVERIFY(m_resume->trouble().contains(u"array"_s));
     }
@@ -323,8 +314,7 @@ private slots:
     {
         m_pretend->answers(200, offers({QJsonObject{{u"seriesName"_s, u"Sans identifiant"_s}}}));
         m_resume->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(!m_resume->available());
         QVERIFY(!m_resume->trouble().isEmpty());
     }

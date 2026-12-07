@@ -34,10 +34,14 @@ import re
 import sys
 from pathlib import Path
 
+from _qml import masked, qml_files
+
 ROOT = Path(__file__).resolve().parent.parent
 QML = ROOT / "desktop" / "qml"
 
-OPENS = re.compile(r"^\s*Rectangle\s*\{\s*$")
+# `contentItem: Rectangle {` and `background: Rectangle {` too: twenty-eight of them opened that
+# way and were never looked at.
+OPENS = re.compile(r"^\s*(?:[\w.]+\s*:\s*)?Rectangle\s*\{\s*$")
 ROUNDS = re.compile(r"^\s*radius\s*:", re.M)
 CLIPS = re.compile(r"^\s*clip\s*:\s*true\b", re.M)
 
@@ -56,12 +60,12 @@ def own(lines: list[str], start: int) -> str:
 
 
 def rectangles(file: Path) -> list[tuple[int, str]]:
-    lines = file.read_text(encoding="utf-8").splitlines()
+    lines = masked(file.read_text(encoding="utf-8")).splitlines()
     return [(i + 1, own(lines, i)) for i, line in enumerate(lines) if OPENS.match(line)]
 
 
 def main() -> int:
-    files = sorted(QML.glob("*.qml"))
+    files = qml_files(QML)
     seen = [(f, at, body) for f in files for at, body in rectangles(f)]
 
     if not seen:

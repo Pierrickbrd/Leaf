@@ -44,10 +44,12 @@ LeafDialog {
     readonly property var words: SheetCaptions.sheetWords
     readonly property int chosenAt: window.indexOf(window.chosen)
     readonly property int sagaCount: {
+        // A saga is its name, so two separators of one name are one saga; two that have none
+        // yet are two sagas waiting to be named, and were counted as one.
         const names = {}
         for (const one of window.rows) {
             if (one.kind === "saga")
-                names[one.name.trim()] = true
+                names[one.name.trim().length > 0 ? "n" + one.name.trim() : "u" + one.uid] = true
         }
         return Object.keys(names).length
     }
@@ -181,13 +183,8 @@ LeafDialog {
         spacing: window.gap
         leftPadding: window.handleWidth + window.gap
 
-        component Head: Text {
+        component Head: Legend {
             color: Theme.inkFaint
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(11)
-            font.weight: Font.DemiBold
-            font.capitalization: Font.AllUppercase
-            font.letterSpacing: 0.6
         }
 
         Head { width: window.nameWidth; text: window.words.arcsArc }
@@ -417,12 +414,18 @@ LeafDialog {
             onActiveFocusChanged: if (activeFocus) window.chosen = separator.row.uid
             Component.onCompleted: window.claim(this)
 
+            // Only when the keys are on the separator itself: Up and Down typed in the name
+            // field of a saga reach it as unaccepted keys, and moved the saga.
             Keys.onUpPressed: event => {
+                if (!separator.activeFocus)
+                    return
                 window.refocus = { uid: separator.row.uid, field: "separator" }
                 window.edited("move", separator.at, -1)
                 event.accepted = true
             }
             Keys.onDownPressed: event => {
+                if (!separator.activeFocus)
+                    return
                 window.refocus = { uid: separator.row.uid, field: "separator" }
                 window.edited("move", separator.at, 1)
                 event.accepted = true
@@ -430,6 +433,10 @@ LeafDialog {
 
             /// The arc nearest to where it was let go: the one it now starts at.
             function dropped() {
+                // A click on the handle that carried nothing: there is nothing to place, and the
+                // nearest arc was taken as the one it was dropped on.
+                if (separator.lift === 0)
+                    return
                 const middle = separator.holder.y + separator.height / 2 + separator.lift
                 let best = -1
                 let distance = Infinity
@@ -463,21 +470,13 @@ LeafDialog {
                 border.color: Theme.accent
 
                 // « Aucune saga » is edged in dashes: a line that ends a saga and holds nothing
-                // of its own. Qt Quick draws no dashed border, so the edge is painted.
-                Canvas {
+                // of its own. The client's dashed edge, which repaints with the palette.
+                DashedEdge {
                     anchors.fill: parent
                     visible: !separator.saga && !separator.isChosen
-                    onPaint: {
-                        const context = getContext("2d")
-                        context.reset()
-                        context.setLineDash([3, 2])
-                        context.lineWidth = 1
-                        context.strokeStyle = Theme.rule
-                        context.beginPath()
-                        context.roundedRect(0.5, 0.5, width - 1, height - 1, band.radius,
-                                            band.radius)
-                        context.stroke()
-                    }
+                    ink: Theme.rule
+                    fill: "transparent"
+                    radius: band.radius
                 }
 
                 TapHandler {

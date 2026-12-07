@@ -68,6 +68,14 @@ impl Library {
             .unwrap()
     }
 
+    /// The number a `SELECT COUNT(*)` answers: the hygiene of `CAST(… AS TEXT)` at each call.
+    fn count(&self, sql: &str) -> i64 {
+        self.db
+            .read(|cx| cx.query_one(sql, [], |r| r.get::<_, i64>(0)))
+            .unwrap()
+            .unwrap()
+    }
+
     fn scanner(&self) -> Scanner {
         Scanner::new(Arc::clone(&self.db), true)
     }
@@ -211,6 +219,26 @@ fn a_folder_that_would_land_on_another_is_a_collision() {
 }
 
 #[test]
+fn a_temporary_name_left_by_a_cut_run_is_not_reused_for_a_swap() {
+    let library = Library::new();
+    library.write("Bleach/work.json", r#"{"leaf":1,"title":"Bleach"}"#);
+    library.volume("Bleach/bleach_tome_001.cbz", 1);
+    library.volume("Bleach/bleach_tome_002.cbz", 2);
+    library.write("Bleach/.leaf-rename-0", "left behind");
+    library.scan();
+    let one = library.one("SELECT id FROM entry WHERE volume_number = 1");
+    let two = library.one("SELECT id FROM entry WHERE volume_number = 2");
+    let mut wanted = Overrides::default();
+    wanted.numbers.insert(one, Some(2.0));
+    wanted.numbers.insert(two, Some(1.0));
+    let plan = library.plan(&wanted).expect("a plan");
+    let stray = library.path("Bleach/.leaf-rename-0");
+    for (_, to) in file_moves(&plan) {
+        assert_ne!(to, stray, "a volume was sent onto a file that is there");
+    }
+}
+
+#[test]
 fn two_volumes_swapping_names_are_planned_through_a_temporary_name() {
     let library = Library::new();
     library.write("Bleach/work.json", r#"{"leaf":1,"title":"Bleach"}"#);
@@ -290,6 +318,10 @@ fn a_folder_that_already_says_its_identity_needs_no_rewrite() {
 )]
 #[test]
 fn a_folder_whose_identity_cannot_be_written_refuses_the_plan() {
+    if !common::permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     let library = Library::new();
     library.write("Bleach/work.json", r#"{"leaf":1,"title":"Bleach"}"#);
     library.volume("Bleach/Tome 1.cbz", 1);
@@ -312,6 +344,10 @@ fn a_folder_whose_identity_cannot_be_written_refuses_the_plan() {
 )]
 #[test]
 fn a_read_only_library_refuses_a_rename() {
+    if !common::permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     let library = Library::new();
     library.write("Bleach/work.json", r#"{"leaf":1,"title":"Bleach"}"#);
     library.volume("Bleach/Tome 1.cbz", 1);
@@ -334,13 +370,7 @@ fn planning_costs_two_queries_whatever_the_length_of_the_series() {
         library.volume(&format!("Bleach/Tome {n}.cbz"), n);
     }
     library.scan();
-    assert_eq!(
-        40,
-        library
-            .one("SELECT CAST(COUNT(*) AS TEXT) FROM entry")
-            .parse::<i64>()
-            .unwrap()
-    );
+    assert_eq!(40, library.count("SELECT COUNT(*) FROM entry"));
 
     let before = library.db.statements();
     let plan = library.plan(&retitled("Bleach Deluxe")).expect("a plan");
@@ -395,7 +425,9 @@ fn a_plan_is_applied_and_the_index_follows() {
     );
     assert_eq!(
         "0",
-        library.one("SELECT CAST(COUNT(*) AS TEXT) FROM rename_plan WHERE done_at IS NULL")
+        library
+            .count("SELECT COUNT(*) FROM rename_plan WHERE done_at IS NULL")
+            .to_string()
     );
 }
 
@@ -413,7 +445,9 @@ fn reading_progress_survives_a_rename() {
 
     assert_eq!(
         "2",
-        library.one("SELECT CAST(COUNT(*) AS TEXT) FROM progress WHERE page = 42")
+        library
+            .count("SELECT COUNT(*) FROM progress WHERE page = 42")
+            .to_string()
     );
     assert_eq!(
         before,
@@ -447,9 +481,11 @@ fn a_cut_in_the_middle_of_a_plan_is_finished_at_start() {
     }
     assert_eq!(
         "3",
-        library.one("SELECT CAST(COUNT(*) AS TEXT) FROM progress WHERE page = 42")
+        library
+            .count("SELECT COUNT(*) FROM progress WHERE page = 42")
+            .to_string()
     );
-    assert_eq!("3", library.one("SELECT CAST(COUNT(*) AS TEXT) FROM entry"));
+    assert_eq!("3", library.count("SELECT COUNT(*) FROM entry").to_string());
     // And a second start has nothing left to do.
     assert_eq!(0, resume(&library.scanner(), &library.db).unwrap().finished);
 }
@@ -552,6 +588,14 @@ fn a_plan_stopped_half_way_leaves_the_index_saying_what_the_disk_holds() {
             .ends_with("Bleach Deluxe"),
         "the work is where the disk has it"
     );
+    // And what is under it: every edition and volume path is in that folder, none still in the old
+    // one, none missing — a work moved with its volumes left behind would pass the line above.
+    for (table, column) in [("edition", "path"), ("entry", "file")] {
+        let outside = library.count(&format!(
+            "SELECT COUNT(*) FROM {table} WHERE {column} NOT LIKE '%Bleach Deluxe%'"
+        ));
+        assert_eq!(0, outside, "{table} rows still name the old folder");
+    }
 }
 
 #[test]
@@ -660,9 +704,11 @@ fn a_second_edition_moves_the_files_under_the_first_edition_folder() {
     assert!(!library.path("Bleach/Tome 1.cbz").exists());
     assert_eq!(
         "3",
-        library.one("SELECT CAST(COUNT(*) AS TEXT) FROM progress WHERE page = 42")
+        library
+            .count("SELECT COUNT(*) FROM progress WHERE page = 42")
+            .to_string()
     );
-    assert_eq!("3", library.one("SELECT CAST(COUNT(*) AS TEXT) FROM entry"));
+    assert_eq!("3", library.count("SELECT COUNT(*) FROM entry").to_string());
 }
 
 #[test]
@@ -685,13 +731,13 @@ fn the_implicit_edition_keeps_its_identity_in_its_new_edition_json() {
     assert_eq!(edition, library.one("SELECT id FROM edition"));
     assert_eq!(
         "1",
-        library.one("SELECT CAST(COUNT(*) AS TEXT) FROM edition")
+        library.count("SELECT COUNT(*) FROM edition").to_string()
     );
     assert_eq!(
         "2",
-        library.one(
-            "SELECT CAST(COUNT(*) AS TEXT) FROM progress p JOIN edition e ON e.id = p.edition_id"
-        )
+        library
+            .count("SELECT COUNT(*) FROM progress p JOIN edition e ON e.id = p.edition_id")
+            .to_string()
     );
     assert_eq!(
         library.path("Bleach/Originale").to_string_lossy(),

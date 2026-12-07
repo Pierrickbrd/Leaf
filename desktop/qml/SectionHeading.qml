@@ -9,7 +9,7 @@
 //
 // `line` is what the section says about itself — « 3 éditions » over the tiles of the last
 // tab — at the far end of the heading's width, which its holder sets to the width of what is
-// really under it. Until the owner's pass of 23/10/2026 the last tab drew these with a
+// really under it. Until the review of 23/10/2026 the last tab drew these with a
 // heading of its own: capitals without the letter spacing, 10 pixels over its tiles where
 // the settings left 8 — the same role in a second style.
 //

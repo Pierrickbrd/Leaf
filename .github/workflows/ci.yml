@@ -48,8 +48,7 @@ jobs:
     # they reach. Nothing to build, so this waits on nothing.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # `apt-ftparchive` builds the apt repository `publish_repos.sh` is tested on; gpg and
       # dpkg-deb are already on the image.
       - name: what the repository publisher needs
@@ -61,7 +60,7 @@ jobs:
           python3 -m coverage run --source=tools -m unittest discover -s tools -p 'test_*.py'
           python3 -m coverage xml -o coverage.xml
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-python
           path: coverage.xml
@@ -73,16 +72,16 @@ jobs:
       run:
         working-directory: server
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # The AVIF decoder (rav1d) assembles its hot loops on x86: without `nasm` the build stops
       # before the first test. The ARM runners need none, and are not asked.
       - run: sudo apt-get install -y --no-install-recommends nasm
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: rustfmt, clippy, llvm-tools-preview
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: server
 
@@ -97,7 +96,7 @@ jobs:
       # clippy's, so a warning fails this step and leaves the report behind it.
       - run: cargo clippy --all-targets --message-format=json -- -D warnings > ../clippy.json
 
-      - uses: taiki-e/install-action@v2.87.1
+      - uses: taiki-e/install-action@742a3317eac7bd62f91cd888b4eead5e784ba833 # v2.87.1
         with:
           tool: cargo-llvm-cov
 
@@ -107,13 +106,36 @@ jobs:
       # kind of fact as a path that is dead.
       - run: cargo llvm-cov --workspace --all-targets --lcov --output-path ../lcov.info
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-rust
           path: |
             lcov.info
             clippy.json
           if-no-files-found: error
+
+  server-msrv:
+    # The oldest Rust the manifest says builds the server — `install.sh` installs that version
+    # when a machine has an older one, and the job above runs the latest stable, which would go on
+    # compiling after a language feature of a later release had slipped in: the claim in
+    # `rust-version` was checked by nobody. Read from the manifest, so that raising it raises
+    # this too.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - run: sudo apt-get install -y --no-install-recommends nasm
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          workspaces: server
+          key: msrv
+      - run: |
+          msrv=$(sed -n 's/^rust-version *= *"\([0-9.]*\)".*/\1/p' Cargo.toml)
+          [ -n "$msrv" ] || { echo "::error::no rust-version in Cargo.toml"; exit 1; }
+          rustup toolchain install "$msrv" --profile minimal
+          cargo "+$msrv" check --locked --all-targets
 
   server-static:
     # The server as it ships beyond Debian and Ubuntu: musl, linked statically, one binary per
@@ -135,11 +157,11 @@ jobs:
     env:
       TARGET: ${{ matrix.arch }}-unknown-linux-musl
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           targets: ${{ env.TARGET }}
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: server
           key: ${{ env.TARGET }}
@@ -157,7 +179,7 @@ jobs:
           ../tools/is_static.sh "target/$TARGET/release/leaf-server"
       - name: it runs on distributions it was not built on
         run: tools/runs_anywhere.sh "server/target/$TARGET/release/leaf-server" ${{ matrix.images }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: leaf-server-${{ matrix.arch }}
           path: server/target/${{ env.TARGET }}/release/leaf-server
@@ -175,11 +197,11 @@ jobs:
     env:
       RUSTFLAGS: -C target-feature=+crt-static
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
         with:
           components: clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: server
       # See the `server` job. The runner has no NASM; Chocolatey's goes on the path of the steps that follow.
@@ -231,6 +253,15 @@ jobs:
           Get-Service Leaf | Format-List Name, Status, StartType
           Get-Content "$env:ProgramData\Leaf\logs\server.log" -ErrorAction SilentlyContinue
           if ($answered -ne 200) { Write-Error "/health did not answer"; exit 1 }
+          # What the service keeps is under the folder only the administrators can write, the
+          # personal and sealed libraries included: left to the server's default they landed
+          # beside the library, in a folder every local user could write to.
+          $settings = Get-Content "$env:ProgramData\Leaf\server.env" -Raw
+          foreach ($name in 'LEAF_LIBRARY', 'LEAF_PERSONAL', 'LEAF_SEALED') {
+            if ($settings -notmatch "(?m)^$name=""[A-Za-z]:\\\\ProgramData\\\\Leaf\\\\") { Write-Error "$name is not under ProgramData\Leaf"; exit 1 }
+          }
+          $path = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+          if ($path -notlike '*\Leaf Server*') { Write-Error "the program is not on the PATH"; exit 1 }
           # Closed to everybody but the system and the administrators.
           $sddl = (Get-Acl "$env:ProgramData\Leaf").Sddl
           Write-Output $sddl
@@ -259,7 +290,8 @@ jobs:
           & "${env:ProgramFiles}\Leaf Server\unins000.exe" /VERYSILENT /SUPPRESSMSGBOXES /NORESTART
           Start-Sleep 5
           if (Get-Service Leaf -ErrorAction SilentlyContinue) { Write-Error "the service outlived its uninstaller"; exit 1 }
-      - uses: actions/upload-artifact@v7
+          if ([Environment]::GetEnvironmentVariable('Path', 'Machine') -like '*\Leaf Server*') { Write-Error "the PATH still names the program"; exit 1 }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: leaf-server-windows
           path: |
@@ -284,10 +316,10 @@ jobs:
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # cargo reads the dependency graph the licences are gathered from.
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/download-artifact@v8
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: leaf-server-${{ matrix.arch }}
           path: dist
@@ -322,7 +354,7 @@ jobs:
           docker logs leaf
           [ "$state" = healthy ]
           docker exec leaf leaf-server device list
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: leaf-packages-${{ matrix.arch }}
           path: |
@@ -337,10 +369,10 @@ jobs:
     needs: server-static
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       # cargo reads the dependency graph the licences are gathered from.
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: actions/download-artifact@v8
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: leaf-server-x86_64
           path: dist
@@ -366,8 +398,8 @@ jobs:
       image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
       options: --privileged
     steps:
-      - uses: actions/checkout@v7
-      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@master
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: flathub-infra/flatpak-github-actions/flatpak-builder@933e9e8ca36e85046ebca8e211f0785c6becac40 # master
         with:
           bundle: leaf-${{ matrix.arch }}.flatpak
           manifest-path: packaging/flatpak/io.github.pierrickbrd.Leaf.yml
@@ -386,15 +418,15 @@ jobs:
   contract:
     # The contract is what both clients will be generated from, so a divergence between it
     # and the server is not a documentation problem — it is a client that will not compile,
-    # or worse, one that compiles and reads a field that is never sent. Thirty-six
-    # operations and their schemas is more than hand-written assertions can hold.
+    # or worse, one that compiles and reads a field that is never sent. Ninety operations and
+    # their schemas is more than hand-written assertions can hold; `conformance.py` says at the
+    # end which of them it drove and which it did not.
     needs: server
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           workspaces: server
 
@@ -434,8 +466,7 @@ jobs:
       run:
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - run: bash -n ../install.sh
 
       - name: install Qt 6 and the QML modules
@@ -445,7 +476,7 @@ jobs:
       # 21-minute job, every push, though a push touches a few files out of two hundred. Keyed by
       # commit and restored from the closest one before it: a pull request reads what main left,
       # and what its own earlier pushes left.
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ccache
           key: ccache-desktop-${{ github.sha }}
@@ -465,7 +496,7 @@ jobs:
       # Saved once the build is done: the next push would otherwise compile everything again.
       # The hit rate is printed so that a cache which stopped hitting is seen, not guessed.
       - run: ccache --show-stats
-      - uses: actions/cache/save@v6
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ccache
           key: ccache-desktop-${{ github.sha }}
@@ -484,8 +515,7 @@ jobs:
     # above is a build of its own. Same distribution, for the reason it gives.
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
-
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - name: install Qt 6 and the QML modules
         uses: ./.github/actions/qt
 
@@ -501,7 +531,7 @@ jobs:
 
       # Its compiler's work is kept under a key of its own: instrumented objects are not the
       # desktop's, and sharing one cache would let each build evict the other's.
-      - uses: actions/cache/restore@v6
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ccache
           key: ccache-coverage-${{ github.sha }}
@@ -518,7 +548,7 @@ jobs:
           cmake --build desktop/coverage
           ccache --show-stats
 
-      - uses: actions/cache/save@v6
+      - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: ~/.cache/ccache
           key: ccache-coverage-${{ github.sha }}
@@ -574,7 +604,7 @@ jobs:
                 --sonarqube "$GITHUB_WORKSPACE/coverage-cpp.xml" \
                 --print-summary --fail-under-line 87 .
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-cpp
           path: coverage-cpp.xml
@@ -593,8 +623,8 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
           java-version: 21
@@ -604,10 +634,13 @@ jobs:
       # The platform this is compiled against is not on the runner: Gradle fetches it, once the
       # licences are accepted.
       - run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-      - run: ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport assembleDebug
+      # `assembleRelease` too, unsigned without the key: the release build is minified (R8), and
+      # a rule that strips a class the application reads by name fails there and nowhere else.
+      # Built only at the tag, that was found out after the tag.
+      - run: ./gradlew testDebugUnitTest createDebugUnitTestCoverageReport assembleDebug assembleRelease
       # Where sonar-project.properties looks for it, by a name no other report takes.
       - run: cp app/build/reports/coverage/test/debug/report.xml ../coverage-android.xml
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: coverage-android
           path: coverage-android.xml
@@ -620,6 +653,7 @@ jobs:
           LEAF_ANDROID_KEYSTORE_PASSWORD: ${{ secrets.LEAF_ANDROID_KEYSTORE_PASSWORD }}
           LEAF_ANDROID_KEY_ALIAS: ${{ secrets.LEAF_ANDROID_KEY_ALIAS }}
           LEAF_ANDROID_KEY_PASSWORD: ${{ secrets.LEAF_ANDROID_KEY_PASSWORD }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           [ -n "$LEAF_ANDROID_KEYSTORE_BASE64" ] || { echo "::error::the secret LEAF_ANDROID_KEYSTORE_BASE64 is not set"; exit 1; }
           export LEAF_ANDROID_KEYSTORE="$RUNNER_TEMP/leaf-android.jks"
@@ -632,8 +666,26 @@ jobs:
           # Signed, and by the key every earlier release was signed with: an APK that verifies under
           # another one is refused by every phone that has the application.
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | tail -n1)
-          "$apksigner" verify --print-certs "../dist-android/Leaf-$version-android.apk"
-      - uses: actions/upload-artifact@v7
+          # Into a file, then shown: through a pipe, a failed `verify` was the exit status of `tee`.
+          "$apksigner" verify --print-certs "../dist-android/Leaf-$version-android.apk" > "$RUNNER_TEMP/certs.txt"
+          cat "$RUNNER_TEMP/certs.txt"
+          # `verify` says the signature is valid, not whose: a different key in the secret would
+          # pass. The key is compared with the one of the latest published release, which every
+          # phone that has the application already trusts.
+          digest() { sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$1"; }
+          latest=$(curl -fsS -H "Authorization: Bearer $GITHUB_TOKEN" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/releases/latest" \
+            | python3 -c 'import json,sys; print(next((a["browser_download_url"] for a in json.load(sys.stdin)["assets"] if a["name"].endswith(".apk")), ""))' || true)
+          if [ -z "$latest" ]; then
+            echo "::warning::no published release holds an APK: its key cannot be compared"
+          else
+            curl -fsSL "$latest" -o "$RUNNER_TEMP/previous.apk"
+            "$apksigner" verify --print-certs "$RUNNER_TEMP/previous.apk" > "$RUNNER_TEMP/previous-certs.txt"
+            [ -n "$(digest "$RUNNER_TEMP/certs.txt")" ] || { echo "::error::no certificate digest in the signature"; exit 1; }
+            [ "$(digest "$RUNNER_TEMP/certs.txt")" = "$(digest "$RUNNER_TEMP/previous-certs.txt")" ] \
+              || { echo "::error::signed with another key than the latest release"; exit 1; }
+          fi
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         if: ${{ inputs.release }}
         with:
           name: leaf-android
@@ -641,32 +693,34 @@ jobs:
           if-no-files-found: error
 
   sonar:
-    # Analyses; runs nothing. Every number it reads was written down by a job above, and it
-    # starts once they have all passed — an analysis of a run that failed would grade a
-    # repository half of whose tests did not finish.
+    # Analyses; runs nothing. Every number it reads was written down by one of the four jobs
+    # below, and it starts once they have passed — an analysis of a run that failed would grade a
+    # repository half of whose tests did not finish. The other jobs (packages, installers,
+    # Flatpak, Windows) write nothing it reads: waiting for them would only delay the analysis,
+    # and they are not skipped for it — a pull request needs them all green, and a release
+    # (`release.yml` needs this whole file) is built from a commit they all passed.
     needs: [tools, server, desktop-coverage, android]
     # Not from a release: its commit was analysed when main moved to it, and `release` refuses
     # one that did not pass.
     if: ${{ !inputs.release }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           # Sonar assigns findings to commits and computes "new code" from history.
           # A shallow clone leaves it guessing at both.
           fetch-depth: 0
 
       # The analyser reads the Rust manifest itself.
-      - uses: dtolnay/rust-toolchain@stable
-
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       # `lcov.info`, `clippy.json`, `coverage.xml` and `coverage-cpp.xml` land at the root, where
       # sonar-project.properties looks for them. The reports name files by absolute path, and the
       # workspace has the same path in every job of a run.
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: coverage-*
           merge-multiple: true
 
-      - uses: SonarSource/sonarqube-scan-action@v8.2.1
+      - uses: SonarSource/sonarqube-scan-action@22918119ff8e1ca75a623e15c8296b6ea4fbe28f # v8.2.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

@@ -53,9 +53,15 @@ Item {
                 /// A stop of the page's walk — see `KeyWalk`.
                 readonly property bool keyStop: true
 
+                Accessible.role: Accessible.PageTab
+                Accessible.name: tab.modelData
+                Accessible.selected: bar.current === tab.index
+                Accessible.focusable: true
+                Accessible.focused: tab.activeFocus
+                Accessible.onPressAction: bar.chosen(tab.index)
+
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter) {
+                    if (Press.activates(event)) {
                         bar.chosen(tab.index)
                         event.accepted = true
                     }

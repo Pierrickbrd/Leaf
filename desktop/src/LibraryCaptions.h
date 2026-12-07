@@ -12,7 +12,7 @@
 
 /// The first layer of the captions: the sealed common library, the opening, and the first
 /// sentences of the personal one — its label, its password and its making. Three classes and
-/// not one because QML reads fifty-seven sentences from here and a class of that many getters
+/// not one because QML reads dozens of sentences from here and a class of that many getters
 /// is past what `cpp:S1448` lets one hold; the split is by what a window says, not by size.
 class SealedCaptions : public QObject
 {
@@ -138,11 +138,8 @@ class LibraryCaptions final : public KeyCaptions
     Q_PROPERTY(QString emptyPersonalBody READ emptyPersonalBody CONSTANT)
     Q_PROPERTY(QString emptyPersonalAction READ emptyPersonalAction CONSTANT)
     Q_PROPERTY(QString personalCreated READ personalCreated CONSTANT)
-    Q_PROPERTY(QString personalCreatedDetail READ personalCreatedDetail CONSTANT)
     Q_PROPERTY(QString personalLockedIdle READ personalLockedIdle CONSTANT)
-    Q_PROPERTY(QString personalLockedIdleDetail READ personalLockedIdleDetail CONSTANT)
     Q_PROPERTY(QString reopen READ reopen CONSTANT)
-    Q_PROPERTY(QString personalShortcut READ personalShortcut CONSTANT)
 
 public:
     using KeyCaptions::KeyCaptions;
@@ -161,11 +158,8 @@ public:
     QString emptyPersonalBody() const;
     QString emptyPersonalAction() const;
     QString personalCreated() const;
-    QString personalCreatedDetail() const;
     QString personalLockedIdle() const;
-    QString personalLockedIdleDetail() const;
     QString reopen() const;
-    QString personalShortcut() const;
 
     /// « Trop d’essais ratés. Réessayez dans 12 secondes. » — counted down by the page.
     Q_INVOKABLE QString tryAgainIn(int seconds) const;

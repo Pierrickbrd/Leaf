@@ -21,9 +21,7 @@ namespace {
 /// keeping a second table that could disagree with `Api::spell`.
 QString mediumLabel(const QString &word)
 {
-    for (auto raw = std::to_underlying(Api::Medium::Manga);
-         raw <= std::to_underlying(Api::Medium::Other); ++raw) {
-        const auto medium = static_cast<Api::Medium>(raw);
+    for (const Api::Medium medium : Api::Mediums) {
         if (Api::spell(medium) == word)
             return Words::medium(medium);
     }
@@ -55,16 +53,6 @@ Captions::Captions(Search *search, Shelf *shelf, QObject *parent)
         connect(m_search, &Search::changed, this, &Captions::changed);
     if (m_shelf)
         connect(m_shelf, &Shelf::changed, this, &Captions::changed);
-}
-
-QString Captions::heading() const
-{
-    return filesHeading();
-}
-
-QString Captions::moreLabel() const
-{
-    return Words::seeTheOthers(m_search ? m_search->remaining() : 0);
 }
 
 QString Captions::overviewLabel() const
@@ -158,5 +146,11 @@ QStringList Captions::activeLabels() const
     // The axes the row never draws say themselves: a name is already a word.
     for (const QString &axis : {u"universe"_s, u"genre"_s, u"author"_s, u"publisher"_s})
         labels << narrowedBy(axis);
+    // A language and a run are tags the contract spells, worded as the panel words them; left
+    // out, a search narrowed only by them said « Aucun résultat dans  · 3 sans les filtres ».
+    for (const QString &tag : narrowedBy(u"language"_s))
+        labels << Words::language(tag);
+    for (const QString &word : narrowedBy(u"status"_s))
+        labels << Words::editionStatus(word);
     return labels;
 }

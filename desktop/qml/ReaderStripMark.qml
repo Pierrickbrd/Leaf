@@ -20,6 +20,22 @@ Item {
     readonly property real shown: area.containsMouse || area.pressed ? mark.pointed
                                                                       : mark.strip.fraction
 
+    /// What a screen reader reads off a slider: the share of the chapter behind, 0 to 1.
+    readonly property real value: mark.strip.fraction
+    readonly property real from: 0
+    readonly property real to: 1
+    /// A step of the mark for the accessibility actions: a tenth of the chapter.
+    readonly property real step: 0.1
+
+    // The mark was the one way to jump about a chapter that a screen reader could not see.
+    // The strip's own keys scroll it; this only lets a reader's « increase » and « decrease »
+    // do what a hand on the mark does.
+    Accessible.role: Accessible.Slider
+    Accessible.name: ReaderCaptions.zoom(mark.strip.fraction)
+    Accessible.focusable: false
+    Accessible.onIncreaseAction: mark.strip.jumpTo(Math.min(1, mark.strip.fraction + mark.step))
+    Accessible.onDecreaseAction: mark.strip.jumpTo(Math.max(0, mark.strip.fraction - mark.step))
+
     objectName: "reader-strip-mark"
     // Wider than it is drawn, so that a hand finds it.
     width: Widths.scale.size(20)

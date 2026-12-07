@@ -21,11 +21,11 @@ fn an_env_file_written_by_the_installer_reads_back_unquoted() {
          LEAF_PORT=8081\n\
          LEAF_TLS_CERT=\n",
     );
-    assert_eq!(read["LEAF_LIBRARY"], "/srv/a \"b\"");
-    assert_eq!(read["LEAF_INBOX"], "C:\\inbox");
-    assert_eq!(read["LEAF_PORT"], "8081");
-    assert_eq!(read["LEAF_TLS_CERT"], "");
-    assert_eq!(read.len(), 4, "{read:?}");
+    assert_eq!("/srv/a \"b\"", read["LEAF_LIBRARY"]);
+    assert_eq!("C:\\inbox", read["LEAF_INBOX"]);
+    assert_eq!("8081", read["LEAF_PORT"]);
+    assert_eq!("", read["LEAF_TLS_CERT"]);
+    assert_eq!(4, read.len(), "{read:?}");
 }
 
 fn link(https: bool, host: &str, port: u16, fingerprint: Option<&str>) -> Link {
@@ -41,21 +41,21 @@ fn link(https: bool, host: &str, port: u16, fingerprint: Option<&str>) -> Link {
 #[test]
 fn a_link_on_443_names_no_port() {
     assert_eq!(
-        link(true, "leaf.example.net", 443, None).to_string(),
-        "leaf://leaf.example.net/lier/ABCDEFGH"
+        "leaf://leaf.example.net/lier/ABCDEFGH",
+        link(true, "leaf.example.net", 443, None).to_string()
     );
     // 443 is only implied by https: on the loopback a link means http, and says its port.
     assert_eq!(
-        link(false, "127.0.0.1", 443, None).to_string(),
-        "leaf://127.0.0.1:443/lier/ABCDEFGH"
+        "leaf://127.0.0.1:443/lier/ABCDEFGH",
+        link(false, "127.0.0.1", 443, None).to_string()
     );
 }
 
 #[test]
 fn a_link_to_an_ipv6_address_puts_it_in_brackets() {
     assert_eq!(
-        link(true, "fd00::2", 8081, None).to_string(),
-        "leaf://[fd00::2]:8081/lier/ABCDEFGH"
+        "leaf://[fd00::2]:8081/lier/ABCDEFGH",
+        link(true, "fd00::2", 8081, None).to_string()
     );
 }
 
@@ -81,9 +81,9 @@ fn on_every_interface_each_address_gets_a_label() {
     }
     // A precise host is the one address, whatever the machine has.
     let one = listening_addresses("192.168.1.20");
-    assert_eq!(one.len(), 1, "{one:?}");
-    assert_eq!(one[0].0, "local network");
-    assert_eq!(listening_addresses("100.101.102.103")[0].0, "Tailscale");
+    assert_eq!(1, one.len(), "{one:?}");
+    assert_eq!("local network", one[0].0);
+    assert_eq!("Tailscale", listening_addresses("100.101.102.103")[0].0);
 }
 
 #[test]
@@ -123,12 +123,12 @@ fn an_address_is_read_from_the_forms_a_person_types() {
             port: 443
         }
     );
-    assert_eq!(read("https://leaf.example.net:8443/").port, 8443);
-    assert_eq!(read("leaf://[fd00::2]:8081").host, "fd00::2");
+    assert_eq!(8443, read("https://leaf.example.net:8443/").port);
+    assert_eq!("fd00::2", read("leaf://[fd00::2]:8081").host);
     // The SSH tunnel of the spec: the loopback, where a link means http.
     let tunnel = read("leaf://127.0.0.1:8081");
     assert!(!tunnel.https);
-    assert_eq!(tunnel.port, 8081);
+    assert_eq!(8081, tunnel.port);
     assert!(!read("http://localhost:8081").https);
 }
 
@@ -174,14 +174,14 @@ fn an_unbracketed_ipv6_address_is_refused_rather_than_split_at_its_last_colon() 
     let refused = Address::parse("https://fd00::2").unwrap_err();
     assert!(refused.to_string().contains("[fd00::2]"), "{refused}");
     assert!(Address::parse("leaf://fd00::2:8081").is_err());
-    assert_eq!(Address::parse("https://[fd00::2]").unwrap().host, "fd00::2");
+    assert_eq!("fd00::2", Address::parse("https://[fd00::2]").unwrap().host);
 }
 
 #[test]
 fn a_value_printed_to_the_terminal_has_its_control_characters_escaped() {
-    assert_eq!(printable("PC du salon"), "PC du salon");
-    assert_eq!(printable("PC\u{1b}[2J"), "PC\\u{1b}[2J");
-    assert_eq!(printable("a\u{7}\u{9b}x"), "a\\u{7}\\u{9b}x");
+    assert_eq!("PC du salon", printable("PC du salon"));
+    assert_eq!("PC\\u{1b}[2J", printable("PC\u{1b}[2J"));
+    assert_eq!("a\\u{7}\\u{9b}x", printable("a\u{7}\u{9b}x"));
     assert!(!printable("\u{1b}]0;owned\u{7}")
         .chars()
         .any(char::is_control));
@@ -239,7 +239,7 @@ fn a_key_that_cannot_be_written_takes_its_device_back_with_it() {
         },
     )
     .unwrap();
-    assert_eq!(String::from_utf8(out).unwrap().trim_end().len(), 43);
+    assert_eq!(43, String::from_utf8(out).unwrap().trim_end().len());
     assert_eq!(1, devices.list(0).unwrap().0.len());
 }
 
@@ -280,7 +280,7 @@ fn resetting_the_code_asks_twice_and_keeps_the_scope() {
     leaf_server::cli::profile::reset_code(db.clone(), typing(&["fresh9", "fresh9"], &seen))
         .unwrap();
 
-    assert_eq!(seen.borrow().len(), 2, "{:?}", seen.borrow());
+    assert_eq!(2, seen.borrow().len(), "{:?}", seen.borrow());
     assert_eq!(profiles.code().unwrap(), Some(CodeScope::Everything));
     assert!(profiles.check_code("fresh9").unwrap());
     assert!(!profiles.check_code("old1").unwrap());
@@ -386,4 +386,11 @@ fn the_command_runs_as_the_database_owner() {
         account_for(1000, Path::new("/home/me/leaf"), (1000, 1000)).unwrap(),
         Account::AsItIs
     );
+}
+
+#[test]
+fn an_address_with_a_user_name_or_port_zero_is_refused() {
+    assert!(Address::parse("https://name@leaf.example.net").is_err());
+    assert!(Address::parse("https://leaf.example.net:0").is_err());
+    assert_eq!("::1", Address::parse("https://[::1]:8443").unwrap().host);
 }

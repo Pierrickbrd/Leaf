@@ -294,6 +294,27 @@ QVariantList regapped(const QVariantList &rows)
     return finished(out);
 }
 
+/// How many separators hold no arc under them down to the next separator (gaps are not arcs
+/// and are not looked at). The format refuses a saga with none, so an edit that makes more of
+/// them than there were is a move the list must not make: a separator carried onto another's
+/// back or off the end left one of them empty, and the window then refused to keep.
+int emptySeparators(const QVariantList &rows)
+{
+    int empty = 0;
+    for (qsizetype at = 0; at < rows.size(); ++at) {
+        // « Aucune saga » holding nothing is the common case, not a defect: it is no saga, and
+        // the format has nothing to refuse in it.
+        if (kindOf(rows.at(at)) != u"saga"_s)
+            continue;
+        qsizetype below = at + 1;
+        while (below < rows.size() && kindOf(rows.at(below)) == u"gap"_s)
+            ++below;
+        if (below >= rows.size() || !isArc(rows.at(below)))
+            ++empty;
+    }
+    return empty;
+}
+
 QVariantList moved(const QVariantList &rows, int at, int delta)
 {
     if (at < 0 || at >= rows.size() || !isSeparator(rows.at(at)) || (delta != 1 && delta != -1))
@@ -307,6 +328,8 @@ QVariantList moved(const QVariantList &rows, int at, int delta)
         // after it; up, the arc stays where it is and the separator lands before it.
         QVariantList out = rows;
         out.insert(next, out.takeAt(at));
+        if (emptySeparators(out) > emptySeparators(rows))
+            return rows;
         return finished(out);
     }
     return rows;
@@ -320,6 +343,9 @@ QVariantList startedAt(const QVariantList &rows, int at, int arc)
     QVariantList out = rows;
     const QVariant separator = out.takeAt(at);
     out.insert(arc > at ? arc - 1 : arc, separator);
+    // Two separators side by side are one of them holding nothing.
+    if (emptySeparators(out) > emptySeparators(rows))
+        return rows;
     return finished(out);
 }
 

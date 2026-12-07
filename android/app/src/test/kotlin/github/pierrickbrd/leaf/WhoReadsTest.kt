@@ -10,7 +10,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -88,6 +87,8 @@ class WhoReadsTest {
         compose.onNodeWithText("Pierrick").performClick()
         compose.onNodeWithText(Words.SWITCH_NEEDS_CODE).assertIsDisplayed()
         compose.onNodeWithText(Words.VALIDATE).performClick() // refused before it is sent: the code is too short
+        compose.waitForIdle()
+        assertTrue(server.heard.none { it.path == "/profiles/active" })
         compose.onNode(hasSetTextAction(), useUnmergedTree = true).performTextInput("1234")
         compose.onNodeWithText(Words.VALIDATE).performClick()
         waitFor(Words.WRONG_CODE)
@@ -112,7 +113,6 @@ class WhoReadsTest {
         compose.onNodeWithText("Camille").performClick()
         compose.onNodeWithText(Words.SWITCH_NEEDS_CODE).assertIsDisplayed()
         compose.onNodeWithText(Words.RECOVERY_FORGOT).assertIsDisplayed()
-        assertNotNull(server)
     }
 
     @Test fun while_choosing_there_is_no_way_to_close_or_to_add() {

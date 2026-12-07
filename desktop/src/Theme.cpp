@@ -9,6 +9,7 @@
 #include <QStyleHints>
 #include <QPalette>
 
+#include <algorithm>
 #include <array>
 
 using namespace Qt::StringLiterals;
@@ -173,7 +174,17 @@ void Theme::followSystem()
 
 QColor ThemeColours::paper() const        { return tinted("paper", 0xE9E3D6u, 0x0C100Eu); }
 QColor ThemeColours::surface() const      { return tinted("surface", 0xF0ECE3u, 0x141916u); }
-QColor ThemeColours::onBar() const        { return tinted("onPaper", 0xEBE2D5u, 0x1B211Du); }
+// The bar sits one step above the paper it lives on: 12 per channel in the light theme, the
+// same colour in the dark. It read the `onPaper` token for both, so every palette of the
+// picker drew the bar and the paper alike while only the built-in one kept the step.
+QColor ThemeColours::onBar() const
+{
+    const QColor base = onPaper();
+    if (m_dark)
+        return base;
+    const auto up = [](int channel) { return std::min(channel + 12, 255); };
+    return QColor(up(base.red()), up(base.green()), up(base.blue()));
+}
 QColor ThemeColours::onPaper() const      { return tinted("onPaper", 0xDFD6C9u, 0x1B211Du); }
 QColor ThemeColours::rule() const         { return tinted("rule", 0xC2BEB5u, 0x2A322Cu); }
 QColor ThemeColours::ink() const          { return tinted("ink", 0x1A1D1Bu, 0xE7EBE7u); }

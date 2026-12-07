@@ -28,7 +28,12 @@ class Bond(context: Context) : Wire {
     override val address: String? get() = file.getString("address", null)
     override val fingerprint: String get() = file.getString("fingerprint", "").orEmpty()
     val name: String? get() = file.getString("name", null)
-    val linked: Boolean get() = address != null && file.contains("key")
+    /**
+     * Whether a server is linked *and* its key can still be read. A key the Keystore lost leaves the ciphertext in place:
+     * counted as linked on its presence, the phone started on a server it could not speak to and said « unreachable » for
+     * good, where it is said to link again (7 December 2026).
+     */
+    val linked: Boolean get() = address != null && key() != null
 
     override fun key(): String? {
         val sealed = file.getString("key", null) ?: return null

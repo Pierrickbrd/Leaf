@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use common::{json_body, request, Server, IMPORTER, READ_ONLY};
+use common::{device_id, json_body, request, Server, IMPORTER, READ_ONLY};
 use http_body_util::BodyExt;
 use leaf_server::api::routes::{router, AppState};
 use leaf_server::store::profiles::{CodeScope, NewProfile, Profiles, Rights};
@@ -141,18 +141,6 @@ impl Household {
     fn name_of(&self, id: &str) -> String {
         self.profiles().get(id).unwrap().expect("the profile").name
     }
-}
-
-fn device_id(server: &Server, name: &str) -> String {
-    server
-        .db
-        .read(|cx| {
-            cx.query_one("SELECT id FROM device WHERE name = ?1", [name], |r| {
-                r.get::<_, String>(0)
-            })
-        })
-        .unwrap()
-        .expect("the device")
 }
 
 fn a_reader_named(name: &str, color: &str) -> Value {
@@ -729,10 +717,14 @@ async fn a_birth_month_is_read_back_as_itself_and_as_the_age_it_gives() {
         let (status, said) = home
             .call("POST", "/profiles", &home.principal, Some(body))
             .await;
-        assert!(
-            status == StatusCode::BAD_REQUEST || status == StatusCode::UNPROCESSABLE_ENTITY,
-            "POST {born}: {status} {said}"
-        );
+        // A string that is not a month is the handler's 400; a number is not even a string, and is
+        // refused by the body's own decoding as a 422.
+        let expected = if born.is_string() {
+            StatusCode::BAD_REQUEST
+        } else {
+            StatusCode::UNPROCESSABLE_ENTITY
+        };
+        assert_eq!(expected, status, "POST {born}: {said}");
     }
     let now = leaf_server::store::profiles::this_month();
     let born = format!("{:04}-{:02}", now.year - 9, now.month);

@@ -20,8 +20,9 @@ use leaf_server::api::pages::Pages;
 use leaf_server::api::routes::{router, AppState};
 use leaf_server::boot::{
     cache_ceiling, image_quality, retired_quality, split_volumes, tls_hosts, tls_paths, Invocation,
-    Outcome,
+    LibraryCommand, Outcome,
 };
+use leaf_server::cli::device::Console;
 use leaf_server::config::Config;
 use leaf_server::net::link::Reach;
 use leaf_server::net::tls::Tls;
@@ -59,63 +60,33 @@ fn main() -> Result<ExitCode> {
     if let Some(device) = &asked.device {
         use std::io::IsTerminal;
         let terminal = std::io::stdout().is_terminal();
-        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
-        let mut console = leaf_server::cli::device::Console {
-            out: &mut out,
-            err: &mut err,
-            terminal,
-        };
-        return leaf_server::cli::device::run(device, &mut console);
+        return on_console(terminal, |console| {
+            leaf_server::cli::device::run(device, console)
+        });
     }
 
-    if let Some(leaf_server::boot::LibraryCommand::Adopt { profile }) = &asked.library {
-        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
-        let mut console = leaf_server::cli::device::Console {
-            out: &mut out,
-            err: &mut err,
-            terminal: false,
-        };
-        return leaf_server::cli::library::adopt(profile, &mut console);
-    }
-
-    if let Some(leaf_server::boot::LibraryCommand::Export { profile, folder }) = &asked.library {
-        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
-        let mut console = leaf_server::cli::device::Console {
-            out: &mut out,
-            err: &mut err,
-            terminal: false,
-        };
-        return leaf_server::cli::library::run(profile, folder, &mut console);
-    }
-
-    if let Some(leaf_server::boot::LibraryCommand::Encrypt) = &asked.library {
-        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
-        let mut console = leaf_server::cli::device::Console {
-            out: &mut out,
-            err: &mut err,
-            terminal: false,
-        };
-        return leaf_server::cli::seal::run(&mut console);
-    }
-
-    if let Some(leaf_server::boot::LibraryCommand::Rotate) = &asked.library {
-        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
-        let mut console = leaf_server::cli::device::Console {
-            out: &mut out,
-            err: &mut err,
-            terminal: false,
-        };
-        return leaf_server::cli::rotate::run(&mut console);
+    match &asked.library {
+        Some(LibraryCommand::Adopt { profile }) => {
+            return on_console(false, |console| {
+                leaf_server::cli::library::adopt(profile, console)
+            });
+        }
+        Some(LibraryCommand::Export { profile, folder }) => {
+            return on_console(false, |console| {
+                leaf_server::cli::library::run(profile, folder, console)
+            });
+        }
+        Some(LibraryCommand::Encrypt) => {
+            return on_console(false, leaf_server::cli::seal::run);
+        }
+        Some(LibraryCommand::Rotate) => {
+            return on_console(false, leaf_server::cli::rotate::run);
+        }
+        None => {}
     }
 
     if asked.profile.is_some() {
-        let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
-        let mut console = leaf_server::cli::device::Console {
-            out: &mut out,
-            err: &mut err,
-            terminal: false,
-        };
-        return leaf_server::cli::profile::run(&mut console);
+        return on_console(false, leaf_server::cli::profile::run);
     }
 
     tracing_subscriber::fmt()
@@ -136,9 +107,45 @@ fn main() -> Result<ExitCode> {
         .map(|()| ExitCode::SUCCESS)
 }
 
+/// Runs one of the commands that talk to a terminal, with the process's own streams. Six copies of
+/// these three lines stood in `main`, one per command, and a seventh was one more to forget that
+/// `device` alone asks whether it is writing to a person.
+fn on_console(
+    terminal: bool,
+    run: impl FnOnce(&mut Console) -> Result<ExitCode>,
+) -> Result<ExitCode> {
+    let (mut out, mut err) = (std::io::stdout().lock(), std::io::stderr().lock());
+    run(&mut Console {
+        out: &mut out,
+        err: &mut err,
+        terminal,
+    })
+}
+
+/// `scan`: reads the roots once, and prints what it found.
+fn scan_and_print(
+    asked: &Invocation,
+    db: &Arc<leaf_server::store::Db>,
+    roots: &[std::path::PathBuf],
+) -> Result<()> {
+    let started = std::time::Instant::now();
+    let scanner = Scanner::new(Arc::clone(db), asked.all_dimensions);
+    // The journal first, as `serve` does: a scan that comes before the end of a cut
+    // rename sees a library half moved and indexes it as it is.
+    leaf_server::boot::finish_interrupted_renames(&scanner, db)?;
+    let report = scanner.scan(roots)?;
+    tracing::info!(seconds = started.elapsed().as_secs(), "Scan finished");
+    println!();
+    println!("{}", report.summary());
+    Ok(())
+}
+
 /// `scan` and `serve`: what `#[tokio::main]` used to wrap, unchanged.
 async fn serve(asked: Invocation) -> Result<()> {
     let config = Config::from_env();
+    for said in &config.ignored {
+        tracing::warn!("{said}");
+    }
     // No refusal here any more for a host past the loopback with no key: the request guard
     // closes such a library instead (`AppState::bound_to`), answering only `/health` and the
     // code exchange — refusing to start left a server on a home network with no way to link
@@ -154,23 +161,13 @@ async fn serve(asked: Invocation) -> Result<()> {
         tracing::info!("The index was forgotten and will be built again from the files");
     }
 
-    if asked.is_scan() && commune.is_sealed() {
-        anyhow::bail!(
-            "the common library is sealed: it is indexed when the server opens it, not by a scan from here"
-        );
-    }
-
     if asked.is_scan() {
-        let started = std::time::Instant::now();
-        let scanner = Scanner::new(Arc::clone(&db), asked.all_dimensions);
-        // The journal first, as `serve` does: a scan that comes before the end of a cut
-        // rename sees a library half moved and indexes it as it is.
-        leaf_server::boot::finish_interrupted_renames(&scanner, &db)?;
-        let report = scanner.scan(&roots)?;
-        tracing::info!(seconds = started.elapsed().as_secs(), "Scan finished");
-        println!();
-        println!("{}", report.summary());
-        return Ok(());
+        if commune.is_sealed() {
+            anyhow::bail!(
+                "the common library is sealed: it is indexed when the server opens it, not by a scan from here"
+            );
+        }
+        return scan_and_print(&asked, &db, &roots);
     }
 
     // Here, at the top of the serve path, and not where it is waited on. Everything below
@@ -206,8 +203,6 @@ async fn serve(asked: Invocation) -> Result<()> {
         tracing::info!(drop = %folder.display(), "Drop");
     }
 
-    // The connect info is what the throttle counts against: without it every caller looks
-    // like the same one, and one misconfigured device would lock out the household.
     if let Some(said) = retired_quality(std::env::var("LEAF_JPEG_QUALITY").ok().as_deref()) {
         tracing::warn!("{said}");
     }

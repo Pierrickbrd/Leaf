@@ -82,9 +82,22 @@ pub fn ask(url: &str, current: &str) -> Result<String> {
     let (authority, path) = rest
         .split_once('/')
         .map_or((rest, "/".to_string()), |(a, p)| (a, format!("/{p}")));
-    let (host, port) = match authority.rsplit_once(':') {
-        Some((host, port)) => (host, port.parse().context("the port")?),
-        None => (authority, if https { 443 } else { 80 }),
+    let default_port = if https { 443 } else { 80 };
+    // An IPv6 address is written in brackets, and its own colons are not a port's: split at the
+    // last colon, `http://[::1]` read `[:` as the host and `1]` as a port that is not one.
+    let (host, port) = if let Some(bracketed) = authority.strip_prefix('[') {
+        let (host, after) = bracketed
+            .split_once(']')
+            .ok_or_else(|| anyhow!("{url}: a bracket is not closed"))?;
+        match after.strip_prefix(':') {
+            Some(port) => (host, port.parse().context("the port")?),
+            None => (host, default_port),
+        }
+    } else {
+        match authority.rsplit_once(':') {
+            Some((host, port)) => (host, port.parse().context("the port")?),
+            None => (authority, default_port),
+        }
     };
     let request = format!(
         "GET {path} HTTP/1.1\r\nHost: {authority}\r\nUser-Agent: leaf-server/{current}\r\n\

@@ -10,10 +10,15 @@ set -u
 
 binary="${1:-build/leaf-desktop}"
 log=$(mktemp)
-trap 'rm -f "$log"' EXIT
+home=$(mktemp -d)
+trap 'rm -rf "$log" "$home"' EXIT
 
-# Offscreen, so it runs the same on a machine with no display and in a container.
-QT_QPA_PLATFORM=offscreen timeout 6 "$binary" > "$log" 2>&1
+# Offscreen, so it runs the same on a machine with no display and in a container. A home of
+# its own, and no check for a newer release: the real one would have read the settings of
+# whoever ran this (or written the first start's into them) and asked GitHub about a version.
+HOME="$home" XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data" \
+    XDG_CACHE_HOME="$home/cache" LEAF_UPDATE_CHECK=off \
+    QT_QPA_PLATFORM=offscreen timeout 6 "$binary" > "$log" 2>&1
 outcome=$?
 
 if [[ $outcome -ne 124 ]]; then

@@ -3,7 +3,7 @@
 //
 // Three rows did this three ways on 23/10/2026: the search's tabs at `y: 9` in a band of 52,
 // the settings' centred in 56 with a rule, the filters at twice the shelf's gap round a
-// button of 34. The owner saw the first of them stand higher than the « Reprendre » card on
+// button of 34. The first of them stood higher than the « Reprendre » card on
 // the shelf next to it. A strip is now as tall as what it holds, `top` above it when it is
 // the first thing on the page, `block` below it, and its controls start at the gutter. No
 // strip has a rule under it: the settings' alone had one, and two rows of the same tabs read

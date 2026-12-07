@@ -277,56 +277,87 @@ pub struct FlatStep<'a> {
 /// when each can reach the other. Tarjan's algorithm, kept off the call stack for the same
 /// reason as the walk above.
 fn components(adjacent: &[Vec<usize>]) -> Vec<usize> {
-    const UNSEEN: usize = usize::MAX;
-    let n = adjacent.len();
-    let mut index = vec![UNSEEN; n];
-    let mut low = vec![0usize; n];
-    let mut on_stack = vec![false; n];
-    let mut component = vec![UNSEEN; n];
-    let mut open: Vec<usize> = Vec::new();
-    let (mut next_index, mut next_component) = (0usize, 0usize);
-
-    for root in 0..n {
-        if index[root] != UNSEEN {
+    let mut walk = Tarjan::new(adjacent.len());
+    for root in 0..adjacent.len() {
+        if walk.index[root] != Tarjan::UNSEEN {
             continue;
         }
         let mut work = vec![(root, 0usize)];
         while let Some(&(node, child)) = work.last() {
-            if child == 0 && index[node] == UNSEEN {
-                index[node] = next_index;
-                low[node] = next_index;
-                next_index += 1;
-                open.push(node);
-                on_stack[node] = true;
-            }
-            if let Some(&to) = adjacent[node].get(child) {
-                if let Some(top) = work.last_mut() {
-                    top.1 += 1;
-                }
-                if index[to] == UNSEEN {
-                    work.push((to, 0));
-                } else if on_stack[to] {
-                    low[node] = low[node].min(index[to]);
-                }
-                continue;
-            }
-            work.pop();
-            if let Some(&(parent, _)) = work.last() {
-                low[parent] = low[parent].min(low[node]);
-            }
-            if low[node] == index[node] {
-                close(
-                    node,
-                    next_component,
-                    &mut open,
-                    &mut on_stack,
-                    &mut component,
-                );
-                next_component += 1;
-            }
+            walk.advance(adjacent, &mut work, node, child);
         }
     }
-    component
+    walk.component
+}
+
+/// What Tarjan's algorithm keeps while it walks.
+struct Tarjan {
+    index: Vec<usize>,
+    low: Vec<usize>,
+    on_stack: Vec<bool>,
+    component: Vec<usize>,
+    open: Vec<usize>,
+    next_index: usize,
+    next_component: usize,
+}
+
+impl Tarjan {
+    const UNSEEN: usize = usize::MAX;
+
+    fn new(n: usize) -> Self {
+        Tarjan {
+            index: vec![Self::UNSEEN; n],
+            low: vec![0; n],
+            on_stack: vec![false; n],
+            component: vec![Self::UNSEEN; n],
+            open: Vec::new(),
+            next_index: 0,
+            next_component: 0,
+        }
+    }
+
+    /// One move from the node at the top of `work`, on its `child`th edge: down into a node not
+    /// met yet, past one already open, or back up out of a node that has no edge left.
+    fn advance(
+        &mut self,
+        adjacent: &[Vec<usize>],
+        work: &mut Vec<(usize, usize)>,
+        node: usize,
+        child: usize,
+    ) {
+        if child == 0 && self.index[node] == Self::UNSEEN {
+            self.index[node] = self.next_index;
+            self.low[node] = self.next_index;
+            self.next_index += 1;
+            self.open.push(node);
+            self.on_stack[node] = true;
+        }
+        if let Some(&to) = adjacent[node].get(child) {
+            if let Some(top) = work.last_mut() {
+                top.1 += 1;
+            }
+            if self.index[to] == Self::UNSEEN {
+                work.push((to, 0));
+            } else if self.on_stack[to] {
+                self.low[node] = self.low[node].min(self.index[to]);
+            }
+            return;
+        }
+        work.pop();
+        if let Some(&(parent, _)) = work.last() {
+            self.low[parent] = self.low[parent].min(self.low[node]);
+        }
+        if self.low[node] == self.index[node] {
+            close(
+                node,
+                self.next_component,
+                &mut self.open,
+                &mut self.on_stack,
+                &mut self.component,
+            );
+            self.next_component += 1;
+        }
+    }
 }
 
 /// Numbers every node still open down to `root`, which a component's members are.

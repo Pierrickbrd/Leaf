@@ -255,8 +255,14 @@ Rectangle {
             objectName: "reader-entry-backward"
             glyph: "keyboard_double_arrow_left"
             label: ReaderCaptions.previousChapter
-            // There, and faint, when nothing comes before: the card does not jump about.
+            // There, and faint, when nothing comes before: the card does not jump about. And
+            // not an action either: a button that only looked tired was still a stop of the
+            // keys and an enabled button to a screen reader. Kept enabled while it holds the
+            // focus, because the press that opens the first or last chapter takes its own
+            // reason away, and a disabled item that has the focus loses it — the arrows then
+            // went to nothing.
             opacity: Reader.hasPrevious ? 1 : 0.35
+            enabled: Reader.hasPrevious || activeFocus
             onTriggered: Reader.openPreviousEntry()
         }
 
@@ -293,6 +299,7 @@ Rectangle {
             glyph: "keyboard_double_arrow_right"
             label: ReaderCaptions.nextChapter
             opacity: Reader.next.entryId !== undefined ? 1 : 0.35
+            enabled: Reader.next.entryId !== undefined || activeFocus
             onTriggered: Reader.openNextEntry()
         }
 
@@ -356,8 +363,7 @@ Rectangle {
             Accessible.onPressAction: dock.autoReadToggled()
 
             Keys.onPressed: event => {
-                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                        || event.key === Qt.Key_Enter) {
+                if (Press.activates(event)) {
                     if (!event.isAutoRepeat)
                         dock.autoReadToggled()
                     event.accepted = true

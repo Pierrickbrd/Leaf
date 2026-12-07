@@ -17,11 +17,6 @@ QString DropCaptions::dropHereLabel() const
     return Words::dropFilesHere();
 }
 
-QString DropCaptions::dropHowLabel() const
-{
-    return Words::dropHow();
-}
-
 QString DropCaptions::dropWhatLabel() const
 {
     return Words::dropWhat();
@@ -35,11 +30,6 @@ QString DropCaptions::reassuranceLabel() const
 QString DropCaptions::importLimitLabel() const
 {
     return Words::importLimit(MOST_AT_ONCE);
-}
-
-QString DropCaptions::chooseLeadLabel() const
-{
-    return Words::chooseLead();
 }
 
 QString DropCaptions::chooseFilesLabel() const

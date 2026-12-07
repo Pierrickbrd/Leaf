@@ -48,14 +48,14 @@ ApplicationWindow {
     // Closed less than a second after a page was turned, the window waits for that page to
     // be written (spec §08). The write was left to the reader's destructor, which runs once
     // the event loop has stopped: the request was queued and never left. So the close is put
-    // off until the server answered — kept or refused — and `lastWrite` is a ceiling on a
+    // off until the server answered — kept or refused — and `closeCeiling` is a ceiling on a
     // server that does not answer, not the way to know the write went.
     onClosing: close => {
         if (!window.closingAfterLock && Libraries.inPersonal && !Libraries.held) {
             window.closingAfterLock = true
             Libraries.leave()
             close.accepted = false
-            lockCeiling.start()
+            closeCeiling.start()
             return
         }
         // How it stood, for the next time: a window that opened at 1100 × 760 whatever the
@@ -66,12 +66,16 @@ ApplicationWindow {
             return
         close.accepted = false
         window.closingAfterWrite = true
-        lastWrite.start()
+        closeCeiling.start()
     }
 
-    // A server that does not answer must not keep the window open: it locks by itself in thirty minutes.
+    // A server that does not answer must not keep the window open: it locks by itself in thirty
+    // minutes, and a page it did not acknowledge is only a position. One ceiling for both waits —
+    // the lock's answer, then the last page's — because they were two timers of the same length
+    // doing the same thing, and the second `start()` of one restarts it, which gives the write
+    // its whole delay when a second close arrives while the lock is still awaited.
     Timer {
-        id: lockCeiling
+        id: closeCeiling
 
         interval: 1500
         onTriggered: window.close()
@@ -82,17 +86,33 @@ ApplicationWindow {
 
         function onLeft() {
             if (window.closingAfterLock) {
-                lockCeiling.stop()
+                closeCeiling.stop()
                 window.close()
             }
         }
-    }
 
-    Timer {
-        id: lastWrite
+        // Which library is on screen changed, or the common one finished opening: everything drawn
+        // was asked of the other, or asked of nothing.
+        function onSwitched() {
+            window.readAsAnotherProfile()
+        }
 
-        interval: 1500
-        onTriggered: window.close()
+        function onPersonalOpened() {
+            window.refreshAll()
+            Changes.restart()
+        }
+
+        function onCommonOpened() {
+            window.refreshAll()
+            Profiles.ask()
+            Changes.restart()
+        }
+
+        // Thirty minutes without a sign, and the server closed it: said, because the reader may
+        // be anywhere in the window, and offered the way back.
+        function onLockedByServer() {
+            Warnings.personalLocked()
+        }
     }
 
     /// What a recorded position changes besides the series itself, which `Library` already
@@ -318,7 +338,7 @@ ApplicationWindow {
     /// Where the keys stand once another page is shown. Nothing moved them: a series opened
     /// from the results of a search left the focus in the search field, which the series
     /// page hides, and Tab went from it to the bar and stayed there — nothing on the page was
-    /// reached (owner, 25/10/2026). A focus still on something shown — the search field `/`
+    /// reached (25/10/2026). A focus still on something shown — the search field `/`
     /// brought back, a field the page focused itself — is left alone.
     ///
     /// Arrived at by the keys, the page is entered by its first stop, ringed; by the hand, the
@@ -370,7 +390,7 @@ ApplicationWindow {
 
     width: 1100
     height: 760
-    // The smallest window there is (owner, 23/10/2026): at 800 × 560 every screen still has
+    // The smallest window there is (23/10/2026): at 800 × 560 every screen still has
     // somewhere to put what it shows; under it the series page showed no volume at all. The
     // numbers live in Widths, which the tests read too.
     minimumWidth: Widths.minimumWindowWidth
@@ -440,15 +460,13 @@ ApplicationWindow {
         interval: 400
         onTriggered: {
             Profiles.reading()
+            window.refreshTheShelf()
+            window.refreshTheCounts()
             if (window.reading) {
                 // The book is open: what it records is drawn when it closes.
                 window.readingMoved = true
-                window.refreshTheShelf()
-                window.refreshTheCounts()
                 return
             }
-            window.refreshTheShelf()
-            window.refreshTheCounts()
             Resume.reload()
             if (Series.identifier.length === 0)
                 return
@@ -692,9 +710,13 @@ ApplicationWindow {
 
             // Left and Right edit the field. They join global navigation everywhere else,
             // including Up and Down from that same field.
+            // The caret of a field that is typed in: Left and Right are its own. Only the
+            // search field was spared, and the volume search and the rename field of the
+            // settings lost the caret to the walk of the page.
             if (window.activeFocusItem
-                    && window.activeFocusItem.objectName === "search-field"
                     && window.activeFocusItem.visible
+                    && (window.activeFocusItem.objectName === "search-field"
+                        || window.activeFocusItem.cursorPosition !== undefined)
                     && (event.key === Qt.Key_Left || event.key === Qt.Key_Right))
                 return
 
@@ -815,8 +837,6 @@ ApplicationWindow {
         // would have read it, the bar above it untouched. Not over the settings, which need no
         // index and are where a device is unlinked.
         SealedPage {
-            id: sealedPage
-
             anchors.left: parent.left
             anchors.right: parent.right
             anchors.top: appBar.bottom
@@ -873,6 +893,10 @@ ApplicationWindow {
         // profile that may not import would only meet the server's refusal.
         enabled: !linkScreen.active && Profiles.canImport
         onDropped: drop => {
+            // The window's own drop zone is the one that takes a drop while the dialog is
+            // open; here the dialog is shut, and what it was aimed at last is stale.
+            if (!importDialog.opened)
+                importDialog.aimAtNothing()
             if (ImportOffers.offerUrls(drop.urls) > 0) {
                 importDialog.phase = importDialog.proposing
                 importDialog.open()
@@ -900,12 +924,77 @@ ApplicationWindow {
         }
     }
 
-    // A selection is of what is drawn: it does not follow the reader to another page.
     Connections {
         target: Navigation
 
+        // The page is pointed at what navigation asked for, and the list follows once the page
+        // knows its gaps: a hole belongs to the series and not to its files, so it travels from
+        // one model to the other rather than being asked for twice.
+        //
+        // Here rather than inside `SeriesView`, because a screen that fetches on creation would
+        // fetch again every time the Loader rebuilt it — and the whole arrangement of this page
+        // is that nothing is thrown away to be asked for a second time.
         function onChanged() {
+            // A selection is of what is drawn: it does not follow the reader to another page.
             Selection.clear()
+            // After the Loader has built the page the keys are to go into.
+            Qt.callLater(window.settleFocus)
+            // Out of the reader: what the delay was holding is written now. If that sent a
+            // write, what reading moved is asked for when the server has kept it — see
+            // `onRecorded` below; asked now, the answer could still carry the page before.
+            // Otherwise what was recorded while reading is asked for now, once.
+            if (window.reading && Navigation.destination !== Navigation.Reader) {
+                window.reading = false
+                const sent = Reader.close()
+                if (!sent && window.readingMoved)
+                    window.showWhatReadingMoved(Reader.seriesId)
+                window.readingMoved = false
+            }
+            // Into it: the window first, because the pages are asked at one page's width, and
+            // the series page left as it was, so that coming back is not opening it again.
+            if (Navigation.destination === Navigation.Reader) {
+                window.reading = true
+                Reader.relayout(Qt.size(window.width, window.height))
+                Reader.open(Navigation.parameters.series ?? "", Navigation.parameters.entry ?? "")
+                return
+            }
+            // Back on the wall, once, with whatever changed under it while it was hidden.
+            if (Navigation.destination === Navigation.Shelf && window.shelfIsStale) {
+                Shelf.refresh()
+                window.shelfIsStale = false
+            }
+            if (Navigation.destination === Navigation.Shelf && window.countsAreStale) {
+                Filters.refresh()
+                window.countsAreStale = false
+            }
+            // Off the page, onto the shelf: what it was holding is let go. Kept, the next series
+            // opened on the last one's cover and title for as long as its answer took — and a
+            // shelf seen in between did not make that any less wrong. Under the settings it is
+            // kept, as under the reader: the series is still below in the stack, and asked for
+            // again, every request of its page was made twice for nothing and drawn in seven
+            // stages when one came back.
+            if (Navigation.destination === Navigation.Shelf) {
+                Series.forget()
+                Entries.forget()
+                Elsewhere.forget()
+                window.seriesIsStale = false
+                window.seriesKeysOn = ""
+                return
+            }
+            if (Navigation.destination !== Navigation.Series)
+                return
+            const asked = Navigation.parameters.series ?? ""
+            if (asked.length > 0 && asked !== Series.identifier) {
+                Series.point(asked)
+                // Another series on a page kept alive: at the top of its first tab.
+                window.seriesKeysOn = ""
+                if (seriesHolder.item)
+                    seriesHolder.item.startOver()
+            } else if (window.seriesIsStale) {
+                window.seriesIsStale = false
+                Series.reload()
+                Entries.reload()
+            }
         }
     }
 
@@ -1001,6 +1090,33 @@ ApplicationWindow {
             if (Commands.trouble.length > 0)
                 Warnings.commandRefused(Commands.trouble)
         }
+
+        // What a command changed, brought back to what is showing it. The page does not guess —
+        // a mark set from a menu is a fact on the server, and the screen asks again rather than
+        // moving its own rows to match what it just sent — but it asks for what moved, and only
+        // where somebody is looking. Asking for all of it turned one word into four answers and
+        // a grid rebuilt from nothing, which is what a reader saw as the page reloading.
+        // A series or a file rewritten: its tile, its page and its list are asked again, and
+        // the list in full, since a number changed moves a volume to another place.
+        function onEdited(seriesId, entryId) {
+            Library.touched(seriesId)
+            if (seriesId.length > 0 && seriesId === Series.identifier)
+                Entries.reload()
+            Resume.reload()
+        }
+
+        function onMarked(seriesId, entryId) {
+            // The one series, once, for its tile, the header of its page, its place among
+            // its editions and in its universe — and the counts move with its tile.
+            Library.touched(seriesId)
+            // Not `reload`: the list did not change. The same files, in the same order, with
+            // one state different — so only the states are asked for again.
+            if (seriesId.length > 0 && seriesId === Series.identifier)
+                Entries.refreshProgress()
+            // The band is on this page as much as on the shelf, and marking a volume moves
+            // where one resumes.
+            Resume.reload()
+        }
     }
 
     // Linked: the shelf, the counts and the band were asked for before there was a library,
@@ -1011,32 +1127,16 @@ ApplicationWindow {
         function onLinked() {
             window.refreshAll()
         }
-    }
 
-    // Which library is on screen changed, or the common one finished opening: everything drawn
-    // was asked of the other, or asked of nothing.
-    Connections {
-        target: Libraries
-
-        function onSwitched() {
-            window.readAsAnotherProfile()
-        }
-
-        function onPersonalOpened() {
-            window.refreshAll()
-            Changes.restart()
-        }
-
-        function onCommonOpened() {
-            window.refreshAll()
-            Profiles.ask()
-            Changes.restart()
-        }
-
-        // Thirty minutes without a sign, and the server closed it: said, because the reader may
-        // be anywhere in the window, and offered the way back.
-        function onLockedByServer() {
-            Warnings.personalLocked()
+        // A clicked link that found a library already linked: the settings, on the tab that holds
+        // the library, which shows the sentence that says why nothing else happened.
+        function onRefusedWhileLinked() {
+            if (Navigation.destination !== Navigation.Settings)
+                Navigation.open(Navigation.Settings)
+            Qt.callLater(() => {
+                if (screen.item && screen.item.section !== undefined)
+                    screen.item.section = screen.item.library
+            })
         }
     }
 
@@ -1095,21 +1195,6 @@ ApplicationWindow {
         }
     }
 
-    // A clicked link that found a library already linked: the settings, on the tab that holds
-    // the library, which shows the sentence that says why nothing else happened.
-    Connections {
-        target: Linking
-
-        function onRefusedWhileLinked() {
-            if (Navigation.destination !== Navigation.Settings)
-                Navigation.open(Navigation.Settings)
-            Qt.callLater(() => {
-                if (screen.item && screen.item.section !== undefined)
-                    screen.item.section = screen.item.library
-            })
-        }
-    }
-
     // What a bubble offered, done. The bubble knows what was said and not what to do about
     // it, which is why it asks here.
     Connections {
@@ -1120,8 +1205,13 @@ ApplicationWindow {
             // identifier to open — an import knows the folder it was given and not what the
             // scan made of it.
             if (what === Toasts.See) {
+                // Coming onto the shelf from another page asks for it when it was out of date;
+                // asked again here that was two requests for one wall. On the shelf already
+                // opening does nothing, so there the one asked here is the only one.
+                const askedOnTheWay = window.shelfIsStale
                 Navigation.open(Navigation.Shelf, {})
-                window.refreshTheShelf()
+                if (!askedOnTheWay)
+                    window.refreshTheShelf()
             }
             else if (what === Toasts.Retry)
                 importDialog.show()
@@ -1149,9 +1239,7 @@ ApplicationWindow {
 
     // Over everything else it can be asked from: a code made in the profile window and one
     // recovered in the code window both end here, and neither is still open to show it.
-    RecoveryDialog {
-        id: recoveryDialog
-    }
+    RecoveryDialog { }
 
     ProfileRemoval {
         id: profileRemoval
@@ -1215,78 +1303,6 @@ ApplicationWindow {
         }
     }
 
-    // The page is pointed at what navigation asked for, and the list follows once the page
-    // knows its gaps: a hole belongs to the series and not to its files, so it travels from
-    // one model to the other rather than being asked for twice.
-    //
-    // Here rather than inside `SeriesView`, because a screen that fetches on creation would
-    // fetch again every time the Loader rebuilt it — and the whole arrangement of this page
-    // is that nothing is thrown away to be asked for a second time.
-    Connections {
-        target: Navigation
-
-        function onChanged() {
-            // After the Loader has built the page the keys are to go into.
-            Qt.callLater(window.settleFocus)
-            // Out of the reader: what the delay was holding is written now. If that sent a
-            // write, what reading moved is asked for when the server has kept it — see
-            // `onRecorded` below; asked now, the answer could still carry the page before.
-            // Otherwise what was recorded while reading is asked for now, once.
-            if (window.reading && Navigation.destination !== Navigation.Reader) {
-                window.reading = false
-                const sent = Reader.close()
-                if (!sent && window.readingMoved)
-                    window.showWhatReadingMoved(Reader.seriesId)
-                window.readingMoved = false
-            }
-            // Into it: the window first, because the pages are asked at one page's width, and
-            // the series page left as it was, so that coming back is not opening it again.
-            if (Navigation.destination === Navigation.Reader) {
-                window.reading = true
-                Reader.relayout(Qt.size(window.width, window.height))
-                Reader.open(Navigation.parameters.series ?? "", Navigation.parameters.entry ?? "")
-                return
-            }
-            // Back on the wall, once, with whatever changed under it while it was hidden.
-            if (Navigation.destination === Navigation.Shelf && window.shelfIsStale) {
-                Shelf.refresh()
-                window.shelfIsStale = false
-            }
-            if (Navigation.destination === Navigation.Shelf && window.countsAreStale) {
-                Filters.refresh()
-                window.countsAreStale = false
-            }
-            // Off the page, onto the shelf: what it was holding is let go. Kept, the next series
-            // opened on the last one's cover and title for as long as its answer took — and a
-            // shelf seen in between did not make that any less wrong. Under the settings it is
-            // kept, as under the reader: the series is still below in the stack, and asked for
-            // again, every request of its page was made twice for nothing and drawn in seven
-            // stages when one came back.
-            if (Navigation.destination === Navigation.Shelf) {
-                Series.forget()
-                Entries.forget()
-                Elsewhere.forget()
-                window.seriesIsStale = false
-                window.seriesKeysOn = ""
-                return
-            }
-            if (Navigation.destination !== Navigation.Series)
-                return
-            const asked = Navigation.parameters.series ?? ""
-            if (asked.length > 0 && asked !== Series.identifier) {
-                Series.point(asked)
-                // Another series on a page kept alive: at the top of its first tab.
-                window.seriesKeysOn = ""
-                if (seriesHolder.item)
-                    seriesHolder.item.startOver()
-            } else if (window.seriesIsStale) {
-                window.seriesIsStale = false
-                Series.reload()
-                Entries.reload()
-            }
-        }
-    }
-
     Connections {
         target: Series
 
@@ -1306,37 +1322,6 @@ ApplicationWindow {
             // to no universe, because that is how it learns to draw nothing: a block still
             // holding the last universe would offer the wrong places to go.
             Elsewhere.point(Series.universeId, Series.universe, Series.identifier)
-        }
-    }
-
-    // What a command changed, brought back to what is showing it. The page does not guess —
-    // a mark set from a menu is a fact on the server, and the screen asks again rather than
-    // moving its own rows to match what it just sent — but it asks for what moved, and only
-    // where somebody is looking. Asking for all of it turned one word into four answers and
-    // a grid rebuilt from nothing, which is what a reader saw as the page reloading.
-    Connections {
-        target: Commands
-
-        // A series or a file rewritten: its tile, its page and its list are asked again, and
-        // the list in full, since a number changed moves a volume to another place.
-        function onEdited(seriesId, entryId) {
-            Library.touched(seriesId)
-            if (seriesId.length > 0 && seriesId === Series.identifier)
-                Entries.reload()
-            Resume.reload()
-        }
-
-        function onMarked(seriesId, entryId) {
-            // The one series, once, for its tile, the header of its page, its place among
-            // its editions and in its universe — and the counts move with its tile.
-            Library.touched(seriesId)
-            // Not `reload`: the list did not change. The same files, in the same order, with
-            // one state different — so only the states are asked for again.
-            if (seriesId.length > 0 && seriesId === Series.identifier)
-                Entries.refreshProgress()
-            // The band is on this page as much as on the shelf, and marking a volume moves
-            // where one resumes.
-            Resume.reload()
         }
     }
 

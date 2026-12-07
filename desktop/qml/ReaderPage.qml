@@ -60,6 +60,13 @@ Item {
         }
     }
 
+    // A page was an unnamed picture. It is said by its number, as the progress bar says it,
+    // and only for the page on screen: the copy that leaves with a turn is the same page
+    // twice over for whoever listens.
+    Accessible.role: Accessible.Graphic
+    Accessible.name: ReaderCaptions.scrubbing("", "", leaf.page)
+    Accessible.ignored: leaf.name !== "reader-page"
+
     objectName: leaf.name + "-" + leaf.page
     width: Math.max(0, Math.round(leaf.drawnWidth))
     height: Math.max(0, Math.round(leaf.drawnWidth * leaf.ratio))
@@ -78,7 +85,6 @@ Item {
         visible: leaf.bridged
         asynchronous: true
         fillMode: Image.PreserveAspectFit
-        smooth: true
         mipmap: true
     }
 
@@ -94,7 +100,6 @@ Item {
         // that stutters.
         asynchronous: true
         fillMode: Image.PreserveAspectFit
-        smooth: true
         mipmap: true
 
         onStatusChanged: {
@@ -124,7 +129,6 @@ Item {
         visible: sharp.status === Image.Ready
         asynchronous: true
         fillMode: Image.PreserveAspectFit
-        smooth: true
         mipmap: true
     }
 

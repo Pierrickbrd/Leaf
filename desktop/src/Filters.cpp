@@ -195,12 +195,18 @@ void Filters::countFiles()
 
 void Filters::tookFiles(const Server::Answer &answer)
 {
-    if (!answer.went() || !answer.body.isObject())
+    // A count that failed to come is not the count of the query before it: the row went on
+    // drawing the numbers of the previous search under the new one.
+    const Api::Read<Api::Facets> read = answer.went() && answer.body.isObject()
+                                            ? Api::facets(answer.body.object())
+                                            : Api::Read<Api::Facets>{};
+    if (!read.ok()) {
+        m_fileReadStatuses.clear();
+        m_fileMedia.clear();
+        offer(m_fileAxes, {});
+        emit changed();
         return;
-
-    const Api::Read<Api::Facets> read = Api::facets(answer.body.object());
-    if (!read.ok())
-        return;
+    }
 
     // The same floor and ceiling as the series row: an axis holding one value filters
     // nothing, and past four the design asks for a menu, which is not drawn yet.
@@ -221,6 +227,8 @@ void Filters::reload()
     m_readStatuses.clear();
     m_media.clear();
     m_tooMany = false;
+    m_counted.reset();
+    offer(m_axes, {});
     m_trouble.clear();
 
     if (!m_server) {

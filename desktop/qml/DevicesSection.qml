@@ -402,6 +402,7 @@ Item {
                 required property string modelData
 
                 width: parent ? parent.width : 0
+                textFormat: Text.PlainText
                 text: modelData
                 color: Theme.inkSoft
                 font.family: Theme.textFamily
@@ -442,7 +443,7 @@ Item {
 
     // « Retirer la tablette ? » Asked first because its key stops working with the answer: a
     // device removed by a slip has to be linked again from scratch.
-    Popup {
+    LeafDialog {
         id: removal
 
         property var device: ({})
@@ -453,90 +454,55 @@ Item {
         }
 
         objectName: "device-removal"
-        width: Math.min(430, Overlay.overlay ? Overlay.overlay.width - 80 : 430)
-        anchors.centerIn: Overlay.overlay
-        padding: 0
-        modal: true
-        focus: true
-        closePolicy: Popup.CloseOnEscape
+        surfaceName: "device-removal-body"
+        initialFocus: removalCancel
 
-        Overlay.modal: Rectangle {
-            color: Qt.rgba(12 / 255, 16 / 255, 14 / 255, 0.74)
+        Text {
+            objectName: "device-removal-title"
+            width: parent.width
+            text: Profiles.sayRemoveDevice(removal.device.name ?? "")
+            textFormat: Text.PlainText
+            color: Theme.ink
+            font.family: Theme.displayFamily
+            font.pixelSize: Widths.scale.title(20)
+            font.weight: Font.Bold
+            wrapMode: Text.WordWrap
         }
 
-        background: Rectangle {
-            radius: Theme.cardRadius
-            color: Theme.surface
-            border.color: Theme.rule
-            border.width: 1
-            antialiasing: true
-
-            CardLift { level: CardLift.Modal }
+        Text {
+            width: parent.width
+            textFormat: Text.PlainText
+            text: Profiles.words.removeDeviceConsequence
+            color: Theme.inkSoft
+            font.family: Theme.textFamily
+            font.pixelSize: Widths.scale.caption(12)
+            lineHeight: 1.4
+            wrapMode: Text.WordWrap
         }
 
-        contentItem: DialogBody {
-            objectName: "device-removal-body"
-            implicitHeight: removalText.height + 34 + removalActions.height + 18
+        commands: [
+            LeafTextAction {
+                id: removalCancel
 
-            Column {
-                id: removalText
+                objectName: "device-removal-cancel"
+                scaled: true
+                anchors.verticalCenter: parent.verticalCenter
+                focus: true
+                activeFocusOnTab: true
+                label: Profiles.words.cancel
+                onTriggered: removal.close()
+            },
 
-                x: 20
-                y: 18
-                width: parent.width - 40
-                spacing: 12
-
-                Text {
-                    objectName: "device-removal-title"
-                    width: parent.width
-                    text: Profiles.sayRemoveDevice(removal.device.name ?? "")
-                    textFormat: Text.PlainText
-                    color: Theme.ink
-                    font.family: Theme.displayFamily
-                    font.pixelSize: 22
-                    font.weight: Font.Bold
-                    wrapMode: Text.Wrap
-                }
-
-                Text {
-                    width: parent.width
-                    textFormat: Text.PlainText
-                    text: Profiles.words.removeDeviceConsequence
-                    color: Theme.inkSoft
-                    font.family: Theme.textFamily
-                    font.pixelSize: 13
-                    lineHeight: 1.35
-                    wrapMode: Text.Wrap
+            ActionButton {
+                objectName: "device-removal-confirm"
+                scaled: true
+                label: Profiles.words.removeDevice
+                danger: true
+                onTriggered: {
+                    removal.close()
+                    Profiles.removeDevice(removal.device.id)
                 }
             }
-
-            Row {
-                id: removalActions
-
-                anchors.right: removalText.right
-                anchors.top: removalText.bottom
-                anchors.topMargin: 18
-                spacing: 8
-
-                LeafTextAction {
-                    objectName: "device-removal-cancel"
-                    anchors.verticalCenter: parent.verticalCenter
-                    focus: true
-                    activeFocusOnTab: true
-                    label: Profiles.words.cancel
-                    onTriggered: removal.close()
-                }
-
-                ActionButton {
-                    objectName: "device-removal-confirm"
-                    label: Profiles.words.removeDevice
-                    danger: true
-                    onTriggered: {
-                        removal.close()
-                        Profiles.removeDevice(removal.device.id)
-                    }
-                }
-            }
-        }
+        ]
     }
 }

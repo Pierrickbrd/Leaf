@@ -41,7 +41,6 @@ Item {
         // down is an SVG drawn soft, and these are drawn small.
         sourceSize: Qt.size(glyph.resolution, glyph.resolution)
         fillMode: Image.PreserveAspectFit
-        smooth: true
         visible: false
     }
 

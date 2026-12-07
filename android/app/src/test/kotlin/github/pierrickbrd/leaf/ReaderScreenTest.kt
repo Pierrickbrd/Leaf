@@ -50,11 +50,6 @@ class ReaderScreenTest {
         PageImages.forget()
     }
 
-    private fun png(): ByteArray {
-        val image = java.awt.image.BufferedImage(8, 12, java.awt.image.BufferedImage.TYPE_INT_RGB)
-        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
-    }
-
     private fun info(medium: String) =
         """{"id":"s1","workId":"w1","name":"Blacksad","medium":"$medium","readingDirection":"LEFT_TO_RIGHT","entryCount":3,"readEntries":0,"ownedVolumes":3}"""
     private val volumes = """[
@@ -76,20 +71,8 @@ class ReaderScreenTest {
                 path == "/entries/$book/progress" && exchange.requestMethod == "GET" ->
                     if (at == null) server.send(exchange, 204) else server.send(exchange, 200, """{"entryId":"$book","page":$at,"pageCount":$total,"finished":false}""")
                 path == "/entries/$book/progress" -> server.send(exchange, 200, "{}")
-                path.startsWith("/entries/$book/pages/") && images -> {
-                    val bytes = png()
-                    exchange.responseHeaders.add("Content-Type", "image/png")
-                    exchange.sendResponseHeaders(200, bytes.size.toLong())
-                    exchange.responseBody.use { it.write(bytes) }
-                    exchange.close()
-                }
-                path.startsWith("/entries/") && path.contains("/cover") && covers -> {
-                    val bytes = png()
-                    exchange.responseHeaders.add("Content-Type", "image/png")
-                    exchange.sendResponseHeaders(200, bytes.size.toLong())
-                    exchange.responseBody.use { it.write(bytes) }
-                    exchange.close()
-                }
+                path.startsWith("/entries/$book/pages/") && images -> server.sendPng(exchange)
+                path.startsWith("/entries/") && path.contains("/cover") && covers -> server.sendPng(exchange)
                 path.startsWith("/entries/") && path.contains("/cover") -> server.send(exchange, 404)
                 path == "/series/s1/reading-direction" -> server.send(exchange, 200, "{}")
                 else -> server.send(exchange, 404)
@@ -110,8 +93,6 @@ class ReaderScreenTest {
         }
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(20_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun middle() = compose.onRoot().performTouchInput { click(center) }
     private fun side(left: Boolean) = compose.onRoot().performTouchInput { click(Offset(if (left) width * 0.1f else width * 0.9f, height / 2f)) }
@@ -121,7 +102,7 @@ class ReaderScreenTest {
         show()
         compose.waitUntil(20_000) { PageImages.peek("e2", 2, 600) != null }
         middle()
-        waitFor("Blacksad")
+        compose.waitForText("Blacksad")
         compose.onNodeWithText(Words.pageOf(3, 5)).assertIsDisplayed()
         middle()
         compose.waitUntil(10_000) { compose.onAllNodesWithText(Words.READER_START).fetchSemanticsNodes().isEmpty() }
@@ -132,7 +113,8 @@ class ReaderScreenTest {
         show()
         compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
         side(left = false)
-        compose.waitUntil(20_000) { server.heard.any { it.method == "PATCH" && it.path == "/entries/e2/progress" } }
+        // The edge on the right of a left-to-right book turns to page 2, and that is the page the server is told.
+        compose.waitUntil(20_000) { server.heard.any { it.method == "PATCH" && it.path == "/entries/e2/progress" && it.body.contains("\"page\":1") } }
         side(left = true)
         compose.waitForIdle()
     }
@@ -142,11 +124,13 @@ class ReaderScreenTest {
         show()
         compose.waitUntil(20_000) { PageImages.peek("e2", 1, 600) != null }
         middle()
-        waitFor(Words.READER_END)
+        compose.waitForText(Words.READER_END)
         compose.onNodeWithText(Words.READER_NEXT_CHAPTER).performClick()
         compose.onNodeWithText(Words.READER_PREV_CHAPTER).performClick()
         compose.onNodeWithText(Words.READER_END).performClick()
         compose.waitForIdle()
+        // The end of a book of five pages is its fifth, and the server is told so.
+        compose.waitUntil(20_000) { server.heard.any { it.method == "PATCH" && it.body.contains("\"page\":4") } }
         compose.onNodeWithText(Words.READER_START).performClick()
         compose.waitForIdle()
     }
@@ -157,7 +141,7 @@ class ReaderScreenTest {
         show(spy)
         compose.waitUntil(20_000) { PageImages.peek("e2", 4, 600) != null }
         side(left = false)
-        waitFor(Words.readerReadNext(false, 3.0))
+        compose.waitForText(Words.readerReadNext(false, 3.0))
         compose.onNodeWithText(Words.readerReadNext(false, 3.0)).performClick()
         assertEquals("e3", spy.opened?.entry)
         compose.onNodeWithText(Words.READER_BACK_SERIES).performClick()
@@ -171,7 +155,7 @@ class ReaderScreenTest {
         show()
         compose.waitUntil(20_000) { PageImages.peek("e2", 4, 600) != null }
         side(left = false)
-        waitFor(Words.readerReadNext(false, 3.0))
+        compose.waitForText(Words.readerReadNext(false, 3.0))
         compose.waitUntil(20_000) { Covers.peek(Covers.ofEntry("e3")) != null }
         compose.waitForIdle()
     }
@@ -182,7 +166,7 @@ class ReaderScreenTest {
         show(spy, entry = "e3")
         compose.waitUntil(20_000) { PageImages.peek("e3", 4, 600) != null }
         side(left = false)
-        waitFor(Words.READER_LAST_VOLUME)
+        compose.waitForText(Words.READER_LAST_VOLUME)
         compose.onNodeWithText(Words.READER_BACK_SERIES).performClick()
         assertEquals(1, spy.series)
     }
@@ -204,15 +188,15 @@ class ReaderScreenTest {
         show(reading = reading)
         compose.waitUntil(20_000) { PageImages.peek("e2", 2, 600) != null }
         middle()
-        waitFor(Words.READER_END)
+        compose.waitForText(Words.READER_END)
         // the bar: back, the volume's card, the settings
         val bar = compose.onAllNodes(clickWithoutWords)
         bar[1].performClick()
-        waitFor(Words.INFO_CHAPTER_LIST)
+        compose.waitForText(Words.INFO_CHAPTER_LIST)
         compose.onAllNodes(clickWithoutWords)[0].performClick()
         compose.waitForIdle()
         compose.onAllNodes(clickWithoutWords)[2].performClick()
-        waitFor(Words.READER_SETTINGS)
+        compose.waitForText(Words.READER_SETTINGS)
         compose.onNodeWithText(Words.DIRECTION_RTL).performClick()
         compose.waitUntil(15_000) { server.heard.any { it.method == "PUT" && it.path == "/series/s1/reading-direction" } }
         compose.onNodeWithText(Words.DIRECTION_VERTICAL).performClick()
@@ -224,7 +208,7 @@ class ReaderScreenTest {
         server.on("/entries/e2/pages", 500)
         val spy = Spy()
         show(spy)
-        waitFor(Words.READER_BOOK_FAILED)
+        compose.waitForText(Words.READER_BOOK_FAILED)
         serve()
         compose.onNodeWithText(Words.RETRY).performClick()
         compose.waitUntil(20_000) { PageImages.peek("e2", 2, 600) != null }
@@ -234,7 +218,7 @@ class ReaderScreenTest {
         server.on("/entries/e2/pages", 500)
         val spy = Spy()
         show(spy)
-        waitFor(Words.READER_BOOK_FAILED)
+        compose.waitForText(Words.READER_BOOK_FAILED)
         compose.onNodeWithText(Words.READER_BACK_SERIES).performClick()
         assertEquals(1, spy.closed)
     }
@@ -242,7 +226,7 @@ class ReaderScreenTest {
     @Test fun a_page_that_does_not_come_says_so_and_is_asked_again() {
         serve(images = false)
         show()
-        waitFor(Words.READER_PAGE_FAILED)
+        compose.waitForText(Words.READER_PAGE_FAILED)
         serve()
         compose.onNodeWithText(Words.RETRY).performClick()
         compose.waitUntil(20_000) { PageImages.peek("e2", 2, 600) != null }
@@ -254,11 +238,11 @@ class ReaderScreenTest {
         show(reading = reading)
         compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
         middle()
-        waitFor(Words.readerStripOf(3))
+        compose.waitForText(Words.readerStripOf(3))
         compose.onNodeWithContentDescription(Words.READER_AUTO_SCROLL).performClick()
         compose.onNodeWithContentDescription(Words.READER_AUTO_SCROLL).performClick()
         compose.onAllNodes(clickWithoutWords)[2].performClick()
-        waitFor(Words.READER_SCROLLING)
+        compose.waitForText(Words.READER_SCROLLING)
         compose.onNodeWithText(Words.READER_CTL_UP).performClick()
         assertEquals(StripControls.OnTheWayUp, reading.stripControls)
         compose.onNodeWithText(Words.READER_CTL_CLICK).performClick()
@@ -275,7 +259,7 @@ class ReaderScreenTest {
         show(reading = reading)
         compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
         middle()
-        waitFor(Words.pageOf(1, 5))
+        compose.waitForText(Words.pageOf(1, 5))
     }
 
     @Test fun a_grey_backdrop_and_a_page_at_the_size_of_its_file_are_drawn() = dressed(Backdrop.Grey, PageFit.Original)
@@ -287,7 +271,7 @@ class ReaderScreenTest {
         show()
         compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
         middle()
-        waitFor(Words.pageOf(1, 5))
+        compose.waitForText(Words.pageOf(1, 5))
         // The card slides in: it is measured once it has stopped.
         compose.waitForIdle()
         // The scrubber is the thirty-two dp above the line that counts the pages, and the card's own padding.
@@ -296,9 +280,9 @@ class ReaderScreenTest {
         compose.onRoot().performTouchInput { swipe(Offset(width * 0.1f, y), Offset(width * 0.8f, y), 400) }
         compose.waitForIdle()
         // Let go at four fifths of the line: the fourth of five pages; a touch in the middle of it: the third.
-        waitFor(Words.pageOf(4, 5))
+        compose.waitForText(Words.pageOf(4, 5))
         compose.onRoot().performTouchInput { click(Offset(width * 0.5f, y)) }
-        waitFor(Words.pageOf(3, 5))
+        compose.waitForText(Words.pageOf(3, 5))
     }
 
     @Test fun a_strip_follows_the_finger_by_the_gain_chosen_and_its_bars_come_back_on_the_way_up() {
@@ -309,11 +293,11 @@ class ReaderScreenTest {
         show(reading = reading)
         compose.waitUntil(20_000) { PageImages.peek("e2", 0, 600) != null }
         middle()
-        waitFor(Words.readerStripOf(3))
+        compose.waitForText(Words.readerStripOf(3))
         compose.onRoot().performTouchInput { swipeUp() }
         compose.waitUntil(10_000) { compose.onAllNodesWithText(Words.readerStripOf(3)).fetchSemanticsNodes().isEmpty() }
         compose.onRoot().performTouchInput { swipeDown() }
-        waitFor(Words.readerStripOf(3))
+        compose.waitForText(Words.readerStripOf(3))
     }
 
     @Test fun a_strip_at_rest_brings_its_bars_back_and_is_zoomed_with_two_fingers_and_a_double_touch() {
@@ -333,6 +317,6 @@ class ReaderScreenTest {
         compose.waitForIdle()
         // Left alone for five seconds, the bars come back by themselves.
         compose.mainClock.advanceTimeBy(6000)
-        waitFor(Words.readerStripOf(3))
+        compose.waitForText(Words.readerStripOf(3))
     }
 }

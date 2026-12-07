@@ -1,6 +1,6 @@
 //! `leaf-server device add | list | revoke | enroll`: the linked devices, from the terminal.
 //!
-//! What they print is French, like the installer that runs them: the person reading it is
+//! What they print is English, like the rest of what the server says; the person reading it is
 //! the one who installed Leaf, not someone reading a log.
 //!
 //! **A key is never shown on a screen.** `enroll` is the only command that has one in hand,
@@ -19,6 +19,7 @@ use crate::config::Config;
 use crate::net::link::{targets, Link, Note, Target, Targets};
 use crate::net::tls::own_fingerprint;
 use crate::store::devices::{Creator, Devices, Refusal, CODE_LIFETIME};
+use crate::store::state::now_ms as now;
 use crate::store::Db;
 
 use super::{become_owner, printable, Settings};
@@ -97,13 +98,6 @@ pub fn run(asked: &Device, console: &mut Console) -> Result<ExitCode> {
     }
 }
 
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or_default()
-}
-
 fn devices(config: &Config) -> Result<Devices> {
     let db = Db::open(&config.db).context("opening the index")?;
     Ok(Devices::new(Arc::new(db)))
@@ -140,27 +134,7 @@ fn add(
             ),
         };
 
-    let drawn = match qr {
-        None => 0,
-        Some(wanted) => targets
-            .iter()
-            .position(|t| {
-                t.label
-                    .as_deref()
-                    .is_some_and(|l| l.eq_ignore_ascii_case(wanted))
-            })
-            .with_context(|| {
-                let labels: Vec<&str> = targets.iter().filter_map(|t| t.label.as_deref()).collect();
-                if labels.is_empty() {
-                    format!("--qr {wanted}: there is only one link, and it has no label")
-                } else {
-                    format!(
-                        "--qr {wanted}: no link carries this label ({})",
-                        labels.join(", ")
-                    )
-                }
-            })?,
-    };
+    let drawn = drawn_target(&targets, qr)?;
 
     let devices = devices(config)?;
     let open = is_loopback(&config.host)
@@ -176,18 +150,7 @@ fn add(
         }
     }
     for target in &targets {
-        for note in &target.notes {
-            match note {
-                Note::Unreachable => writeln!(console.out, "{UNREACHABLE}")?,
-                Note::UnreachableNoCertificate => {
-                    writeln!(console.out, "{UNREACHABLE_NO_CERTIFICATE}")?
-                }
-                Note::NotLeafs(fingerprint) => {
-                    writeln!(console.out, "{}", not_leafs(fingerprint))?;
-                    writeln!(console.out, "{PRIVATE_AUTHORITY}")?;
-                }
-            }
-        }
+        print_notes(target, console)?;
     }
     writeln!(console.out)?;
     let drawing = qr_code(&links[drawn].to_string(), console.terminal)?;
@@ -202,6 +165,47 @@ fn add(
         writeln!(console.out, "{CLOSES_THE_LIBRARY}")?;
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The link the QR code is drawn for: the first, or the one whose label `--qr` names.
+fn drawn_target(targets: &[Target], qr: Option<&str>) -> Result<usize> {
+    let Some(wanted) = qr else {
+        return Ok(0);
+    };
+    targets
+        .iter()
+        .position(|t| {
+            t.label
+                .as_deref()
+                .is_some_and(|l| l.eq_ignore_ascii_case(wanted))
+        })
+        .with_context(|| {
+            let labels: Vec<&str> = targets.iter().filter_map(|t| t.label.as_deref()).collect();
+            if labels.is_empty() {
+                format!("--qr {wanted}: there is only one link, and it has no label")
+            } else {
+                format!(
+                    "--qr {wanted}: no link carries this label ({})",
+                    labels.join(", ")
+                )
+            }
+        })
+}
+
+fn print_notes(target: &Target, console: &mut Console) -> Result<()> {
+    for note in &target.notes {
+        match note {
+            Note::Unreachable => writeln!(console.out, "{UNREACHABLE}")?,
+            Note::UnreachableNoCertificate => {
+                writeln!(console.out, "{UNREACHABLE_NO_CERTIFICATE}")?
+            }
+            Note::NotLeafs(fingerprint) => {
+                writeln!(console.out, "{}", not_leafs(fingerprint))?;
+                writeln!(console.out, "{PRIVATE_AUTHORITY}")?;
+            }
+        }
+    }
+    Ok(())
 }
 
 /// The certificate Leaf serves with, made now if it has never started; `None` when it speaks

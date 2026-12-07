@@ -149,7 +149,10 @@ Description::Description(Series *of)
     : QObject(of)
     , m_of(of)
 {
-    // Everything here is read off the page's answer, so it changed whenever the page did.
+    // Everything here is read off the page's answer, so it changed whenever the page did. The
+    // people are forgotten first: connected before the relay, so that whatever the relay
+    // wakes reads them anew.
+    connect(of, &Series::changed, this, [this] { m_people.reset(); });
     connect(of, &Series::changed, this, &Description::changed);
 }
 
@@ -172,6 +175,13 @@ QList<Description::Person> Description::peopleOrdered() const
 {
     if (!series())
         return {};
+    if (!m_people)
+        m_people = peopleRead();
+    return *m_people;
+}
+
+QList<Description::Person> Description::peopleRead() const
+{
     QList<Person> out;
     QHash<QString, qsizetype> at;
     int met = 0;
@@ -224,7 +234,7 @@ QVariantList Description::people() const
     for (const Words::CreditLine &line :
          Words::creditLines(namesOf(true, false), namesOf(false, true))) {
         // « Auteur » for the section even when several share it: it is a heading, not a name.
-        const QString section = line.label == u"Auteurs"_s ? u"Auteur"_s : line.label;
+        const QString section = line.heading.isEmpty() ? line.label : line.heading;
         for (const QString &name : line.names) {
             const int count = volumes.value(Fold::searchKey(name));
             out << QVariantMap{{u"section"_s, section},

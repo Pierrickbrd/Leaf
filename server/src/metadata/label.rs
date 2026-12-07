@@ -91,7 +91,9 @@ fn last_number(label: &str) -> Option<f64> {
             continue;
         };
         let text: String = chars[i..end].iter().collect::<String>().replace(',', ".");
-        if let Ok(value) = text.parse::<f64>() {
+        // A run of more than 309 digits parses as infinity, which is no number to file a volume
+        // under; the number before it, if any, stands.
+        if let Some(value) = text.parse::<f64>().ok().filter(|v| v.is_finite()) {
             found = Some(value);
         }
         i = end;

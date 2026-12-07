@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::path::Path;
 
 use super::bulk_import::{declares, is_archive_name, text_of, ImportRequest};
-use super::reimport::Outcome;
+use super::reimport::{name_key, Outcome};
 use crate::store::naming::{file_name, folder_name, Parts};
 
 /// A folder renamed on the way in: where the drop put it, where it lands.
@@ -307,6 +307,11 @@ fn editions_of(declarations: &[Declared], base: &Path, work_at: &str) -> i64 {
 
 /// Gives each proposed name to its file, unless another file, proposed or held, already
 /// lands there: both are then reported, and the newcomer is refused as twice sent.
+///
+/// Two names are one when [`name_key`] says so — either Unicode form, any case — as the
+/// reimport says it: compared as plain lowercase text, « Éric.cbz » typed as one character and
+/// as two were two files here, so neither was refused as twice sent and both were announced at
+/// names that are one on a disk that does not tell the forms apart.
 fn settle(
     proposed: &[(usize, String)],
     files: &mut [Option<String>],
@@ -314,11 +319,11 @@ fn settle(
 ) -> Vec<(usize, usize)> {
     let mut who: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, landing) in proposed {
-        who.entry(landing.to_lowercase()).or_default().push(*i);
+        who.entry(name_key(landing)).or_default().push(*i);
     }
     let mut collisions = Vec::new();
     for (i, landing) in proposed {
-        let meets = who[&landing.to_lowercase()]
+        let meets = who[&name_key(landing)]
             .iter()
             .copied()
             .find(|j| j != i)
@@ -327,7 +332,7 @@ fn settle(
                     (j != *i
                         && other
                             .as_deref()
-                            .is_some_and(|o| o.eq_ignore_ascii_case(landing)))
+                            .is_some_and(|o| name_key(o) == name_key(landing)))
                     .then_some(j)
                 })
             });
@@ -347,5 +352,45 @@ fn as_cbz(name: &str) -> String {
     match name.rsplit_once('.') {
         Some((stem, ext)) if ext.eq_ignore_ascii_case("zip") => format!("{stem}.cbz"),
         _ => name.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// « Éric.cbz » typed as one character and as two is one name on a disk that does not tell the
+    /// forms apart: both were announced at names that are one, and neither was refused as twice sent.
+    #[test]
+    fn two_spellings_of_one_accent_land_as_one_name_and_the_second_is_twice() {
+        let nfc = "Tome \u{c9}ric.cbz".to_string();
+        let nfd = "Tome E\u{301}ric.cbz".to_string();
+        assert_ne!(nfc, nfd);
+        let proposed = vec![(0, nfc.clone()), (1, nfd)];
+        let mut files = vec![Some("a.cbz".to_string()), Some("b.cbz".to_string())];
+        let mut outcomes = vec![None, None];
+
+        let collisions = settle(&proposed, &mut files, &mut outcomes);
+
+        assert_eq!(vec![(0, 1), (1, 0)], collisions);
+        assert_eq!(vec![None, None], files);
+        assert!(outcomes.iter().all(|o| matches!(o, Some(Outcome::Twice))));
+    }
+
+    /// And a name that really differs is not caught by it.
+    #[test]
+    fn two_names_that_differ_land_each_at_its_own() {
+        let proposed = vec![(0, "Tome 1.cbz".to_string()), (1, "Tome 2.cbz".to_string())];
+        let mut files = vec![None, None];
+        let mut outcomes = vec![None, None];
+
+        assert!(settle(&proposed, &mut files, &mut outcomes).is_empty());
+        assert_eq!(
+            vec![
+                Some("Tome 1.cbz".to_string()),
+                Some("Tome 2.cbz".to_string())
+            ],
+            files
+        );
     }
 }

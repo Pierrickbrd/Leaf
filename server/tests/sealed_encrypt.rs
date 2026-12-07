@@ -152,9 +152,13 @@ impl Started {
 }
 
 fn contains(file: &Path, word: &[u8]) -> bool {
-    std::fs::read(file)
-        .map(|bytes| bytes.windows(word.len()).any(|w| w == word))
-        .unwrap_or(false)
+    // A file that is not there holds nothing (the WAL and the shared memory come and go); any other
+    // failure to read is a failure of the test, not "no title found".
+    match std::fs::read(file) {
+        Ok(bytes) => bytes.windows(word.len()).any(|w| w == word),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => panic!("reading {}: {e}", file.display()),
+    }
 }
 
 fn state_files(config: &Config) -> Vec<PathBuf> {
@@ -173,6 +177,10 @@ fn encrypting_leaves_the_clear_tree_aside_and_no_title_in_the_state_file() {
 
     home.encrypt();
 
+    assert!(
+        home.config.db.is_file(),
+        "the state file is there to be read, or \"no title in it\" proves nothing"
+    );
     assert!(!home.config.library.exists());
     assert!(home
         .dir
@@ -630,8 +638,8 @@ fn a_rotated_tree_is_counted_from_nothing_where_the_old_one_was_counted() {
     }
     home.rotate(&first);
     assert_eq!(
-        libraries.generation(COMMON).unwrap(),
         0,
+        libraries.generation(COMMON).unwrap(),
         "the new tree is the old one sealed again, and would be refused as older"
     );
 }

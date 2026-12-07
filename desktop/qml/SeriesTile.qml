@@ -75,8 +75,12 @@ Item {
     // does Enter, which went past the tile, then the grid, then the page, and opened nothing:
     // the keys could reach every cover and open none of them.
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                || event.key === Qt.Key_Space) {
+        if (Press.activates(event)) {
+            // A key held down is one press: Enter held reopened the volume in a loop.
+            if (event.isAutoRepeat) {
+                event.accepted = true
+                return
+            }
             if (event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))
                 Selection.toggle(tile.seriesId)
             else
@@ -95,6 +99,8 @@ Item {
     Accessible.focusable: true
     Accessible.focused: selected
     Accessible.selected: tile.picked
+    // A screen reader opens the series as a click does; the cover had no action to press.
+    Accessible.onPressAction: tile.activate()
 
     Connections {
         target: Shelf
@@ -263,8 +269,6 @@ Item {
         }
 
         RoundedCover {
-            id: clippedCover
-
             objectName: "clipped-cover-" + tile.seriesId
             anchors.fill: parent
             source: tile.cover
@@ -349,11 +353,8 @@ Item {
         }
     }
 
-    // The grid measured its cell from these same lines; the tile draws with them, so the
-    // cell and its words are one decision and not two copies of it.
-    TileLines {
-        id: lines
-    }
+    // The grid measured its cell from `TileLines`; the tile draws with them, so the cell and
+    // its words are one decision and not two copies of it.
 
     Text {
         id: title
@@ -362,19 +363,19 @@ Item {
         opacity: tile.lineFade
         anchors.left: coverFrame.left
         anchors.right: tile.finished ? check.left : coverFrame.right
-        anchors.rightMargin: tile.finished ? lines.between * 3 : 0
+        anchors.rightMargin: tile.finished ? TileLines.between * 3 : 0
         anchors.top: coverFrame.bottom
-        anchors.topMargin: lines.above
+        anchors.topMargin: TileLines.above
         // No height of its own: two lines at most, and as tall as they came out. Held to a
         // literal 40, a name at a larger text size lost its second line's descenders.
         textFormat: Text.PlainText
         text: tile.name
         color: Theme.ink
-        font: lines.titleFont
+        font: TileLines.titleFont
         lineHeightMode: Text.FixedHeight
-        lineHeight: lines.titleLine
+        lineHeight: TileLines.titleLine
         wrapMode: Text.Wrap
-        maximumLineCount: lines.titleLines
+        maximumLineCount: TileLines.titleLines
         elide: Text.ElideRight
     }
 
@@ -386,11 +387,11 @@ Item {
         anchors.left: coverFrame.left
         anchors.right: title.right
         anchors.top: title.bottom
-        anchors.topMargin: lines.between
+        anchors.topMargin: TileLines.between
         textFormat: Text.PlainText
         text: tile.volumes
         color: Theme.inkFaint
-        font: lines.countFont
+        font: TileLines.countFont
         elide: Text.ElideRight
     }
 

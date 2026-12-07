@@ -65,8 +65,5 @@ QString LibraryCaptions::emptyPersonalTitle() const { return Words::emptyPersona
 QString LibraryCaptions::emptyPersonalBody() const { return Words::emptyPersonalBody(); }
 QString LibraryCaptions::emptyPersonalAction() const { return Words::emptyPersonalAction(); }
 QString LibraryCaptions::personalCreated() const { return Words::personalCreated(); }
-QString LibraryCaptions::personalCreatedDetail() const { return Words::personalCreatedDetail(); }
 QString LibraryCaptions::personalLockedIdle() const { return Words::personalLockedIdle(); }
-QString LibraryCaptions::personalLockedIdleDetail() const { return Words::personalLockedIdleDetail(); }
 QString LibraryCaptions::reopen() const { return Words::reopen(); }
-QString LibraryCaptions::personalShortcut() const { return Words::personalShortcut(); }

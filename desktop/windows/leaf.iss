@@ -28,6 +28,9 @@ OutputBaseFilename=Leaf-{#AppVersion}-windows-x64
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+; The program is built for x64 only: on another machine the installer said nothing and the
+; program failed to start.
+ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\leaf-desktop.exe
 SetupIconFile=leaf.ico

@@ -175,7 +175,7 @@ void ImportOffers::aimAtChapterOf(const QString &entryId, const QString &name)
     Server *server = m_imports->m_server;
     if (!server || entryId.isEmpty())
         return;
-    const QString path = u"/entries/"_s + QString::fromUtf8(QUrl::toPercentEncoding(entryId))
+    const QString path = u"/entries/"_s + Server::segment(entryId)
                          + u"/chapters"_s;
     server->get(path, this, [this, name](const Server::Answer &answer) {
         if (!answer.body.isArray())

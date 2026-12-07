@@ -92,19 +92,11 @@ const READS: &[(&str, &str)] = &[
     ("POST", "/scan"),
 ];
 
-/// Routes the header is no business of, by prefix: the libraries, the profiles and the devices
-/// live beside the libraries, not in one; and `/health`, `/format` and linking are the server's.
-const BESIDE: &[&str] = &[
-    "/libraries",
-    "/profile",
-    "/devices",
-    "/health",
-    "/format",
-    "/link",
-];
-
 fn handles(method: &str, path: &str) -> bool {
-    READS.contains(&(method, path)) || BESIDE.iter().any(|prefix| path.starts_with(prefix))
+    READS.contains(&(method, path))
+        || super::commune::BESIDE
+            .iter()
+            .any(|prefix| path.starts_with(prefix))
 }
 
 /// What a personal library holds while it is open: its sealed files mounted as paths, its index
@@ -187,7 +179,22 @@ fn restore_state(db: &Db, aside: &Store, owner: &str) -> anyhow::Result<()> {
     };
     let mut bytes = Vec::new();
     std::io::Read::read_to_end(&mut file, &mut bytes)?;
-    let kept: crate::store::state::Kept = serde_json::from_slice(&bytes)?;
+    let kept: crate::store::state::Kept = match serde_json::from_slice(&bytes) {
+        Ok(kept) => kept,
+        Err(why) => {
+            // Opened without it rather than not at all: a state file that does not parse made
+            // the library impossible to open, and nobody could mend a file only the library
+            // can read. The bytes are put aside under another name before the next save
+            // writes a new one over them.
+            tracing::error!(?why, "the places of a personal library could not be read");
+            aside.put(
+                &format!("{STATE}.unreadable"),
+                &mut std::io::Cursor::new(bytes),
+                crate::store::state::now_ms(),
+            )?;
+            return Ok(());
+        }
+    };
     db.write(|cx| crate::store::state::import(cx, owner, &kept, crate::store::state::now_ms()))?;
     Ok(())
 }
@@ -416,10 +423,16 @@ impl Runtimes {
         let scanned_in = began.elapsed();
         restore_state(&db, &aside, &owner)?;
 
+        // Named for the process, as the common library's is: a server killed without a chance
+        // to drop this left the pages of a personal library, in the clear, in memory until the
+        // machine restarted — up to the 256 MB of the budget below, for every library open —
+        // because only `leaf-common-<pid>-…` was ever looked for by the next one.
+        super::commune::sweep_stale_caches(&parent);
         let mut random = [0u8; 8];
         getrandom::fill(&mut random).map_err(|e| anyhow::anyhow!("no randomness: {e}"))?;
         let cache = parent.join(format!(
-            "leaf-personal-{}",
+            "leaf-personal-{}-{}",
+            std::process::id(),
             random
                 .iter()
                 .map(|b| format!("{b:02x}"))
@@ -678,4 +691,40 @@ pub async fn refuse_unscoped(request: Request, next: Next) -> Response {
         }
     }
     next.run(request).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read_all(store: &Store, name: &str) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut store.open_read(name).expect("a file"), &mut bytes)
+            .expect("read");
+        bytes
+    }
+
+    /// A state file that did not parse once made the library impossible to open, and no one could
+    /// mend a file that only the library can read: it opens without it, and the bytes are kept
+    /// under another name before the next save writes a new one over them.
+    #[test]
+    fn a_state_that_cannot_be_read_is_put_aside_and_the_library_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let aside = Store::open(dir.path(), &MasterKey::from_bytes([7; 32])).unwrap();
+        let db = Db::open_memory().unwrap();
+        assert!(
+            restore_state(&db, &aside, "someone").is_ok(),
+            "nothing kept yet is not an error either"
+        );
+        assert!(aside.open_read(&format!("{STATE}.unreadable")).is_err());
+
+        let broken = b"{ not the places of anyone".to_vec();
+        aside
+            .put(STATE, &mut std::io::Cursor::new(broken.clone()), 1)
+            .unwrap();
+
+        restore_state(&db, &aside, "someone").expect("opened without it");
+
+        assert_eq!(broken, read_all(&aside, &format!("{STATE}.unreadable")));
+    }
 }

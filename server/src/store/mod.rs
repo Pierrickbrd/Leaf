@@ -14,6 +14,7 @@ pub mod renaming;
 pub mod replaced;
 pub mod repository;
 pub mod schema;
+pub mod shapes;
 pub mod state;
 pub mod text;
 pub mod ticks;

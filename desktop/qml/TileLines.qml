@@ -1,3 +1,5 @@
+pragma Singleton
+
 // The words under a series cover, measured once for every grid that lays tiles out.
 //
 // A grid sets its cell's height before a single tile exists, so it cannot ask a tile how
@@ -7,6 +9,10 @@
 // size. The shelf, the search's series and the shelf's skeleton read the same fonts and the
 // same lines here, and the tile draws itself with them, so the cell and what is in it cannot
 // disagree.
+//
+// One for the application, a singleton: every tile of the shelf carried its own, with its own
+// two fonts and its own metrics, and the three grids kept one more each — two thousand
+// copies of the same eight numbers on a shelf of that many.
 
 import QtQuick
 import Leaf

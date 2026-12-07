@@ -419,6 +419,10 @@ public:
     /// An identifier as one segment of a path. They come from the server and are put into
     /// addresses the key rides to: one holding `/`, `..` or `?` would name another route.
     static QString segment(const QString &id);
+    /// The route of a series' cover, and of a file's, under `address`: spelled here once
+    /// where five screens assembled it each their own way.
+    static QString seriesCover(const QString &address, const QString &id);
+    static QString entryCover(const QString &address, const QString &id);
 
 signals:
     void coverStampChanged();

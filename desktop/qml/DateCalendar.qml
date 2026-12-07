@@ -32,7 +32,9 @@ Popup {
 
     /// The day the keys are on. Always in the month shown: the month is read from it.
     property var cursor: new Date()
-    readonly property var today: new Date()
+    /// Read again each time the calendar opens: fixed at the first one, a window left open past
+    /// midnight marked yesterday as the day.
+    property var today: new Date()
     readonly property real cell: Widths.scale.size(36)
     /// Room left under and over the field, taken when the calendar opens.
     property bool upward: false
@@ -52,6 +54,7 @@ Popup {
         const whole = /^(\d{4})-(\d{2})-(\d{2})$/.exec(calendar.selected)
         const part = /^(\d{4})(?:-(\d{2}))?/.exec(calendar.around)
         const now = new Date()
+        calendar.today = now
         if (whole)
             calendar.cursor = new Date(Number(whole[1]), Number(whole[2]) - 1, Number(whole[3]))
         else if (part)
@@ -80,9 +83,14 @@ Popup {
         calendar.picked(day.getFullYear(), day.getMonth() + 1, day.getDate())
     }
 
+    /// « 4 mars 2015 », « 1er mars 2015 »: said by the reader's own sentence for a date, which
+    /// is `Words`' — « 1er » was a French literal written here, outside the files that carry
+    /// the translations.
     function nameOf(day: var): string {
-        return (day.getDate() === 1 ? "1er" : String(day.getDate())) + " "
-                + calendar.words.months[day.getMonth()].toLowerCase() + " " + day.getFullYear()
+        const month = String(day.getMonth() + 1).padStart(2, "0")
+        const date = String(day.getDate()).padStart(2, "0")
+        return ReaderCaptions.published(String(day.getFullYear()).padStart(4, "0") + "-" + month
+                                        + "-" + date)
     }
 
     // Under the field, or over it when the window has more room above, as `LeafSelect`.
@@ -204,6 +212,7 @@ Popup {
 
                     width: calendar.cell
                     height: Widths.scale.size(24)
+                    textFormat: Text.PlainText
                     text: modelData
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
@@ -245,8 +254,7 @@ Popup {
                     calendar.leap(ctrl ? -12 : -1)
                 else if (event.key === Qt.Key_PageDown)
                     calendar.leap(ctrl ? 12 : 1)
-                else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                         || event.key === Qt.Key_Space) {
+                else if (Press.activates(event)) {
                     if (!event.isAutoRepeat)
                         calendar.take(calendar.cursor)
                 } else

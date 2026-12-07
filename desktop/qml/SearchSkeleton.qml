@@ -17,7 +17,8 @@ SkeletonField {
     id: skeleton
 
     readonly property int rows: 3
-    readonly property real rowHeight: 72
+    /// The height of a result line, which the list of results decides.
+    required property real rowHeight
 
     objectName: "search-skeleton"
     height: visible ? skeleton.rows * skeleton.rowHeight : 0

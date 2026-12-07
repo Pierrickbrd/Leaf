@@ -51,13 +51,11 @@ object Words {
     val TAKEN_COLOR_NOTE: String get() = Strings.get(R.string.taken_color_note)
     val ROLE_READER: String get() = Strings.get(R.string.role_reader)
     val ROLE_RESTRICTED: String get() = Strings.get(R.string.role_restricted)
-    val FIELD_MAX_AGE: String get() = Strings.get(R.string.field_max_age)
     val RIGHT_IMPORT: String get() = Strings.get(R.string.right_import)
     val RIGHT_EDIT: String get() = Strings.get(R.string.right_edit)
     val RIGHT_ERASE: String get() = Strings.get(R.string.right_erase)
     val RIGHTS_NOTE: String get() = Strings.get(R.string.rights_note)
     val FIELD_CODE: String get() = Strings.get(R.string.field_code)
-    val FIELD_CODE_AGAIN: String get() = Strings.get(R.string.field_code_again)
     val MAKE_CODE: String get() = Strings.get(R.string.make_code)
     val MAKE_CODE_HELP: String get() = Strings.get(R.string.make_code_help)
     val CODE_ONCE: String get() = Strings.get(R.string.code_once)
@@ -75,8 +73,6 @@ object Words {
     val TAB_SHELF: String get() = Strings.get(R.string.tab_shelf)
     val TAB_SEARCH: String get() = Strings.get(R.string.tab_search)
     val TAB_SETTINGS: String get() = Strings.get(R.string.tab_settings)
-    val SETTINGS_PROFILE: String get() = Strings.get(R.string.settings_profile)
-    val SERIES_TAB_VOLUMES: String get() = Strings.get(R.string.series_tab_volumes)
     val SERIES_TAB_DESCRIPTION: String get() = Strings.get(R.string.series_tab_description)
     val SERIES_TAB_ALSO: String get() = Strings.get(R.string.series_tab_also)
     val VOLUME_READ: String get() = Strings.get(R.string.volume_read)
@@ -97,9 +93,6 @@ object Words {
     val INFO_PUBLISHED: String get() = Strings.get(R.string.info_published)
     val INFO_ISBN: String get() = Strings.get(R.string.info_isbn)
     val INFO_READ: String get() = Strings.get(R.string.info_read)
-    val INFO_FILE: String get() = Strings.get(R.string.info_file)
-    val INFO_SIZE: String get() = Strings.get(R.string.info_size)
-    val INFO_ADDED: String get() = Strings.get(R.string.info_added)
     val CLOSE: String get() = Strings.get(R.string.close)
     val SERIES_MARK_READ: String get() = Strings.get(R.string.series_mark_read)
     val SERIES_MARK_UNREAD: String get() = Strings.get(R.string.series_mark_unread)
@@ -124,7 +117,6 @@ object Words {
     val CHECK_UPDATES_DETAIL: String get() = Strings.get(R.string.check_updates_detail)
     val SERVER_BEHIND: String get() = Strings.get(R.string.server_behind)
     fun serverBehindDetail(server: String, application: String) = Strings.fmt(R.string.server_behind_detail, server, application)
-    fun serverBehindLine(application: String) = Strings.fmt(R.string.server_behind_line, application)
     val SERVER_UPDATE_HOW: String get() = Strings.get(R.string.server_update_how)
     val WAY_OUTSIDE: String get() = Strings.get(R.string.way_outside)
 
@@ -204,8 +196,6 @@ object Words {
     val PERSONAL_DELETE_BODY: String get() = Strings.get(R.string.personal_delete_body)
     val PERSONAL_DELETE: String get() = Strings.get(R.string.personal_delete)
     val PERSONAL_CREATE_LINE: String get() = Strings.get(R.string.personal_create_line)
-    val PERSONAL_SETTINGS: String get() = Strings.get(R.string.personal_settings)
-    val PERSONAL_ASK_PASSWORD: String get() = Strings.get(R.string.personal_ask_password)
     val PERSONAL_PASSWORD: String get() = Strings.get(R.string.personal_password)
     val PERSONAL_PASSWORD_AGAIN: String get() = Strings.get(R.string.personal_password_again)
     val PERSONAL_NEW_PASSWORD: String get() = Strings.get(R.string.personal_new_password)
@@ -273,7 +263,6 @@ object Words {
     val CHANGE_FADE: String get() = Strings.get(R.string.change_fade)
     val CHANGE_INSTANT: String get() = Strings.get(R.string.change_instant)
     val SETTINGS_READER: String get() = Strings.get(R.string.settings_reader)
-    val SETTINGS_DEVICE: String get() = Strings.get(R.string.settings_device)
     val SETTINGS_THEME: String get() = Strings.get(R.string.settings_theme)
     val SETTINGS_DIRECTION: String get() = Strings.get(R.string.settings_direction)
     val SETTINGS_FIT: String get() = Strings.get(R.string.settings_fit)
@@ -371,9 +360,6 @@ object Words {
         noun.counted(volumes) + if (read > 0) " · " + Strings.plural(R.plurals.read_n, read) else ""
     fun seriesSagas(volumes: Int, sagas: Int, noun: Noun = Noun.Volume) =
         noun.counted(volumes) + " · " + Strings.plural(R.plurals.sagas_n, sagas)
-    fun seriesRead(read: Int, volumes: Int) =
-        if (read == 0) Strings.get(R.string.series_not_started)
-        else Strings.fmt(R.string.of_total, Strings.plural(R.plurals.read_volume, read), volumes)
     fun resumeAt(label: String, page: Int) = Strings.fmt(R.string.resume_at, label, page)
     fun startAt(label: String) = Strings.fmt(R.string.start_at, label)
     fun readAgain(label: String) = Strings.fmt(R.string.read_again, label)
@@ -382,16 +368,6 @@ object Words {
     fun pagesShort(pages: Int) = Strings.fmt(R.string.pages_short, pages)
     fun volumeShort(label: String, pages: Int) = "$label · " + pagesShort(pages)
     fun chapterPage(page: Int) = Strings.fmt(R.string.chapter_page, page)
-
-    /** « 12,4 Mio »: binary units, named as the desktop names them. */
-    fun fileSize(bytes: Long): String {
-        if (bytes < 1024) return Strings.fmt(R.string.unit_byte, bytes.toInt())
-        val kio = Math.round(bytes / 1024.0)
-        if (kio < 1024) return Strings.fmt(R.string.unit_kio, kio.toInt())
-        val mio = bytes / 1048576.0
-        if (Math.round(mio * 10) < 10240) return Strings.fmt(R.string.unit_mio, String.format(Strings.locale, "%.1f", mio))
-        return Strings.fmt(R.string.unit_gio, String.format(Strings.locale, "%.1f", bytes / 1073741824.0))
-    }
 
     /** « 4 mars 2015 », and « 1er mars 2015 » for the first in French. What is not a date is returned as it came. */
     fun publishedOn(iso: String): String = try {
@@ -402,15 +378,10 @@ object Words {
         } else {
             java.time.format.DateTimeFormatter.ofLocalizedDate(java.time.format.FormatStyle.LONG).withLocale(Strings.locale).format(d)
         }
-    } catch (_: Exception) { iso }
+    } catch (_: java.time.DateTimeException) { iso }
 
-    fun addedOn(millis: Long): String =
-        java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.LONG, java.time.format.FormatStyle.SHORT)
-            .withLocale(Strings.locale)
-            .format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()))
-
-    /** The date and hour the scan last ran, as the person's language writes them. */
-    fun scannedOn(millis: Long): String =
+    /** A moment as the person's language writes it, date and hour: when a scan last ran, when a device was last seen. */
+    fun dateTime(millis: Long): String =
         java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
             .withLocale(Strings.locale)
             .format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()))
@@ -430,7 +401,7 @@ object Words {
         },
     )
 
-    fun devicesLinkLeft(seconds: Int) = Strings.fmt(R.string.devices_link_left, "${seconds / 60}:${"%02d".format(seconds % 60)}")
+    fun devicesLinkLeft(seconds: Int) = Strings.fmt(R.string.devices_link_left, "${seconds / 60}:${String.format(Strings.locale, "%02d", seconds % 60)}")
     fun devicesLinked(name: String?) =
         if (name.isNullOrBlank()) Strings.get(R.string.devices_linked_unnamed) else Strings.fmt(R.string.devices_linked_named, name)
     fun devicesSeen(moment: String) = Strings.fmt(R.string.devices_seen, moment)
@@ -474,11 +445,12 @@ object Words {
         else number.toString().replace('.', java.text.DecimalFormatSymbols.getInstance(Strings.locale).decimalSeparator)
 
     fun pageOf(page: Int, count: Int) = Strings.fmt(R.string.page_of, page, count)
+
+    /** How far through a book read without pages: « 42 % », never 0 once begun and never 100 before the end, as the home and the series page said it twice. */
+    fun shareRead(page: Int, count: Int) = "${(page * 100 / count).coerceIn(1, 99)}\u202F%"
     val VOLUME_NOT_STARTED get() = Strings.get(R.string.volume_not_started)
     fun pageShort(label: String, page: Int, count: Int) = Strings.fmt(R.string.page_short, label, page, count)
-    fun volumesCount(count: Int) = Noun.Volume.counted(count)
 
-    fun pagesCount(count: Int) = Strings.plural(R.plurals.pages_n, count)
 
     fun showSeries(count: Int) = Strings.plural(R.plurals.show_series_n, count)
     fun seriesCount(count: Int) = Strings.plural(R.plurals.series_n, count)
@@ -510,7 +482,6 @@ object Words {
 
     // Words that other files said in French on their own, now here to be translated.
     val SETTINGS_LANGUAGE: String get() = Strings.get(R.string.settings_language)
-    val SETTINGS_LANGUAGE_HELP: String get() = Strings.get(R.string.settings_language_help)
     val LANGUAGE_SYSTEM: String get() = Strings.get(R.string.language_system)
     fun youSuffix(sort: String) = Strings.fmt(R.string.you_suffix, sort)
     fun statusWord(value: String): String = when (value) {
@@ -521,6 +492,8 @@ object Words {
         else -> value
     }
     fun mediumOther() = Strings.get(R.string.medium_other)
+    /** The name of the colour a library wears, or nothing when it wears none the application knows. */
+    fun colourName(id: String?): String? = Palettes.of(id)?.let { paletteName(it.id) }
     fun paletteName(id: String): String = Strings.get(
         when (id) {
             "terre-cuite" -> R.string.palette_terre_cuite
@@ -554,7 +527,6 @@ object Words {
     val READER_BOOK_FAILED: String get() = Strings.get(R.string.reader_book_failed)
     val READER_BOOK_FAILED_HELP: String get() = Strings.get(R.string.reader_book_failed_help)
     val READER_DONE: String get() = Strings.get(R.string.reader_done)
-    val READER_NEXT_OTHER: String get() = Strings.get(R.string.reader_next_other)
     val READER_READ_NEXT: String get() = Strings.get(R.string.reader_read_next)
     val READER_LAST_VOLUME: String get() = Strings.get(R.string.reader_last_volume)
     val READER_BACK_SERIES: String get() = Strings.get(R.string.reader_back_series)
@@ -580,9 +552,7 @@ object Words {
     fun readerDirectionNote(word: String) = Strings.fmt(R.string.reader_direction_note, word)
     fun readerPageFailedHelp(page: Int) = Strings.fmt(R.string.reader_page_failed_help, page)
     fun readerDone(chapter: Boolean, number: Double?) = if (number == null) READER_DONE else Strings.fmt(if (chapter) R.string.reader_chapter_done else R.string.reader_volume_done, numberWord(number))
-    fun readerNextUp(chapter: Boolean, number: Double?) = if (number == null) READER_NEXT_OTHER else Strings.fmt(if (chapter) R.string.reader_next_chapter_up else R.string.reader_next_volume, numberWord(number))
     fun readerReadNext(chapter: Boolean, number: Double?) = if (number == null) READER_READ_NEXT else Strings.fmt(if (chapter) R.string.reader_read_chapter else R.string.reader_read_volume, numberWord(number))
     fun readerScrub(chapter: String, page: Int) = Strings.fmt(R.string.reader_scrub, chapter, page)
     fun readerStripOf(count: Int) = Strings.fmt(R.string.reader_strip_of, count)
-    fun readerNextIn(seconds: Int) = Strings.fmt(R.string.reader_next_in, seconds)
 }

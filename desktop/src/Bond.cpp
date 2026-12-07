@@ -60,7 +60,7 @@ QString presented(const QNetworkReply *reply)
 /// the same: a path is not the place to find out what an id may hold.
 QString codePath(const QString &id)
 {
-    return u"/link/codes/"_s + QString::fromUtf8(QUrl::toPercentEncoding(id));
+    return u"/link/codes/"_s + Server::segment(id);
 }
 
 } // namespace
@@ -274,6 +274,12 @@ void Bond::rename(const QString &name)
 void Bond::renamed(const Server::Answer &answer, const QString &wanted)
 {
     m_busy = false;
+    // Revoked while the request was out: `revoked` forgot this device, and a name written now
+    // would put a file back on a machine that no longer holds the link — the answer, whatever
+    // it says, is about a device that is gone.
+    if (!m_settings->configured()) {
+        return;
+    }
     if (answer.went()) {
         const Api::Read<Api::Device> said = Api::device(answer.body.object());
         if (!said.ok()) {

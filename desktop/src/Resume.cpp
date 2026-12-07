@@ -63,7 +63,7 @@ QString Resume::cover() const
     // The entry's own cover, not the series'. A series' cover is its first volume's, so a
     // band offering tome 12 would show tome 1 — the one picture that says "you are not where
     // you think you are".
-    return m_server->address() + u"/entries/"_s + m_card->entryId + u"/cover"_s;
+    return Server::entryCover(m_server->address(), m_card->entryId);
 }
 
 namespace {

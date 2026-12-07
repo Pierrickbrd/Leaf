@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -75,7 +73,7 @@ fun SearchScreen(api: Api, seating: Seating, state: SearchState, onWho: () -> Un
         delay(250)
         val path = ShelfModel.searchPath(typed, listOf("EDITION", "ENTRY", "CHAPTER"), ReadFilter.All, Narrowing())
         val answer = withContext(Dispatchers.IO) {
-            (api.call("GET", path) as? Reply.Answered)?.takeIf { it.status == 200 }?.let { ShelfModel.parseSearch(it.body) }
+            api.found(path)?.let { ShelfModel.parseSearch(it) }
         }
         state.failed = answer == null
         if (answer != null) {
@@ -220,7 +218,7 @@ private fun FileRow(api: Api, hit: Hit) {
             )
             Text(hit.label, style = Leaf.type.label15, color = Leaf.colors.ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(ShelfModel.fileLine(hit), style = Leaf.type.body12, color = Leaf.colors.inkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            hit.pages?.let { Text(Words.pagesCount(it), style = Leaf.type.body12, color = Leaf.colors.inkFaint) }
+            hit.pages?.let { Text(Words.pagesOnly(it), style = Leaf.type.body12, color = Leaf.colors.inkFaint) }
         }
     }
 }

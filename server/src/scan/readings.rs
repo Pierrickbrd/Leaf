@@ -5,7 +5,7 @@
 //! rebuild opens every archive to read its table of contents and the head of every member, and in a
 //! sealed store each of those reads decrypts a block: 3.3 seconds for 300 volumes of 100 pages
 //! *when nothing had changed*, against 0.2 seconds for the same files in the clear — and linear, so
-//! a library of two thousand volumes made its owner wait most of half a minute at each unlock.
+//! a library of two thousand volumes made its reader wait most of half a minute at each unlock.
 //!
 //! The answer is already known, since an archive that is the same size and carries the same date
 //! says the same thing (the rule the scanner applies to the common library's rows). So what a read
@@ -23,6 +23,7 @@
 //! and that is [`FORMAT`], which only moves with it. `reads_what_it_always_read` in
 //! `tests/readings.rs` fails when the reading changes and the number did not.
 
+use crate::store::ticks::locked;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -104,9 +105,7 @@ impl Readings {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Held> {
-        self.held
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        locked(&self.held)
     }
 
     fn key(&self, file: &Path) -> Option<String> {

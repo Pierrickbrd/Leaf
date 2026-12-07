@@ -255,7 +255,7 @@ QVariantMap ReaderBook::volume() const
         howFar = 1.0;
     else if (pageCount() > 0)
         howFar = std::clamp(qreal(std::max(0, shown)) / pageCount(), 0.0, 1.0);
-    QVariantMap about{{u"cover"_s, book().server->address() + entryPath(book().entry->id) + u"/cover"_s},
+    QVariantMap about{{u"cover"_s, Server::entryCover(book().server->address(), book().entry->id)},
                       {u"pageCount"_s, pageCount()},
                       {u"page"_s, firstPage() + 1},
                       {u"started"_s, book().hadProgress || book().moved},
@@ -307,7 +307,7 @@ QVariantMap ReaderBook::next() const
     const bool chapter = book().next->kind == Api::Entry::Kind::Chapter;
     return {{u"entryId"_s, book().next->id},
             {u"label"_s, entryName(*book().next)},
-            {u"cover"_s, book().server->address() + entryPath(book().next->id) + u"/cover"_s},
+            {u"cover"_s, Server::entryCover(book().server->address(), book().next->id)},
             {u"kind"_s, chapter ? u"Chapter"_s : u"Volume"_s},
             {u"number"_s,
              book().next->number.has_value() ? Words::number(*book().next->number) : QString()},
@@ -488,7 +488,9 @@ void Reader::arrived()
     if (m_landAtTheEnd)
         page = int(book().pages.size()) - 1;
     else if (where.has_value() && !finished)
-        page = where->page;
+        // Within the pages the file has now: a position kept for a volume that was replaced by a
+        // shorter one pointed past its last page, and the display looked up for it was nothing.
+        page = std::clamp(where->page, 0, std::max(0, int(book().pages.size()) - 1));
     m_landAtTheEnd = false;
 
     lay();

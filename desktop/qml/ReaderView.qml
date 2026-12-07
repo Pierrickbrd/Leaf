@@ -469,6 +469,15 @@ FocusScope {
                     y === undefined ? sheet.height / 2 : y)
     }
 
+    /// A zoom key, for whichever of the two readings is up: a book's page, or a strip's width.
+    /// One place for what four keys (+ and − with and without Ctrl) each spelled out.
+    function zoomKey(direction) {
+        if (view.zoomable)
+            view.stepZoom(direction)
+        else if (Reader.webtoon)
+            strip.stepZoom(direction)
+    }
+
     /// Where the page is going: the end of the glide under way, else where it is. A key
     /// pressed during a glide aims from there, so two quick presses go twice as far and the
     /// edge is known before the page has reached it.
@@ -534,14 +543,10 @@ FocusScope {
             }
             // Under the glass two fingers move it sideways and the strip under it up and down.
             if (strip.loupe > 1) {
-                strip.moveTheGlass(event.pixelDelta.x !== 0 ? event.pixelDelta.x
-                                                            : event.angleDelta.x,
-                                   event.pixelDelta.y !== 0 ? event.pixelDelta.y
-                                                            : event.angleDelta.y)
+                strip.moveTheGlass(view.rolledX(event), view.rolledY(event))
                 return
             }
-            const down = -(event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y)
-                         * strip.sensitivity
+            const down = -view.rolledY(event) * strip.sensitivity
             // Two fingers lifted from the pad: the strip goes on a little, as it does on a
             // desktop that sends momentum of its own (which then simply scrolls it).
             if (event.phase === Qt.ScrollEnd) {
@@ -568,7 +573,7 @@ FocusScope {
                 // the wheel's reach.
                 if (down <= 0 || !strip.atYEnd)
                     return
-                if (wheelRest.running || event.phase === Qt.ScrollMomentum) {
+                if (view.stillRolling(event)) {
                     view.wheeled = 0
                     return
                 }
@@ -591,8 +596,8 @@ FocusScope {
             }
             return
         }
-        const dx = -(event.pixelDelta.x !== 0 ? event.pixelDelta.x : event.angleDelta.x)
-        const dy = -(event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y)
+        const dx = -view.rolledX(event)
+        const dy = -view.rolledY(event)
         // Zoomed, the wheel scrolls and never turns: a page enlarged was enlarged to be
         // looked at, and a flick of the wheel past its foot would throw it away (spec §09).
         if (view.zoom > 1 && view.moving) {
@@ -613,7 +618,7 @@ FocusScope {
                 wheelRest.restart()
                 return
             }
-            if (wheelRest.running || event.phase === Qt.ScrollMomentum) {
+            if (view.stillRolling(event)) {
                 view.wheeled = 0
                 return
             }
@@ -637,6 +642,22 @@ FocusScope {
         view.notch(event)
     }
 
+    /// How far a wheel event moved along one axis: the pixels a touchpad sends when it sends
+    /// them, the angle of the notches otherwise. Written out five times, with its two axes.
+    function rolledX(event) {
+        return event.pixelDelta.x !== 0 ? event.pixelDelta.x : event.angleDelta.x
+    }
+
+    function rolledY(event) {
+        return event.pixelDelta.y !== 0 ? event.pixelDelta.y : event.angleDelta.y
+    }
+
+    /// The hand is still on what brought the page to its foot, or the platform names this
+    /// event momentum: a motion that is not a decision to go on.
+    function stillRolling(event) {
+        return wheelRest.running || event.phase === Qt.ScrollMomentum
+    }
+
     /// A page a notch, which is 120 in Qt's eighths of a degree, down going on. A turn of the
     /// wheel's own on a page that has not finished arriving would otherwise skip it.
     ///
@@ -646,7 +667,7 @@ FocusScope {
     /// momentum did it alone. The rest starts when the card rises (`onAtTheEndChanged`), and
     /// momentum is never a decision.
     function notch(event) {
-        if (Reader.atTheEnd && (wheelRest.running || event.phase === Qt.ScrollMomentum)) {
+        if (Reader.atTheEnd && view.stillRolling(event)) {
             view.wheeled = 0
             return
         }
@@ -869,6 +890,10 @@ FocusScope {
     onBarsShownChanged: {
         if (view.barsShown) {
             view.awayForReadingDone = false
+            // Back for any reason — a next volume's welcome included — the hand has let go:
+            // left true, « À l'arrêt » and « En remontant » never gave the bars back again
+            // after a click had hidden them once.
+            view.hiddenByHand = false
             atRest.stop()
         }
         if (!view.barsShown) {
@@ -960,9 +985,6 @@ FocusScope {
     // never asked to fill the screen.
     Component.onDestruction: view.leaveFullScreen()
 
-    /// The first or the last page, by the side it lies on: in a book read left to right the
-    /// first is on the left, in a manga the last is — so Ctrl ← goes where ← goes on. A jump,
-    /// and from the end card a jump too: the card is put away first.
     /// ↓ or ↑ in a webtoon: held, the strip drives (`ReaderStrip.press`); at its foot, or with
     /// the card up, the arrow does what the space bar does there. The key's own repeat is
     /// nothing: the strip is already moving, and a press every 30 ms was the stutter.
@@ -979,6 +1001,9 @@ FocusScope {
         strip.press(direction)
     }
 
+    /// The first or the last page, by the side it lies on: in a book read left to right the
+    /// first is on the left, in a manga the last is — so Ctrl ← goes where ← goes on. A jump,
+    /// and from the end card a jump too: the card is put away first.
     function toAnEnd(left) {
         const last = left === view.rightToLeft
         if (Reader.atTheEnd)
@@ -989,9 +1014,6 @@ FocusScope {
             Reader.goToPage(last ? Reader.pageCount - 1 : 0)
     }
 
-    // The keys the test of 22/10/2026 reached for and found doing nothing: F11 for the full
-    // screen, Backspace to go back, Alt ← and Ctrl W to leave, + and − without Ctrl, Ctrl ←
-    // and Ctrl → for the ends of the book, Enter on the end card.
     // Only for a webtoon's arrows, whose press starts the strip moving and whose release stops
     // it. Books turn on the press and never look at the release.
     Keys.onReleased: event => {
@@ -1003,6 +1025,9 @@ FocusScope {
             strip.release(-1)
     }
 
+    // Among them, the keys the test of 22/10/2026 reached for and found doing nothing: F11 for
+    // the full screen, Backspace to go back, Alt ← and Ctrl W to leave, + and − without Ctrl,
+    // Ctrl ← and Ctrl → for the ends of the book, Enter on the end card.
     Keys.onPressed: event => {
         view.stirred()
         // Alt ← is the way back of every browser and file manager: the series, at once, and
@@ -1030,16 +1055,10 @@ FocusScope {
             // Ctrl and the keypad's + and −, which the zoom shortcuts below do not match on
             // every keyboard: the keypad is a modifier of its own to them.
             case Qt.Key_Plus:
-                if (view.zoomable)
-                    view.stepZoom(1)
-                else if (Reader.webtoon)
-                    strip.stepZoom(1)
+                view.zoomKey(1)
                 break
             case Qt.Key_Minus:
-                if (view.zoomable)
-                    view.stepZoom(-1)
-                else if (Reader.webtoon)
-                    strip.stepZoom(-1)
+                view.zoomKey(-1)
                 break
             default:
                 return
@@ -1099,7 +1118,7 @@ FocusScope {
                 break
             // Past the foot of a page that was being moved, down goes on, as the space bar
             // does; a whole page is turned by `↓` only in a book read downwards.
-            if (!view.vertical && !Reader.webtoon && !view.moving)
+            if (!view.vertical && !view.moving)
                 return
             view.forward()
             break
@@ -1110,7 +1129,7 @@ FocusScope {
             }
             if (view.moving && view.nudge(0, -down))
                 break
-            if (!view.vertical && !Reader.webtoon && !view.moving)
+            if (!view.vertical && !view.moving)
                 return
             view.backward()
             break
@@ -1151,16 +1170,10 @@ FocusScope {
             break
         // + and − alone, as with Ctrl: a hand on the mouse has the other free for one key.
         case Qt.Key_Plus:
-            if (view.zoomable)
-                view.stepZoom(1)
-            else if (Reader.webtoon)
-                strip.stepZoom(1)
+            view.zoomKey(1)
             break
         case Qt.Key_Minus:
-            if (view.zoomable)
-                view.stepZoom(-1)
-            else if (Reader.webtoon)
-                strip.stepZoom(-1)
+            view.zoomKey(-1)
             break
         // Enter on the end card is its button. Anywhere else it is nothing here.
         case Qt.Key_Return:
@@ -1806,13 +1819,14 @@ FocusScope {
         onTriggered: view.still = true
     }
 
-    // At the middle of a strip, over it and under the bars.
+    // Over a strip and under the bars, the card of the book's end drawn for a chapter.
     ReaderNextPopup {
         id: nextOffer
 
-        anchors.centerIn: parent
+        anchors.fill: parent
         holdMs: offerHeld.interval
         onCloseRequested: view.closeNextOffer()
+        onBackToSeriesRequested: Navigation.back()
         onReadNextRequested: {
             nextOffer.shown = false
             Reader.openNextEntry()
@@ -1886,7 +1900,8 @@ FocusScope {
     ReaderDock {
         id: dock
 
-        width: Math.min(Widths.scale.size(640), view.width * 0.78)
+        // Its own width, `ReaderDock` sizes itself from this view: the same formula was written
+        // here as well, a second place to change when the dock's width does.
         x: Math.round((view.width - dock.width) / 2)
         anchors.bottom: parent.bottom
         anchors.bottomMargin: Math.round(view.height * 0.016)
@@ -1968,7 +1983,7 @@ FocusScope {
 
         // Slid with its fade, by the same amount: one animation, so the two never disagree.
         transform: Translate {
-            x: (1 - panel.opacity) * 32
+            x: (1 - panel.opacity) * Widths.scale.size(32)
         }
 
         Behavior on opacity {

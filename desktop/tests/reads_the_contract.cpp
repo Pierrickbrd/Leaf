@@ -401,6 +401,7 @@ private slots:
         const Api::Read<Api::Installed> done = Api::installed(QJsonObject{
             {u"root"_s, u"Blue Period"_s},
             {u"installed"_s, 1},
+            {u"open"_s, false},
             {u"orphans"_s, QJsonArray{}},
             {u"replaced"_s,
              QJsonArray{QJsonObject{{u"path"_s, u"Tome 2.cbz"_s},
@@ -483,6 +484,7 @@ private slots:
             {u"id"_s, u"imp_1"_s},
             {u"root"_s, u"S"_s},
             {u"bytesToSend"_s, 0},
+            {u"toSend"_s, QJsonArray{}},
             {u"volumes"_s,
              QJsonArray{QJsonObject{{u"path"_s, u"Tome 1.cbz"_s},
                                     {u"outcome"_s, u"MERGE"_s},
@@ -502,6 +504,7 @@ private slots:
             {u"id"_s, u"imp_1"_s},
             {u"root"_s, u"S"_s},
             {u"bytesToSend"_s, 0},
+            {u"toSend"_s, QJsonArray{}},
             {u"volumes"_s, QJsonArray{QJsonObject{{u"outcome"_s, u"SAME"_s},
                                                   {u"arriving"_s, QJsonObject{}}}}},
         });
@@ -517,6 +520,7 @@ private slots:
             {u"id"_s, u"imp_1"_s},
             {u"root"_s, u"S"_s},
             {u"bytesToSend"_s, 0},
+            {u"toSend"_s, QJsonArray{}},
             {u"declarations"_s,
              QJsonArray{QJsonObject{{u"path"_s, u"work.json"_s},
                                     {u"differs"_s, QJsonArray{u"publisher"_s}},
@@ -612,6 +616,26 @@ private slots:
 
     /// A commit that could not install everything is not a failure: it says what landed,
     /// what is still coming, what travelled wrong, and what it found that nobody named.
+    /// `open` says whether the folder is still open for corrections: absent, it read as closed.
+    void an_installed_answer_without_its_open_flag_is_refused_and_names_it()
+    {
+        const Api::Read<Api::Installed> got = Api::installed(QJsonObject{
+            {u"root"_s, u"Bleach"_s}, {u"installed"_s, 1}, {u"orphans"_s, QJsonArray{}}});
+        QVERIFY(!got.ok());
+        QVERIFY2(got.trouble.contains(u"open"_s), qPrintable(got.trouble));
+    }
+
+    /// The list of what to send is the one list whose absence changes the meaning of an
+    /// opening: « nothing to send », with no word of explanation, and an import that went
+    /// through with none of its files.
+    void an_opening_without_its_list_of_files_to_send_is_refused_and_names_it()
+    {
+        const Api::Read<Api::Opened> got = Api::opened(QJsonObject{
+            {u"id"_s, u"imp_1"_s}, {u"root"_s, u"S"_s}, {u"bytesToSend"_s, 0}});
+        QVERIFY(!got.ok());
+        QVERIFY2(got.trouble.contains(u"toSend"_s), qPrintable(got.trouble));
+    }
+
     void a_commit_says_what_landed_and_what_did_not()
     {
         const Api::Read<Api::Installed> got = Api::installed(QJsonObject{
@@ -633,6 +657,7 @@ private slots:
         const Api::Read<Api::Installed> filed = Api::installed(QJsonObject{
             {u"root"_s, u"Terres d’Arran"_s},
             {u"installed"_s, 0},
+            {u"open"_s, false},
             {u"orphans"_s, QJsonArray{}},
             {u"moved"_s, QJsonArray{u"w-1"_s}},
         });
@@ -641,7 +666,8 @@ private slots:
 
         // `open` is defaulted in the contract: a server that leaves it out closed it.
         const Api::Read<Api::Installed> closed = Api::installed(QJsonObject{
-            {u"root"_s, u"Bleach"_s}, {u"installed"_s, 1}, {u"orphans"_s, QJsonArray{}}});
+            {u"root"_s, u"Bleach"_s}, {u"installed"_s, 1}, {u"open"_s, false},
+            {u"orphans"_s, QJsonArray{}}});
         QVERIFY2(closed.ok(), qPrintable(closed.trouble));
         QVERIFY(!closed.value->open);
     }
@@ -699,6 +725,7 @@ private slots:
             Api::erased({{u"files"_s, 1},
                          {u"bytes"_s, 48000000},
                          {u"refused"_s, QJsonArray{u"Tome 4.cbz"_s, u"Tome 9.cbz"_s}}});
+        QVERIFY(partly.ok()); // a parser that regressed fails here, and does not take the binary down
         QCOMPARE(partly.value->refused.size(), 2);
         QCOMPARE(partly.value->refused.at(1), u"Tome 9.cbz"_s);
 
@@ -755,6 +782,7 @@ private slots:
         part[u"from"_s] = 1.0;
         part[u"to"_s] = 7.0;
         const Api::Read<Api::ReadingStep> ranged = Api::readingStep(part);
+        QVERIFY(ranged.ok()); // a parser that regressed fails here, and does not take the binary down
         QCOMPARE(ranged.value->unit, std::optional<Api::ReadingStep::Unit>(
                                          Api::ReadingStep::Unit::Volume));
         QCOMPARE(ranged.value->seriesId, std::optional<QString>(u"albums"_s));
@@ -862,6 +890,14 @@ private slots:
         QJsonObject fresh = where;
         fresh.remove(u"timesFinished"_s);
         QCOMPARE(Api::progress(fresh).value->timesFinished, 0);
+
+        // `finished` is required: absent, it read as « not finished », and a record that had
+        // reached the end was drawn as one still going.
+        QJsonObject unsaid = where;
+        unsaid.remove(u"finished"_s);
+        const Api::Read<Api::Progress> refused = Api::progress(unsaid);
+        QVERIFY(!refused.ok());
+        QVERIFY2(refused.trouble.contains(u"finished"_s), qPrintable(refused.trouble));
     }
 
     /// The reader fits a spread to the screen's width and a single page to its height, and
@@ -927,6 +963,7 @@ private slots:
         placed[u"kind"_s] = u"BONUS"_s;
         placed[u"number"_s] = QJsonValue::Null;
         const Api::Read<Api::Chapter> bonus = Api::chapter(placed);
+        QVERIFY(bonus.ok()); // a parser that regressed fails here, and does not take the binary down
         QCOMPARE(bonus.value->startPage, std::optional<int>(12));
         QCOMPARE(bonus.value->kind, Api::Chapter::Kind::Bonus);
         QVERIFY(!bonus.value->number);
@@ -948,6 +985,7 @@ private slots:
                          {u"pageCount"_s, 54},    {u"chapterCount"_s, 0},
                          {u"file"_s, u"Tome 5.cbz"_s}, {u"size"_s, 1}};
         const Api::Read<Api::Entry> bare = Api::entry(file);
+        QVERIFY(bare.ok()); // a parser that regressed fails here, and does not take the binary down
         QVERIFY(!bare.value->isbn);
         QVERIFY(!bare.value->publishedOn);
         QVERIFY(!bare.value->summary);
@@ -956,6 +994,7 @@ private slots:
         file[u"publishedOn"_s] = u"2011-03-04"_s;
         file[u"summary"_s] = u"Une dryade."_s;
         const Api::Read<Api::Entry> full = Api::entry(file);
+        QVERIFY(full.ok()); // a parser that regressed fails here, and does not take the binary down
         QCOMPARE(full.value->isbn, std::optional<QString>(u"9782723456789"_s));
         QCOMPARE(full.value->publishedOn, std::optional<QString>(u"2011-03-04"_s));
         QCOMPARE(full.value->summary, std::optional<QString>(u"Une dryade."_s));

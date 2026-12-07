@@ -26,7 +26,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -178,7 +177,7 @@ private fun KeepTheHomeAnswered(api: Api, home: Home, onHome: (Home) -> Unit, as
         Changes.series.collect { id ->
             val standing = SeriesModel.standing(api, id) ?: return@collect
             val patched = HomeModel.patched(current, id, HomeModel.offerOf(standing))
-            onHome(patched ?: withContext(Dispatchers.IO) { HomeModel.load(api) })
+            onHome(patched ?: HomeModel.keeping(current, withContext(Dispatchers.IO) { HomeModel.load(api) }))
         }
     }
 }
@@ -190,8 +189,10 @@ fun HomeScreen(api: Api, seating: Seating, home: Home, onHome: (Home) -> Unit, o
     var round by remember { mutableIntStateOf(0) }
     // The last answer stays on screen while the next is fetched: coming back to the home must not
     // blank it, and a refresh that changes nothing must change nothing.
+    val standing by androidx.compose.runtime.rememberUpdatedState(home)
     LaunchedEffect(round, Changes.tick, Changes.reading) {
-        onHome(withContext(Dispatchers.IO) { HomeModel.load(api) })
+        val loaded = withContext(Dispatchers.IO) { HomeModel.load(api) }
+        onHome(HomeModel.keeping(standing, loaded))
     }
     KeepTheHomeAnswered(api, home, onHome) { round++ }
     val scroll = rememberScrollState()
@@ -258,7 +259,7 @@ private fun Resume(api: Api, offer: Offer, onRead: () -> Unit) {
                     !offer.inProgress -> Text(Words.VOLUME_NOT_STARTED, style = Leaf.type.body12, color = Leaf.colors.inkSoft)
                     // Read without pages: how far through, in per cent, as the tiles say it.
                     offer.webtoon -> if (offer.pageCount > 0 && offer.page > 0)
-                        Text("${(offer.page * 100 / offer.pageCount).coerceIn(1, 99)}\u202F%", style = Leaf.type.body12, color = Leaf.colors.inkSoft)
+                        Text(Words.shareRead(offer.page, offer.pageCount), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
                     offer.pageCount > 0 -> {
                         Text(Words.pageOf(offer.page, offer.pageCount), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
                         Bar(offer.fraction, Modifier.fillMaxWidth().height(4.dp))

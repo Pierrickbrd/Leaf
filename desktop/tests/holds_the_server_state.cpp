@@ -4,6 +4,7 @@
 // the page that started it — so both are testable without one, which is the point.
 
 #include "CachePurge.h"
+#include "Settles.h"
 #include "Health.h"
 
 #include "Pretend.h"
@@ -61,10 +62,9 @@ class HoldsTheServerState : public QObject
     /// Long enough to outlast the model's own interval between two questions, because that
     /// interval is what half of these tests are about. Three hundred turns of ten
     /// milliseconds stopped exactly on it, and the wait lost the race it was watching.
-    void settle(const std::function<bool()> &until)
+    [[nodiscard]] bool settle(const std::function<bool()> &until)
     {
-        for (int i = 0; i < 800 && !until(); ++i)
-            QTest::qWait(10);
+        return settleUntil(until);
     }
 
 private slots:
@@ -288,8 +288,7 @@ private slots:
                                         {u"library"_s, 6},
                                         {u"localDrop"_s, true}}));
         health.ask();
-        settle([&health] { return health.reachable(); });
-
+        QVERIFY(settle([&health] { return health.reachable(); }));
         QVERIFY(health.reachable());
         QCOMPARE(health.title(), Words::theServer());
         QCOMPARE(health.status(), u"ok"_s);
@@ -318,7 +317,7 @@ private slots:
                                         {u"library"_s, 6},
                                         {u"linked"_s, false}}));
         health.ask();
-        settle([&health] { return health.reachable(); });
+        QVERIFY(settle([&health] { return health.reachable(); }));
         QVERIFY(!health.linked());
         QVERIFY(!health.linksOthers());
 
@@ -328,13 +327,13 @@ private slots:
                                         {u"library"_s, 6},
                                         {u"linked"_s, true}}));
         health.ask();
-        settle([&health] { return health.linked(); });
+        QVERIFY(settle([&health] { return health.linked(); }));
         QVERIFY(health.linksOthers());
 
         // Out of reach, nothing can be asked of it: not offered either.
         m_pretend->answers(500, QByteArrayLiteral("{}"));
         health.ask();
-        settle([&health] { return !health.reachable(); });
+        QVERIFY(settle([&health] { return !health.reachable(); }));
         QVERIFY(!health.linksOthers());
     }
 
@@ -355,7 +354,7 @@ private slots:
                                         {u"linked"_s, true},
                                         {u"relay"_s, false}}));
         health.ask();
-        settle([&health] { return health.reachable(); });
+        QVERIFY(settle([&health] { return health.reachable(); }));
         QVERIFY(!health.linksOthers());
         QVERIFY(!health.unlinks());
         QCOMPARE(health.onlyHere(), Words::onlyThisComputer());
@@ -363,7 +362,7 @@ private slots:
         // Out of reach for a moment: still the library it was.
         m_pretend->answers(500, QByteArrayLiteral("{}"));
         health.ask();
-        settle([&health] { return !health.reachable(); });
+        QVERIFY(settle([&health] { return !health.reachable(); }));
         QVERIFY(!health.unlinks());
 
         m_pretend->answers(200, asJson({{u"status"_s, u"ok"_s},
@@ -373,7 +372,7 @@ private slots:
                                         {u"linked"_s, true},
                                         {u"relay"_s, true}}));
         health.ask();
-        settle([&health] { return health.reachable(); });
+        QVERIFY(settle([&health] { return health.reachable(); }));
         QVERIFY(health.linksOthers());
         QVERIFY(health.unlinks());
         QVERIFY(health.onlyHere().isEmpty());
@@ -389,13 +388,12 @@ private slots:
                                         {u"format"_s, 1},
                                         {u"library"_s, 6}}));
         health.ask();
-        settle([&health] { return health.reachable(); });
+        QVERIFY(settle([&health] { return health.reachable(); }));
         QCOMPARE(health.library(), 6);
 
         m_pretend->answers(500, QByteArrayLiteral("{}"));
         health.ask();
-        settle([&health] { return !health.reachable(); });
-
+        QVERIFY(settle([&health] { return !health.reachable(); }));
         QVERIFY(!health.reachable());
         QVERIFY(!health.trouble().isEmpty());
         QCOMPARE(health.library(), 6);
@@ -406,8 +404,7 @@ private slots:
         Scan scan(m_server);
         m_pretend->answers(200, asJson({{u"state"_s, u"IDLE"_s}}));
         scan.ask();
-        settle([&scan] { return scan.state() != Scan::State::Unknown; });
-
+        QVERIFY(settle([&scan] { return scan.state() != Scan::State::Unknown; }));
         QCOMPARE(scan.state(), Scan::State::Idle);
         QCOMPARE(scan.stateLabel(), Words::scanState(Words::Scanning::Idle));
         QVERIFY(!scan.running());
@@ -431,7 +428,7 @@ private slots:
         m_pretend->answers(200, asJson({{u"state"_s, u"RUNNING"_s},
                                         {u"startedAt"_s, 1788463365455LL}}));
         scan.ask();
-        settle([&scan] { return scan.running(); });
+        QVERIFY(settle([&scan] { return scan.running(); }));
         QVERIFY(scan.running());
         QCOMPARE(scan.stateLabel(), Words::scanState(Words::Scanning::Running));
         // No `finishedAt` while it runs, and that is not « Jamais lancé » under « En cours… ».
@@ -444,8 +441,7 @@ private slots:
                                         {u"report"_s, aReport()}}));
         // Nothing is asked again here: the model's own timer is what asks, which is what
         // makes it survive the screen that started it.
-        settle([&scan] { return !scan.running(); });
-
+        QVERIFY(settle([&scan] { return !scan.running(); }));
         QCOMPARE(scan.state(), Scan::State::Done);
         QCOMPARE(scan.stateLabel(), Words::scanState(Words::Scanning::Done));
         QCOMPARE(scan.reanalysed(), Words::reanalysed(0));
@@ -468,10 +464,11 @@ private slots:
         Scan scan(m_server);
         m_pretend->answers(200, asJson({{u"state"_s, u"DONE"_s}}));
         scan.ask();
-        settle([&scan] { return scan.state() == Scan::State::Done; });
-
+        QVERIFY(settle([&scan] { return scan.state() == Scan::State::Done; }));
         m_pretend->heard.clear();
-        QTest::qWait(400);
+        // Longer than the pause a running scan is asked again after (`Scan::Between`, 3000
+        // ms): 400 ms could not have told a stopped timer from one that had not fired yet.
+        QTest::qWait(3500);
         QCOMPARE(m_pretend->heard.count("GET /scan"), 0);
     }
 
@@ -482,14 +479,19 @@ private slots:
         Scan scan(m_server);
         m_pretend->answers(200, asJson({{u"state"_s, u"RUNNING"_s}}));
         scan.ask();
-        settle([&scan] { return scan.running(); });
-
+        QVERIFY(settle([&scan] { return scan.running(); }));
         m_pretend->answers(500, QByteArrayLiteral("{}"));
-        settle([&scan] { return !scan.trouble().isEmpty(); });
+        QVERIFY(settle([&scan] { return !scan.trouble().isEmpty(); }));
         QVERIFY(!scan.trouble().isEmpty());
+        // Not asking any more is not knowing: the last word, « running », left standing was a
+        // scan believed in for ever, and `start` refused on it.
+        QCOMPARE(scan.state(), Scan::State::Unknown);
+        QVERIFY(!scan.running());
 
         m_pretend->heard.clear();
-        QTest::qWait(400);
+        // Longer than the pause a running scan is asked again after (`Scan::Between`, 3000
+        // ms): 400 ms could not have told a stopped timer from one that had not fired yet.
+        QTest::qWait(3500);
         QCOMPARE(m_pretend->heard.count("GET /scan"), 0);
     }
 
@@ -499,8 +501,7 @@ private slots:
         m_pretend->answers(200, asJson({{u"state"_s, u"RUNNING"_s}}));
         m_pretend->heard.clear();
         scan.start();
-        settle([&scan] { return scan.running(); });
-
+        QVERIFY(settle([&scan] { return scan.running(); }));
         QVERIFY(m_pretend->heard.contains("POST /scan"));
         QVERIFY(scan.running());
         QCOMPARE(scan.stateLabel(), Words::scanState(Words::Scanning::Running));
@@ -539,8 +540,7 @@ private slots:
         Scan scan(m_server);
         m_pretend->answers(200, asJson({{u"state"_s, u"RUNNING"_s}}));
         scan.ask();
-        settle([&scan] { return scan.running(); });
-
+        QVERIFY(settle([&scan] { return scan.running(); }));
         m_pretend->heard.clear();
         scan.start();
         QTest::qWait(150);

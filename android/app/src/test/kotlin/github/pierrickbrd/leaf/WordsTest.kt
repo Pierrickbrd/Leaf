@@ -53,13 +53,6 @@ class WordsTest {
         assertTrue("sentences were read: $read", read > 400)
     }
 
-    @Test fun a_file_size_is_said_in_the_unit_that_fits_it() {
-        assertEquals("512 o", Words.fileSize(512))
-        assertEquals("2 Kio", Words.fileSize(2048))
-        assertEquals("4,8 Mio", Words.fileSize(5_000_000))
-        assertEquals("2,8 Gio", Words.fileSize(3_000_000_000))
-    }
-
     @Test fun a_date_is_said_in_french_and_what_is_not_a_date_comes_back_as_it_came() {
         assertEquals("1er mars 2015", Words.publishedOn("2015-03-01"))
         assertEquals("4 mars 2015", Words.publishedOn("2015-03-04"))
@@ -67,7 +60,7 @@ class WordsTest {
     }
 
     @Test fun a_stretch_of_volumes_is_one_number_or_a_range() {
-        assertEquals(Words.stretchRange(3.0, 3.0), Words.stretchRange(3.0, 3.0))
+        assertEquals("Tome 3", Words.stretchRange(3.0, 3.0))
         assertTrue(Words.stretchRange(3.0, 5.0).contains("5"))
     }
 

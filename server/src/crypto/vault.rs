@@ -60,9 +60,7 @@ impl Vault {
 
     fn held(&self) -> std::sync::MutexGuard<'_, HashMap<String, Held>> {
         // A poisoned lock means a thread died holding keys; the keys are still only keys.
-        self.held
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        crate::store::ticks::locked(&self.held)
     }
 
     /// The common library, open for as long as the server runs. A second call is a no-op: the key
@@ -225,8 +223,8 @@ impl Vault {
         }
     }
 
-    /// Every personal library that is open, and how many sessions hold it: for a count in a log
-    /// that never says whose.
+    /// How many personal libraries are open at this moment (a count, never whose). Nothing logs
+    /// it: the tests read it to see that a library is released with its last session.
     pub fn open_personal_count(&self) -> usize {
         self.held().values().filter(|h| h.seats.is_some()).count()
     }

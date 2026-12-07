@@ -27,8 +27,8 @@ fn an_unset_server_reads_a_library_beside_itself() {
     let it = nothing_set();
     assert_eq!(it.library, PathBuf::from("library"));
     assert_eq!(it.db, PathBuf::from("data/leaf.sqlite"));
-    assert_eq!(it.host, "127.0.0.1");
-    assert_eq!(it.port, 8081);
+    assert_eq!("127.0.0.1", it.host);
+    assert_eq!(8081, it.port);
 }
 
 #[test]
@@ -81,13 +81,13 @@ fn a_variable_set_to_nothing_counts_as_unset() {
     // working directory and quietly file uploads into it.
     let it = given(&[("LEAF_LIBRARY", ""), ("LEAF_DROP", ""), ("LEAF_HOST", "")]);
     assert_eq!(it.library, PathBuf::from("library"));
-    assert_eq!(it.drop, None);
-    assert_eq!(it.host, "127.0.0.1");
+    assert_eq!(None, it.drop);
+    assert_eq!("127.0.0.1", it.host);
 }
 
 #[test]
 fn nothing_is_dropped_into_unless_a_folder_is_named() {
-    assert_eq!(nothing_set().drop, None);
+    assert_eq!(None, nothing_set().drop);
 }
 
 #[test]
@@ -128,9 +128,9 @@ fn a_ceiling_that_is_not_a_number_falls_back_rather_than_becoming_zero() {
 
 #[test]
 fn a_port_that_is_not_a_number_falls_back_too() {
-    assert_eq!(given(&[("LEAF_PORT", "8443")]).port, 8443);
-    assert_eq!(given(&[("LEAF_PORT", "not a port")]).port, 8081);
-    assert_eq!(given(&[("LEAF_PORT", "70000")]).port, 8081);
+    assert_eq!(8443, given(&[("LEAF_PORT", "8443")]).port);
+    assert_eq!(8081, given(&[("LEAF_PORT", "not a port")]).port);
+    assert_eq!(8081, given(&[("LEAF_PORT", "70000")]).port);
 }
 
 #[test]
@@ -153,8 +153,8 @@ fn the_key_sits_beside_the_certificate_unless_it_is_named() {
 #[test]
 fn no_certificate_means_no_key_either() {
     let it = nothing_set();
-    assert_eq!(it.tls_certificate, None);
-    assert_eq!(it.tls_key, None);
+    assert_eq!(None, it.tls_certificate);
+    assert_eq!(None, it.tls_key);
     assert!(it.tls_hosts.is_empty());
 }
 
@@ -168,11 +168,11 @@ fn the_tls_hosts_are_a_list_and_the_spaces_around_them_do_not_count() {
 fn the_public_url_is_read_and_an_empty_one_is_none() {
     // Only links are made from it: it changes nothing about where the server listens.
     let it = given(&[("LEAF_PUBLIC_URL", "https://leaf.example.org")]);
-    assert_eq!(it.public_url.as_deref(), Some("https://leaf.example.org"));
-    assert_eq!(it.host, "127.0.0.1");
+    assert_eq!(Some("https://leaf.example.org"), it.public_url.as_deref());
+    assert_eq!("127.0.0.1", it.host);
 
-    assert_eq!(given(&[("LEAF_PUBLIC_URL", "")]).public_url, None);
-    assert_eq!(nothing_set().public_url, None);
+    assert_eq!(None, given(&[("LEAF_PUBLIC_URL", "")]).public_url);
+    assert_eq!(None, nothing_set().public_url);
 }
 
 #[test]
@@ -188,4 +188,47 @@ fn a_sealed_library_keeps_its_pages_in_memory_unless_the_disk_is_allowed() {
     assert!(!nothing_set().sealed_cache_on_disk);
     assert!(given(&[("LEAF_SEALED_CACHE_ON_DISK", "1")]).sealed_cache_on_disk);
     assert!(!given(&[("LEAF_SEALED_CACHE_ON_DISK", "0")]).sealed_cache_on_disk);
+}
+
+#[test]
+fn an_upload_ceiling_too_large_to_be_meant_is_ignored_and_said() {
+    let it = given(&[("LEAF_MAX_UPLOAD_MB", "99999999999999999")]);
+    assert_eq!(it.max_upload_bytes, 2048 * 1024 * 1024);
+    assert!(
+        it.ignored
+            .iter()
+            .any(|said| said.contains("LEAF_MAX_UPLOAD_MB")),
+        "{:?}",
+        it.ignored
+    );
+    // The largest value that is meant is kept.
+    assert_eq!(
+        given(&[("LEAF_MAX_UPLOAD_MB", "1048576")]).max_upload_bytes,
+        1_048_576 * 1024 * 1024
+    );
+}
+
+#[test]
+fn a_setting_that_could_not_be_read_is_said() {
+    let it = given(&[("LEAF_PORT", "not a port"), ("LEAF_MAX_UPLOAD_MB", "lots")]);
+    assert_eq!(2, it.ignored.len(), "{:?}", it.ignored);
+    for name in ["LEAF_PORT", "LEAF_MAX_UPLOAD_MB"] {
+        assert!(
+            it.ignored.iter().any(|said| said.contains(name)),
+            "{name}: {:?}",
+            it.ignored
+        );
+    }
+    assert!(nothing_set().ignored.is_empty());
+}
+
+#[test]
+fn a_key_named_without_its_certificate_is_said_to_be_ignored() {
+    let it = given(&[("LEAF_TLS_KEY", "/keys/k")]);
+    assert_eq!(None, it.tls_certificate);
+    assert!(
+        it.ignored.iter().any(|said| said.contains("LEAF_TLS_KEY")),
+        "{:?}",
+        it.ignored
+    );
 }

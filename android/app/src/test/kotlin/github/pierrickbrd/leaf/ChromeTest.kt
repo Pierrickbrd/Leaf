@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,9 +68,11 @@ class ChromeTest {
         compose.onNodeWithText("still waiting").assertIsDisplayed()
     }
 
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun the_skeletons_of_the_shelf_and_the_home_are_drawn() {
-        compose.setContent { LeafTheme(dark = true) { Box { ShelfSkeleton(); HomeSkeleton() } } }
+        compose.setContent { LeafTheme(dark = true) { Box(Modifier.fillMaxSize()) { ShelfSkeleton(); HomeSkeleton() } } }
         compose.waitForIdle()
+        compose.onRoot().assertPainted()
     }
 
     @Test fun a_gated_page_shows_what_it_holds_once_its_covers_are_in() {
@@ -95,21 +98,13 @@ class ChromeTest {
         assertEquals(0, SheetCover.open)
     }
 
-    private fun png(): ByteArray {
-        val image = java.awt.image.BufferedImage(4, 6, java.awt.image.BufferedImage.TYPE_INT_RGB)
-        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
-    }
-
     @Test fun a_cover_is_a_picture_when_there_is_one_and_the_initial_of_its_name_when_there_is_none() {
         Covers.forget()
         LocalServer().use { server ->
             server.answer = { exchange ->
                 if (exchange.requestURI.path == "/there") {
-                    val bytes = png()
-                    exchange.sendResponseHeaders(200, bytes.size.toLong())
-                    exchange.responseBody.use { it.write(bytes) }
-                } else exchange.sendResponseHeaders(404, -1)
-                exchange.close()
+                    server.sendPng(exchange, 4, 6)
+                } else { exchange.sendResponseHeaders(404, -1); exchange.close() }
             }
             val api = Api(FixedWire(server.address))
             compose.setContent {

@@ -60,6 +60,8 @@ class SeriesModelTest {
 }
 
 class SeriesNamingTest {
+    @get:org.junit.Rule val french = French()
+
     @Test
     fun a_file_named_by_its_hash_is_counted_by_its_place_and_a_webtoons_are_chapters() {
         val raw = listOf(
@@ -105,6 +107,8 @@ class SeriesMarkedTest {
 }
 
 class NounTest {
+    @get:org.junit.Rule val french = French()
+
     @Test
     fun the_word_follows_what_the_series_holds() {
         assertEquals(Noun.Volume, Noun.of(12, 12, "manga"))

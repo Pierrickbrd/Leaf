@@ -159,6 +159,7 @@ bool write(Settings &on, const Edit &edit)
     const QString path = Settings::configurationFile();
     const auto ownerOnly = QFileDevice::ReadOwner | QFileDevice::WriteOwner;
     QDir().mkpath(QFileInfo(path).absolutePath());
+    const bool existed = QFile::exists(path);
 
     // Owner-only *before* anything goes in, not after: a key written into a file and then
     // chmodded has been readable by the rest of the machine for as long as that took.
@@ -178,6 +179,17 @@ bool write(Settings &on, const Edit &edit)
     }
 
     QSettings file(path, QSettings::IniFormat);
+    // The settings are read from the former place when nothing is at the new one, and the new
+    // file then stops that: a first write here (a renamed device, a moved address) created it
+    // holding only what it wrote, and the key that lived in the former file was never read
+    // again — « not linked » after a rename. What was there comes along.
+    if (const QString former = formerConfigurationFile();
+        !existed && QFile::exists(former) && !reachableByOthers(former)) {
+        const QSettings old(former, QSettings::IniFormat);
+        for (const QString &name : old.allKeys()) {
+            file.setValue(name, old.value(name));
+        }
+    }
     QVariantMap before;
     for (const QString &name : file.allKeys()) {
         before.insert(name, file.value(name));
@@ -398,15 +410,29 @@ void Settings::forget()
     }
     // The file first, and nothing else changes if it refuses: a screen saying « délié »
     // over a leaf.conf that still holds the key would be lying. `trouble` says why.
+    const auto linkedNames = {AddressName, KeyName, FingerprintName, DeviceName, LinkedName,
+                              KindKeptName};
     if (QFile::exists(configurationFile())) {
-        const bool cleared = write(*this, [](QSettings &file) {
-            for (const QString &name :
-                 {AddressName, KeyName, FingerprintName, DeviceName, LinkedName,
-                  KindKeptName}) {
+        const bool cleared = write(*this, [&linkedNames](QSettings &file) {
+            for (const QString &name : linkedNames) {
                 file.remove(name);
             }
         });
         if (!cleared) {
+            return;
+        }
+    }
+    // The former place too, which `fromFile` reads when nothing is at the new one: forgotten
+    // from the new file only, the key was read back from the old one at the next start.
+    if (const QString former = formerConfigurationFile();
+        QFile::exists(former) && !reachableByOthers(former)) {
+        QSettings old(former, QSettings::IniFormat);
+        for (const QString &name : linkedNames) {
+            old.remove(name);
+        }
+        old.sync();
+        if (old.status() != QSettings::NoError) {
+            emit trouble(Words::couldNotWrite(former));
             return;
         }
     }

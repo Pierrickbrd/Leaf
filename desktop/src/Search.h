@@ -148,6 +148,8 @@ private:
     int m_wireTotal = 0;
     int m_received = 0;
     int m_next = 0;
+    /// What a page held when the server last answered, which is what a page number is worth.
+    int m_pageSize = 50;
     bool m_more = false;
     bool m_loading = false;
     QString m_approximate;

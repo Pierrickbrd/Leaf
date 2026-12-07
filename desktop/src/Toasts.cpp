@@ -35,6 +35,11 @@ Toasts::Toasts(Preferences *preferences, std::function<bool()> awake, int lifeti
     }
     m_clock.setInterval(250);
     connect(&m_clock, &QTimer::timeout, this, &Toasts::sweep);
+    // `corner` answers from the preferences and says `changed` when they change: nothing here
+    // told the bubbles' stack that the reader had moved its corner, so the move waited for the
+    // next bubble to be seen.
+    if (m_preferences != nullptr)
+        connect(m_preferences, &Preferences::changed, this, &Toasts::changed);
 }
 
 int Toasts::rowCount(const QModelIndex &parent) const
@@ -49,6 +54,8 @@ void Toasts::setCramped(bool cramped)
         return;
     beginResetModel();
     m_atOnce = drawn;
+    for (qsizetype row = 0; row < std::min<qsizetype>(m_shown.size(), m_atOnce); ++row)
+        shownNow(row);
     endResetModel();
     emit changed();
 }
@@ -113,6 +120,11 @@ QString Toasts::historyEmpty() const
     return Words::nothingToldYet();
 }
 
+QString Toasts::closeLabel() const
+{
+    return Words::closeIt();
+}
+
 QString Toasts::moreLabel() const
 {
     return Words::moreBubbles(more());
@@ -158,7 +170,7 @@ void Toasts::raise(Tone tone, const QString &headline, const QString &detail, Of
     const bool drawn = m_shown.size() < m_atOnce;
     if (drawn)
         beginInsertRows(QModelIndex(), int(m_shown.size()), int(m_shown.size()));
-    m_shown.append({tone, headline, detail, offer, subject, until, false, 0});
+    m_shown.append({tone, headline, detail, offer, subject, until, false, 0, drawn});
     if (drawn)
         endInsertRows();
 
@@ -215,6 +227,7 @@ void Toasts::take(qsizetype row)
     // One that was waiting behind takes the place, which is a row appearing and not a row
     // changing: the view is told so rather than left to notice.
     if (drawn && m_shown.size() >= m_atOnce) {
+        shownNow(m_atOnce - 1);
         beginInsertRows(QModelIndex(), m_atOnce - 1, m_atOnce - 1);
         endInsertRows();
     }
@@ -238,10 +251,24 @@ void Toasts::hold(int row, bool held)
         one.until = now.addMSecs(one.left);
 }
 
+void Toasts::shownNow(qsizetype row)
+{
+    // A bubble waiting behind the others has not been seen: its time starts when it is drawn.
+    // It was counted from the moment it was raised, so the fourth of a burst could expire in
+    // the queue and take its place already gone, never read.
+    Bubble &one = m_shown[row];
+    if (one.seen)
+        return;
+    one.seen = true;
+    one.until = QDateTime::currentDateTime().addMSecs(m_lifetime);
+    one.left = 0;
+}
+
 void Toasts::sweep()
 {
     const QDateTime now = QDateTime::currentDateTime();
-    for (qsizetype row = m_shown.size() - 1; row >= 0; --row) {
+    // Only the ones drawn run out: the rest are a count, waiting for a place.
+    for (qsizetype row = std::min<qsizetype>(m_shown.size(), m_atOnce) - 1; row >= 0; --row) {
         const Bubble &one = m_shown.at(row);
         if (!one.held && one.until <= now)
             take(row);

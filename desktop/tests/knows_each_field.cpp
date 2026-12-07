@@ -1129,6 +1129,7 @@ private slots:
         const Facts::Sheet *full = sheetAt(sheets, u"Plein.cbz"_s);
         QVERIFY(full);
         QCOMPARE(full->role, Shape::Role::Book);
+        QVERIFY(!full->fields.isEmpty()); // an empty loop below would pass for nothing
         for (const Facts::Field &field : full->fields)
             QCOMPARE(field.origin, Facts::Origin::Said);
         const Facts::Composed composed = Facts::compose(sheets, Manifest::of(at, false).sidecars);
@@ -1378,6 +1379,7 @@ private slots:
 
         // After the title, before the date: the order a sheet shows them in.
         QStringList keys;
+        QVERIFY(!fourth->fields.isEmpty()); // an empty loop below would pass for nothing
         for (const Facts::Field &field : fourth->fields)
             keys << field.key;
         QCOMPARE(keys.mid(0, 4), (QStringList{u"number"_s, u"title"_s, u"authors"_s,
@@ -2038,6 +2040,7 @@ private slots:
         const Facts::Sheet *book = sheetAt(sheets, u"a.cbz"_s);
         QVERIFY(book);
         QStringList keys;
+        QVERIFY(!book->fields.isEmpty()); // an empty loop below would pass for nothing
         for (const Facts::Field &field : book->fields)
             keys << field.key;
         QCOMPARE(keys.mid(0, 3), (QStringList{u"title"_s, u"authors"_s, u"artists"_s}));

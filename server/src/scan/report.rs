@@ -53,6 +53,14 @@ pub struct ScanReport {
     pub progress_lost: u32,
 }
 
+/// What a report held at one moment: how long each list was and what each count said. Enough to
+/// take back what was added since, which is all a caller that reads a file and then decides to
+/// disregard it needs — a copy of the lists themselves grows with everything found so far.
+pub struct Checkpoint {
+    lists: [usize; 10],
+    counts: [u32; 9],
+}
+
 /// What a scan found, in numbers and named lists rather than in a paragraph.
 ///
 /// The paragraph still exists — `summary()` writes it, and a terminal is exactly where a
@@ -119,6 +127,59 @@ fn is_zero(value: &usize) -> bool {
 const MOST: usize = 16;
 
 impl ScanReport {
+    fn lists_mut(&mut self) -> [&mut Vec<String>; 10] {
+        [
+            &mut self.duplicate_numbers,
+            &mut self.chapters_without_start_page,
+            &mut self.entries_without_metadata,
+            &mut self.duplicate_page_names,
+            &mut self.derived_arcs,
+            &mut self.missing_required,
+            &mut self.disregarded,
+            &mut self.contradictions,
+            &mut self.identity_mismatch,
+            &mut self.errors,
+        ]
+    }
+
+    fn counts_mut(&mut self) -> [&mut u32; 9] {
+        [
+            &mut self.universes,
+            &mut self.works,
+            &mut self.editions,
+            &mut self.entries,
+            &mut self.chapters,
+            &mut self.pages,
+            &mut self.reanalysed,
+            &mut self.progress_carried,
+            &mut self.progress_lost,
+        ]
+    }
+
+    /// Where the report stands now, to come back to with [`ScanReport::rewind`].
+    pub fn checkpoint(&mut self) -> Checkpoint {
+        let mut lists = [0; 10];
+        for (kept, list) in lists.iter_mut().zip(self.lists_mut()) {
+            *kept = list.len();
+        }
+        let mut counts = [0; 9];
+        for (kept, count) in counts.iter_mut().zip(self.counts_mut()) {
+            *kept = *count;
+        }
+        Checkpoint { lists, counts }
+    }
+
+    /// Takes back everything added since `to`: lists only ever grow, so cutting them where they
+    /// were is the same as the copy this replaces.
+    pub fn rewind(&mut self, to: Checkpoint) {
+        for (list, kept) in self.lists_mut().into_iter().zip(to.lists) {
+            list.truncate(kept);
+        }
+        for (count, kept) in self.counts_mut().into_iter().zip(to.counts) {
+            *count = kept;
+        }
+    }
+
     /// The same report, for a screen instead of a terminal.
     pub fn findings(&self) -> Findings {
         let mut found = Findings {
@@ -185,11 +246,11 @@ impl ScanReport {
                 return;
             }
             out.push_str(&format!("\n\n{title} ({}):\n", items.len()));
-            for item in items.iter().take(16) {
+            for item in items.iter().take(MOST) {
                 out.push_str(&format!("\t· {item}\n"));
             }
-            if items.len() > 16 {
-                out.push_str(&format!("\t… and {} more\n", items.len() - 16));
+            if items.len() > MOST {
+                out.push_str(&format!("\t… and {} more\n", items.len() - MOST));
             }
         };
         section("Errors", &self.errors);

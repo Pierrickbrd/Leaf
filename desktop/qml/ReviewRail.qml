@@ -65,14 +65,7 @@ Item {
     /// changes the count of lines, and every line is built anew — and fell back on what holds
     /// the tree, nothing a reader chose.
     function keysLost(): bool {
-        const held = rail.Window.activeFocusItem
-        if (!held)
-            return true
-        for (let at = rail; at; at = at.parent) {
-            if (at === held)
-                return true
-        }
-        return false
+        return Focus.lostFrom(rail)
     }
 
     /// The keys to the line at `index`, kept inside the tree.
@@ -145,7 +138,7 @@ Item {
 
     clip: true
 
-    Text {
+    Legend {
         id: caption
 
         anchors.left: parent.left
@@ -153,15 +146,8 @@ Item {
         anchors.top: parent.top
         anchors.margins: Widths.space.row
         anchors.leftMargin: Widths.space.row + Widths.scale.size(10)
-        textFormat: Text.PlainText
         text: !rail.visible ? "" : rail.ordering ? SheetCaptions.orderWords.universe
                                                  : Review.railTitle
-        color: Theme.inkSoft
-        font.family: Theme.textFamily
-        font.pixelSize: Widths.scale.caption(11)
-        font.weight: Font.DemiBold
-        font.capitalization: Font.AllUppercase
-        font.letterSpacing: Widths.scale.letters(0.6)
         elide: Text.ElideRight
     }
 
@@ -241,11 +227,13 @@ Item {
                     Accessible.role: Accessible.TreeItem
                     Accessible.name: line.node.name
                     Accessible.selected: line.selected
+                    Accessible.focusable: true
+                    Accessible.focused: line.activeFocus
+                    Accessible.onPressAction: rail.choose(line.node.id)
 
                     Keys.onPressed: event => {
                         const page = Math.max(1, Math.floor(flick.height / line.height))
-                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                                || event.key === Qt.Key_Enter) {
+                        if (Press.activates(event)) {
                             rail.choose(line.node.id)
                             event.accepted = true
                         } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down
@@ -491,8 +479,7 @@ Item {
                     Accessible.selected: order.tab.chosen
 
                     Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                                || event.key === Qt.Key_Enter) {
+                        if (Press.activates(event)) {
                             OrderEditor.choose(order.tab.id)
                             event.accepted = true
                         }
@@ -613,7 +600,7 @@ Item {
 
     // What becomes of the ComicInfo, or that nothing is asked: once, under the tree, in the
     // quiet box every aside of the frame sits in.
-    Rectangle {
+    QuietNote {
         id: note
 
         anchors.left: parent.left
@@ -621,25 +608,7 @@ Item {
         anchors.bottom: parent.bottom
         anchors.margins: Widths.space.row
         visible: rail.note.length > 0 && !rail.ordering
-        height: noteText.implicitHeight + 2 * Widths.space.row
-        radius: Widths.scale.size(10)
-        color: Theme.onPaper
-        border.color: Theme.rule
-        border.width: 1
-
-        Text {
-            id: noteText
-
-            objectName: "review-rail-note"
-            anchors.fill: parent
-            anchors.margins: Widths.space.row
-            text: rail.note
-            textFormat: Text.PlainText
-            color: Theme.inkSoft
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(12)
-            lineHeight: 1.3
-            wrapMode: Text.WordWrap
-        }
+        wordsName: "review-rail-note"
+        text: rail.note
     }
 }

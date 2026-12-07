@@ -94,8 +94,6 @@ class HomeModelTest {
         assertEquals("Tome 2,5", Words.entryLabel(false, 2.5, null))
         assertEquals("Chapitre 98 · Le départ", Words.entryLabel(true, 98.0, "Le départ"))
         assertEquals("Titre seul", Words.entryLabel(false, null, "Titre seul"))
-        assertEquals("1 tome", Words.volumesCount(1))
-        assertEquals("5 tomes", Words.volumesCount(5))
         assertEquals("Tome 4 · p. 12/48", Words.pageShort("Tome 4", 12, 48))
     }
 
@@ -143,6 +141,8 @@ class HomePatchTest {
 }
 
 class ShelfFitsTest {
+    @get:org.junit.Rule val french = French()
+
     private fun card(started: Boolean, finished: Boolean) = SeriesCard("s", "S", 3, Noun.Volume, started, finished, 0f)
 
     @Test
@@ -151,5 +151,13 @@ class ShelfFitsTest {
         assertEquals(true, ShelfModel.fits(card(false, true), ReadFilter.Done))
         assertEquals(true, ShelfModel.fits(card(true, false), ReadFilter.InProgress))
         assertEquals(true, ShelfModel.fits(card(true, false), ReadFilter.All))
+    }
+
+    @Test fun nobody_answering_does_not_blank_a_home_that_is_drawn() {
+        val drawn = Home.Reading(null, emptyList(), emptyList())
+        assertEquals(drawn, HomeModel.keeping(drawn, Home.Unreachable))
+        assertEquals(Home.Unreachable, HomeModel.keeping(Home.Loading, Home.Unreachable))
+        assertEquals(Home.Unreachable, HomeModel.keeping(Home.Unreachable, Home.Unreachable))
+        assertEquals(drawn, HomeModel.keeping(Home.Loading, drawn))
     }
 }

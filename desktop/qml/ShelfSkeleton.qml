@@ -30,10 +30,6 @@ SkeletonField {
     readonly property int columns: Math.max(1, Math.floor(width / Math.max(1, cellWidth)))
     readonly property int rows: Math.max(1, Math.ceil(height / Math.max(1, cellHeight)))
 
-    TileLines {
-        id: lines
-    }
-
     Column {
         x: skeleton.clearance
         y: skeleton.clearance
@@ -66,18 +62,18 @@ SkeletonField {
                         // the cover stood where the words of 1100 used to be, not the ones
                         // a smaller window or a larger text size gives.
                         SkeletonBlock {
-                            y: skeleton.coverHeight + lines.above
-                               + Math.round((lines.titleLine - height) / 2)
+                            y: skeleton.coverHeight + TileLines.above
+                               + Math.round((TileLines.titleLine - height) / 2)
                             width: skeleton.coverWidth * 0.72
-                            height: Math.round(lines.titleLine * 0.6)
+                            height: Math.round(TileLines.titleLine * 0.6)
                             pulse: skeleton.pulse
                         }
 
                         SkeletonBlock {
-                            y: skeleton.coverHeight + lines.above + lines.titleLine
-                               + lines.between + Math.round((lines.countLine - height) / 2)
+                            y: skeleton.coverHeight + TileLines.above + TileLines.titleLine
+                               + TileLines.between + Math.round((TileLines.countLine - height) / 2)
                             width: skeleton.coverWidth * 0.42
-                            height: Math.round(lines.countLine * 0.55)
+                            height: Math.round(TileLines.countLine * 0.55)
                             pulse: skeleton.pulse
                             weight: 0.7
                         }

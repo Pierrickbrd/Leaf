@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -108,7 +107,7 @@ object Session {
 
 @Composable
 fun App(bond: Bond, opened: String, deviceName: String, theme: ThemeChoice, onPersonal: (String?) -> Unit, onTheme: (ThemeChoice) -> Unit) {
-    val hold = androidx.lifecycle.ViewModelProvider(androidx.compose.ui.platform.LocalContext.current as androidx.activity.ComponentActivity)[AppHold::class.java]
+    val hold = androidx.lifecycle.ViewModelProvider(androidx.activity.compose.LocalActivity.current as androidx.activity.ComponentActivity)[AppHold::class.java]
     val api = remember { (hold.api ?: Api(bond).also { hold.api = it }).also { Session.api = it } }
     var stage by remember {
         object { var value: Stage
@@ -317,7 +316,7 @@ private fun Home(bond: Bond, api: Api, seating: Seating, shell: Shell, theme: Th
         TheBookOpen(api, shell, reading)
         SeriesMenu(
             api, shownMenuSeries, menuSeries != null, onClose = { menuSeries = null },
-            onInfo = { infoSeries = shownMenuSeries }, onChanged = {},
+            onInfo = { infoSeries = shownMenuSeries },
         )
         SeriesInfo(api, shownInfoSeries, infoSeries != null, onClose = { infoSeries = null })
         LeafSheet(sheet, onClose = { sheet = false }) {
@@ -339,14 +338,14 @@ private fun Home(bond: Bond, api: Api, seating: Seating, shell: Shell, theme: Th
 }
 
 /** What the home watches of the server: whether it says by itself when something moves, and what moved while a book was open. */
-private class HomeWatch {
+internal class HomeWatch {
     var live by mutableStateOf(false)
     var behindTheBook by mutableStateOf(false)
     var mineRound by mutableIntStateOf(0)
 }
 
 /** What the server's word can send the phone to: the question of who reads, another seating, the common library. */
-private class HomeActions(val onWho: () -> Unit, val onSeating: (Seating) -> Unit, val onLeave: () -> Unit)
+internal class HomeActions(val onWho: () -> Unit, val onSeating: (Seating) -> Unit, val onLeave: () -> Unit)
 
 /**
  * The home is kept fresh from here, and not from its own screen: it is left for another place and
@@ -359,10 +358,18 @@ private class HomeActions(val onWho: () -> Unit, val onSeating: (Seating) -> Uni
 @Composable
 private fun WatchTheHome(api: Api, shell: Shell, watch: HomeWatch) {
     val context = androidx.compose.ui.platform.LocalContext.current
+    // Read at each turn of the loop, not taken once: entering or leaving a personal library puts a new shell in the
+    // place of this one, and a loop that kept the first went on asking for, and writing into, a home nothing draws —
+    // the home of the library entered was no longer refreshed by the fallback (7 December 2026).
+    val current by androidx.compose.runtime.rememberUpdatedState(shell)
     LaunchedEffect(Unit) {
         (context as androidx.activity.ComponentActivity).lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             while (true) {
-                if (!watch.live && shell.home != Home.Loading && shell.reader == null) shell.home = withContext(Dispatchers.IO) { HomeModel.load(api) }
+                val here = current
+                if (!watch.live && here.home != Home.Loading && here.reader == null) {
+                    val loaded = withContext(Dispatchers.IO) { HomeModel.load(api) }
+                    here.home = HomeModel.keeping(here.home, loaded)
+                }
                 kotlinx.coroutines.delay(HomeModel.WATCH_MS)
             }
         }
@@ -396,34 +403,43 @@ private fun WatchTheLibraries(api: Api, active: Library?, watch: HomeWatch, onLe
  * reads, decide what is asked: the counters of another library or another profile are not these.
  */
 @Composable
-private fun AskWhatMoved(api: Api, shell: Shell, seating: Seating, active: Library?, watch: HomeWatch, actions: HomeActions) {
+internal fun AskWhatMoved(api: Api, shell: Shell, seating: Seating, active: Library?, watch: HomeWatch, actions: HomeActions) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     val waiting = remember(active?.id, seating.current?.id) { Live({ since, wait ->
         withContext(Dispatchers.IO) { api.call("GET", Live.path(since, wait), null, Live.PATIENCE_MS) }
     }) }
+    // The question is held for as long as the library and the profile are the same, and the listener below lives as
+    // long: what it reads — the shell the places are drawn in, the seating, the actions that close on the stage
+    // shown — is read at the moment the server answers, not as it was when the question was put. A shell replaced
+    // by entering a library was not the one that was looked at for the book, and a stage left behind sent « who
+    // reads » to the tiles of the seating it had before (7 December 2026).
+    val nowShell by androidx.compose.runtime.rememberUpdatedState(shell)
+    val nowSeating by androidx.compose.runtime.rememberUpdatedState(seating)
+    val nowActive by androidx.compose.runtime.rememberUpdatedState(active)
+    val nowActions by androidx.compose.runtime.rememberUpdatedState(actions)
     LaunchedEffect(waiting) {
         (context as androidx.activity.ComponentActivity).lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.RESUMED) {
             waiting.run(object : Live.Listener {
                 override fun live(on: Boolean) { watch.live = on }
                 override fun moved(domains: Set<Domain>) {
                     // A page turned on another device is drawn when the book is shut: nobody looks at what is under it.
-                    if (shell.reader != null && Domain.Progress in domains) {
+                    if (nowShell.reader != null && Domain.Progress in domains) {
                         watch.behindTheBook = true
                         Changes.said(domains - Domain.Progress)
                     } else Changes.said(domains)
                     if (Domain.Libraries in domains) watch.mineRound++
-                    if (Domain.Profiles in domains) scope.launch { profilesMoved(api, seating, actions) }
+                    if (Domain.Profiles in domains) scope.launch { profilesMoved(api, nowSeating, nowActions) }
                 }
                 // The server closed the library this phone was reading: back to the common one, as the list says.
                 override fun shut() {
-                    if (active == null) return
+                    if (nowActive == null) return
                     scope.launch {
                         val listed = withContext(Dispatchers.IO) { Libraries.personal(api) }
-                        if (Libraries.closedBehindUs(true, listed)) actions.onLeave()
+                        if (Libraries.closedBehindUs(true, listed)) nowActions.onLeave()
                     }
                 }
-                override fun mustChoose() { actions.onWho() }
+                override fun mustChoose() { nowActions.onWho() }
             })
         }
     }
@@ -450,7 +466,7 @@ private fun KeepTheReleases(api: Api) {
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(Unit) {
         Releases.keep(context)
-        Releases.heardServer(withContext(Dispatchers.IO) { (api.call("GET", "/health") as? Reply.Answered)?.takeIf { it.status == 200 }?.body?.let { LibraryModel.versionOf(it) } })
+        Releases.heardServer(withContext(Dispatchers.IO) { api.found("/health")?.let { LibraryModel.versionOf(it) } })
         Releases.ask()
     }
 }
@@ -464,7 +480,7 @@ private fun KeepTheReleases(api: Api) {
 private fun KeepTheReading(api: Api, seating: Seating, reading: ReadingPrefs) {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     LaunchedEffect(seating.current?.id, Changes.profiles) {
-        SharedReading.let { withContext(Dispatchers.IO) { it.fetch(api) } }?.let { reading.adopt(it) }
+        withContext(Dispatchers.IO) { SharedReading.fetch(api) }?.let { reading.adopt(it) }
     }
     DisposableEffect(reading, api) {
         reading.shared = { backdrop, change -> scope.launch(Dispatchers.IO) { SharedReading.keep(api, backdrop, change) } }
@@ -481,7 +497,9 @@ private fun KeepTheReading(api: Api, seating: Seating, reading: ReadingPrefs) {
 @Composable
 private fun rememberOpenSeries(api: Api, seating: Seating, shell: Shell): (String) -> Unit {
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    return remember(api, seating.current?.id) {
+    // The shell is a key too: entering or leaving a personal library puts a new one in its place, and a page pushed
+    // onto the old one is drawn by nothing (6 December 2026).
+    return remember(api, seating.current?.id, shell) {
         { id ->
             scope.launch {
                 val profile = seating.current?.id
@@ -553,6 +571,9 @@ private fun TheBookOpen(api: Api, shell: Shell, reading: ReadingPrefs) {
     ) {
         var shownReader by remember { mutableStateOf<ReaderTarget?>(null) }
         shell.reader?.let { shownReader = it }
+        // The pages kept are let go when the book is shut, not at each volume of it: the next volume's first pages are
+        // loaded while this one is read, and clearing them as the next opens threw them away (7 December 2026).
+        DisposableEffect(Unit) { onDispose { PageImages.forget() } }
         shownReader?.let { r ->
             androidx.compose.runtime.key(r) {
                 ReaderScreen(

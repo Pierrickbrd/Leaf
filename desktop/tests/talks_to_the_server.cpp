@@ -36,10 +36,9 @@ private:
             got = answer;
             done = true;
         });
-        QTest::qWait(50);
-        for (int i = 0; i < 100 && !done; ++i) {
-            QTest::qWait(20);
-        }
+        // An answer that never came reads as status 0, which every caller rejects.
+        if (!QTest::qWaitFor([&] { return done; }, 2100))
+            return got;
         return got;
     }
 
@@ -225,7 +224,15 @@ private slots:
 
     void a_server_that_is_not_there_says_so_rather_than_nothing()
     {
-        m_settings->setAddress(QStringLiteral("http://127.0.0.1:9"));
+        // A port that was free a moment ago, not the one a fixed number names: some machine
+        // answers on any number chosen in advance.
+        quint16 closed = 0;
+        {
+            QTcpServer taken;
+            QVERIFY(taken.listen(QHostAddress::LocalHost));
+            closed = taken.serverPort();
+        }
+        m_settings->setAddress(QStringLiteral("http://127.0.0.1:%1").arg(closed));
         const auto got = ask();
         QVERIFY(!got.went());
         QCOMPARE(got.status, 0);

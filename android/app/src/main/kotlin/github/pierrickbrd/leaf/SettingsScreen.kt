@@ -31,10 +31,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** How the reader lays pages out in a direction, and to what it fits them. */
-enum class ReadingDirection(val word: String) { LeftToRight("ltr"), RightToLeft("rtl"), Vertical("vertical") }
+/**
+ * The ways a book turns. [word] is how this phone keeps the choice of the reader, [server] how the contract says it
+ * (`readingDirection`): the three of them were listed apart in the menu of a series, the reader's settings and the
+ * book, each by its own strings.
+ */
+enum class ReadingDirection(val word: String, val server: String) {
+    LeftToRight("ltr", "LEFT_TO_RIGHT"), RightToLeft("rtl", "RIGHT_TO_LEFT"), Vertical("vertical", "VERTICAL");
+
+    companion object {
+        /** The way a series declares, or the usual one for a word this phone has not been taught. */
+        fun of(server: String?) = entries.firstOrNull { it.server == server } ?: LeftToRight
+    }
+}
 
 enum class PageFit(val word: String) { Height("height"), Width("width"), Original("original") }
 
@@ -106,9 +118,10 @@ private enum class Asking { None, Language, Theme, Direction, Fit, Backdrop, Cha
 internal enum class Part { General, Profiles, Devices, Library, About }
 
 /**
- * The settings of the mockup (section 8 of the Téléphone page): appearance, the reader, the device.
- * What is not built yet — the language, the personal library, the check for a newer version — is
- * not drawn, rather than drawn and left to do nothing.
+ * The settings of the mockup (section 8 of the Téléphone page): the language, the appearance and the reader, then —
+ * for the principal — the profiles and the devices, the library (its own, the server it is read from, the way
+ * out), and this application with the check for a newer version. A part the profile has no use for is not drawn,
+ * rather than drawn and left to do nothing.
  */
 @Composable
 internal fun SettingsScreen(
@@ -132,7 +145,6 @@ internal fun SettingsScreen(
         Releases.install(context)
         updating = false
     }
-    var scanned by remember { mutableStateOf(0) }
     // The profile being edited; kept after the sheet is closed so that it can leave with its content.
     var editing by remember { mutableStateOf<Profile?>(null) }
     var editingShown by remember { mutableStateOf<Profile?>(null) }
@@ -151,14 +163,15 @@ internal fun SettingsScreen(
         if (!scanning) return@LaunchedEffect
         library = scanAndRead(api)
         scanning = false
-        scanned++
         Changes.happened()
     }
     LaunchedEffect(leaving) {
         if (!leaving) return@LaunchedEffect
         // The server first, so that the key it holds is withdrawn; a server out of reach does not
         // keep a phone from forgetting its own copy.
-        withContext(Dispatchers.IO) { api.call("DELETE", "/device") }
+        // The device's own, not a library's: asked with a personal library entered, the header made it a refusal
+        // (501), and the phone forgot its key while the server went on holding it valid (7 December 2026).
+        withContext(Dispatchers.IO) { api.call("DELETE", "/device", library = null) }
         bond.forget()
         onUnlinked()
     }
@@ -292,6 +305,7 @@ private fun LibraryPart(
 /** This application: its version, the update that may be waiting, and the server that may be behind. */
 @Composable
 private fun AboutPart(bond: Bond, onUpdate: () -> Unit) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     Group {
         SettingRow(Words.SETTINGS_VERSION, R.drawable.ic_info, BuildConfig.VERSION_NAME, chevron = false)
         SettingRow(Words.SETTINGS_THIS_PHONE, R.drawable.ic_dns, bond.name, chevron = false)
@@ -315,9 +329,18 @@ private fun AboutPart(bond: Bond, onUpdate: () -> Unit) {
     Group {
         SettingRow(
             Words.CHECK_UPDATES, R.drawable.ic_refresh, null, note = Words.CHECK_UPDATES_DETAIL, chevron = false,
-            onClick = { Releases.check(!Releases.checking) },
-        ) { LeafSwitch(Releases.checking) { Releases.check(it) } }
+            onClick = { turnCheck(scope, !Releases.checking) },
+        ) { LeafSwitch(Releases.checking) { turnCheck(scope, it) } }
     }
+}
+
+/**
+ * The switch of the check: turned on, it asks at once. Asked only at the launch it was off at, the answer then waited for
+ * the next launch — a person who turned it on to see whether a release was out saw nothing (7 December 2026).
+ */
+internal fun turnCheck(scope: kotlinx.coroutines.CoroutineScope, on: Boolean) {
+    Releases.check(on)
+    if (on) scope.launch { Releases.ask() }
 }
 
 /** The sheets the rows of the general settings open, one for each thing that is chosen. */
@@ -383,11 +406,7 @@ private fun profileLine(profile: Profile, current: Boolean): String {
     return if (current) Words.youSuffix(sort) else sort
 }
 
-private fun scanDate(millis: Long?): String =
-    if (millis == null) Words.SETTINGS_NEVER_SCANNED
-    else java.time.format.DateTimeFormatter.ofLocalizedDateTime(java.time.format.FormatStyle.MEDIUM, java.time.format.FormatStyle.SHORT)
-        .withLocale(Strings.locale)
-        .format(java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()))
+private fun scanDate(millis: Long?): String = if (millis == null) Words.SETTINGS_NEVER_SCANNED else Words.dateTime(millis)
 
 /** A sort of thing the scan met, with how many; opened, it names the first of them. */
 @Composable

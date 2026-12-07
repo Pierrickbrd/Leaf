@@ -22,6 +22,8 @@ Shape::Cost &spent()
 }
 
 using Shape::Role;
+using Shape::roleOf;
+using Shape::sidecarOf;
 
 /// Lowercase, accents taken off: « INTÉGRALE », « Intégrale » and « integrale » are one word
 /// typed three ways, and a folder is named by whoever ripped it, on whatever keyboard they had.
@@ -135,24 +137,6 @@ Within within(Role role, Within where)
         break;
     }
     return Within::Nothing;
-}
-
-Role roleOf(Manifest::Level level)
-{
-    switch (level) {
-    case Manifest::Level::Universe:
-        return Role::Universe;
-    case Manifest::Level::Work:
-        return Role::Work;
-    case Manifest::Level::Edition:
-        return Role::Edition;
-    case Manifest::Level::Book:
-        return Role::Book;
-    case Manifest::Level::Chapter:
-    case Manifest::Level::Volume:
-        break;
-    }
-    return Role::Volume;
 }
 
 /// The numbers a folder's file names give, sorted, each once.
@@ -901,23 +885,6 @@ QString contextReason(Role role, Within where)
     return where == Within::Beyond ? Words::impossibleBeyondTheModel() : QString();
 }
 
-QString sidecarOf(Manifest::Level level)
-{
-    using enum Manifest::Level;
-    switch (level) {
-    case Universe:
-        return u"universe.json"_s;
-    case Edition:
-        return u"edition.json"_s;
-    case Work:
-    case Chapter:
-    case Volume:
-    case Book:
-        break;
-    }
-    return u"work.json"_s;
-}
-
 /// An archive's menu, from its folder's role.
 QList<Shape::Option> fileOptions(Role folder)
 {
@@ -1149,6 +1116,45 @@ Manifest::Node rebasedNode(const Manifest::Node &folder, const QString &card,
 } // namespace
 
 namespace Shape {
+
+/// The role a node of the manifest plays, `Work` for an undeclared folder. Said once, here: the
+/// review's facts kept a second table of it, which had to be remembered at every new level.
+Role roleOf(Manifest::Level level)
+{
+    switch (level) {
+    case Manifest::Level::Universe:
+        return Role::Universe;
+    case Manifest::Level::Work:
+        return Role::Work;
+    case Manifest::Level::Edition:
+        return Role::Edition;
+    case Manifest::Level::Book:
+        return Role::Book;
+    case Manifest::Level::Chapter:
+    case Manifest::Level::Volume:
+        break;
+    }
+    return Role::Volume;
+}
+
+/// The sidecar a container of this level is written to: `universe.json`, `edition.json`, and the
+/// work's for anything else. Said once, as `roleOf` is.
+QString sidecarOf(Manifest::Level level)
+{
+    using enum Manifest::Level;
+    switch (level) {
+    case Universe:
+        return u"universe.json"_s;
+    case Edition:
+        return u"edition.json"_s;
+    case Work:
+    case Chapter:
+    case Volume:
+    case Book:
+        break;
+    }
+    return u"work.json"_s;
+}
 
 QString folded(const QString &text)
 {

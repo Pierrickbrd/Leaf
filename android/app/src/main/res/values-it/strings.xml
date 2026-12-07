@@ -16,7 +16,6 @@
     <string name="update_unverified">Il file scaricato non è quello della pubblicazione: non è stato installato nulla.</string>
     <string name="server_behind">Il server va aggiornato</string>
     <string name="server_behind_detail">È alla %1$s e questa applicazione alla %2$s: ciò che un altro dispositivo modifica non sempre arriverà qui.</string>
-    <string name="server_behind_line">Da aggiornare: questa applicazione è alla %1$s</string>
     <string name="check_updates">Cerca nuove versioni</string>
     <string name="check_updates_detail">Una volta per avvio, Leaf chiede a GitHub qual è l’ultima versione. Non viene inviato nulla su di te o sulla tua biblioteca.</string>
     <string name="server_update_how">Da installare sulla macchina del server: con gli aggiornamenti del sistema, con «docker compose pull» o con il nuovo programma di installazione su Windows.</string>
@@ -105,9 +104,7 @@
     <string name="fact_years">Uscita</string>
     <string name="field_born">Mese di nascita</string>
     <string name="field_code">Codice</string>
-    <string name="field_code_again">Codice, ancora una volta</string>
     <string name="field_color">Colore</string>
-    <string name="field_max_age">Età massima</string>
     <string name="field_name">Nome</string>
     <string name="field_role">Cosa può fare questo profilo</string>
     <string name="filter">Filtra</string>
@@ -134,19 +131,16 @@
     <string name="found">Libreria trovata: %1$s</string>
     <string name="found_verified">Verificata · %1$s</string>
     <string name="in_progress">In lettura</string>
-    <string name="info_added">Aggiunto il</string>
     <string name="info_artists">Disegni</string>
     <string name="info_authors">Sceneggiatura</string>
     <string name="info_chapter_list">CAPITOLI</string>
     <string name="info_chapters">Capitoli</string>
     <string name="info_content">Contenuto</string>
-    <string name="info_file">File</string>
     <string name="info_isbn">ISBN</string>
     <string name="info_pages">Pagine</string>
     <string name="info_published">Uscito il</string>
     <string name="info_read">Senso di lettura</string>
     <string name="info_series">Serie</string>
-    <string name="info_size">Dimensione</string>
     <string name="info_status">Stato</string>
     <string name="info_type">Tipo</string>
     <string name="info_universe">Universo</string>
@@ -205,7 +199,6 @@
     <string name="paste_card">Incolla il link</string>
     <string name="paste_card_help">Quello fornito da un dispositivo collegato o dalla persona che ha installato la libreria: inizia con leaf://.</string>
     <string name="paste_instead">Incolla invece il link</string>
-    <string name="personal_ask_password">È cifrata: la password viene richiesta a ogni apertura.</string>
     <string name="personal_change">Cambia</string>
     <string name="personal_change_title">Cambia password</string>
     <string name="personal_colour">Colore</string>
@@ -238,7 +231,6 @@
     <string name="personal_recover">Cambia password</string>
     <string name="personal_recover_note">La chiave di recupero sostituisce la password. Poi viene sostituita da una nuova, mostrata una sola volta.</string>
     <string name="personal_recovery_key">Chiave di recupero</string>
-    <string name="personal_settings">Libreria personale</string>
     <string name="personal_state">Stato</string>
     <string name="personal_state_absent">Non ancora creata</string>
     <string name="personal_state_locked">Bloccata</string>
@@ -277,10 +269,6 @@
     <string name="reader_last_volume">Ultimo volume della serie</string>
     <string name="reader_next_chapter">Cap. succ.</string>
     <string name="reader_next_chapter_label">Capitolo successivo</string>
-    <string name="reader_next_chapter_up">Capitolo successivo · %1$s</string>
-    <string name="reader_next_in">Capitolo successivo tra %1$d s</string>
-    <string name="reader_next_other">Continua</string>
-    <string name="reader_next_volume">Volume successivo · %1$s</string>
     <string name="reader_next_volume_label">Volume successivo</string>
     <string name="reader_on_device">Su questo dispositivo</string>
     <string name="reader_page_failed">Impossibile mostrare questa pagina</string>
@@ -355,7 +343,6 @@
     <string name="series_not_started">Non ancora iniziata</string>
     <string name="series_tab_also">Vedi anche</string>
     <string name="series_tab_description">Descrizione</string>
-    <string name="series_tab_volumes">Volumi</string>
     <string name="series_unreachable">Serie non raggiungibile</string>
     <string name="series_unreachable_help">Non è stato possibile caricare questa serie. Controlla la connessione e riprova.</string>
     <string name="server_unreachable">Il server non è raggiungibile.</string>
@@ -366,7 +353,6 @@
     <string name="settings_connected">Connesso</string>
     <string name="settings_connection">Connessione</string>
     <string name="settings_content">Contenuto</string>
-    <string name="settings_device">Dispositivo</string>
     <string name="settings_devices">Dispositivi</string>
     <string name="settings_direction">Senso di lettura</string>
     <string name="settings_elements">Elementi</string>
@@ -375,7 +361,6 @@
     <string name="settings_general">Generale</string>
     <string name="settings_keep_awake">Tieni lo schermo acceso durante la lettura</string>
     <string name="settings_language">Lingua</string>
-    <string name="settings_language_help">La scelta si applica subito, solo all’app.</string>
     <string name="settings_last_scan">Ultima scansione</string>
     <string name="settings_library">Libreria</string>
     <string name="settings_link">Collegamento</string>
@@ -383,7 +368,6 @@
     <string name="settings_never_scanned">Nessuna</string>
     <string name="settings_page_change">Cambio pagina</string>
     <string name="settings_pages">Pagine</string>
-    <string name="settings_profile">Profilo</string>
     <string name="settings_profiles">Profili</string>
     <string name="settings_progress_kept">Letture conservate</string>
     <string name="settings_reader">Lettore</string>
@@ -429,10 +413,6 @@
     <string name="too_many_codes_in">Troppi tentativi falliti. Riprova tra %1$s.</string>
     <string name="too_many_codes_soon">Troppi tentativi falliti. Riprova tra un momento.</string>
     <string name="too_many_tries">Troppi tentativi falliti da questo dispositivo. Attendi %1$s.</string>
-    <string name="unit_byte">%1$d B</string>
-    <string name="unit_gio">%1$s GiB</string>
-    <string name="unit_kio">%1$d KiB</string>
-    <string name="unit_mio">%1$s MiB</string>
     <string name="up_next">Prossimi</string>
     <string name="validate">Conferma</string>
     <string name="volume_mark_read">Segna il volume come letto</string>

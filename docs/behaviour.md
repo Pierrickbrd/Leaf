@@ -41,7 +41,8 @@ does not credit the series it stood in.
 
 **A device that must choose a profile gets `409` with `choose a profile`, on every route.**
 That is what a device sees when the profile it sat on was deleted. Only `/health`,
-`GET /profiles` and `PUT /profiles/active` answer it. Reading as the principal in the
+`GET /profiles`, `PUT /profiles/active` and `POST /profiles/code/recover` answer it: a code
+forgotten is found out on the very screen that asks who reads. Reading as the principal in the
 meantime would open the whole library on a child's tablet whose profile was just deleted. If
 the deleted profile was a restricted one, the device stays held on it: leaving that seat asks
 the code.
@@ -288,7 +289,7 @@ the decoder's assembly needs `nasm` to build, and an ARM one needs nothing.
 ## Live updates
 
 **`GET /changes` says that something changed, never what.** It answers with one counter per
-domain — the library, the readings, the profile, the devices — and holds the request open, up to
+domain — the catalogue, the progress, the profiles, the devices, the libraries and the scan — and holds the request open, up to
 `wait` seconds, until one of them differs from the `since` it was given. The client then asks
 again for exactly what it shows. A change a screen does not show moves nothing it listens to.
 

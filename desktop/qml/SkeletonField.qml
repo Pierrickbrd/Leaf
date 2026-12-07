@@ -55,6 +55,9 @@ Item {
     SequentialAnimation {
         running: field.visible && Preferences.motion !== Preferences.Instant
         loops: Animation.Infinite
+        // Stopped by « Sans effet » half way down, the pulse stayed where it was: blocks held
+        // at the dimmest for as long as the field was shown.
+        onRunningChanged: if (!running) field.pulse = 1.0
 
         NumberAnimation {
             target: field

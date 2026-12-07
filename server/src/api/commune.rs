@@ -108,22 +108,26 @@ pub struct Commune {
     sealed: Option<Sealed>,
 }
 
-/// What a killed server left in memory: the pages of a library, in a folder named for the process
-/// that held them. A process that is no longer there holds nothing, and its pages go.
-fn sweep_stale_caches(parent: &Path) {
+/// What a killed server left in memory: the pages of a library, common or personal, in a folder
+/// named for the process that held them. A process that is no longer there holds nothing, and
+/// its pages go. Only a name that says a process number is taken for one: the personal caches
+/// of an earlier version carried a random word where the number is, and a folder that is not
+/// plainly stale is left alone.
+pub(super) fn sweep_stale_caches(parent: &Path) {
     let Ok(entries) = std::fs::read_dir(parent) else {
         return;
     };
     for entry in entries.flatten() {
-        let name = entry.file_name();
-        let Some(pid) = name
-            .to_string_lossy()
-            .strip_prefix("leaf-common-")
-            .and_then(|rest| rest.split('-').next().map(str::to_string))
+        let name = entry.file_name().to_string_lossy().into_owned();
+        let Some(pid) = ["leaf-common-", "leaf-personal-"]
+            .iter()
+            .find_map(|prefix| name.strip_prefix(prefix))
+            .and_then(|rest| rest.split('-').next())
+            .filter(|pid| !pid.is_empty() && pid.bytes().all(|b| b.is_ascii_digit()))
         else {
             continue;
         };
-        if !Path::new("/proc").join(&pid).exists() {
+        if !Path::new("/proc").join(pid).exists() {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
@@ -370,12 +374,14 @@ fn save_journals(aside: &Store, db: &Db, last: &mut Vec<u8>) {
 
 // ------------------------------------------------------------------------------ the gate
 
-/// The routes that answer whether or not the library is open: the server's own, the libraries,
-/// the profiles, the devices and linking.
-const BESIDE: &[&str] = &[
+/// The routes that answer whether or not the library is open, and that the `X-Leaf-Library`
+/// header is no business of: the server's own, the libraries, the profiles, the devices
+/// and linking. One list for the sealed gate and for the personal one: they were two copies,
+/// and the second lacked `/device`, so `DELETE` and `PATCH /device` were answered 501 from
+/// inside a personal library while the first let them through.
+pub(super) const BESIDE: &[&str] = &[
     "/libraries",
     "/profile",
-    "/devices",
     "/device",
     "/health",
     "/format",

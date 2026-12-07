@@ -38,8 +38,7 @@ Item {
     readonly property bool keyStop: true
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             tile.opened()
             event.accepted = true
         }
@@ -59,7 +58,7 @@ Item {
     scale: pointer.hovered ? 1.04 : 1.0
     Behavior on scale {
         NumberAnimation {
-            duration: 90
+            duration: Preferences.motion === Preferences.Instant ? 0 : 90
             easing.type: Easing.OutQuad
         }
     }

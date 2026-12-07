@@ -143,7 +143,15 @@ fn children(folder: &Path) -> Vec<PathBuf> {
 }
 
 fn is_archive(path: &Path) -> bool {
-    !vfs::is_dir(path)
+    // Not a `._` file: macOS leaves a `._Tome 1.cbz` beside every archive it copied, a few hundred
+    // bytes of resource fork that no zip reader opens, and each of them was an error in the report
+    // and a reason to take the folder for a work. Only that prefix: a volume called `.Tome 1.cbz`
+    // that was already indexed would otherwise be pruned with its reading positions.
+    let hidden = path
+        .file_name()
+        .is_some_and(|n| n.to_string_lossy().starts_with("._"));
+    !hidden
+        && !vfs::is_dir(path)
         && path
             .extension()
             .map(|e| e.to_string_lossy().to_lowercase())

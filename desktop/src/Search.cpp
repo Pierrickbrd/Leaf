@@ -11,6 +11,7 @@
 #include <QVariantMap>
 #include <QtGlobal>
 
+#include <algorithm>
 #include <utility>
 #include <QMetaObject>
 
@@ -96,7 +97,7 @@ QVariant Search::data(const QModelIndex &index, int role) const
         if (!m_server)
             return QString();
         const QString entry = hit.entryId.value_or(hit.id);
-        return m_server->address() + u"/entries/"_s + entry + u"/cover"_s;
+        return Server::entryCover(m_server->address(), entry);
     }
     case Context:
         return Words::fileContext(hit);
@@ -302,7 +303,10 @@ void Search::took(bool filtered, int page, const Server::Answer &answer)
             appendFiles(parsed.files);
         m_fileTotal = parsed.fileTotal;
         m_wireTotal = parsed.total;
-        m_received = page == 0 ? parsed.received : m_received + parsed.received;
+        // The position in the server's list is the page's own offset and what it held, and not
+        // a running sum: a page asked again after a row was forgotten overlaps the one before.
+        m_pageSize = parsed.size > 0 ? parsed.size : PageSize;
+        m_received = page * m_pageSize + parsed.received;
         m_next = page + 1;
         m_more = parsed.received > 0 && m_received < m_wireTotal;
         m_approximate = parsed.approximate;
@@ -354,6 +358,11 @@ void Search::forget(const QString &seriesId, const QString &entryId)
     m_fileTotal = qMax(0, m_fileTotal - dropped);
     m_wireTotal = qMax(0, m_wireTotal - dropped);
     m_received = qMax(0, m_received - dropped);
+    // The next page is asked for by number, and the list shrank behind it: the page that began
+    // where this one ended now begins `dropped` rows further than the first one never seen,
+    // and those rows were never shown. Asked from the page that holds the first unseen row
+    // instead; the rows it repeats are filtered by `appendFiles`.
+    m_next = qMin(m_next, m_received / m_pageSize);
     emit changed();
 }
 
@@ -401,6 +410,12 @@ void Search::replaceFiles(QList<Api::Hit> files)
 
 void Search::appendFiles(QList<Api::Hit> files)
 {
+    // What a page asked again after a deletion repeats is not shown twice.
+    files.removeIf([this](const Api::Hit &one) {
+        return std::ranges::any_of(m_files, [&one](const Api::Hit &held) {
+            return held.kind == one.kind && held.id == one.id;
+        });
+    });
     if (files.isEmpty())
         return;
     const int first = m_files.size();

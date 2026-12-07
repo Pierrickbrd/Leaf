@@ -90,7 +90,7 @@ fn a_session_idle_for_too_long_is_closed_and_one_in_use_is_not() {
     vault
         .key_for(PERSONAL, "phone", "p1", NOW + 20 * 60 * 1000)
         .unwrap();
-    assert_eq!(vault.sweep(NOW + thirty + 1000, thirty), 1);
+    assert_eq!(1, vault.sweep(NOW + thirty + 1000, thirty));
     assert!(vault
         .key_for(PERSONAL, "phone", "p1", NOW + thirty + 1000)
         .is_some());
@@ -113,7 +113,7 @@ fn a_revoked_device_and_a_deleted_library_close_what_they_held() {
     assert!(!vault.is_open(PERSONAL) && !vault.is_open("personal:p2"));
     assert!(vault.is_open("personal:p3"));
     vault.close_library("personal:p3");
-    assert_eq!(vault.open_personal_count(), 0);
+    assert_eq!(0, vault.open_personal_count());
 }
 
 /// What the idle watch asks of a session: whether it still has its seat. The common library has

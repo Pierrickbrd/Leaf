@@ -39,8 +39,7 @@ GridView {
     cellWidth: (width - 2 * viewportClearance + Widths.shelfGap)
                / Math.max(1, columns)
     // The shelf's own measure of the words under a cover — see `TileLines`.
-    readonly property TileLines tileLines: TileLines { }
-    cellHeight: Math.ceil(Theme.focusGap + 2 + coverHeight + tileLines.under
+    cellHeight: Math.ceil(Theme.focusGap + 2 + coverHeight + TileLines.under
                           + Widths.shelfGap)
     cacheBuffer: preview ? 0 : cellHeight
 

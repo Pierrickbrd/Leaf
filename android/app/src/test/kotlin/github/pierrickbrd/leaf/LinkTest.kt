@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
+import java.io.File
 
 /** The cases of `desktop/tests/reads_a_link.cpp`: both clients read a link the same way. */
 class LinkTest {
@@ -38,7 +39,8 @@ class LinkTest {
     fun the_loopback_is_read_as_plain_http() {
         assertEquals("http://127.0.0.1:8081", Link.read("leaf://127.0.0.1:8081/lier/ABCDEFGH")!!.address)
         assertEquals("http://localhost:8081", Link.read("leaf://localhost:8081/lier/ABCDEFGH")!!.address)
-        assertEquals("http://[::1]:8081", Link.read("leaf://[::1]:8081/lier/ABCDEFGH")!!.address)
+        // Not in the network security file, so not plain: the platform would refuse it when the connection is made.
+        assertEquals("https://[::1]:8081", Link.read("leaf://[::1]:8081/lier/ABCDEFGH")!!.address)
     }
 
     @Test
@@ -74,5 +76,13 @@ class LinkTest {
         )) {
             assertNull("«$typed»", Link.read(typed))
         }
+    }
+
+    @Test fun the_addresses_that_may_be_plain_are_those_the_platform_lets_through() {
+        // A host the link accepts as http that the network security file does not list is refused by the platform
+        // when the connection is made, with a message nobody can read.
+        val file = listOf("src/main/res/xml/network_security.xml", "app/src/main/res/xml/network_security.xml").map(::File).first { it.exists() }
+        val listed = Regex("<domain[^>]*>([^<]+)</domain>").findAll(file.readText()).map { it.groupValues[1] }.toList()
+        assertEquals(Link.PLAIN_HOSTS.sorted(), listed.sorted())
     }
 }

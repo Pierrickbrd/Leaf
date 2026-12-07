@@ -31,18 +31,18 @@ fn boxed(brand: &[u8]) -> Vec<u8> {
 fn the_formats_this_server_will_not_decode_are_still_recognised() {
     // Named rather than ignored: a page that is AVIF is a page, and the scan should say so
     // instead of reporting a volume with fewer pages than it has.
-    assert_eq!(media_type(&boxed(b"avif")), Some("image/avif"));
-    assert_eq!(media_type(&boxed(b"avis")), Some("image/avif"));
+    assert_eq!(Some("image/avif"), media_type(&boxed(b"avif")));
+    assert_eq!(Some("image/avif"), media_type(&boxed(b"avis")));
     for brand in [b"heic", b"heix", b"hevc", b"mif1"] {
-        assert_eq!(media_type(&boxed(brand)), Some("image/heic"), "{brand:?}");
+        assert_eq!(Some("image/heic"), media_type(&boxed(brand)), "{brand:?}");
     }
 }
 
 #[test]
 fn a_box_of_some_other_kind_is_not_an_image() {
-    assert_eq!(media_type(&boxed(b"mp42")), None);
-    assert_eq!(media_type(b"not long enough"), None);
-    assert_eq!(media_type(&[]), None);
+    assert_eq!(None, media_type(&boxed(b"mp42")));
+    assert_eq!(None, media_type(b"not long enough"));
+    assert_eq!(None, media_type(&[]));
 }
 
 // ------------------------------------------------------------------- the layout
@@ -192,8 +192,8 @@ fn a_direction_nobody_knows_is_the_one_the_criterion_would_have_chosen() {
 fn a_colon_with_no_space_before_it_still_separates() {
     // ": " on its own is what a colon usually gets — nobody writes " : " in a file name.
     let read = parse("Chapitre 12: L'Été");
-    assert_eq!(read.label, "Chapitre 12");
-    assert_eq!(read.title.as_deref(), Some("L'Été"));
+    assert_eq!("Chapitre 12", read.label);
+    assert_eq!(Some("L'Été"), read.title.as_deref());
 }
 
 #[test]
@@ -201,13 +201,13 @@ fn a_pattern_that_opens_a_placeholder_and_never_closes_it_stops_there() {
     // Written by hand into edition.json, so it will be wrong sooner or later. What it must
     // not do is loop, or swallow the rest of the pattern in silence.
     assert_eq!(
-        compose(Some("Chapitre {n"), Some(7.0)).as_deref(),
-        Some("Chapitre {n")
+        Some("Chapitre {n"),
+        compose(Some("Chapitre {n"), Some(7.0)).as_deref()
     );
     // And the part before it is written once, not twice.
     assert_eq!(
-        compose(Some("Vol. {n:000} — Chapitre {n"), Some(7.0)).as_deref(),
-        Some("Vol. 007 — Chapitre {n")
+        Some("Vol. 007 — Chapitre {n"),
+        compose(Some("Vol. {n:000} — Chapitre {n"), Some(7.0)).as_deref()
     );
 }
 
@@ -216,12 +216,12 @@ fn a_padding_nobody_defined_is_written_out_as_it_stands() {
     // `{n:xxx}` is not a padding. Left verbatim, so the mistake is visible in the label
     // rather than silently becoming a number nobody asked for.
     assert_eq!(
-        compose(Some("Chapitre {n:xxx}"), Some(7.0)).as_deref(),
-        Some("Chapitre {n:xxx}")
+        Some("Chapitre {n:xxx}"),
+        compose(Some("Chapitre {n:xxx}"), Some(7.0)).as_deref()
     );
     assert_eq!(
-        compose(Some("Chapitre {n:000}"), Some(7.0)).as_deref(),
-        Some("Chapitre 007")
+        Some("Chapitre 007"),
+        compose(Some("Chapitre {n:000}"), Some(7.0)).as_deref()
     );
 }
 
@@ -236,8 +236,8 @@ fn an_entity_no_reader_knows_is_given_back_as_it_was_written() {
     )
     .expect("a document");
     assert_eq!(
-        read.entry.title.as_deref(),
-        Some("Death & &inconnu; Strawberry")
+        Some("Death & &inconnu; Strawberry"),
+        read.entry.title.as_deref()
     );
 }
 
@@ -270,6 +270,10 @@ fn a_whole_file_is_written_beside_and_then_renamed_over() {
 )]
 #[test]
 fn a_write_that_cannot_start_leaves_nothing_behind() {
+    if !common::permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     // A folder nobody may write in: the temporary is never created, so there is nothing to
     // clean up and the failure is the caller's to see.
     let dir = tempfile::tempdir().unwrap();
@@ -281,7 +285,7 @@ fn a_write_that_cannot_start_leaves_nothing_behind() {
     assert_eq!(refused.kind(), std::io::ErrorKind::PermissionDenied);
 
     writable(&closed);
-    assert_eq!(std::fs::read_dir(&closed).unwrap().count(), 0);
+    assert_eq!(0, std::fs::read_dir(&closed).unwrap().count());
 }
 
 // ------------------------------------------------------------------ the throttle
@@ -372,7 +376,7 @@ fn a_table_full_of_addresses_nothing_is_held_against_empties_itself() {
     for n in 0..1024u32 {
         throttle.record_failure(&format!("192.168.{}.{}", n / 256, n % 256));
     }
-    assert_eq!(throttle.remembered(), 1024);
+    assert_eq!(1024, throttle.remembered());
 
     std::thread::sleep(Duration::from_millis(80));
     throttle.record_failure("10.0.0.9");
@@ -389,11 +393,11 @@ fn a_table_full_of_addresses_nothing_is_held_against_empties_itself() {
 fn what_separates_and_what_joins_inside_a_search_key() {
     use leaf_server::store::text::search_key;
     // A separator writes one space, and only between two things — never before the first.
-    assert_eq!(search_key("  ---  Bleach  ---  "), "bleach");
-    assert_eq!(search_key("Death & Strawberry"), "death strawberry");
+    assert_eq!("bleach", search_key("  ---  Bleach  ---  "));
+    assert_eq!("death strawberry", search_key("Death & Strawberry"));
     // The ligatures NFD does not take apart, because they are letters and not a mark.
-    assert_eq!(search_key("Ørsted"), "orsted");
-    assert_eq!(search_key("Cœur Æther Straße"), "coeur aether strasse");
+    assert_eq!("orsted", search_key("Ørsted"));
+    assert_eq!("coeur aether strasse", search_key("Cœur Æther Straße"));
 }
 
 #[test]
@@ -410,9 +414,9 @@ fn a_word_nobody_typed_is_near_nothing() {
     use leaf_server::store::text::{nearest, tolerance};
     // A term short enough to allow no mistakes at all: anything that is not a prefix of a
     // candidate is simply not that candidate.
-    assert_eq!(tolerance("ab"), 0);
-    assert_eq!(nearest("ab", ["abricot", "zz"].into_iter()), Some(0));
-    assert_eq!(nearest("qq", ["abricot", "zz"].into_iter()), None);
+    assert_eq!(0, tolerance("ab"));
+    assert_eq!(Some(0), nearest("ab", ["abricot", "zz"].into_iter()));
+    assert_eq!(None, nearest("qq", ["abricot", "zz"].into_iter()));
 }
 
 // -------------------------------------------------------------------- the keys
@@ -431,7 +435,7 @@ fn a_key_with_no_right_anyone_recognises_gets_the_read_one() {
     use leaf_server::api::keys::Keys;
     let keys = Keys::parse(Some("phone:1111111111111111:écrire,tout")).unwrap();
     let key = keys.recognise(Some("1111111111111111")).expect("the key");
-    assert_eq!(key.permissions.len(), 1);
+    assert_eq!(1, key.permissions.len());
 }
 
 #[test]
@@ -491,6 +495,10 @@ fn a_cache_already_under_its_ceiling_keeps_everything() {
 )]
 #[test]
 fn a_cache_that_cannot_be_read_is_said_and_left() {
+    if !common::permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     use leaf_server::api::cache_budget::enforce;
     let dir = tempfile::tempdir().unwrap();
     let cache = dir.path().join("cache");
@@ -1038,15 +1046,15 @@ fn a_universe_whose_name_is_only_punctuation_hides_nothing() {
     use leaf_server::store::text::composed_name;
     // The needle folds to nothing. An empty needle would match every title rather than
     // none, so a universe called "···" must not swallow the whole shelf.
-    assert_eq!(composed_name(Some("···"), "Bleach", None), "··· · Bleach");
+    assert_eq!("··· · Bleach", composed_name(Some("···"), "Bleach", None));
     assert_eq!(
-        composed_name(Some("Terres d'Arran"), "Elfes", None),
-        "Terres d'Arran · Elfes"
+        "Terres d'Arran · Elfes",
+        composed_name(Some("Terres d'Arran"), "Elfes", None)
     );
     // The universe is dropped when the work already repeats it.
     assert_eq!(
-        composed_name(Some("Bleach"), "Bleach", Some("Poche")),
-        "Bleach · Poche"
+        "Bleach · Poche",
+        composed_name(Some("Bleach"), "Bleach", Some("Poche"))
     );
 }
 
@@ -1076,6 +1084,10 @@ fn an_archive_that_cannot_be_opened_says_which_archive_and_which_member() {
 #[cfg(unix)]
 #[test]
 fn a_cache_folder_that_cannot_be_walked_is_said_and_left_alone() {
+    if !common::permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     use leaf_server::api::cache_budget::enforce;
     let dir = tempfile::tempdir().unwrap();
     let cache = dir.path().join("cache");
@@ -1136,9 +1148,9 @@ fn scan_findings_omit_empty_fields_and_serialize_nonzero_counts() {
         ..Default::default()
     };
     let found = serde_json::to_value(report.findings()).unwrap();
-    assert_eq!(found["chaptersWithoutStartPage"], 1);
-    assert_eq!(found["findings"][0]["total"], 20);
-    assert_eq!(found["findings"][0]["items"].as_array().unwrap().len(), 16);
+    assert_eq!(1, found["chaptersWithoutStartPage"]);
+    assert_eq!(20, found["findings"][0]["total"]);
+    assert_eq!(16, found["findings"][0]["items"].as_array().unwrap().len());
 }
 
 #[test]
@@ -1259,7 +1271,14 @@ mod copy_names {
     fn a_volume_says_its_series_and_its_number_in_three_digits() {
         let mut p = parts(None, "Les Chevaliers du Zodiaque");
         p.number = Some(12.0);
-        assert_eq!(file_name(&p), "chevaliers-du-zodiaque_tome_012.cbz");
+        assert_eq!("chevaliers-du-zodiaque_tome_012.cbz", file_name(&p));
+    }
+
+    #[test]
+    fn a_number_that_rounds_up_to_the_next_whole_is_named_for_it() {
+        let mut p = parts(None, "Les Chevaliers du Zodiaque");
+        p.number = Some(12.9996);
+        assert_eq!("chevaliers-du-zodiaque_tome_013.cbz", file_name(&p));
     }
 
     #[test]
@@ -1268,21 +1287,21 @@ mod copy_names {
         p.edition = Some("Perfect Edition");
         p.editions = 2;
         p.number = Some(3.0);
-        assert_eq!(file_name(&p), "dragon-ball_perfect-edition_tome_003.cbz");
+        assert_eq!("dragon-ball_perfect-edition_tome_003.cbz", file_name(&p));
     }
 
     #[test]
     fn a_series_that_contains_its_universe_keeps_its_own_name_so_two_series_never_meet() {
         let sub = parts(Some("Naruto"), "Naruto Shippuden");
         let main = parts(Some("Naruto"), "Naruto");
-        assert_eq!(file_name(&sub), "naruto-shippuden_tome_001.cbz");
-        assert_eq!(file_name(&main), "naruto_tome_001.cbz");
+        assert_eq!("naruto-shippuden_tome_001.cbz", file_name(&sub));
+        assert_eq!("naruto_tome_001.cbz", file_name(&main));
     }
 
     #[test]
     fn a_universe_is_not_found_inside_a_longer_word() {
         let p = parts(Some("Ham"), "Hamlet");
-        assert_eq!(file_name(&p), "ham_hamlet_tome_001.cbz");
+        assert_eq!("ham_hamlet_tome_001.cbz", file_name(&p));
     }
 
     #[test]
@@ -1290,17 +1309,17 @@ mod copy_names {
         let mut p = parts(None, "L'Attaque des Titans");
         p.chapter = true;
         p.number = Some(139.5);
-        assert_eq!(file_name(&p), "attaque-des-titans_chapitre_0139.5.cbz");
+        assert_eq!("attaque-des-titans_chapitre_0139.5.cbz", file_name(&p));
         let q = parts(Some("Les Terres d'Arran"), "Elfes");
-        assert_eq!(file_name(&q), "terres-d-arran_elfes_tome_001.cbz");
+        assert_eq!("terres-d-arran_elfes_tome_001.cbz", file_name(&q));
     }
 
     #[test]
     fn a_name_that_is_only_an_article_or_starts_with_i_keeps_it() {
-        assert_eq!(file_name(&parts(None, "Le")), "le_tome_001.cbz");
+        assert_eq!("le_tome_001.cbz", file_name(&parts(None, "Le")));
         assert_eq!(
-            file_name(&parts(None, "I Am a Hero")),
-            "i-am-a-hero_tome_001.cbz"
+            "i-am-a-hero_tome_001.cbz",
+            file_name(&parts(None, "I Am a Hero"))
         );
     }
 
@@ -1308,18 +1327,18 @@ mod copy_names {
     fn the_edition_is_said_only_beside_another() {
         let mut p = parts(None, "Death Note");
         p.edition = Some("Black Edition");
-        assert_eq!(file_name(&p), "death-note_tome_001.cbz");
+        assert_eq!("death-note_tome_001.cbz", file_name(&p));
         p.editions = 2;
-        assert_eq!(file_name(&p), "death-note_black-edition_tome_001.cbz");
+        assert_eq!("death-note_black-edition_tome_001.cbz", file_name(&p));
     }
 
     #[test]
     fn a_side_story_is_marked_negative_and_zero_is_a_number() {
         let mut p = parts(None, "Death Note");
         p.number = Some(-1.0);
-        assert_eq!(file_name(&p), "death-note_tome_m001.cbz");
+        assert_eq!("death-note_tome_m001.cbz", file_name(&p));
         p.number = Some(0.0);
-        assert_eq!(file_name(&p), "death-note_tome_000.cbz");
+        assert_eq!("death-note_tome_000.cbz", file_name(&p));
     }
 
     #[test]
@@ -1327,16 +1346,16 @@ mod copy_names {
         let mut p = parts(None, "Akira Artbook");
         p.number = None;
         p.title = Some("Le Grand Livre");
-        assert_eq!(file_name(&p), "akira-artbook_grand-livre.cbz");
+        assert_eq!("akira-artbook_grand-livre.cbz", file_name(&p));
         p.title = None;
         p.file = "Hors Série Spécial.cbz";
-        assert_eq!(file_name(&p), "akira-artbook_hors-serie-special.cbz");
+        assert_eq!("akira-artbook_hors-serie-special.cbz", file_name(&p));
     }
 
     #[test]
     fn a_script_without_latin_letters_is_kept_and_stays_inside_a_file_name() {
         let p = parts(None, "進撃の巨人");
-        assert_eq!(file_name(&p), "進撃の巨人_tome_001.cbz");
+        assert_eq!("進撃の巨人_tome_001.cbz", file_name(&p));
         let long = "あ".repeat(100);
         assert!(file_name(&parts(Some(&long), &long)).len() < 255);
     }
@@ -1350,23 +1369,23 @@ mod folder_names {
     #[test]
     fn a_folder_keeps_the_accents_of_its_name() {
         assert_eq!(
-            folder_name("Les Chroniques d'Arran Ⅱ"),
-            "Les Chroniques d'Arran Ⅱ"
+            "Les Chroniques d'Arran Ⅱ",
+            folder_name("Les Chroniques d'Arran Ⅱ")
         );
-        assert_eq!(folder_name("Élève modèle"), "Élève modèle");
+        assert_eq!("Élève modèle", folder_name("Élève modèle"));
     }
 
     #[test]
     fn a_slash_in_a_title_does_not_make_a_subfolder() {
-        assert_eq!(folder_name("Fate/Zero"), "Fate-Zero");
-        assert_eq!(folder_name("Re:Zero ? *"), "Re-Zero");
+        assert_eq!("Fate-Zero", folder_name("Fate/Zero"));
+        assert_eq!("Re-Zero", folder_name("Re:Zero ? *"));
     }
 
     #[test]
     fn a_name_made_of_dots_is_not_a_traversal() {
-        assert_eq!(folder_name(".."), "Sans nom");
-        assert_eq!(folder_name("."), "Sans nom");
-        assert_eq!(folder_name("Bleach..."), "Bleach");
+        assert_eq!("Sans nom", folder_name(".."));
+        assert_eq!("Sans nom", folder_name("."));
+        assert_eq!("Bleach", folder_name("Bleach..."));
     }
 
     #[test]
@@ -1379,20 +1398,20 @@ mod folder_names {
 
     #[test]
     fn a_reserved_name_is_not_left_alone() {
-        assert_eq!(folder_name("CON"), "CON_");
-        assert_eq!(folder_name("lpt1"), "lpt1_");
-        assert_eq!(folder_name("Console"), "Console");
+        assert_eq!("CON_", folder_name("CON"));
+        assert_eq!("lpt1_", folder_name("lpt1"));
+        assert_eq!("Console", folder_name("Console"));
     }
 
     #[test]
     fn an_empty_name_has_a_fallback() {
-        assert_eq!(folder_name(""), "Sans nom");
-        assert_eq!(folder_name("   "), "Sans nom");
-        assert_eq!(folder_name("???"), "Sans nom");
+        assert_eq!("Sans nom", folder_name(""));
+        assert_eq!("Sans nom", folder_name("   "));
+        assert_eq!("Sans nom", folder_name("???"));
     }
 
     #[test]
     fn spaces_are_folded_and_the_ends_trimmed() {
-        assert_eq!(folder_name("  Dragon   Ball \t Z "), "Dragon Ball Z");
+        assert_eq!("Dragon Ball Z", folder_name("  Dragon   Ball \t Z "));
     }
 }

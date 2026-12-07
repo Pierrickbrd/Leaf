@@ -111,32 +111,24 @@ fn every_format_the_scanner_reads_can_also_be_served_and_shrunk() {
             .unwrap()
             .expect("a page");
         let back = image::load_from_memory(&small.bytes).unwrap();
-        // Either it was shrunk, or the shrinking would have cost more bytes than it saved
-        // and the original went back instead — which is a decision, and the only two
-        // outcomes there are.
-        let shrunk = back.width() == 400;
-        assert!(
-            shrunk || small.bytes == source,
-            "{name}: neither shrunk nor left alone — {} wide, {} bytes",
-            back.width(),
-            small.bytes.len()
-        );
+        // Shrunk, for every format whose source is not already smaller than any re-encoding of
+        // it: the lossless WebP of the drawing is 666 bytes, and a 400 px copy costs as much, so
+        // the original goes back — a decision, and the only exemption. The others are wide
+        // enough that "left alone" would be a quiet failure to decode.
+        if name == "000.webp" {
+            assert!(back.width() == 400 || small.bytes == source, "{name}");
+        } else {
+            assert_eq!(
+                400,
+                back.width(),
+                "{name}: not shrunk — {} bytes, source {}",
+                small.bytes.len(),
+                source.len()
+            );
+        }
         assert!(
             small.bytes.len() <= source.len(),
             "{name}: asking for less gave back more"
-        );
-        println!(
-            "  {name:10} {:>6} Ko {:>4}px  →  {:>6} Ko {:>4}px  {:11} {}",
-            source.len() / 1024,
-            900,
-            small.bytes.len() / 1024,
-            back.width(),
-            small.media_type,
-            if shrunk {
-                "réduit"
-            } else {
-                "source rendue telle quelle"
-            }
         );
     }
 }
@@ -276,7 +268,11 @@ fn an_avif_is_decoded_whatever_it_holds_its_pixels_as() {
         ("rgba10", image::ColorType::Rgba16),
         ("gray10", image::ColorType::L16),
     ] {
-        let bytes = std::fs::read(format!("tests/fixtures/small-{name}.avif")).unwrap();
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("tests/fixtures/small-{name}.avif")),
+        )
+        .unwrap();
         let page = leaf_server::archive::images::decode(&bytes).unwrap();
         assert_eq!(colour, page.color(), "{name}");
         assert_eq!((48, 32), (page.width(), page.height()), "{name}");

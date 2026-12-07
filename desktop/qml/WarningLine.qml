@@ -17,6 +17,10 @@ Item {
     /// Where the two columns of switches begin, so every line's switches line up whatever the
     /// words beside them are, and how wide each of the two is.
     required property real switches
+    /// What each column is called (« Bulle », « Bureau »): the two switches carry the family's
+    /// name, and a screen reader read the same name twice, with nothing to tell them apart.
+    property string bubbleName: ""
+    property string desktopName: ""
     readonly property real column: 54
 
     signal bubbleAsked(bool wanted)
@@ -73,7 +77,8 @@ Item {
         objectName: family.objectName + "-bubble"
         x: family.switches + (family.column - width) / 2
         anchors.verticalCenter: parent.verticalCenter
-        label: family.label
+        label: family.bubbleName.length > 0 ? family.label + " (" + family.bubbleName + ")"
+                                            : family.label
         on: family.bubble
         onToggled: wanted => family.bubbleAsked(wanted)
     }
@@ -82,7 +87,8 @@ Item {
         objectName: family.objectName + "-desktop"
         x: family.switches + family.column + (family.column - width) / 2
         anchors.verticalCenter: parent.verticalCenter
-        label: family.label
+        label: family.desktopName.length > 0 ? family.label + " (" + family.desktopName + ")"
+                                             : family.label
         on: family.desktop
         onToggled: wanted => family.desktopAsked(wanted)
     }

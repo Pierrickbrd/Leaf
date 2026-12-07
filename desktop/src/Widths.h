@@ -56,15 +56,15 @@ signals:
 ///   round the words before the words: a caption never under 11 pixels, body text never under
 ///   13, and a title, which has room to give, shrinking twice as fast but never under 15. Above
 ///   1 they keep the size they were drawn at. They used to grow with the lengths, and on
-///   23/10/2026, at 1920 on a screen of 3840 at 200 %, the owner found every card's words and
-///   every key too big: a page of text that grows with the window is something no web page
+///   23/10/2026, at 1920 on a screen of 3840 at 200 %, every card's words and
+///   every key were found too big: a page of text that grows with the window is something no web page
 ///   does, and the room a larger window gives belongs to the space between things.
 /// - **Icons and marks** (`icon`) — a glyph in a button, a key on the shortcuts card — grow at
 ///   half the rate above 1: they stand beside words that no longer grow, and at the full rate
 ///   a key was drawn larger than the word it names. Under 1 they shrink as lengths do.
 /// - **Room** (`room`), the gaps between the buttons and groups of a bar, grows twice as fast
 ///   as lengths above 1: with the words fixed, what the bar gains in width is given to the
-///   space between them, which is what the owner asked of the floating bar that day.
+///   space between them, which is what the floating bar was asked for that day.
 ///
 /// A card that holds words takes its width from `column`, half the rate above 1, as icons:
 /// at the full rate a card of fixed words grew a band of empty paper down its right side.
@@ -72,14 +72,14 @@ signals:
 /// **One word grows** (`display`): the word that is the subject of a whole screen — a series'
 /// name over its page, the one sentence of an empty screen. A title of 36 over a page of 1100
 /// reads as a title; the same over a page of 1888 reads as a caption. It grows as an icon
-/// does, at half the rate, and never past a quarter more than drawn. The owner allowed it on
+/// does, at half the rate, and never past a quarter more than drawn. It was allowed on
 /// 23/10/2026 for three named places — the series' name, the screen of an unlinked
 /// application, the empty shelf — and no others.
 ///
 /// **Words follow the desktop's text size** (`Widths::systemText`), and so do the cards that
 /// hold them (`column`): someone who asked GNOME for text a quarter larger gets words a
 /// quarter larger, live, and the window's floors apply after, so a small window shrinks them
-/// no further than a caption can bear. The owner asked for it on 23/10/2026, once it was
+/// no further than a caption can bear. It was asked for on 23/10/2026, once it was
 /// measured that Qt 6 carries none of GNOME's text-scaling factor to an application — the
 /// logical DPI stays 96, and every `pixelSize` ignores the system font anyway. The device-pixel
 /// ratio is not in it: a screen at 200 % is already doubled by Qt, and counting it here would
@@ -160,7 +160,7 @@ private:
 
 /// The space between things, by what it separates: `Widths.space` in QML.
 ///
-/// On 23/10/2026 the owner set the shelf beside the search and found that the « Reprendre »
+/// On 23/10/2026 the shelf was set beside the search, and the « Reprendre »
 /// card and the « Aperçu – Séries – Fichiers » pills did not stand the same distance under
 /// the bar. Measured, the first thing on a page stood 16, 14, 12, 11 or 9 pixels under it
 /// depending on the screen — three of those literals that did not follow the window, so that
@@ -307,7 +307,7 @@ public:
     static constexpr int ShelfGap = 14;
     static constexpr int MinimumCoverWidth = 140;
     static constexpr int MaximumShelfColumns = 8;
-    /// The smallest window there is, decided by the owner on 23/10/2026: under 800 the series
+    /// The smallest window there is, decided on 23/10/2026: under 800 the series
     /// page, the reader's cards and the shelf's five covers have nowhere left to give, and a
     /// window of 560 high is still one a volume row fits under its header. Here and not only
     /// in `Main.qml` so the tests read the same number the window is held to.

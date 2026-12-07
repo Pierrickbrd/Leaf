@@ -37,6 +37,21 @@ LeafDialog {
         dialog.ready = false
         dialog.loaded = ({})
         dialog.volumes = null
+        // Nothing of the series seen before stays to be read or typed over: the fields kept its
+        // words until `onSeriesLoaded` overwrote whatever had been typed in the meantime.
+        dialog.status = -1
+        dialog.medium = -1
+        titleLine.text = ""
+        summary.text = ""
+        authorsLine.words = []
+        artistsLine.words = []
+        genresLine.words = []
+        tagsLine.words = []
+        publisherLine.words = []
+        collectionLine.words = []
+        languageLine.words = []
+        ageLine.text = ""
+        countLine.text = ""
         covering.reset()
         Editing.loadSeries(id)
         Editing.loadVolumes(id)
@@ -79,11 +94,9 @@ LeafDialog {
         if (count !== (was.volumeCount > 0 ? String(was.volumeCount) : ""))
             sent.volumeCount = count.length > 0 ? parseInt(count, 10) : null
         if (dialog.status !== was.status)
-            sent.status = dialog.status < 0 ? null : ["ongoing", "completed", "hiatus", "cancelled"][dialog.status]
+            sent.status = dialog.status < 0 ? null : Editing.runWord(dialog.status)
         if (dialog.medium !== was.medium) {
-            const names = ["manga", "bd", "comics", "manhwa", "manhua", "webtoon", "artbook",
-                           "other"]
-            sent.medium = dialog.medium < 0 ? null : names[dialog.medium]
+            sent.medium = dialog.medium < 0 ? null : Editing.mediumWord(dialog.medium)
         }
         // A volume chosen travels with the fields; an image, or going back, with the cover.
         if (covering.pickedVolume !== null)
@@ -160,7 +173,7 @@ LeafDialog {
     // was the last thing anyone reached.
     Row {
         width: parent.width
-        spacing: Widths.space.compact + Widths.space.compact
+        spacing: 2 * Widths.space.compact
 
         CoverChoice {
             id: covering
@@ -185,64 +198,14 @@ LeafDialog {
         }
     }
 
-    Column {
+    SummaryField {
+        id: summary
+
         width: parent.width
-        spacing: Widths.space.compact
-
-        Text {
-            textFormat: Text.PlainText
-            text: dialog.words.summary
-            color: Theme.inkFaint
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(12)
-            font.weight: Font.Medium
-        }
-
-        Rectangle {
-            width: parent.width
-            height: Widths.scale.size(110)
-            radius: 6
-            color: Theme.onBar
-            border.color: summary.activeFocus ? Theme.accent : "transparent"
-
-            Flickable {
-                id: textScroll
-
-                WheelBoost {
-                    flickable: textScroll
-                }
-
-                anchors.fill: parent
-                anchors.margins: 6
-                clip: true
-                contentHeight: summary.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-
-                TextArea.flickable: TextArea {
-                    id: summary
-
-                    objectName: "series-edit-summary"
-                    activeFocusOnTab: true
-                    wrapMode: TextEdit.Wrap
-                    color: Theme.ink
-                    selectionColor: Theme.accent
-                    selectedTextColor: Theme.onAccent
-                    font.family: Theme.textFamily
-                    font.pixelSize: 14
-                    background: null
-                }
-            }
-        }
-
-        Text {
-            width: parent.width
-            textFormat: Text.PlainText
-            text: dialog.loaded.ownSummary ? dialog.words.ownSummary : dialog.words.workSummary
-            color: Theme.inkFaint
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(12)
-            wrapMode: Text.WordWrap
-        }
+        heading: dialog.words.summary
+        boxHeight: Widths.scale.size(110)
+        areaName: "series-edit-summary"
+        note: dialog.loaded.ownSummary ? dialog.words.ownSummary : dialog.words.workSummary
     }
 
     TokenField {
@@ -250,8 +213,6 @@ LeafDialog {
 
         objectName: "series-edit-authors"
         name: dialog.words.authors
-        hint: dialog.words.list
-        createLabel: dialog.words.create
         vocabulary: dialog.vocabulary.authors ?? []
         multiple: true
         note: dialog.loaded.authorsDefault ?? ""
@@ -261,8 +222,6 @@ LeafDialog {
 
         objectName: "series-edit-artists"
         name: dialog.words.artists
-        hint: dialog.words.list
-        createLabel: dialog.words.create
         vocabulary: dialog.vocabulary.artists ?? []
         multiple: true
         note: dialog.loaded.artistsDefault ?? ""
@@ -272,8 +231,6 @@ LeafDialog {
 
         objectName: "series-edit-genres"
         name: dialog.words.genres
-        hint: dialog.words.list
-        createLabel: dialog.words.create
         vocabulary: dialog.vocabulary.genres ?? []
         multiple: true
     }
@@ -282,8 +239,6 @@ LeafDialog {
 
         objectName: "series-edit-tags"
         name: dialog.words.tags
-        hint: dialog.words.list
-        createLabel: dialog.words.create
         vocabulary: dialog.vocabulary.tags ?? []
         multiple: true
     }
@@ -297,8 +252,6 @@ LeafDialog {
             width: (parent.width - 2 * parent.spacing) / 3
             objectName: "series-edit-publisher"
             name: dialog.words.publisher
-            hint: dialog.words.list
-            createLabel: dialog.words.create
             vocabulary: dialog.vocabulary.publishers ?? []
             multiple: false
         }
@@ -308,8 +261,6 @@ LeafDialog {
             width: (parent.width - 2 * parent.spacing) / 3
             objectName: "series-edit-collection"
             name: dialog.words.collection
-            hint: dialog.words.list
-            createLabel: dialog.words.create
             vocabulary: dialog.vocabulary.collections ?? []
             multiple: false
         }
@@ -319,8 +270,6 @@ LeafDialog {
             width: (parent.width - 2 * parent.spacing) / 3
             objectName: "series-edit-language"
             name: dialog.words.language
-            hint: dialog.words.list
-            createLabel: dialog.words.create
             vocabulary: dialog.vocabulary.languages ?? []
             worded: tag => Editing.languageName(tag)
             multiple: false

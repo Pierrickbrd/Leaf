@@ -8,6 +8,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +46,9 @@ private fun LeafColors.within(p: PaletteTokens) = LeafColors(
     alert = alert, alertWash = alertWash,
 )
 
+/** The green of the dark theme's accent, which the ISBN key is also made of in both themes. */
+internal val Emerald = Color(0xFF2FB98B)
+
 private val Light = LeafColors(
     dark = false,
     paper = Color(0xFFE9E3D6),
@@ -70,7 +74,7 @@ private val Dark = LeafColors(
     ink = Color(0xFFE7EBE7),
     inkSoft = Color(0xFF99A39B),
     inkFaint = Color(0xFF6B756D),
-    accent = Color(0xFF2FB98B),
+    accent = Emerald,
     accentWash = Color(0xFF12241D),
     onAccent = Color(0xFF08110D),
     alert = Color(0xFFE0656E),
@@ -141,9 +145,14 @@ object Leaf {
 @Composable
 fun LeafTheme(dark: Boolean = isSystemInDarkTheme(), personal: String? = null, content: @Composable () -> Unit) {
     val base = if (dark) Dark else Light
-    val palette = Palettes.of(personal)
-    val colors = if (palette == null) base else base.within(if (dark) palette.dark else palette.light)
-    val type = typeOf(LocalContext.current)
+    // Kept between recompositions: made anew each time they were new objects with no `equals`, and the theme is read
+    // through static locals, so every recomposition of this function invalidated the whole tree under it.
+    val colors = remember(dark, personal) {
+        val palette = Palettes.of(personal)
+        if (palette == null) base else base.within(if (dark) palette.dark else palette.light)
+    }
+    val context = LocalContext.current
+    val type = remember(context) { typeOf(context) }
     // Material's own components, when one is used, follow the same colours.
     val scheme = if (dark) {
         darkColorScheme(

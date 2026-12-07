@@ -8295,5 +8295,15 @@ Words::comicInfoLabel()</extracomment>
         <source>Le dossier d’une édition existe déjà&#xa0;: rien n’a été installé (%1).</source>
         <translation>De map van een editie bestaat al: er is niets geïnstalleerd (%1).</translation>
     </message>
+    <message>
+        <source>oui</source>
+        <extracomment>Words::yes() — « oui » — a yes-or-no value of a declaration, said in the middle of a line, in lower case.</extracomment>
+        <translation>ja</translation>
+    </message>
+    <message>
+        <source>non</source>
+        <extracomment>Words::no() — « non » — a yes-or-no value of a declaration, said in the middle of a line, in lower case.</extracomment>
+        <translation>nee</translation>
+    </message>
 </context>
 </TS>

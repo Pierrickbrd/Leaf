@@ -73,7 +73,9 @@ class ReaderModelTest {
         assertNull(book(volumes = listOf(volume("a"))).next)
         assertFalse(one.webtoon)
         assertTrue(book(medium = "webtoon").webtoon)
-        assertTrue(book(direction = "WEBTOON").webtoon)
+        // A direction is not a medium: only the contract's own words are read.
+        assertFalse(book(direction = "WEBTOON").webtoon)
+        assertFalse(book(direction = "VERTICAL").webtoon)
         assertEquals(ReadingDirection.LeftToRight, one.direction)
         assertEquals(ReadingDirection.RightToLeft, book(direction = "RIGHT_TO_LEFT").direction)
         assertEquals(ReadingDirection.Vertical, book(direction = "RIGHT_TO_LEFT", chosen = "VERTICAL").direction)

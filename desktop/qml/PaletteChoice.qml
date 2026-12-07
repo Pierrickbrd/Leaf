@@ -57,8 +57,7 @@ Flow {
 
             Keys.onPressed: event => {
                 const last = swatches.count - 1
-                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                        || event.key === Qt.Key_Enter) {
+                if (Press.activates(event)) {
                     row.picked(swatch.modelData.id)
                 } else if (event.key === Qt.Key_Left && swatch.index > 0) {
                     swatches.itemAt(swatch.index - 1).forceActiveFocus()

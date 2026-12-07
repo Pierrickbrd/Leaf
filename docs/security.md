@@ -20,6 +20,13 @@ connections, on purpose: it would only move the denial to whoever fills it.
 
 **An import receives volumes and images, nothing else.** A file announced to an import that is not a `.cbz`, a `.zip` or a cover image (`png`, `jpg`, `jpeg`, `webp`, `gif`, `tbn`) is refused when the import opens, before a byte is sent: whatever is received is installed in the library, and a page or a program would sit there beside the volumes. The drop folder never follows a link: a symbolic link in it is not a file of the drop.
 
+**The right to import is also the right to rearrange what an import touches.** An import that
+names a volume already in the library may rewrite it in place, rename the files it replaces, and
+move a series into a universe (`POST /works/{id}/move` asks for `edit`, an import's `move` does
+not): a profile ticked `import` without `edit` can therefore do a subset of what editing does, to
+the works it imports onto. It cannot change a field of a record, which stays `edit`; and erasing
+stays apart, with its own right, `delete`.
+
 **The library is closed as soon as a device is linked, and stays closed.** Until then, on
 the loopback, it answers without a key, so a machine that serves only itself needs no setup.
 Revoking the last device does not open it again, and a key it does not know is refused even
@@ -128,14 +135,18 @@ autre appareil », draws a link and its QR code. The same tab renames the device
 another server, or unlinks it. Any other profile gets `403` from `POST /link/codes`,
 `PATCH /device` and `DELETE /device`.
 
+At most twenty codes wait to be used at once, ten for one device (each lives ten minutes): one more is a `429` from
+`POST /link/codes`, until one is cancelled with `DELETE /link/codes/{id}` or expires.
+
 **What sort of device it is.** A client says `desktop` or `phone` once, in the `kind` of its
 link request, and the server keeps it for that device. A phone reads and keeps its own place,
 renames itself and unlinks itself, sees the list of the other devices, and nothing else: it is refused importing, editing, erasing,
 taking a whole volume out and removing or moving the other devices, even on the principal profile,
 so a key taken out of a phone reads comics and does not choose what is written to the disk. It
 may link another device, like any device on the principal profile, since someone with a phone
-and no computer at hand must be able to; the device it links says what it is itself, once, when
-it links. A device linked before the word existed
+and no computer at hand must be able to; but the device a phone's code links is a phone, whatever
+it says of itself when it links: otherwise a key taken out of a phone could make itself a
+computer's, and write. A device linked before the word existed
 has none yet: its client says it with the `X-Leaf-Kind` header, on every request until the
 server has answered one, and then no more. The server keeps the first word and ignores the
 others, and until then the device is held to nothing, so an update

@@ -70,12 +70,13 @@ Column {
         if (day.length === 0)
             return { "iso": iso, "problem": "" }
         if (!/^\d{1,2}$/.test(day) || Number(day) < 1
-                || Number(day) > date.daysIn(Number(month), Number(year)))
+                || Number(day) > date.daysIn(Number(year), Number(month)))
             return { "iso": "", "problem": date.words.dateDayInvalid }
         return { "iso": iso + "-" + day.padStart(2, "0"), "problem": "" }
     }
 
-    function daysIn(month: int, year: int): int {
+    /// Year first, as `DateCalendar.daysIn`; the month is from 1 here and from 0 there.
+    function daysIn(year: int, month: int): int {
         const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
         return [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]
     }
@@ -113,8 +114,6 @@ Column {
     }
 
     Item {
-        id: box
-
         width: parent.width
         height: line.height
 
@@ -138,8 +137,6 @@ Column {
         }
 
         IconButton {
-            id: opener
-
             objectName: date.objectName + "-calendar-button"
             anchors.right: parent.right
             anchors.rightMargin: Widths.scale.size(4)

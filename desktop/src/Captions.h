@@ -36,9 +36,6 @@ class Captions final : public QObject
     QML_ELEMENT
     QML_SINGLETON
 
-    /// The heading over the file rows, and the way to the rest of them.
-    Q_PROPERTY(QString heading READ heading NOTIFY changed)
-    Q_PROPERTY(QString moreLabel READ moreLabel NOTIFY changed)
     Q_PROPERTY(QString overviewLabel READ overviewLabel CONSTANT)
     Q_PROPERTY(QString seriesHeading READ seriesHeading NOTIFY changed)
     Q_PROPERTY(QString filesHeading READ filesHeading NOTIFY changed)
@@ -65,8 +62,6 @@ public:
 
     static Captions *create(QQmlEngine *engine, QJSEngine *);
 
-    QString heading() const;
-    QString moreLabel() const;
     QString overviewLabel() const;
     QString seriesHeading() const;
     QString filesHeading() const;

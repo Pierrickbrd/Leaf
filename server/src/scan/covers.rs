@@ -16,18 +16,39 @@ const SERIES_NAMES: [&str; 5] = ["cover", "default", "folder", "poster", "series
 /// later and deliberate choice, made in a window, where the hand-placed file may be old.
 pub const OWN: &str = "leaf-cover";
 
+/// The images of one folder, listed once.
+///
+/// Looking for the image beside each archive listed the folder again for each of them, and every
+/// listing is a `stat` per file: an edition of two hundred volumes made forty thousand of them to
+/// find the covers of one folder.
+pub struct Images(Vec<PathBuf>);
+
+impl Images {
+    pub fn of(folder: &Path) -> Self {
+        Images(
+            entries(folder)
+                .into_iter()
+                .filter(|p| has_image_extension(p))
+                .collect(),
+        )
+    }
+
+    /// An image named like the archive, sitting beside it: `Tome 4.cbz` and `Tome 4.jpg`.
+    pub fn beside(&self, archive: &Path) -> Option<PathBuf> {
+        let base = archive.file_stem()?.to_string_lossy().to_lowercase();
+        let own = format!("{base}.{OWN}");
+        [own, base].into_iter().find_map(|wanted| {
+            self.0
+                .iter()
+                .find(|p| stem(p).is_some_and(|s| s.to_lowercase() == wanted))
+                .cloned()
+        })
+    }
+}
+
 /// An image named like the archive, sitting beside it: `Tome 4.cbz` and `Tome 4.jpg`.
 pub fn beside_archive(archive: &Path) -> Option<PathBuf> {
-    let folder = archive.parent()?;
-    let base = archive.file_stem()?.to_string_lossy().to_lowercase();
-    let own = format!("{base}.{OWN}");
-    let found = entries(folder);
-    [own, base].into_iter().find_map(|wanted| {
-        found
-            .iter()
-            .find(|p| stem(p).is_some_and(|s| s.to_lowercase() == wanted) && has_image_extension(p))
-            .cloned()
-    })
+    Images::of(archive.parent()?).beside(archive)
 }
 
 /// A cover named for the folder, which speaks for the whole series.

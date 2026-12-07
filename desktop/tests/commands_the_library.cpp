@@ -8,14 +8,30 @@
 #include "Settings.h"
 #include "Words.h"
 
+#include <QDesktopServices>
 #include <QDir>
 #include <QFile>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
 using namespace Qt::StringLiterals;
+
+/// Stands in for the desktop's file manager: `Commands::showTheFolder` hands the folder to
+/// `QDesktopServices`, which on a session with a handler for « file: » opened a real window on
+/// whoever ran the tests. A handler registered for the scheme takes the call instead.
+class FolderCatcher : public QObject
+{
+    Q_OBJECT
+
+public:
+    QList<QUrl> opened;
+
+public slots:
+    void catchIt(const QUrl &url) { opened << url; }
+};
 
 class CommandsTheLibrary : public QObject
 {
@@ -223,12 +239,33 @@ private slots:
 
         QSignalSpy written(m_menu, &Commands::saved);
         m_menu->saveACopy(u"v5"_s, QUrl::fromLocalFile(path));
-        // Before the file can have arrived, something else is asked for.
-        m_menu->markSeries(u"albums"_s, true);
-        QTest::qWait(400);
+        // Before the file can have arrived, another copy is asked for, elsewhere.
+        const QString other = folder.filePath(u"Tome 6.cbz"_s);
+        m_menu->saveACopy(u"v5"_s, QUrl::fromLocalFile(other));
+        QTRY_VERIFY(written.size() >= 1);
+        QTest::qWait(300);
 
-        QCOMPARE(written.size(), 0);
+        QCOMPARE(written.size(), 1);
         QVERIFY(!QFile::exists(path));
+        QVERIFY(QFile::exists(other));
+    }
+
+    /// A mark or an edit made while a volume downloads is not a second copy: the copy
+    /// finishes, where it used to end into nothing with the file dropped.
+    void a_mark_made_during_a_copy_does_not_drop_it()
+    {
+        const QByteArray archive = QByteArrayLiteral("bytes");
+        m_pretend->answer = "HTTP/1.1 200 .\r\nContent-Length: "
+                            + QByteArray::number(archive.size()) + "\r\n\r\n" + archive;
+        QTemporaryDir folder;
+        QVERIFY(folder.isValid());
+        const QString path = folder.filePath(u"Tome 5.cbz"_s);
+
+        QSignalSpy written(m_menu, &Commands::saved);
+        m_menu->saveACopy(u"v5"_s, QUrl::fromLocalFile(path));
+        m_menu->markSeries(u"albums"_s, true);
+        QTRY_VERIFY(written.size() >= 1);
+        QVERIFY(QFile::exists(path));
     }
 
     void nothing_is_sent_about_nothing()
@@ -488,7 +525,11 @@ private slots:
     /// the desktop: the menu entry stays harmless on a library that moved.
     void showing_the_folder_of_a_missing_file_does_nothing()
     {
+        FolderCatcher catcher;
+        QDesktopServices::setUrlHandler(u"file"_s, &catcher, "catchIt");
+        const auto release = qScopeGuard([] { QDesktopServices::unsetUrlHandler(u"file"_s); });
         m_menu->showTheFolder(u"/nowhere/at/all.cbz"_s);
+        QVERIFY(catcher.opened.isEmpty());
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         QFile file(dir.filePath(u"a.cbz"_s));
@@ -496,6 +537,7 @@ private slots:
         file.close();
         m_menu->showTheFolder(file.fileName());
         QVERIFY(m_menu->trouble().isEmpty());
+        QCOMPARE(catcher.opened, (QList<QUrl>{QUrl::fromLocalFile(dir.path())}));
     }
 
     /// A cover is read whole and bounded before it is read: one that cannot be opened is said,
@@ -524,14 +566,16 @@ private slots:
             R"("chapterCount":0,"arcCount":0,"readingDirectionChosen":"VERTICAL"})"));
         QSignalSpy moved(m_menu, &Commands::directionChanged);
         m_menu->askDirection(u"albums"_s);
-        QVERIFY(moved.wait(3000));
+        QTRY_VERIFY(m_menu->direction() >= 0);
         const int marked = m_menu->direction();
         QVERIFY(marked >= 0);
 
+        // The mark of the answer before is not this ask's: unknown (−2) until it comes, and
+        // still unknown when it never does.
         m_pretend->answers(200, QByteArrayLiteral("[]"));
         m_menu->askDirection(u"albums"_s);
         QTest::qWait(300);
-        QCOMPARE(m_menu->direction(), marked);
+        QCOMPARE(m_menu->direction(), -2);
         m_menu->askDirection(QString());
     }
 

@@ -69,4 +69,45 @@ class FingerprintTest {
         assertEquals(listOf("leaf-personal-library"), vault.madeForFingerprint)
         assertTrue(done != true)
     }
+
+    // The phone's prompt is replaced by one that says what the person did: laid a finger (the cipher is handed on) or refused.
+    private val laid: Asker = { _, cipher, _, _, _, then -> then(cipher) }
+    private val refused: Asker = { _, _, _, _, onFail, _ -> onFail() }
+
+    @Test fun a_prompt_the_person_refuses_empties_the_place_the_new_key_was_made_in() {
+        kept().edit().putString("owner", "old").putString("iv", "AAAA").putString("sealed", "AAAA").commit()
+        var done: Boolean? = null
+        Fingerprint(context, refused).enable(context, "p", "pw", "t", "c") { done = it }
+        assertEquals(false, done)
+        assertNull(Fingerprint(context).owner)
+        assertFalse(vault.keys.containsKey("leaf-personal-library"))
+    }
+
+    @Test fun a_fingerprint_laid_seals_the_password_and_opens_it_again() {
+        var done: Boolean? = null
+        val print = Fingerprint(context, laid)
+        print.enable(context, "p", "the password", "t", "c") { done = it }
+        assertEquals(true, done)
+        assertEquals("p", print.owner)
+        var got: String? = null
+        print.open(context, "t", "c", failed = { error("failed") }) { got = it }
+        assertEquals("the password", got)
+    }
+
+    @Test fun a_key_that_does_not_open_what_is_kept_empties_the_place_for_good() {
+        Fingerprint(context, laid).enable(context, "p", "pw", "t", "c") {}
+        // Another profile took the key's place over: the sealed text is no longer the one this key opens.
+        vault.create("leaf-personal-library", fingerprint = true)
+        var failed = false
+        Fingerprint(context, laid).open(context, "t", "c", failed = { failed = true }) { error("opened") }
+        assertTrue(failed)
+        assertNull(Fingerprint(context).owner)
+    }
+
+    @Test fun what_is_kept_but_not_base64_is_a_failure_and_not_a_crash() {
+        kept().edit().putString("owner", "p").putString("iv", "***").putString("sealed", "***").commit()
+        var failed = false
+        Fingerprint(context, laid).open(context, "t", "c", failed = { failed = true }) { error("opened") }
+        assertTrue(failed)
+    }
 }

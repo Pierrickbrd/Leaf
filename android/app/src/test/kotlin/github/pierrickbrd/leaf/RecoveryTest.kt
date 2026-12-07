@@ -43,8 +43,6 @@ class RecoveryTest {
 
     private fun api() = Api(FixedWire(server.address))
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun showGroup(seating: Seating) {
         val ui = RecoveryUi()
@@ -73,10 +71,10 @@ class RecoveryTest {
         showGroup(seating())
         compose.onNodeWithText(Words.RECOVERY_EXPLAINED).assertIsDisplayed()
         compose.onNodeWithText(Words.RECOVERY_REDRAW).performClick()
-        waitFor(Words.RECOVERY_CURRENT_ASKED)
+        compose.waitForText(Words.RECOVERY_CURRENT_ASKED)
         compose.onNode(hasSetTextAction()).performTextInput("1234")
         compose.onAllNodesWithText(Words.RECOVERY_REDRAW)[1].performClick()
-        waitFor("AAAA-BBBB")
+        compose.waitForText("AAAA-BBBB")
         compose.onNodeWithText(Words.RECOVERY_COPY).performClick()
         compose.onNodeWithText(Words.RECOVERY_NOTED).performClick()
         compose.waitForIdle()
@@ -87,10 +85,10 @@ class RecoveryTest {
         server.on("POST", "/profiles/code/recovery", status, body)
         showGroup(seating())
         compose.onNodeWithText(Words.RECOVERY_REDRAW).performClick()
-        waitFor(Words.RECOVERY_CURRENT_ASKED)
+        compose.waitForText(Words.RECOVERY_CURRENT_ASKED)
         compose.onNode(hasSetTextAction()).performTextInput("1234")
         compose.onAllNodesWithText(Words.RECOVERY_REDRAW)[1].performClick()
-        waitFor(words)
+        compose.waitForText(words)
         compose.onNodeWithText(Words.CANCEL).performClick()
     }
 
@@ -114,7 +112,7 @@ class RecoveryTest {
         server.on("POST", "/profiles/code/recover", 200, """{"recoveryCode":"NEXT-ONE"}""")
         recover(onDone = { done++ })
         compose.onNodeWithText(Words.RECOVERY_REPLACE).performClick()
-        waitFor("NEXT-ONE")
+        compose.waitForText("NEXT-ONE")
         compose.onNodeWithText(Words.RECOVERY_NOTED).performClick()
         assertEquals(1, done)
         val sent = server.heard.single().body
@@ -126,10 +124,10 @@ class RecoveryTest {
         var back = 0
         recover(onBack = { back++ })
         compose.onNodeWithText(Words.RECOVERY_REPLACE).performClick()
-        waitFor(Words.RECOVERY_WRONG)
+        compose.waitForText(Words.RECOVERY_WRONG)
         server.on("POST", "/profiles/code/recover", 400, "{}")
         compose.onNodeWithText(Words.RECOVERY_REPLACE).performClick()
-        waitFor(Words.RECOVERY_CODES_DIFFER)
+        compose.waitForText(Words.RECOVERY_CODES_DIFFER)
         server.on("POST", "/profiles/code/recover", 500, "")
         compose.onNodeWithText(Words.RECOVERY_REPLACE).performClick()
         compose.waitUntil(15_000) { server.heard.size >= 3 }

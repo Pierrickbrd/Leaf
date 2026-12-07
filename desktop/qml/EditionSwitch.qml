@@ -40,9 +40,19 @@ Item {
     /// and Enter again takes the edition they are on.
     readonly property bool keyStop: true
 
+    // A pill that opens a list is a menu button to a screen reader: without a role and a name
+    // it was a nameless item between the series' header and its tabs, and the list it opens
+    // could not be told from the page behind it.
+    Accessible.role: Accessible.ButtonMenu
+    Accessible.name: switcher.label
+    Accessible.focusable: true
+    Accessible.focused: switcher.activeFocus
+    Accessible.checkable: true
+    Accessible.checked: menu.opened
+    Accessible.onPressAction: menu.opened ? menu.close() : menu.open()
+
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             menu.open()
             event.accepted = true
         }
@@ -62,7 +72,7 @@ Item {
 
     Behavior on opacity {
         NumberAnimation {
-            duration: 140
+            duration: Preferences.motion === Preferences.Instant ? 0 : 140
             easing.type: Easing.OutQuad
         }
     }
@@ -153,6 +163,9 @@ Item {
             spacing: Widths.space.tight
             focus: true
 
+            Accessible.role: Accessible.PopupMenu
+            Accessible.name: switcher.label
+
             /// The keys moved the edition they are on: their ring is shown. It moves inside the
             /// list and not from one item to the next, which is what lights a ring anywhere
             /// else — opened with a click, the list was walked with the arrows and no ring.
@@ -175,8 +188,7 @@ Item {
                     menu.pointed = Math.max(0, menu.pointed - 1)
                     keysMoved()
                     event.accepted = true
-                } else if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                           || event.key === Qt.Key_Enter) {
+                } else if (Press.activates(event)) {
                     if (menu.pointed >= 0 && menu.pointed <= last)
                         switcher.take(switcher.editions[menu.pointed].seriesId)
                     event.accepted = true
@@ -200,6 +212,17 @@ Item {
                                      said.implicitHeight + Widths.space.compact)
                     radius: 9
                     color: modelData.here || hover.hovered ? Theme.onPaper : "transparent"
+
+                    // The list is walked by `menu.pointed` and not by the focus, so « focused »
+                    // follows it: the edition the keys are on is the one announced.
+                    Accessible.role: Accessible.MenuItem
+                    Accessible.name: option.modelData.name
+                    Accessible.description: option.modelData.detail
+                    Accessible.checkable: true
+                    Accessible.checked: option.modelData.here
+                    Accessible.focusable: true
+                    Accessible.focused: menu.opened && menu.pointed === option.index
+                    Accessible.onPressAction: switcher.take(option.modelData.seriesId)
 
                     FocusRing {
                         objectName: option.objectName + "-focus"

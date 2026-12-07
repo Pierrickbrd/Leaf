@@ -77,46 +77,32 @@ void Commands::markSeries(const QString &seriesId, bool read)
 {
     if (seriesId.isEmpty() || m_server == nullptr)
         return;
-
-    ++m_generation;
-    const int mine = m_generation;
-    m_busy = true;
-    m_trouble.clear();
-    emit changed();
-
-    const QString path = u"/series/"_s + seriesId + u"/progress"_s;
-    const auto answered = [this, mine, seriesId](const Server::Answer &answer) {
-        if (mine == m_generation)
-            took(answer, seriesId, QString());
-    };
-    if (!read) {
-        // Forgotten rather than moved: a series marked unread is a series nobody has opened,
-        // and thirty records saying « not finished, page 0 » say something else.
-        m_server->remove(path, this, answered);
-        return;
-    }
-    m_server->patch(path, QJsonDocument(QJsonObject{{u"finished"_s, true}}).toJson(
-                              QJsonDocument::Compact),
-                    this, answered);
+    mark(u"/series/"_s + Server::segment(seriesId) + u"/progress"_s, seriesId, QString(), read);
 }
 
 void Commands::markEntry(const QString &entryId, const QString &seriesId, bool read)
 {
     if (entryId.isEmpty() || m_server == nullptr)
         return;
+    mark(u"/entries/"_s + Server::segment(entryId) + u"/progress"_s, seriesId, entryId, read);
+}
 
+void Commands::mark(const QString &path, const QString &seriesId, const QString &entryId,
+                    bool read)
+{
     ++m_generation;
     const int mine = m_generation;
     m_busy = true;
     m_trouble.clear();
     emit changed();
 
-    const QString path = u"/entries/"_s + entryId + u"/progress"_s;
     const auto answered = [this, mine, seriesId, entryId](const Server::Answer &answer) {
         if (mine == m_generation)
             took(answer, seriesId, entryId);
     };
     if (!read) {
+        // Forgotten rather than moved: a series marked unread is a series nobody has opened,
+        // and thirty records saying « not finished, page 0 » say something else.
         m_server->remove(path, this, answered);
         return;
     }
@@ -134,6 +120,7 @@ void Commands::markMany(const QStringList &ids, const QString &seriesId, bool re
         return;
 
     ++m_generation;
+    const int mine = m_generation;
     m_busy = true;
     m_trouble.clear();
     emit changed();
@@ -151,21 +138,14 @@ void Commands::markMany(const QStringList &ids, const QString &seriesId, bool re
     const auto batch = std::make_shared<Batch>(Batch{static_cast<int>(ids.size()), {}, {}});
     const bool entries = !seriesId.isEmpty();
     for (const QString &id : ids) {
-        const auto answered = [this, batch, id, seriesId, entries](const Server::Answer &answer) {
+        const auto answered = [this, mine, batch, id, seriesId, entries](const Server::Answer &answer) {
             if (answer.went())
                 batch->went.append(id);
             else if (batch->trouble.isEmpty())
                 batch->trouble = answer.trouble;
             if (--batch->waiting > 0)
                 return;
-            m_busy = false;
-            m_trouble = batch->trouble;
-            emit changed();
-            if (entries && !batch->went.isEmpty())
-                emit marked(seriesId, QString());
-            else if (!entries)
-                for (const QString &one : std::as_const(batch->went))
-                    emit marked(one, QString());
+            batchEnded(mine, batch->trouble, batch->went, seriesId, entries);
         };
         const QString path = (entries ? u"/entries/"_s : u"/series/"_s) + id + u"/progress"_s;
         if (read) {
@@ -175,6 +155,25 @@ void Commands::markMany(const QStringList &ids, const QString &seriesId, bool re
         } else {
             m_server->remove(path, this, answered);
         }
+    }
+}
+
+void Commands::batchEnded(int mine, const QString &trouble, const QStringList &went,
+                          const QString &seriesId, bool entries)
+{
+    // The marks are said whatever happened since, but « busy » and the trouble are the ones of
+    // the command that is running now: this batch ending cleared the flag of a later one that
+    // was still asking.
+    if (mine == m_generation) {
+        m_busy = false;
+        m_trouble = trouble;
+    }
+    emit changed();
+    if (!entries) {
+        for (const QString &one : went)
+            emit marked(one, QString());
+    } else if (!went.isEmpty()) {
+        emit marked(seriesId, QString());
     }
 }
 
@@ -193,8 +192,10 @@ void Commands::saveACopy(const QString &entryId, const QUrl &where)
     if (entryId.isEmpty() || m_server == nullptr || !where.isLocalFile())
         return;
 
-    ++m_generation;
-    const int mine = m_generation;
+    // Its own count and not `m_generation`: a mark or an edit made while a volume downloads
+    // moved the shared one, and the copy then finished into nothing — « Enregistrer une
+    // copie » ended without a word, the half-written file dropped with it.
+    const int mine = ++m_copyGeneration;
     m_busy = true;
     m_trouble.clear();
     emit changed();
@@ -214,9 +215,9 @@ void Commands::saveACopy(const QString &entryId, const QUrl &where)
         return;
     }
     m_server->download(
-        u"/entries/"_s + entryId + u"/file"_s, this,
+        u"/entries/"_s + Server::segment(entryId) + u"/file"_s, this,
         [this, mine](const QByteArray &piece) {
-            if (mine != m_generation || !m_copy)
+            if (mine != m_copyGeneration || !m_copy)
                 return false;
             if (m_copy->write(piece) != piece.size()) {
                 m_copyFailed = true;
@@ -225,7 +226,7 @@ void Commands::saveACopy(const QString &entryId, const QUrl &where)
             return true;
         },
         [this, mine, path](const Server::Answer &answer) {
-            if (mine != m_generation)
+            if (mine != m_copyGeneration)
                 return;
             m_busy = false;
             const bool wrote = m_copy && !m_copyFailed && answer.went() && m_copy->commit();
@@ -255,7 +256,11 @@ void Commands::askDirection(const QString &seriesId)
     // The menu opens at once and the mark arrives with the answer: a choice shown unmarked
     // for a moment is better than a menu that waits on the network to open.
     const int mine = ++m_askedDirection;
-    m_server->get(u"/series/"_s + seriesId, this, [this, mine](const Server::Answer &answer) {
+    // The mark of the series asked about before is not this one's: « unknown » (−2) matches
+    // no choice until the answer, instead of ticking another series' direction.
+    if (std::exchange(m_direction, -2) != -2)
+        emit directionChanged();
+    m_server->get(u"/series/"_s + Server::segment(seriesId), this, [this, mine](const Server::Answer &answer) {
         if (mine != m_askedDirection || !answer.went() || !answer.body.isObject())
             return;
         const Api::Read<Api::Series> read = Api::series(answer.body.object());
@@ -274,7 +279,7 @@ void Commands::chooseDirection(const QString &seriesId, int direction)
         direction < 0 ? QJsonValue(QJsonValue::Null)
                       : QJsonValue(Api::spell(Api::ReadingDirection(direction)));
     const int mine = ++m_askedDirection;
-    m_server->set(u"/series/"_s + seriesId + u"/reading-direction"_s,
+    m_server->set(u"/series/"_s + Server::segment(seriesId) + u"/reading-direction"_s,
                   QJsonDocument(QJsonObject{{u"readingDirection"_s, said}})
                       .toJson(QJsonDocument::Compact),
                   this, [this, mine, seriesId](const Server::Answer &answer) {
@@ -305,7 +310,7 @@ void Commands::editSeries(const QString &seriesId, const QVariantMap &fields,
 {
     if (seriesId.isEmpty() || m_server == nullptr)
         return;
-    change(u"/series/"_s + seriesId, fields, cover, seriesId, QString());
+    change(u"/series/"_s + Server::segment(seriesId), fields, cover, seriesId, QString());
 }
 
 void Commands::editEntry(const QString &entryId, const QString &seriesId,
@@ -313,7 +318,7 @@ void Commands::editEntry(const QString &entryId, const QString &seriesId,
 {
     if (entryId.isEmpty() || m_server == nullptr)
         return;
-    change(u"/entries/"_s + entryId, fields, cover, seriesId, entryId);
+    change(u"/entries/"_s + Server::segment(entryId), fields, cover, seriesId, entryId);
 }
 
 void Commands::change(const QString &path, const QVariantMap &fields, const QVariantMap &cover,
@@ -348,13 +353,21 @@ void Commands::change(const QString &path, const QVariantMap &fields, const QVar
     }
     m_server->patch(path,
                     QJsonDocument(QJsonObject::fromVariantMap(fields)).toJson(QJsonDocument::Compact),
-                    this, [this, mine, path, cover, done](const Server::Answer &answer) {
+                    this, [this, mine, path, cover, done, seriesId, entryId](const Server::Answer &answer) {
         if (mine != m_generation)
             return;
-        if (!answer.went() || cover.isEmpty())
+        if (!answer.went() || cover.isEmpty()) {
             done(answer);
-        else
-            sendCover(path, cover, done);
+            return;
+        }
+        // The fields went: when the cover then fails, the series was still rewritten, and what
+        // draws it must hear so, with the refusal said beside it (it was never told, and kept
+        // the old name until the next scan).
+        sendCover(path, cover, [this, mine, done, seriesId, entryId](const Server::Answer &sent) {
+            done(sent);
+            if (!sent.went() && mine == m_generation)
+                emit edited(seriesId, entryId);
+        });
     });
 }
 

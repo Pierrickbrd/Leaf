@@ -2,7 +2,7 @@
 
 // What this desktop says about the size of text, for `Widths::follow`.
 //
-// Qt 6 carries none of it. Measured on 23/10/2026 on the owner's GNOME session: the logical
+// Qt 6 carries none of it. Measured on 23/10/2026 on a GNOME session: the logical
 // DPI stays 96 with high-density scaling on, the default font stays 11 pt whatever GNOME's
 // « Taille du texte » says, and `QT_FONT_DPI` becomes a device-pixel ratio that enlarges the
 // whole window rather than its words. So the setting is read where the desktop keeps it.

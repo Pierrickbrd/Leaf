@@ -21,6 +21,7 @@
 #include <QList>
 #include <QString>
 
+#include <array>
 #include <optional>
 
 namespace Api {
@@ -31,6 +32,11 @@ namespace Api {
 inline constexpr int Version = 1;
 
 enum class Medium { Manga, Bd, Comics, Manhwa, Manhua, Webtoon, Artbook, Other };
+/// Every medium, in the order a sheet offers them. One list: the review's choices, the caption
+/// that words a spelling and the edit box each kept their own, to be forgotten at the ninth.
+inline constexpr std::array<Medium, 8> Mediums{Medium::Manga,  Medium::Bd,      Medium::Comics,
+                                               Medium::Manhwa, Medium::Manhua,  Medium::Webtoon,
+                                               Medium::Artbook, Medium::Other};
 enum class ReadingDirection { LeftToRight, RightToLeft, Vertical };
 enum class Run { Ongoing, Completed, Hiatus, Cancelled };
 
@@ -727,7 +733,6 @@ struct Creation {
     QString at;
 };
 
-/// A folder announced, and what the server makes of it — before a byte moves.
 /// A work the library already holds, that a dropped folder declares somewhere else.
 ///
 /// The sixth case of an import: a universe arrives and one of the series it declares is
@@ -910,6 +915,7 @@ struct NameProblem {
     QString with;
 };
 
+/// A folder announced, and what the server makes of it — before a byte moves.
 struct Opened {
     QString id;
     QString root;
@@ -1184,7 +1190,7 @@ enum class LibraryKind { Common, Personal, Other };
 enum class LibraryState { Open, Locked, Opening, Absent, Suspended, Other };
 
 struct Library {
-    /// `common`, or `personal:` and the owner's profile id.
+    /// `common`, or `personal:` and the id of the profile it belongs to.
     QString id;
     LibraryKind kind = LibraryKind::Other;
     LibraryState state = LibraryState::Other;

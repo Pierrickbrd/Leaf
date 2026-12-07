@@ -1,9 +1,6 @@
 package github.pierrickbrd.leaf
 
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import javax.net.ssl.SSLException
 
 /** What came of asking an address whether a Leaf library answers there. */
 sealed interface Looked {
@@ -18,28 +15,14 @@ sealed interface Looked {
  * answer that says whether this is a library and how big (`desktop/src/Linking.cpp` does the same).
  */
 object Looking {
-    fun look(link: Link): Looked {
-        val connection = try {
-            Pinning.open(link.address + "/health")
-        } catch (_: IOException) {
-            return Looked.NobodyAnswers
-        }
-        try {
-            Pinning.apply(connection, link.fingerprint)
+    fun look(link: Link): Looked =
+        Pinning.asked(link.address + "/health", link.fingerprint, Looked.NobodyAnswers, Looked.WrongCertificate) { connection ->
             connection.connectTimeout = 8_000
             connection.readTimeout = 8_000
             connection.setRequestProperty("Accept", "application/json")
-            if (connection.responseCode != 200) return Looked.NobodyAnswers
-            val text = connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-            return answer(text)
-        } catch (_: SSLException) {
-            return if (link.fingerprint.isNotEmpty()) Looked.WrongCertificate else Looked.NobodyAnswers
-        } catch (_: IOException) {
-            return Looked.NobodyAnswers
-        } finally {
-            connection.disconnect()
+            if (connection.responseCode != 200) Looked.NobodyAnswers
+            else answer(connection.inputStream.use { it.readBytes().toString(Charsets.UTF_8) })
         }
-    }
 
     /** What `/health` said, read; apart from [look] so that it is tested without a network. */
     fun answer(text: String): Looked = try {

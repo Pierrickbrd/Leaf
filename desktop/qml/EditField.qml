@@ -2,7 +2,6 @@
 // editing windows give each of their lines.
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 Column {

@@ -274,7 +274,14 @@ impl<'a> Progress<'a> {
             let Some((page_count, edition_id)) = entry else {
                 return Ok(false);
             };
-            let asked = patch.page.map(|p| p.clamp(0, (page_count - 1).max(0)));
+            let last_page = (page_count - 1).max(0);
+            // Finished says where it was finished when the patch does not: a volume marked read
+            // at page nought is the contradiction `record_series` already refuses, and a shelf
+            // drew it as an empty bar over the word « lu ».
+            let asked = patch
+                .page
+                .map(|p| p.clamp(0, last_page))
+                .or_else(|| (patch.finished == Some(true)).then_some(last_page));
 
             cx.execute(
                 "INSERT INTO progress
@@ -310,7 +317,7 @@ impl<'a> Progress<'a> {
                     now,
                     i64::from(patch.rewind),
                     profile_id,
-                    (page_count - 1).max(0),
+                    last_page,
                 ],
             )?;
             Ok(true)
@@ -465,7 +472,10 @@ impl<'a> Progress<'a> {
                       ) AS rank
                FROM entry e
                LEFT JOIN progress p ON p.entry_id = e.id AND p.profile_id = ?1
-               WHERE 1 = 1{}
+               -- Only the series this profile has opened: what follows is joined to them, and
+               -- numbering every entry of the library to answer for a handful of series was the
+               -- same work as the library is large.
+               WHERE e.edition_id IN (SELECT edition_id FROM progress WHERE profile_id = ?1){}
              ),
              furthest AS (
                SELECT edition_id, MAX(rank) AS rank FROM ranked
@@ -477,7 +487,10 @@ impl<'a> Progress<'a> {
              )
              SELECT r.edition_id, r.id, t.last FROM ranked r
              JOIN furthest f ON f.edition_id = r.edition_id AND r.rank = f.rank + 1
-             JOIN touched t ON t.edition_id = r.edition_id",
+             JOIN touched t ON t.edition_id = r.edition_id
+             -- Without an order the rows came out in the one the planner chose, and two series
+             -- touched at the same moment swapped places from one answer to the next.
+             ORDER BY t.last DESC, r.edition_id",
             ceiling.and_edition("e.edition_id")
         );
         let next_up = self.db.read(|cx| {
@@ -502,7 +515,9 @@ impl<'a> Progress<'a> {
         let newest = next_up
             .iter()
             .enumerate()
-            .max_by_key(|(_, n)| n.last)
+            // The first of the newest, not the last: `max_by_key` keeps the last of equal keys, which put
+            // the series with the greater id ahead of the one the query had just ordered first.
+            .min_by_key(|(_, n)| std::cmp::Reverse(n.last))
             .filter(|(_, n)| picked.first().is_none_or(|first| n.last > first.last))
             .map(|(at, _)| at);
         if let Some(at) = newest {

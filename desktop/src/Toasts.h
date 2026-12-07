@@ -53,6 +53,7 @@ class Toasts : public QAbstractListModel
     Q_PROPERTY(QVariantList history READ history NOTIFY historyChanged)
     Q_PROPERTY(QString historyTitle READ historyTitle CONSTANT)
     Q_PROPERTY(QString historyEmpty READ historyEmpty CONSTANT)
+    Q_PROPERTY(QString closeLabel READ closeLabel CONSTANT)
 
 public:
     /// What the icon says, and nothing else does: the card keeps a card's background. A
@@ -103,6 +104,7 @@ public:
     QVariantList history() const;
     QString historyTitle() const;
     QString historyEmpty() const;
+    QString closeLabel() const;
     /// How many are kept: enough to cover an evening of imports, few enough to be read.
     static constexpr int Remembered = 20;
 
@@ -156,9 +158,13 @@ private:
         /// The pointer is on it, and how long it had left when the pointer came.
         bool held = false;
         qint64 left = 0;
+        /// It has been drawn at least once, which is when its time starts.
+        bool seen = false;
     };
 
     void take(qsizetype row);
+    /// Starts the time of the bubble at `row`, which has just been given a place.
+    void shownNow(qsizetype row);
 
     struct Memory {
         Tone tone = Tone::Done;

@@ -65,9 +65,7 @@ Popup {
     closePolicy: Popup.CloseOnEscape
 
     // Dimmed and not hidden: what the question is about stays on the screen behind it.
-    Overlay.modal: Rectangle {
-        color: Qt.rgba(12 / 255, 16 / 255, 14 / 255, 0.74)
-    }
+    Overlay.modal: DarkVeil { }
 
     background: Rectangle {
         objectName: dialog.surfaceName

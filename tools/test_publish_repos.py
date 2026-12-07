@@ -19,6 +19,12 @@ import unittest
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "tools" / "publish_repos.sh"
 
+# What building an apt repository needs of the machine. Skipped, with the tool named, where one is
+# missing: a developer's Fedora has none of them, and a test that crashed in setUp read as a
+# fault of the script. CI installs `apt-utils`, and a skip there would be a decision somebody read.
+APT_TOOLS = ("dpkg-deb", "gpg", "gpgv", "apt-ftparchive")
+MISSING = [tool for tool in APT_TOOLS if shutil.which(tool) is None]
+
 
 def a_package(folder, name, version, arch):
     """A real .deb of `arch` that holds nothing, so that apt-ftparchive reads its fields."""
@@ -33,6 +39,7 @@ def a_package(folder, name, version, arch):
     shutil.rmtree(stage)
 
 
+@unittest.skipIf(MISSING, f"needs {', '.join(MISSING)}")
 class PublishesTheAptRepository(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -104,6 +111,7 @@ class PublishesTheAptRepository(unittest.TestCase):
         self.assertTrue((self.site / ".nojekyll").exists())
 
 
+@unittest.skipIf(shutil.which("gpg") is None, "needs gpg")
 class PublishesTheFlatpakRepositoryRestoredFromPages(unittest.TestCase):
     """The repository is rebuilt from the Pages branch, where git has dropped every empty
     folder. flatpak and ostree are replaced by stubs that behave as the real ones did on the
@@ -114,12 +122,16 @@ class PublishesTheFlatpakRepositoryRestoredFromPages(unittest.TestCase):
             work = pathlib.Path(folder)
             tools = work / "bin"
             tools.mkdir()
+            log = work / "calls.log"
             for name, body in {
-                "flatpak": 'case "$1" in\n'
+                # Every call is written down, so that what the script did is read and not only
+                # that it ended well: a script that skipped the import and the update exits 0 too.
+                "flatpak": f'echo "flatpak $*" >> "{log}"\n'
+                           'case "$1" in\n'
                            '  build-update-repo) for d in refs/remotes tmp state; do\n'
                            '    [ -d "${@: -1}/$d" ] || { echo "error: opendir($d)" >&2; exit 1; }\n'
                            '  done ;;\nesac\n',
-                "ostree": "exit 0\n",
+                "ostree": f'echo "ostree $*" >> "{log}"\n',
             }.items():
                 (tools / name).write_text("#!/bin/bash\n" + body)
                 (tools / name).chmod(0o755)
@@ -142,6 +154,19 @@ class PublishesTheFlatpakRepositoryRestoredFromPages(unittest.TestCase):
             result = subprocess.run([str(SCRIPT), str(site), str(packages)],
                                     env=dict(env, LEAF_GPG_KEY=key), capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
+            calls = log.read_text().splitlines()
+            repo = site / "flatpak" / "repo"
+            # The bundle was imported into the repository, then the repository was updated, in that order.
+            imported = next(i for i, c in enumerate(calls) if c.startswith("flatpak build-import-bundle"))
+            updated = next(i for i, c in enumerate(calls) if c.startswith("flatpak build-update-repo"))
+            self.assertLess(imported, updated)
+            self.assertIn(str(repo), calls[imported])
+            self.assertIn("leaf-1.0.1-x86_64.flatpak", calls[imported])
+            # The folders git drops were made again, and the files clients read were written.
+            for folder_made in ("refs/remotes", "tmp", "state", "extensions"):
+                self.assertTrue((repo / folder_made).is_dir(), folder_made)
+            self.assertIn("Url=", (site / "flatpak" / "leaf.flatpakrepo").read_text())
+            self.assertTrue(list((site / "flatpak").glob("*.flatpakref")))
 
 
 if __name__ == "__main__":

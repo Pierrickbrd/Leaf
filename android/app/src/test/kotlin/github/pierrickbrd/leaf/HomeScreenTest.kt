@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -19,7 +20,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -72,7 +73,7 @@ class HomeScreenTest {
 
     private fun show(spy: Spy = Spy()) {
         compose.setContent {
-            var home by mutableStateOf<Home>(Home.Loading)
+            var home by remember { mutableStateOf<Home>(Home.Loading) }
             LeafTheme(dark = false) {
                 CompositionLocalProvider(
                     LocalOpenReader provides { spy.reader = it },
@@ -85,14 +86,12 @@ class HomeScreenTest {
         }
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun a_reading_is_resumed_and_what_follows_is_listed_under_it() {
         answers("[${row("Blacksad", "e1", "IN_PROGRESS", 34)},${row("Tour", "e2", "IN_PROGRESS", 10, "\"seriesMedium\":\"webtoon\",")},${row("Akira", "e3", "NEXT", null)}]", addedOne)
         val spy = Spy()
         show(spy)
-        waitFor(Words.RESUME_READING)
+        compose.waitForText(Words.RESUME_READING)
         compose.onNodeWithText(Words.RESUME).performClick()
         assertEquals("e1", spy.reader?.entry)
         compose.onNodeWithText(Words.IN_PROGRESS).assertIsDisplayed()
@@ -110,7 +109,7 @@ class HomeScreenTest {
         answers("[]", addedOne)
         val spy = Spy()
         show(spy)
-        waitFor(Words.NOTHING_STARTED)
+        compose.waitForText(Words.NOTHING_STARTED)
         compose.onNodeWithText(Words.BROWSE_SHELF).performClick()
         assertEquals(1, spy.shelf)
         compose.onNodeWithText("Dragon Ball").assertIsDisplayed()
@@ -119,7 +118,7 @@ class HomeScreenTest {
     @Test fun a_library_with_nothing_in_it_says_so_and_asks_again_when_refreshed() {
         answers("[]", addedNone)
         show()
-        waitFor(Words.SHELF_EMPTY)
+        compose.waitForText(Words.SHELF_EMPTY)
         val before = server.heard.size
         compose.onNodeWithText(Words.REFRESH).performClick()
         compose.waitUntil(10_000) { server.heard.size > before }
@@ -128,19 +127,19 @@ class HomeScreenTest {
     @Test fun a_library_nobody_answers_for_is_said_and_asked_again_by_the_button() {
         answers("", addedNone)
         show()
-        waitFor(Words.LIBRARY_UNREACHABLE)
+        compose.waitForText(Words.LIBRARY_UNREACHABLE)
         answers("[]", addedOne)
         compose.onNodeWithText(Words.RETRY).performClick()
-        waitFor(Words.NOTHING_STARTED)
+        compose.waitForText(Words.NOTHING_STARTED)
     }
 
     @Test fun a_series_an_action_names_is_asked_for_alone_and_swapped_into_the_lists() {
         answers("[${row("Blacksad", "e1", "IN_PROGRESS", 34)}]", addedOne)
         show()
-        waitFor(Words.RESUME_READING)
+        compose.waitForText(Words.RESUME_READING)
         Changes.touched("s-Blacksad")
         compose.waitUntil(15_000) { server.heard.any { it.path == "/series/s-Blacksad" } }
-        assertNotNull(server.heard)
+        assertTrue(server.heard.count { it.path == "/series/s-Blacksad" } >= 1)
     }
 
     @OptIn(ExperimentalTestApi::class)

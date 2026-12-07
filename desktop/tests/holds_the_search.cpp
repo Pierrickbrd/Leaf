@@ -1,11 +1,14 @@
 // File matches above the shelf, against the real HTTP seam and without a window.
 
 #include "Pretend.h"
+#include "Settles.h"
 #include "BarCaptions.h"
 #include "Captions.h"
 #include "Search.h"
 #include "Server.h"
 #include "Settings.h"
+#include "Shelf.h"
+#include "Words.h"
 
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -13,6 +16,8 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
+
+#include <memory>
 
 using namespace Qt::StringLiterals;
 
@@ -73,10 +78,9 @@ class HoldsTheSearch : public QObject
     Captions *m_captions = nullptr;
     BarCaptions *m_bar = nullptr;
 
-    void settle()
+    [[nodiscard]] bool settle()
     {
-        for (int i = 0; i < 300 && m_search->loading(); ++i)
-            QTest::qWait(10);
+        return settleWhileLoading(m_search);
     }
 
     int requests() const
@@ -144,7 +148,7 @@ private slots:
                                       aHit(u"ENTRY"_s, u"v2"_s, u"Tome 2"_s),
                                       aHit(u"ENTRY"_s, u"v3"_s, u"Tome 3"_s)}));
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 3);
 
         QSignalSpy reset(m_search, &QAbstractItemModel::modelAboutToBeReset);
@@ -157,7 +161,7 @@ private slots:
         QCOMPARE(m_search->count(), 3);
         QVERIFY(m_search->loading());
 
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 3);
         QCOMPARE(reset.count(), 0);
         QCOMPARE(m_search->data(m_search->index(0),
@@ -172,7 +176,7 @@ private slots:
         m_pretend->answers(200, hits({aHit(u"ENTRY"_s, u"v1"_s, u"Tome 1"_s),
                                       aHit(u"ENTRY"_s, u"v2"_s, u"Tome 2"_s)}));
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 2);
         const int asked = requests();
 
@@ -183,7 +187,7 @@ private slots:
         m_search->refresh();
         QCOMPARE(m_search->count(), 2);
         QVERIFY(m_search->loading());
-        settle();
+        QVERIFY(settle());
         QCOMPARE(requests(), asked + 1);
         QCOMPARE(m_search->count(), 3);
         QCOMPARE(reset.count(), 0);
@@ -203,7 +207,7 @@ private slots:
     {
         m_pretend->answers(200, hits({aHit(u"ENTRY"_s, u"v1"_s, u"Tome 1"_s)}));
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 1);
 
         m_search->searchFor(QString(), {}, {});
@@ -222,8 +226,7 @@ private slots:
                        u"Assassination Classroom"_s, u"v12"_s)}));
 
         m_search->searchFor(u"  assassinat & l’été  "_s, {u"UNREAD"_s}, {u"manga"_s});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(requests(), 1);
         QVERIFY(m_pretend->heard.contains("GET /search?"));
         QVERIFY(m_pretend->heard.contains("q=assassinat%20%26%20l%E2%80%99%C3%A9t%C3%A9"));
@@ -238,7 +241,7 @@ private slots:
 
         QCOMPARE(m_search->fileTotal(), 2);
         QCOMPARE(m_search->count(), 2);
-        QCOMPARE(m_captions->heading(), u"Fichiers · 2"_s);
+        QCOMPARE(m_captions->filesHeading(), u"Fichiers · 2"_s);
         QCOMPARE(m_search->data(m_search->index(0), role(Search::Role::Label)).toString(),
                  u"Assassinat"_s);
         QCOMPARE(m_search->data(m_search->index(0), role(Search::Role::EntryId)).toString(),
@@ -273,16 +276,15 @@ private slots:
         };
 
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_search->fileTotal(), 6);
         QCOMPARE(m_search->count(), 4);
         QCOMPARE(m_search->remaining(), 2);
-        QCOMPARE(m_captions->moreLabel(), u"Voir les 2 autres"_s);
+        QCOMPARE(Words::seeTheOthers(m_search->remaining()), u"Voir les 2 autres"_s);
         QVERIFY(!m_search->expanded());
 
         m_search->expand();
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_search->expanded());
         QCOMPARE(m_search->count(), 6);
         QCOMPARE(m_search->remaining(), 0);
@@ -303,8 +305,7 @@ private slots:
         m_pretend->answers(200, hits({chapter}));
 
         m_search->searchFor(u"assaut"_s, {}, {});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_search->data(m_search->index(0), role(Search::Role::Context)).toString(),
                  u"Parasite · Édition Deluxe · Tome 8 · Invasion · 190 pages"_s);
     }
@@ -317,8 +318,7 @@ private slots:
         m_pretend->answers(200, hits(rows));
 
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 5);
         QCOMPARE(m_search->remaining(), 0);
     }
@@ -336,11 +336,30 @@ private slots:
         };
 
         m_search->searchFor(u"ohba"_s, {}, {u"manga"_s});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(requests(), 2);
         QCOMPARE(m_captions->outsideFilters(),
                  u"Aucun résultat dans Manga · 3 sans les filtres"_s);
+    }
+
+    /// A language and a run are tags the contract spells, worded as the panel words them: left
+    /// out, a search narrowed only by them said « Aucun résultat dans  · 3 sans les filtres ».
+    void a_search_narrowed_only_by_a_language_and_a_run_says_both()
+    {
+        Shelf shelf(m_server);
+        Search search(m_server, &shelf, nullptr);
+        Captions captions(&search, &shelf);
+        const QByteArray outside = hits({aHit(u"EDITION"_s, u"dn"_s, u"Death Note"_s),
+                                         aHit(u"ENTRY"_s, u"dn1"_s, u"Tome 1"_s)});
+        m_pretend->answerFor = [outside](const QByteArray &request) {
+            return reply(request.contains("language=") ? hits({}) : outside);
+        };
+        shelf.searchFor(u"ohba"_s);
+        shelf.filterBy({{u"language"_s, QStringList{u"fr"_s}},
+                        {u"status"_s, QStringList{u"ongoing"_s}}});
+
+        QTRY_VERIFY(captions.outsideFilters().contains(Words::editionStatus(u"ongoing"_s)));
+        QVERIFY(captions.outsideFilters().contains(Words::language(u"fr"_s)));
     }
 
     void a_guess_is_named_as_a_guess_and_never_drawn_as_a_file()
@@ -350,8 +369,7 @@ private slots:
                             {}, {}, {}, true)}));
 
         m_search->searchFor(u"ohba"_s, {}, {});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 0);
         QCOMPARE(m_captions->suggestion(), u"Vouliez-vous dire Tsugumi Ōba ?"_s);
         QVERIFY(m_captions->outsideFilters().isEmpty());
@@ -361,7 +379,7 @@ private slots:
     {
         m_pretend->answers(200, hits({aHit(u"ENTRY"_s, u"v1"_s, u"Tome 1"_s)}));
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 1);
 
         m_pretend->heard.clear();
@@ -370,6 +388,41 @@ private slots:
         QVERIFY(!m_search->active());
         QCOMPARE(m_search->count(), 0);
         QCOMPARE(requests(), 0);
+    }
+
+    /// The next page is asked for by its number, and a row forgotten behind it moved every later
+    /// row one place up: the page that came next began one row too far and the row it skipped
+    /// was never shown.
+    void a_row_forgotten_does_not_make_the_next_page_skip_one()
+    {
+        auto gone = std::make_shared<bool>(false);
+        m_pretend->answerFor = [gone](const QByteArray &request) {
+            QList<int> all{1, 2, 3, 4, 5, 6, 7};
+            if (*gone)
+                all.removeFirst();
+            const int page = request.contains("page=1") ? 1 : request.contains("page=2") ? 2 : 0;
+            QJsonArray rows;
+            for (int i = page * 3; i < qMin(page * 3 + 3, int(all.size())); ++i) {
+                rows << aHit(u"ENTRY"_s, u"h%1"_s.arg(all.at(i)), u"Tome %1"_s.arg(all.at(i)),
+                             u"s"_s, u"Serie"_s, u"e%1"_s.arg(all.at(i)));
+            }
+            return reply(hitPage(rows, int(all.size()), int(all.size()), page, 3));
+        };
+        m_search->searchFor(u"tome"_s, {}, {});
+        QVERIFY(settle());
+        QCOMPARE(m_search->count(), 6);
+
+        *gone = true;
+        m_search->forget(u"s"_s, u"e1"_s);
+        QCOMPARE(m_search->count(), 5);
+        m_search->expand();
+        QVERIFY(settle());
+        m_search->expand();
+        QVERIFY(settle());
+        QStringList held;
+        for (int row = 0; row < m_search->count(); ++row)
+            held << m_search->data(m_search->index(row), role(Search::Role::EntryId)).toString();
+        QCOMPARE(held, (QStringList{u"e2"_s, u"e3"_s, u"e4"_s, u"e5"_s, u"e6"_s, u"e7"_s}));
     }
 
     /// A series erased from the search's own grid takes its files out of the rows above it,
@@ -384,7 +437,7 @@ private slots:
                                               u"Death Note"_s, u"d1"_s)},
                                         3, 3, 0, 20));
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 3);
         m_pretend->heard.clear();
 
@@ -401,7 +454,7 @@ private slots:
     void the_same_search_twice_goes_out_once()
     {
         m_search->searchFor(u"parasite"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         m_pretend->heard.clear();
 
         m_search->searchFor(u"parasite"_s, {}, {});
@@ -416,7 +469,7 @@ private slots:
             return reply(hitPage({aHit(u"EDITION"_s, u"e1"_s, u"Series"_s)}, 2, 1, 0, 1));
         };
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(requests(), 2);
         QCOMPARE(m_search->count(), 1);
         QCOMPARE(m_search->fileTotal(), 1);
@@ -431,7 +484,7 @@ private slots:
             return reply(hitPage({aHit(u"EDITION"_s, u"e1"_s, u"Series"_s)}, 2, 1, 0, 1));
         };
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(requests(), 2);
         QCOMPARE(m_search->count(), 0);
         QVERIFY(!m_search->canFetchMore({}));
@@ -444,12 +497,12 @@ private slots:
         const auto second = aHit(u"ENTRY"_s, u"v2"_s, u"Tome 2"_s);
         m_pretend->answers(200, hits({first, second}));
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
+        QVERIFY(settle());
         QSignalSpy moved(m_search, &QAbstractItemModel::rowsMoved);
         QSignalSpy reset(m_search, &QAbstractItemModel::modelReset);
         m_pretend->answers(200, hits({second, first}));
         m_search->searchFor(u"tome"_s, {u"READ"_s}, {});
-        settle();
+        QVERIFY(settle());
         QCOMPARE(moved.count(), 1);
         QCOMPARE(reset.count(), 0);
         QCOMPARE(m_search->data(m_search->index(0), role(Search::Role::ResultId)).toString(), u"v2"_s);
@@ -463,7 +516,7 @@ private slots:
                 : hits({aHit(u"EDITION"_s, u"e1"_s, u"A guess"_s, {}, {}, {}, true)}));
         };
         m_search->searchFor(u"guess"_s, {u"FUTURE"_s}, {u"novel"_s});
-        settle();
+        QVERIFY(settle());
         QVERIFY(m_captions->outsideFilters().contains(u"FUTURE"_s));
         QVERIFY(m_captions->outsideFilters().contains(u"novel"_s));
         QCOMPARE(m_captions->suggestion(), u"Vouliez-vous dire A guess ?"_s);
@@ -475,8 +528,7 @@ private slots:
                                      QJsonObject{{u"kind"_s, u"ENTRY"_s}}}));
 
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 0);
         QVERIFY(m_search->trouble().contains(u"hits[1]"_s));
     }
@@ -487,8 +539,7 @@ private slots:
     {
         m_pretend->answers(200, "{}");
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
-
+        QVERIFY(settle());
         QVERIFY2(m_search->trouble().contains(u"total"_s),
                  qPrintable(m_search->trouble()));
     }
@@ -500,8 +551,7 @@ private slots:
     {
         m_pretend->answers(200, "\"non\"");
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_search->count() == 0);
         QVERIFY2(!m_search->trouble().isEmpty(), "nothing was said about an unreadable answer");
     }
@@ -510,8 +560,7 @@ private slots:
     {
         m_pretend->answers(500, "{}");
         m_search->searchFor(u"tome"_s, {}, {});
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_search->count(), 0);
         QVERIFY(!m_search->loading());
         QVERIFY(!m_search->trouble().isEmpty());

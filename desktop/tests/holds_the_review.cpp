@@ -6,6 +6,7 @@
 // decision nobody can assert on. The cards are real: a folder on disk, walked, announced to a
 // forty-line server that answers what the library already holds.
 
+#include "Aimed.h"
 #include "Card.h"
 #include "Carrier.h"
 #include "ImportOffers.h"
@@ -18,9 +19,12 @@
 #include "Server.h"
 #include "Settings.h"
 #include "Words.h"
+#include "Folders.h"
 #include "Zip.h"
 
 #include <QDir>
+#include <QElapsedTimer>
+#include <QSettings>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -289,30 +293,12 @@ private:
         return out;
     }
 
-    /// Volumes `from` to `to` in `folder`, archives that say nothing about themselves: every
-    /// role around them is read from the shape of the folders.
-    static void bareVolumes(const QString &folder, int from, int to)
-    {
-        [&] { QVERIFY(QDir().mkpath(folder)); }();
-        for (int number = from; number <= to; ++number) {
-            QFile file(folder + u"/Tome %1.cbz"_s.arg(number));
-            [&] { QVERIFY(file.open(QIODevice::WriteOnly)); }();
-            file.write(Zip::volume({}));
-        }
-    }
-
     /// A shelf nothing in which says anything: a universe of two series, one series in two
     /// editions of `perEdition` volumes each, and a folder of scans with no title — the
     /// three things a shape is read as, side by side.
     QString aShelfOfUnsaidFolders(int perEdition = 3)
     {
-        const QString bd = m_folder.filePath(u"BD"_s);
-        bareVolumes(bd + u"/Terres d'Arran/Elfes"_s, 1, 4);
-        bareVolumes(bd + u"/Terres d'Arran/Mages"_s, 1, 3);
-        bareVolumes(bd + u"/Dragon Ball/Perfect"_s, 1, perEdition);
-        bareVolumes(bd + u"/Dragon Ball/Original"_s, 1, perEdition);
-        bareVolumes(bd + u"/Vrac"_s, 1, 2);
-        return bd;
+        return Folders::aShelfOfUnsaidFolders(m_folder.path(), perEdition);
     }
 
     /// A universe that declares itself and a series in it that does too, with at its root
@@ -588,6 +574,10 @@ private slots:
     void init()
     {
         QVERIFY(m_folder.isValid());
+        // Emptied: the sessions an `Imports` keeps live in this file, and the ones a previous
+        // test of the run left would be read as this test's own.
+        QSettings(QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s, u"preferences"_s)
+            .clear();
         m_pretend = new Pretend;
         QVERIFY(m_pretend->listen(QHostAddress::LocalHost));
         m_settings = new Settings;
@@ -763,6 +753,8 @@ private slots:
             Words::spliceProgressKept(112, u"6"_s)));
     }
 
+    // Helpers, not tests: a plain `private:` section keeps QtTest from running them as slots.
+private:
     /// An universe of three series held (« Dragon Ball » identical, « Dragon Ball GT »
     /// absent from the drop, « Dragon Ball Super » at the root), and a drop of « Dragon Ball »,
     /// a new « Dragon Ball Z » and « Dragon Ball Super », which would move in.
@@ -792,6 +784,7 @@ private slots:
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
     }
 
+private slots:
     /// Each series of an universe is a line, said by what becomes of it: moved, added, changed,
     /// kept, or identical and folded.
     void a_universe_reimport_lists_its_series_by_what_happens_to_them()
@@ -970,6 +963,7 @@ private slots:
         QVERIFY(said);
     }
 
+private:
     /// What the server found of a series of six volumes dropped on the one held: two the
     /// same, two replaced, two new, and the eleventh not brought.
     void aSeriesReimport()
@@ -992,6 +986,7 @@ private slots:
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
     }
 
+private slots:
     /// A drop aimed at a series is read as what it replaces, adds and leaves, with the way
     /// down to it beside: the volumes the server compared, and nothing of the folder's own
     /// tree.
@@ -1072,6 +1067,26 @@ private slots:
         QCOMPARE(choices.constLast().toMap().value(u"label"_s).toString(),
                  u"Remplacer quand même le tome 2"_s);
         QCOMPARE(m_review->importLabel(), u"Ranger au tome 5"_s);
+    }
+
+    /// The volume aimed at may be one the library no longer holds (deleted since the question was
+    /// asked): the sheet said « tome 5, pas le tome 2 » through a pointer to nothing. It still
+    /// says it, and offers both choices without the page counts it cannot know.
+    void the_file_of_another_volume_is_offered_even_when_the_aimed_one_is_not_held()
+    {
+        aimedAnswering("ENTRY", "e2", "Tome 2", match(comicInfoName(5), "OTHER_NUMBER", R"("number":5)"),
+                       {});
+        m_offers->reimport(u"ENTRY"_s, u"e2"_s, u"Tome 2"_s,
+                            {aComicInfoSeries(5) + u"/"_s + comicInfoName(5)});
+        QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
+
+        m_review->view()->select(comicInfoName(5));
+        const QVariantMap sheet = m_review->sheet();
+        QCOMPARE(sheet.value(u"alarming"_s).toMap().value(u"title"_s).toString(),
+                 u"Ce fichier est le tome 5, pas le tome 2."_s);
+        const QVariantList choices = sheet.value(u"choices"_s).toList();
+        QCOMPARE(choices.size(), 2);
+        QVERIFY(choices.constLast().toMap().value(u"detail"_s).toString().isEmpty());
     }
 
     /// A reimport writes nothing of what is identical, so the frame names what the library holds
@@ -2727,6 +2742,27 @@ private slots:
         }
     }
 
+    /// `Imports::edit` says `changed` as it writes, and whoever hears it reads the list and the
+    /// counts at once: a pass of the weighing still open then answered from the series as they
+    /// were before, and the groups they had just left stayed on screen until the next change.
+    void what_is_read_as_a_value_is_applied_is_read_from_the_series_as_they_now_are()
+    {
+        constexpr int Series = 6;
+        comicInfoSeriesListed(Series);
+        m_review->ticks()->tickShown(true);
+        const QVariantList before = m_review->counts();
+        QList<QVariantList> heard;
+        connect(m_review, &Review::changed, this, [&] { heard << m_review->counts(); });
+
+        QCOMPARE(m_review->ticks()->applyToTicked({{u"readingDirection"_s, u"RIGHT_TO_LEFT"_s}}),
+                 Series);
+
+        const QVariantList after = m_review->counts();
+        QVERIFY(!heard.isEmpty());
+        QCOMPARE(heard.constLast(), after);
+        QVERIFY2(before != after, "the edit moved no series from a group to another: the test proves nothing");
+    }
+
     /// Applied to twenty-four series one by one, a value said the queue changed twenty-four
     /// times and rebuilt the frame each time: in one batch, the frame hears of it once or
     /// twice, and walks the sheets of the series ticked and no others.
@@ -3572,6 +3608,22 @@ private slots:
         const QVariantList back =
             Sagas::moved(after, rowAt(after, u"saga"_s, u"Son Gokû enfant"_s), -1);
         QCOMPARE(parentOf(Sagas::arcsOf(back), u"Recherche des boules"_s), u"Son Gokû enfant"_s);
+    }
+
+    /// A separator carried onto its neighbour's back leaves one of them with no arc, which the
+    /// format refuses and the window then refused to keep: the move is not made.
+    void a_move_that_would_leave_a_saga_empty_is_not_made()
+    {
+        const QVariantList file{anArc(u"A"_s, 1, 10), anArc(u"a"_s, 1, 10, u"A"_s),
+                                anArc(u"B"_s, 11, 20), anArc(u"b"_s, 11, 20, u"B"_s)};
+        const QVariantList rows = Sagas::rowsOf(file);
+        const int a = rowAt(rows, u"saga"_s, u"A"_s);
+        const int b = rowAt(rows, u"saga"_s, u"B"_s);
+
+        QCOMPARE(Sagas::moved(rows, b, -1), rows);
+        QCOMPARE(Sagas::moved(rows, a, +1), rows);
+        // « Commencer à l’arc… » on the arc just above does the same, and is refused the same.
+        QCOMPARE(Sagas::startedAt(rows, b, a + 1), rows);
     }
 
     /// « Aucune saga » moved below Piccolo stands against « Saiyans et Freezer »: once more
@@ -4659,8 +4711,8 @@ private slots:
         // Two series numbered apart in each: a universe, « probable », whose reading is asked.
         for (int one = 0; one < Worlds; ++one) {
             const QString world = rayon + u"/Monde %1"_s.arg(one);
-            bareVolumes(world + u"/Est %1"_s.arg(one), 4 * one + 1, 4 * one + 2);
-            bareVolumes(world + u"/Ouest %1"_s.arg(one), 4 * one + 3, 4 * one + 4);
+            QVERIFY(Folders::bareVolumes(world + u"/Est %1"_s.arg(one), 4 * one + 1, 4 * one + 2));
+            QVERIFY(Folders::bareVolumes(world + u"/Ouest %1"_s.arg(one), 4 * one + 3, 4 * one + 4));
         }
         m_pretend->answerFor = sessions();
         m_offers->offer({rayon});
@@ -4724,7 +4776,7 @@ private slots:
         for (int shelf = 0; shelf < shelves; ++shelf) {
             const QString at = shelves == 1 ? bd : bd + u"/Rayon %1"_s.arg(shelf);
             for (int one = 0; one < perShelf; ++one)
-                bareVolumes(at + u"/Série %1-%2"_s.arg(shelf).arg(one), 1, 1);
+                QVERIFY(Folders::bareVolumes(at + u"/Série %1-%2"_s.arg(shelf).arg(one), 1, 1));
         }
         m_pretend->answerFor = sessions();
         m_offers->offer({bd});
@@ -4937,6 +4989,8 @@ private slots:
 
         cleanup();
         init();
+        // `init` fails by returning, as a slot: the test would go on with nothing built.
+        QVERIFY(!QTest::currentTestFailed());
         aHeldSeriesAnnounced(R"("creates":[],"declarations":[{"path":"work.json","present":{},)"
                              R"("presentName":"Blue Period","differs":["title"]}])");
         m_review->view()->select(idOf(0, {}));
@@ -5283,6 +5337,8 @@ private slots:
 
         cleanup();
         init();
+        // `init` fails by returning, as a slot: the test would go on with nothing built.
+        QVERIFY(!QTest::currentTestFailed());
         aComicInfoSeriesAnnounced();
         m_review->view()->open();
         QCOMPARE(m_review->listTitle(), Words::volumesOf(u"Blue Period"_s));
@@ -5390,6 +5446,118 @@ private slots:
                                               u"nowhere"_s),
                           true));
         QCOMPARE(listOn(u"orders"_s).size(), 1);
+    }
+
+    /// A reimport into a universe lists its series from the volumes the server matched, and the
+    /// list, the counts and the subtitle each did it again — the series of a volume looked up
+    /// among the series already found, one after the other: twenty thousand volumes in a
+    /// thousand series were twenty million comparisons a call.
+    void a_universe_reimport_of_a_thousand_series_is_listed_and_counted_in_a_bounded_time()
+    {
+        Card card;
+        Api::TrailStep step;
+        step.kind = u"UNIVERSE"_s;
+        step.name = u"Univers"_s;
+        step.count = 1000;
+        Card::Aim::Target target;
+        target.kind = u"UNIVERSE"_s;
+        target.name = u"Univers"_s;
+        card.road.target = target;
+        Api::TargetPlace place;
+        place.kind = u"UNIVERSE"_s;
+        place.name = u"Univers"_s;
+        place.trail = {step};
+        card.road.place = place;
+        for (int one = 0; one < 1000; ++one) {
+            for (int volume = 0; volume < 20; ++volume) {
+                Api::VolumeMatch match;
+                match.path = u"Série %1/Tome %2.cbz"_s.arg(one).arg(volume);
+                match.outcome = volume % 3 == 0 ? Api::Outcome::Add
+                              : volume % 3 == 1 ? Api::Outcome::Same
+                                                : Api::Outcome::Replace;
+                card.road.volumes << match;
+            }
+        }
+
+        QElapsedTimer clock;
+        clock.start();
+        const QVariantList rows = Aimed::rows(card, 0, true, QString(), QString());
+        const qint64 rowsMs = clock.restart();
+        const QVariantList counts = Aimed::counts(card, 0);
+        const qint64 countsMs = clock.restart();
+        const QString subtitle = Aimed::subtitle(card);
+        const qint64 subtitleMs = clock.elapsed();
+        QVERIFY(rows.size() >= 1000);
+        QVERIFY(!counts.isEmpty());
+        QVERIFY(!subtitle.isEmpty());
+        qInfo("aimed universe: rows %lld ms, counts %lld ms, subtitle %lld ms", rowsMs, countsMs,
+              subtitleMs);
+        QVERIFY2(rowsMs <= 200 && countsMs <= 150 && subtitleMs <= 150,
+                 qPrintable(u"rows %1 ms, counts %2 ms, subtitle %3 ms"_s.arg(rowsMs).arg(countsMs)
+                                .arg(subtitleMs)));
+    }
+
+    /// A universe of a thousand series of twenty volumes — twenty thousand files, one card of
+    /// twenty-one thousand sheets — measured as the reader meets it. Every question put to a
+    /// series walked every sheet of the card: the list took eleven seconds, the counts six and
+    /// the tree two, at each letter typed in the search and each line ticked (measured on
+    /// 07/12/2026; they are a tenth of a second each now). The bound is a hundredfold of that:
+    /// a cost per series that comes back is a minute, not a slow frame.
+    void a_universe_of_a_thousand_series_is_listed_counted_and_ticked_in_a_bounded_time()
+    {
+        constexpr int Series = 1000;
+        constexpr int Volumes = 20;
+        constexpr qint64 AtMostMs = 3000;
+        const QString universe = m_folder.filePath(u"Univers"_s);
+        for (int one = 0; one < Series; ++one)
+            QVERIFY(Folders::bareVolumes(universe + u"/Série %1"_s.arg(one), 1, Volumes));
+        // Declared, so that the drop is one card holding all of it and not a card a series.
+        QFile declared(universe + u"/universe.json"_s);
+        QVERIFY(declared.open(QIODevice::WriteOnly));
+        declared.write(R"({"name":"Univers"})");
+        declared.close();
+        m_pretend->answerFor = sessions();
+        m_offers->offer({universe});
+        QTRY_COMPARE_WITH_TIMEOUT(m_imports->reviewing(), 1, 240000);
+        QCOMPARE(m_imports->cards().size(), 1);
+        QCOMPARE(m_imports->cards().constFirst().road.tree.files.size(), Series * Volumes);
+        emit m_imports->changed();
+
+        QElapsedTimer clock;
+        const auto within = [&clock](const char *what, const std::function<void()> &run) {
+            clock.restart();
+            run();
+            qInfo("%s: %lld ms", what, clock.elapsed());
+            QVERIFY2(clock.elapsed() <= AtMostMs,
+                     qPrintable(u"%1 took %2 ms"_s.arg(QString::fromUtf8(what)).arg(clock.elapsed())));
+        };
+        QVariantList rail;
+        within("the tree", [&] { rail = m_review->rail(); });
+        QVERIFY(rail.size() > Series);
+        m_review->view()->select(idOf(0, {}));
+        QVariantList rows;
+        within("the list", [&] { rows = m_review->rows(); });
+        QVERIFY(rows.size() >= Series);
+        QVariantList counts;
+        within("the counts", [&] { counts = m_review->counts(); });
+        QCOMPARE(counts.constFirst().toMap().value(u"count"_s).toInt(), Series);
+        within("ticking what is shown", [&] { m_review->ticks()->tickShown(true); });
+        within("what is ticked", [&] { m_review->ticks()->ticked(); });
+        within("the footer", [&] { m_review->footer(); });
+        // What the card says of itself, each from the answer rearranged for it.
+        const Card &card = m_imports->cards().constFirst();
+        within("the card's nodes", [&] { card.nodes(); });
+        within("the card's line", [&] { card.about(); });
+        within("the card's entries", [&] { card.entries(); });
+
+        // And a value typed into a series: `edit` weighs the numbers, the credits, the orders
+        // and the kinds of every sheet of the card again, at each keystroke.
+        QList<Facts::Sheet> sheets = m_imports->cards().constFirst().road.sheets;
+        bool edited = false;
+        within("a value typed in a series", [&] {
+            edited = Facts::edit(sheets, u"Série 500"_s, u"publisher"_s, QJsonValue(u"Dargaud"_s));
+        });
+        QVERIFY(edited);
     }
 };
 

@@ -82,8 +82,11 @@ public:
     QVariantList people() const;
     QString peopleTitle() const;
     QString peopleCount() const;
+    /// Who is credited, in the order the page shows them. Read once per answer: the credits,
+    /// the names and the count each asked for it, and it walks every volume's credits.
     QList<Person> peopleOrdered() const;
     QString weights() const;
+    QList<Person> peopleRead() const;
     QStringList genres() const;
     QString summary() const;
     QVariantMap facts() const;
@@ -104,4 +107,5 @@ private:
     Series *m_of;
     QList<Api::Entry> m_volumes;
     QString m_volumesOf;
+    mutable std::optional<QList<Person>> m_people;
 };

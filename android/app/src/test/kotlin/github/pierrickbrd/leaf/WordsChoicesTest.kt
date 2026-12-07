@@ -36,9 +36,4 @@ class WordsChoicesTest {
         assertEquals(Words.nameTaken("Liseuse"), Words.said(Linked.NameTaken("Liseuse")))
         assertEquals(Words.tooManyTries(30), Words.said(Linked.TooManyTries(30)))
     }
-
-    @Test fun the_next_volume_is_named_by_its_number_or_not_at_all() {
-        assertEquals(Words.READER_NEXT_OTHER, Words.readerNextUp(false, null))
-        assertNotEquals(Words.readerNextUp(false, 4.0), Words.readerNextUp(true, 4.0))
-    }
 }

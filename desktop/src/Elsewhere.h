@@ -61,6 +61,9 @@ public:
     QString chosenName() const;
     QVariantList tiles() const;
     QVariantList outside() const;
+    /// What `tiles` and `outside` would hold, counted without building them.
+    int tileCount() const;
+    int outsideCount() const;
 
     /// Points the block at the universe a series belongs to, by name because that is what
     /// `/series?universe=` takes, and by identifier because that is what the ways take.
@@ -83,6 +86,7 @@ signals:
     void changed();
 
 private:
+    QList<const Api::Series *> outsideTheWay() const;
     void tookSiblings(const Server::Answer &answer);
     /// Reads the one count the block came for, and asks for the ways only when it is not
     /// nought. Nothing else in the client reads `/universes`, so the guard the contract

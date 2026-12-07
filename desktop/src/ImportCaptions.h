@@ -54,9 +54,6 @@ class ImportCaptions final : public QObject
     Q_PROPERTY(QString backLabel READ backLabel CONSTANT)
     /// The frame's way back to the cards, which gives nothing up — not `backLabel`, which does.
     Q_PROPERTY(QString returnLabel READ returnLabel CONSTANT)
-    Q_PROPERTY(QString pauseLabel READ pauseLabel CONSTANT)
-    Q_PROPERTY(QString resumeLabel READ resumeLabel CONSTANT)
-    Q_PROPERTY(QString abandonLabel READ abandonLabel CONSTANT)
     /// The third step's button, the one that starts every line, and what it becomes after.
     Q_PROPERTY(QString sendLabel READ sendLabel CONSTANT)
     Q_PROPERTY(QString finishLabel READ finishLabel CONSTANT)
@@ -78,9 +75,6 @@ public:
     QString closeLabel() const;
     QString backLabel() const;
     QString returnLabel() const;
-    QString pauseLabel() const;
-    QString resumeLabel() const;
-    QString abandonLabel() const;
     QString sendLabel() const;
     QString finishLabel() const;
     QString removeLabel() const;

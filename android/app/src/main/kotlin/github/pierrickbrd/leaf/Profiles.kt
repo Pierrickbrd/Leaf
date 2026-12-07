@@ -81,7 +81,8 @@ data class Draft(
 )
 
 sealed interface Created {
-    data class Made(val profile: Profile) : Created
+    /** The server took it. What it made is not kept: the places that draw profiles are told the profiles moved, and ask. */
+    data object Made : Created
     data object NameTaken : Created
     data object ColorTaken : Created
     data object BadName : Created
@@ -140,44 +141,17 @@ object Profiles {
         born?.let { body.put("born", it) }
         val reply = api.call("PATCH", "/profiles/$id", body)
         if (reply !is Reply.Answered) return Created.Failed(reply)
-        return when (reply.status) {
-            200 -> try {
-                val one = JSONObject(reply.body)
-                Created.Made(
-                    Profile(
-                        one.getString("id"), one.getString("name"), one.getString("color"),
-                        Kind.of(one.getString("kind")), if (one.has("maxAge")) one.getInt("maxAge") else null,
-                    ),
-                )
-            } catch (_: JSONException) { Created.Failed(reply) }
-            else -> when (errorOf(reply.body)) {
-                "name taken" -> Created.NameTaken
-                "colour taken" -> Created.ColorTaken
-                "a name cannot be empty" -> Created.BadName
-                else -> Created.Failed(reply)
-            }
-        }
+        return if (reply.status == 200) made(reply) else refusal(reply) ?: Created.Failed(reply)
     }
 
     fun create(api: Api, draft: Draft): Created {
         val reply = api.call("POST", "/profiles", draftBody(draft))
         if (reply !is Reply.Answered) return Created.Failed(reply)
         return when (reply.status) {
-            201 -> try {
-                val one = JSONObject(reply.body)
-                Created.Made(
-                    Profile(
-                        one.getString("id"), one.getString("name"), one.getString("color"),
-                        Kind.of(one.getString("kind")), if (one.has("maxAge")) one.getInt("maxAge") else null,
-                    ),
-                )
-            } catch (_: JSONException) { Created.Failed(reply) }
+            201 -> made(reply)
             403 -> if (errorOf(reply.body) == "code") Created.WrongPrincipalCode else Created.Failed(reply)
             429 -> Created.TooManyCodes(reply.retryAfter)
-            else -> when (errorOf(reply.body)) {
-                "name taken" -> Created.NameTaken
-                "colour taken" -> Created.ColorTaken
-                "a name cannot be empty" -> Created.BadName
+            else -> refusal(reply) ?: when (errorOf(reply.body)) {
                 "the code is 4 to 8 characters" -> Created.BadCode
                 "the code is typed twice", "the two codes differ" -> Created.CodesDiffer
                 else -> Created.Failed(reply)
@@ -185,20 +159,33 @@ object Profiles {
         }
     }
 
+    /** A profile made or changed, once the body is one: an answer that is not a profile is a failure, not a success. */
+    private fun made(reply: Reply.Answered): Created = try {
+        profileOf(JSONObject(reply.body))
+        Created.Made
+    } catch (_: JSONException) { Created.Failed(reply) }
+
+    /** What a refusal says of the name or the colour, which creating and changing a profile both answer; `null` for anything else. */
+    private fun refusal(reply: Reply.Answered): Created? = when (errorOf(reply.body)) {
+        "name taken" -> Created.NameTaken
+        "colour taken" -> Created.ColorTaken
+        "a name cannot be empty" -> Created.BadName
+        else -> null
+    }
+
+    private fun profileOf(one: JSONObject) = Profile(
+        one.getString("id"), one.getString("name"), one.getString("color"),
+        Kind.of(one.getString("kind")),
+        if (one.has("maxAge")) one.getInt("maxAge") else null,
+        one.optJSONObject("rights")?.let { Rights(it.optBoolean("import"), it.optBoolean("edit"), it.optBoolean("delete")) } ?: Rights(),
+    )
+
     /** What `/profiles` said, read; null when it is not an answer of Leaf's. */
     fun parse(text: String): Seating? = try {
         val found = JSONObject(text)
         val list = found.getJSONArray("profiles")
         Seating(
-            profiles = (0 until list.length()).map {
-                val one = list.getJSONObject(it)
-                Profile(
-                    one.getString("id"), one.getString("name"), one.getString("color"),
-                    Kind.of(one.getString("kind")),
-                    if (one.has("maxAge")) one.getInt("maxAge") else null,
-                    one.optJSONObject("rights")?.let { Rights(it.optBoolean("import"), it.optBoolean("edit"), it.optBoolean("delete")) } ?: Rights(),
-                )
-            },
+            profiles = (0 until list.length()).map { profileOf(list.getJSONObject(it)) },
             active = found.getString("active"),
             kept = found.getBoolean("kept"),
             choosing = found.getBoolean("choosing"),

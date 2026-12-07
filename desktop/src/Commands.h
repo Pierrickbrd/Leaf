@@ -22,8 +22,10 @@
 #include <QQmlEngine>
 #include <QSaveFile>
 #include <QString>
+#include <QUrl>
 #include <QVariantMap>
 
+#include <functional>
 #include <memory>
 
 class Commands : public QObject
@@ -34,14 +36,15 @@ class Commands : public QObject
 
     /// Something is on its way. One at a time is enough: these are gestures from a menu, and
     /// a reader does not open two menus at once.
-    /// The direction the calling profile chose for the series last asked about, −1 for none.
+    /// The direction the calling profile chose for the series last asked about, −1 for none, −2 until the answer.
     Q_PROPERTY(int direction READ direction NOTIFY directionChanged)
     Q_PROPERTY(bool busy READ busy NOTIFY changed)
     /// What refused, in the server's own words. Cleared by the next command.
     Q_PROPERTY(QString trouble READ trouble NOTIFY changed)
-    /// The nine entries of the two menus, by name — `markSeriesRead`, `markSeriesUnread`,
+    /// The entries of the menus, by name — `markSeriesRead`, `markSeriesUnread`,
     /// `reimportSeries`, `eraseSeries`, `markEntryRead`, `markEntryUnread`, `reimportEntry`,
-    /// `saveACopy`, `eraseEntry`, `eraseEdition`, `editEdition`. One map rather than a dozen properties, and named rather than
+    /// `saveACopy`, `eraseEntry`, `eraseEdition`, `editEdition` and the others `Words::command`
+    /// knows. One map rather than a dozen properties, and named rather than
     /// numbered: a `.qml` reading `command(3)` is a `.qml` that breaks silently the day an
     /// entry is inserted above it.
     Q_PROPERTY(QVariantMap words READ words CONSTANT)
@@ -113,6 +116,9 @@ private:
                 const QString &seriesId, const QString &entryId);
     void sendCover(const QString &path, const QVariantMap &cover,
                    const std::function<void(const Server::Answer &)> &then);
+    /// The last answer of a batch of marks: what is said, and of what.
+    void batchEnded(int mine, const QString &trouble, const QStringList &went,
+                    const QString &seriesId, bool entries);
     void took(const Server::Answer &answer, const QString &seriesId, const QString &entryId);
     /// The copy being written, beside where the reader chose, until it is whole.
     std::unique_ptr<QSaveFile> m_copy;
@@ -121,7 +127,11 @@ private:
     Server *m_server;
     QString m_trouble;
     bool m_busy = false;
+    /// The one request behind `markSeries` and `markEntry`, which differed by their path.
+    void mark(const QString &path, const QString &seriesId, const QString &entryId, bool read);
     int m_generation = 0;
+    /// The copy being saved, counted apart from `m_generation`.
+    int m_copyGeneration = 0;
     int m_direction = -1;
     /// Counts the questions and choices about a direction, so that only the latest answer
     /// lands: two in flight come back in the network's order.

@@ -26,14 +26,13 @@ Item {
         antialiasing: true
     }
 
-    Rectangle {
+    // The same dark the other marks sit on: the cover under it can be any colour.
+    DarkVeil {
         x: 6
         y: 6
         width: Widths.markOn(mark.coverWidth)
         height: width
         radius: 99
-        // The same dark the other marks sit on: the cover under it can be any colour.
-        color: Qt.rgba(12 / 255, 16 / 255, 14 / 255, 0.74)
         antialiasing: true
 
         Glyph {

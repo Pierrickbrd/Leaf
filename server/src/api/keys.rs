@@ -164,6 +164,16 @@ fn careful_equals(a: &[u8; 32], b: &[u8; 32]) -> bool {
     difference == 0
 }
 
+/// The right a word of a key's rights names, in any case.
+fn permission_named(word: &str) -> Option<Permission> {
+    match word.to_ascii_lowercase().as_str() {
+        "read" => Some(Permission::Read),
+        "import" => Some(Permission::Import),
+        "delete" => Some(Permission::Delete),
+        _ => None,
+    }
+}
+
 /// One `name:secret:rights` line. `None` when it is not one — which is warned about and
 /// counted, not refused: a single typo in a configuration file should not stop a server
 /// that has other, usable keys.
@@ -179,7 +189,30 @@ fn one_key(line: &str) -> Result<Option<Key>> {
         tracing::warn!(length = line.chars().count(), "malformed key, ignored");
         return Ok(None);
     }
-    let (name, secret) = (parts[0], parts[1]);
+    // A secret may hold a colon. With three parts the line is the documented
+    // `name:secret:rights`; with more, the last part is the rights when it is nothing but
+    // rights and the secret runs up to it, and otherwise it is all secret. Cut at the second
+    // colon whatever follows, `phone:a:b:c:read` was a key whose secret was `a` — refused
+    // for being short, or worse, accepted as `a` — and a secret from a password manager is
+    // full of them.
+    let spelled_rights = |part: &str| {
+        part.split(',')
+            .all(|word| permission_named(word.trim()).is_some())
+    };
+    let (secret, rights) = match parts.as_slice() {
+        [_, secret] => (secret.to_string(), ""),
+        [_, secret, rights] => (secret.to_string(), *rights),
+        [_, middle @ .., last] if spelled_rights(last) => (middle.join(":"), *last),
+        [_, rest @ ..] => (rest.join(":"), ""),
+        [] => unreachable!("a line split on a colon has one part at least"),
+    };
+    let (name, secret) = (parts[0], secret.as_str());
+    // A key with no name cannot be told from another in `device list`, in a log line or in the
+    // name of the one that made a code: `:secret…` is a line somebody forgot a word of.
+    if name.trim().is_empty() {
+        tracing::warn!(length = line.chars().count(), "a key with no name, ignored");
+        return Ok(None);
+    }
     if secret.chars().count() < MINIMUM_SECRET {
         bail!(
             "the key \"{name}\" has a secret of {} characters, {MINIMUM_SECRET} are needed",
@@ -187,16 +220,9 @@ fn one_key(line: &str) -> Result<Option<Key>> {
         );
     }
 
-    let mut permissions: BTreeSet<Permission> = parts
-        .get(2)
-        .unwrap_or(&"")
+    let mut permissions: BTreeSet<Permission> = rights
         .split(',')
-        .filter_map(|p| match p.trim().to_ascii_lowercase().as_str() {
-            "read" => Some(Permission::Read),
-            "import" => Some(Permission::Import),
-            "delete" => Some(Permission::Delete),
-            _ => None,
-        })
+        .filter_map(|p| permission_named(p.trim()))
         .collect();
     if permissions.is_empty() {
         permissions.insert(Permission::Read);

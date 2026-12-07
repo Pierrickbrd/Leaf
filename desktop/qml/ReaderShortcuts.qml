@@ -62,13 +62,27 @@ Item {
         return Math.ceil(widest)
     }
 
-    /// Notes how wide one line's keys are; a new object, so that `keyColumn` is told.
+    /// What the card shows, for the book open: the one list the groups are drawn from and the
+    /// one the widths below are kept against.
+    readonly property var groups: ReaderCaptions.shortcutGroups(shortcuts.rightToLeft,
+                                                                shortcuts.webtoon, shortcuts.noun)
+
+    /// Notes how wide one line's keys are; a new object, so that `keyColumn` is told. And only
+    /// of the lines the card has: the width of a line kept after the card was drawn for
+    /// another book kept the column as wide as the widest line of a webtoon's keys, long after
+    /// the book that had none of them was read.
     function measured(line, wide) {
-        if (shortcuts.keyWidths[line] === wide)
-            return
-        const next = Object.assign({}, shortcuts.keyWidths)
-        next[line] = wide
-        shortcuts.keyWidths = next
+        const next = {}
+        for (const group of shortcuts.groups) {
+            for (let i = 0; i < group.rows.length; ++i) {
+                const key = group.name + "/" + i
+                const kept = key === line ? wide : shortcuts.keyWidths[key]
+                if (kept !== undefined)
+                    next[key] = kept
+            }
+        }
+        if (JSON.stringify(next) !== JSON.stringify(shortcuts.keyWidths))
+            shortcuts.keyWidths = next
     }
 
     /// The cross was pressed: the card asks to be closed, as Escape does.
@@ -302,10 +316,7 @@ Item {
 
                 // In twos: the left column then the right, or one after the other.
                 Repeater {
-                    model: {
-                        const all = ReaderCaptions.shortcutGroups(shortcuts.rightToLeft, shortcuts.webtoon, shortcuts.noun)
-                        return [all.slice(0, 2), all.slice(2)]
-                    }
+                    model: [shortcuts.groups.slice(0, 2), shortcuts.groups.slice(2)]
 
                     Column {
                         id: column

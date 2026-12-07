@@ -11,7 +11,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::http::StatusCode;
-use common::{archive_bytes, json_body, request, Server, IMPORTER};
+use common::{archive_bytes, device_id, get, json_body, request, series_of, Server, IMPORTER};
 use leaf_server::api::dto::{SeriesFilter, SeriesSort, SortDirection};
 use leaf_server::metadata::age::age_of;
 use leaf_server::metadata::sidecars::EntryJson;
@@ -154,37 +154,6 @@ fn a_library() -> Server {
     server
 }
 
-/// The edition of a work, by the work's name.
-fn series_of(server: &Server, work: &str) -> String {
-    server
-        .db
-        .read(|cx| {
-            cx.query_one(
-                "SELECT e.id FROM edition e JOIN work w ON w.id = e.work_id WHERE w.name = ?1",
-                [work],
-                |r| r.get::<_, String>(0),
-            )
-        })
-        .unwrap()
-        .unwrap_or_else(|| panic!("no series for {work}"))
-}
-
-/// Its first volume.
-fn entry_of(server: &Server, work: &str) -> String {
-    let series = series_of(server, work);
-    server
-        .db
-        .read(|cx| {
-            cx.query_one(
-                "SELECT id FROM entry WHERE edition_id = ?1 ORDER BY sort_key LIMIT 1",
-                [&series],
-                |r| r.get::<_, String>(0),
-            )
-        })
-        .unwrap()
-        .expect("an entry")
-}
-
 fn universe_of(server: &Server, name: &str) -> String {
     server
         .db
@@ -227,24 +196,6 @@ fn a_child_of_ten(server: &Server) -> String {
 /// A device linked by the terminal, which sits on the principal.
 fn the_principal(server: &Server) -> String {
     server.linked_device("Portable")
-}
-
-fn device_id(server: &Server, name: &str) -> String {
-    server
-        .db
-        .read(|cx| {
-            cx.query_one("SELECT id FROM device WHERE name = ?1", [name], |r| {
-                r.get::<_, String>(0)
-            })
-        })
-        .unwrap()
-        .expect("the device")
-}
-
-async fn get(server: &Server, uri: &str, key: &str) -> (StatusCode, serde_json::Value) {
-    server
-        .send(request("GET", uri, key).body(Body::empty()).unwrap())
-        .await
 }
 
 /// A place in each first volume, under `profile`, so `/next` has something to offer in
@@ -372,7 +323,7 @@ async fn a_series_above_its_age_is_not_there() {
     let child = a_child_of_ten(&server);
     somewhere_in_every_series(&server, &the_child(&server));
     let series = series_of(&server, "Grand");
-    let entry = entry_of(&server, "Grand");
+    let entry = common::entry_of(&server, "Grand", 0);
     let nuit = universe_of(&server, "Nuit");
 
     // Each route on a hidden id, beside the same route on an id that never existed: the two
@@ -493,7 +444,7 @@ async fn the_principal_sees_everything_as_before() {
     assert_eq!(4, next.as_array().unwrap().len(), "{next}");
 
     let series = series_of(&server, "Grand");
-    let entry = entry_of(&server, "Grand");
+    let entry = common::entry_of(&server, "Grand", 0);
     for uri in [
         format!("/series/{series}"),
         format!("/series/{series}/entries"),
@@ -571,8 +522,14 @@ fn reaching_a_series_costs_one_question_whatever_the_answer() {
     let repository = Repository::new(&server.db);
     let under_ten = Ceiling(Some(10));
     for (series, entry) in [
-        (series_of(&server, "Petit"), entry_of(&server, "Petit")),
-        (series_of(&server, "Grand"), entry_of(&server, "Grand")),
+        (
+            series_of(&server, "Petit"),
+            common::entry_of(&server, "Petit", 0),
+        ),
+        (
+            series_of(&server, "Grand"),
+            common::entry_of(&server, "Grand", 0),
+        ),
         ("nothing".to_string(), "nothing".to_string()),
     ] {
         let cost = |f: &dyn Fn()| {
@@ -671,9 +628,7 @@ async fn a_restricted_profile_is_not_told_what_a_scan_found() {
         })
     });
     assert!(started);
-    while state.runner.status().state == "RUNNING" {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
+    common::until_idle(&state).await;
 
     let (status, told) = server
         .send_to(
@@ -790,7 +745,7 @@ fn reading_under_a_ceiling_costs_what_it_costs_without() {
         server.db.statements() - before
     };
     let petit = series_of(&server, "Petit");
-    let opened = entry_of(&server, "Petit");
+    let opened = common::entry_of(&server, "Petit", 0);
     let monde = universe_of(&server, "Monde");
 
     assert_eq!(1, cost(&|| drop(repository.universes(&under_ten))));

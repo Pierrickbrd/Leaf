@@ -29,19 +29,20 @@ A "series" in the API is an **edition**. `/series` never answers with a universe
 ## The files on disk
 
 The library *is* the truth; the SQLite index is derived and can be rebuilt by rescanning.
-Four files carry the metadata, each holding only what belongs to its level:
+Five files carry the metadata, each holding only what belongs to its level:
 
 | File | Where | Holds |
 |---|---|---|
 | `universe.json` | universe folder | a name, a default order, and named reading orders |
-| `work.json` | work folder | title, authors, artists, status, reading direction, genres, tags, age rating |
-| `edition.json` | edition folder | publisher, collection, volume count, language, chapter label pattern (`Chap. {n}` when none is given; `{n:000}` pads the number with zeros, and a pattern without `{n}` is followed by it), arcs, colour |
-| `entry.json` | **inside the CBZ** | number, title, chapters, their start pages and the volume they came from, the page chosen as its cover, its own credits (`authors`, `artists`) |
+| `work.json` | work folder | title, medium, authors, artists, status, reading direction, genres, tags, summary, age rating, and the edition's own fields when the work has a single edition (publisher, collection, language, colour, volume count, format, chapter label, cover volume, arcs) |
+| `edition.json` | edition folder | name, summary, medium, publisher, collection, reading direction, status, volume count, format, language, chapter label pattern (`Chap. {n}` when none is given; `{n:000}` pads the number with zeros, and a pattern without `{n}` is followed by it), colour, cover volume, arcs |
+| `entry.json` | **inside the CBZ** | number, title, ISBN, publication date, summary, kind, the work and edition it belongs to, chapters, their start pages and the volume they came from, the page chosen as its cover, its own credits (`authors`, `artists`) |
+| `oneshot.json` | **inside the CBZ** | a whole book that is its own work, edition and entry: title, medium, credits, publisher, collection, language, reading direction, genres, tags, summary, age rating, colour, ISBN, publication date |
 
 `entry.json` lives inside the archive so a volume downloaded for offline reading carries its
 own chapter markers — otherwise "jump to chapter 103" stops working on a plane.
 
-**A fifth file, `volumes.json`, is written by the scan and not by hand**, beside the archives of
+**A sixth file, `volumes.json`, is written by the scan and not by hand**, beside the archives of
 an edition: the identifier of each volume, by file name, with its size. A volume is a file and
 nothing is written into a file to name it, so the folder keeps the identifiers instead — which
 is what lets the index be thrown away, or rebuilt at every opening as a personal library's is,
@@ -97,22 +98,29 @@ set with `PATCH /entries/{id}`); otherwise an image beside the archive, `Tome 1.
 none, its first page is a page of the story, and it shows its series' cover instead. A file
 named any other way keeps its page 0. For a series: the image sent by the client (below); otherwise
 the volume its `coverVolume` names (a volume `number`, set with `PATCH /series/{id}`, `null` to
-withdraw it), shown as that volume shows itself; otherwise `cover.jpg` in the folder, otherwise
+withdraw it), shown as that volume shows itself; otherwise an image named `cover`, `default`, `folder`, `poster` or `series` in the folder (`cover.jpg`; PNG, JPEG, WebP, GIF and `.tbn` are read), otherwise
 its first volume's — when there is no cover anywhere, the first page of the first file.
 
 A cover can also come from an image on the reader's own disk: `PUT /series/{id}/cover` or
 `PUT /entries/{id}/cover` with the image as the body (edit right; JPEG, PNG or WebP, decoded in
-full, 20 MB at most). The server never takes a path: it writes the image itself, atomically, as
-`leaf-cover.png` in the series' folder or `Tome 1.leaf-cover.png` beside the archive, and that name
-is looked for **before** `cover.jpg` and `Tome 1.jpg`. A file placed by hand is never overwritten
-or removed, only outranked while the chosen image exists; `DELETE` on the same routes removes the
-image the server wrote and nothing else, so the folder's own image or the first volume speaks
-again. For a volume, a chosen page still beats an image, and sending an image clears the page
-chosen before it, so the last choice made is the one shown. For a series the rule is the same:
-sending an image forgets the `coverVolume` chosen before it, choosing a volume removes the
-`leaf-cover.*` the server wrote (never a `cover.jpg` placed by hand), and `DELETE` on the cover
-forgets both, so the last choice made is the one shown. Page 0 is right most of the time and wrong often enough to matter — a colour insert,
-a scanlation credit — and overriding it should not mean editing the archive.
+full, 20 MB at most). The server never takes a path, and the two routes do not write the same thing.
+
+- **A series**: the server writes the image itself, atomically, as `leaf-cover.png` in the series'
+  folder, and that name is looked for **before** `cover.jpg`. A file placed by hand is never
+  overwritten or removed, only outranked while the chosen image exists; `DELETE` removes the image
+  the server wrote and nothing else, so the folder's own image or the first volume speaks again.
+  Sending an image forgets the `coverVolume` chosen before it, choosing a volume removes the
+  `leaf-cover.*` the server wrote (never a `cover.jpg` placed by hand), and `DELETE` forgets both,
+  so the last choice made is the one shown.
+- **A volume**: the image becomes the archive's own page `000`, written into the CBZ, and the
+  volume's `coverPage` names it, so the cover travels with the file. A `Tome 1.leaf-cover.png`
+  written beside the archive by an earlier version is taken back. An image placed beside the
+  archive by hand, `Tome 1.jpg`, is read before the page and is not the server's to remove: while
+  it is there the request is refused (400) rather than answered as done. `DELETE` forgets the page
+  chosen and removes the image the server wrote.
+
+Page 0 is right most of the time and wrong often enough to matter — a colour insert, a scanlation
+credit — and overriding it should not mean editing the archive by hand.
 
 `ComicInfo.xml` is read as a fallback, so the server runs on an untouched library.
 

@@ -382,6 +382,10 @@ QString seeTheOthers(int remaining);
 /// column of these. Exported because a list of volumes is the first screen to show a number
 /// with no word in front of it.
 QString number(double value);
+/// A number as the language spoken writes it, to ten significant digits and no more: « 12,5 »
+/// in French, « 12.5 » in English. Where `number` keeps four, for a column, this is for a value
+/// compared side by side with another, which must not be rounded into agreeing.
+QString decimal(double value);
 
 /// The three tabs, in the order they are drawn. An enumeration and not three functions,
 /// because the tab bar repeats over them and a fourth would otherwise be a fourth call site.
@@ -413,6 +417,10 @@ QString peopleCount(int count, std::optional<Api::Medium> medium, Entries kind =
 struct CreditLine {
     QString label;
     QStringList names;
+    /// The word for a section heading, which names a role and does not agree: « Auteur » for
+    /// the line that says « Auteurs ». Compared with the French label by the caller, it was
+    /// wrong in every other language, where the label is not « Auteurs ».
+    QString heading = {};
 };
 /// Who wrote and who drew, each person once: in both lists, an « Auteur » — « Auteurs » for
 /// several, since it names people —; in one, « Scénario » or « Dessin », which name a role
@@ -442,6 +450,10 @@ QString arcs(int count);
 /// missing rather than as a state — and never on a cover, where thirty of them over thirty
 /// illustrations would be thirty stains.
 QString neverRead();
+
+/// « Non lu · 187 p. » — two phrases of one line, set apart by the middle dot. Written here, where the typography guard reads it, because a « · »
+/// typed in QML escapes every check on the spacing around it.
+QString dotted(const QString &first, const QString &second);
 
 /// « ×6 » — how many times a file has been finished, shown from two. A series that is done
 /// would otherwise carry « ×1 » on every line for no news at all.
@@ -2191,6 +2203,10 @@ QString fieldLabel(const QString &key, Manifest::Level level, Entries entries = 
 /// « Non renseigné » — what an empty field shows inside itself, so that a value nobody said
 /// is never a blank box that looks like one still loading.
 QString notFilledIn();
+
+/// « oui » and « non » — a yes-or-no value said in a line, in a sentence's own case.
+QString yes();
+QString no();
 
 /// The frame's four filters, and the groups its list is split into. Its own vocabulary and
 /// not `Review::Filter`, for the reason `KeyFrom` gives: `Words` is a leaf.

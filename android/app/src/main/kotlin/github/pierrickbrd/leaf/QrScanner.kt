@@ -10,13 +10,6 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.border
@@ -217,7 +210,10 @@ private fun Camera(onLink: (String) -> Unit, modifier: Modifier) {
 
     DisposableEffect(owner) {
         val future = ProcessCameraProvider.getInstance(context)
-        future.addListener({
+        // The provider can answer after the page is gone: binding then would hold the camera for a screen no longer
+        // there, and give an analyser to an executor already shut down.
+        val screen = UntilDisposed()
+        future.addListener(screen.guard {
             val provider = future.get()
             val analysis = ImageAnalysis.Builder()
                 .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -233,9 +229,19 @@ private fun Camera(onLink: (String) -> Unit, modifier: Modifier) {
             provider.bindToLifecycle(owner, CameraSelector.DEFAULT_BACK_CAMERA, view, analysis)
         }, ContextCompat.getMainExecutor(context))
         onDispose {
+            screen.dispose()
             if (future.isDone) future.get().unbindAll()
             executor.shutdown()
         }
     }
     AndroidView({ preview }, modifier)
+}
+
+/** What was asked of a thing that answers later is dropped if the screen it was asked for is gone when the answer comes. */
+internal class UntilDisposed {
+    private var gone = false
+
+    fun dispose() { gone = true }
+
+    fun guard(block: () -> Unit): Runnable = Runnable { if (!gone) block() }
 }

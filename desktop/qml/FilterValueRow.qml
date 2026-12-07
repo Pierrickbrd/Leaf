@@ -25,6 +25,8 @@ Rectangle {
 
     Accessible.role: Accessible.CheckBox
     Accessible.name: row.label
+    Accessible.focusable: true
+    Accessible.focused: row.activeFocus
     Accessible.checkable: true
     Accessible.checked: row.lit
     Accessible.onPressAction: row.triggered()
@@ -33,8 +35,7 @@ Rectangle {
     readonly property bool keyStop: true
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             row.triggered()
             event.accepted = true
         }

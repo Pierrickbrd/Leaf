@@ -190,28 +190,22 @@ LeafDialog {
             width: parent.width
             spacing: 10
 
-            LeafField {
+            CodeBox {
                 id: newCode
 
                 objectName: "code-new-field"
                 width: (parent.width - 10) / 2
-                activeFocusOnTab: true
-                echoMode: TextInput.Password
-                maximumLength: 8
                 placeholderText: Profiles.words.newCodeField
                 Accessible.name: Profiles.words.newCodeField
                 onTextEdited: dialog.said = ""
                 onAccepted: newCodeAgain.forceActiveFocus()
             }
 
-            LeafField {
+            CodeBox {
                 id: newCodeAgain
 
                 objectName: "code-new-again-field"
                 width: newCode.width
-                activeFocusOnTab: true
-                echoMode: TextInput.Password
-                maximumLength: 8
                 placeholderText: Profiles.words.codeAgain
                 Accessible.name: Profiles.words.codeAgain
                 onTextEdited: dialog.said = ""
@@ -289,7 +283,7 @@ LeafDialog {
             // Back to it by Tab from the buttons below.
             activeFocusOnTab: true
             opacity: 0
-            maximumLength: 8
+            maximumLength: newCode.longest
             echoMode: TextInput.NoEcho
             inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
             Accessible.name: Profiles.words.enterCode

@@ -21,7 +21,7 @@ Rectangle {
 
     Behavior on opacity {
         NumberAnimation {
-            duration: 120
+            duration: Preferences.motion === Preferences.Instant ? 0 : 120
             easing.type: Easing.OutQuad
         }
     }
@@ -33,7 +33,7 @@ Rectangle {
         }
         GradientStop {
             position: 0.55
-            color: veil.leading ? veil.paper(0.45) : veil.paper(0.45)
+            color: veil.paper(0.45)
         }
         GradientStop {
             position: 1

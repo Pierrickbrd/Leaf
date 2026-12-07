@@ -13,6 +13,7 @@ const CHEAP: Argon = Argon { m: 64, t: 1, p: 1 };
 
 struct Fixture {
     _dir: tempfile::TempDir,
+    db: Arc<Db>,
     profiles: Profiles,
     libraries: Libraries,
     made: std::cell::Cell<usize>,
@@ -23,7 +24,8 @@ fn fixture() -> Fixture {
     let db = Arc::new(Db::open(&dir.path().join("leaf.sqlite")).unwrap());
     Fixture {
         profiles: Profiles::new(db.clone()),
-        libraries: Libraries::new(db),
+        libraries: Libraries::new(db.clone()),
+        db,
         made: std::cell::Cell::new(1),
         _dir: dir,
     }
@@ -388,5 +390,44 @@ fn the_directory_of_a_library_put_back_is_refused_by_what_the_index_remembers_of
     assert!(
         format!("{refused:#}").contains("put back from an older copy"),
         "{refused:#}"
+    );
+}
+
+/// A generation given for each file a library is sealed with: thousands, each on its own thread
+/// once, each one a statement for the single writer to wait on. One thread at a time, with the
+/// highest it was given, writes a handful and ends on the last.
+#[test]
+fn a_burst_of_generations_is_written_as_a_handful_of_statements_ending_on_the_last() {
+    let f = fixture();
+    let owner = f.profile("Camille", false, true);
+    let id = personal_id(&owner.id);
+    let envelope = Envelope::seal(
+        &id,
+        Kind::Password,
+        "",
+        &MasterKey::from_bytes([1; 32]),
+        &Secret::Password("un mot de passe"),
+        CHEAP,
+    )
+    .unwrap();
+    f.libraries
+        .create_personal(&owner, "corail", &[envelope], NOW)
+        .unwrap()
+        .unwrap();
+
+    let anchor = f.libraries.anchor(&id);
+    let before = f.db.statements();
+    for generation in 1..=3000u64 {
+        anchor.keep(generation);
+    }
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    while f.libraries.generation(&id).unwrap() < 3000 {
+        assert!(std::time::Instant::now() < until, "the last was never kept");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    }
+    let writes = f.db.statements() - before;
+    assert!(
+        writes < 1500,
+        "{writes} statements for 3000 generations: one for each"
     );
 }

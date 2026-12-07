@@ -99,7 +99,9 @@ fn within(outer: &str, inner: &str) -> bool {
 }
 
 fn number(value: f64, width: usize) -> String {
-    let abs = value.abs();
+    // Rounded to the thousandths first: `12.9996` was cut to `12` and its fraction rounded to
+    // `1.000`, which the slice below took for no fraction — the file of 13 was named 12.
+    let abs = (value.abs() * 1000.0).round() / 1000.0;
     let whole = abs.trunc();
     let mut out = format!("{:0width$}", whole as u64);
     let fraction = format!("{:.3}", abs - whole);

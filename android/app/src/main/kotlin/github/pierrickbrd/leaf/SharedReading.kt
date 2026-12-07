@@ -28,7 +28,7 @@ object SharedReading {
         JSONObject(held.toString()).put(BACKDROP, backdrop.word).put(MOTION, change.word)
 
     fun fetch(api: Api): JSONObject? =
-        (api.call("GET", PATH) as? Reply.Answered)?.takeIf { it.status == 200 }?.let { parse(it.body) }
+        api.found(PATH)?.let { parse(it) }
 
     /** Reads what the server holds, writes the choice over it. False when either step did not land. */
     fun keep(api: Api, backdrop: Backdrop, change: PageChange): Boolean {

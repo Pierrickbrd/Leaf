@@ -72,6 +72,33 @@ def linked(meta):
     return sorted((packages[i] for i in seen), key=lambda p: (p["name"], p["version"]))
 
 
+# Licences whose text must travel with the copy. A crate under one of these that ships no file of
+# it is a notice the release would not carry, and said "none shipped with the crate" in a table
+# nobody reads: `libwebp-sys` bundles libwebp (BSD) under `vendor/COPYING`, which a search of the
+# crate's top folder never saw.
+NEEDS_ITS_TEXT = re.compile(r"\b(MIT|BSD|Apache|ISC)", re.I)
+
+
+def licence_files(source):
+    """`(name to copy as, path)` for every licence file of a crate: those at its top, those of a
+    `LICENSES/` folder (the REUSE layout), and those of the `vendor/` code it bundles — copied as
+    `vendor-<name>`, since two folders can hold a `COPYING` each."""
+    found = [(f.name, f) for f in sorted(source.iterdir()) if f.is_file() and LICENCE_FILE.match(f.name)]
+    reuse = source / "LICENSES"
+    if reuse.is_dir():
+        found += [(f.name, f) for f in sorted(reuse.iterdir()) if f.is_file()]
+    bundled = source / "vendor"
+    if bundled.is_dir():
+        found += [(f"vendor-{f.name}", f) for f in sorted(bundled.iterdir())
+                  if f.is_file() and LICENCE_FILE.match(f.name)]
+    return found
+
+
+def is_a_macro(crate):
+    """A crate that only runs while compiling: its code is not in the binary, only what it wrote."""
+    return any("proc-macro" in target["kind"] for target in crate.get("targets", []))
+
+
 def collect(meta, out):
     """Copies each linked crate's licence files under `out` and writes `out/README.md`.
     Returns the number of crates listed."""
@@ -93,13 +120,20 @@ def collect(meta, out):
     for crate in crates:
         source = pathlib.Path(crate["manifest_path"]).parent
         folder = out / f"{crate['name']}-{crate['version']}"
-        files = sorted(f for f in source.iterdir() if f.is_file() and LICENCE_FILE.match(f.name))
+        files = licence_files(source)
+        licence = crate.get("license") or crate.get("license_file") or "see the crate"
         if files:
             folder.mkdir(exist_ok=True)
-            for file in files:
-                shutil.copyfile(file, folder / file.name)
-        names = ", ".join(f.name for f in files) or "none shipped with the crate"
-        licence = crate.get("license") or "see the crate"
+            for name, file in files:
+                shutil.copyfile(file, folder / name)
+        elif NEEDS_ITS_TEXT.search(licence) and not is_a_macro(crate):
+            raise SystemExit(
+                f"crate_licenses: {crate['name']} {crate['version']} is under {licence} and ships "
+                "no licence file: its notice would not travel with the server. Name where it is."
+            )
+        names = ", ".join(name for name, _ in files) or (
+            "none: a compile-time macro, nothing of it is linked" if is_a_macro(crate)
+            else "none shipped with the crate")
         lines.append(f"| {crate['name']} | {crate['version']} | {licence} | {names} |")
     (out / "README.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return len(crates)

@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -60,7 +61,11 @@ private enum class Page { Home, Scan, Form }
 fun LinkScreen(deviceName: String, initialLink: String, notice: String?, onLinked: (Link, String, String) -> Unit) {
     val typedField = rememberTextFieldState(initialLink)
     val nameField = rememberTextFieldState(deviceName)
-    var page by remember { mutableStateOf(if (initialLink.isEmpty()) Page.Home else Page.Form) }
+    // Saved with the activity: a link waiting in the field came back after a change of language or theme on the home
+    // page, the field filled and hidden (7 December 2026).
+    var page by rememberSaveable { mutableStateOf(if (initialLink.isEmpty()) Page.Home else Page.Form) }
+    // The link already looked at, saved too: the remade activity gets the same link again and must not look at it twice.
+    var lookedAt by rememberSaveable { mutableStateOf("") }
     var link by remember { mutableStateOf<Link?>(null) }
     var looking by remember { mutableStateOf(false) }
     var series by remember { mutableStateOf<Int?>(null) }
@@ -105,6 +110,11 @@ fun LinkScreen(deviceName: String, initialLink: String, notice: String?, onLinke
     }
 
     LaunchedEffect(initialLink) {
+        // A link that arrives while the screen is open (the activity is single-task, and `onNewIntent` brings it) is
+        // looked at and also written in the field: the field kept the first one, and what was looked at was not what it said.
+        if (initialLink == lookedAt) return@LaunchedEffect
+        lookedAt = initialLink
+        if (initialLink.isNotEmpty()) typedField.setTextAndPlaceCursorAtEnd(initialLink)
         Link.read(initialLink)?.let { look(it) }
     }
 

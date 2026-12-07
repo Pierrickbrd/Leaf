@@ -23,16 +23,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** What the personal library's sheet is showing: the entry, or one of the ways to get there. */
 private enum class Step { Entry, Create, Key, Recover }
@@ -115,7 +112,10 @@ private class PersonalForm(
         busy = true
         said = null
         scope.launch {
-            val result = withContext(Dispatchers.IO) { work() }
+            // Interruptible: the wait for a library that takes minutes to open sleeps between its questions, and a
+            // sheet closed meanwhile cancels this scope — which stopped nothing, the waiting went on to its end
+            // (7 December 2026).
+            val result = Libraries.blocking(work)
             busy = false
             if (say(result)) then(result)
         }
@@ -172,7 +172,7 @@ private fun CreateFields(form: PersonalForm) {
     LeafField(Words.PERSONAL_PASSWORD_AGAIN, form.again, "", KeyboardType.Password, secret = true)
     FormSection(Words.FIELD_COLOR)
     PalettePicker(form.color) { form.color = it }
-    Text(Palettes.of(form.color)?.let { Words.paletteName(it.id) }.orEmpty(), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
+    Text(Words.colourName(form.color).orEmpty(), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
 }
 
 @Composable
@@ -230,7 +230,7 @@ private fun EntryButtons(form: PersonalForm, library: Library, active: Boolean, 
 @Composable
 private fun CreateButtons(form: PersonalForm, library: Library, onClose: () -> Unit) {
     val typed = form.password.text.toString()
-    LeafButton(Words.PERSONAL_CREATE, enabled = !form.busy && typed.length >= 8 && typed == form.again.text.toString()) {
+    LeafButton(Words.PERSONAL_CREATE, enabled = !form.busy && typed.length >= Libraries.PASSWORD_MIN && typed == form.again.text.toString()) {
         form.run({ Libraries.create(form.api, typed, form.color) }) {
             form.key = (it as? Entered.Made)?.recoveryKey.orEmpty()
             form.opened = library.copy(state = LibraryState.Open, color = form.color)
@@ -250,7 +250,7 @@ private fun KeyButtons(form: PersonalForm, onEnter: (Library) -> Unit) {
 
 @Composable
 private fun RecoverButtons(form: PersonalForm, library: Library) {
-    LeafButton(Words.PERSONAL_RECOVER, enabled = !form.busy && form.typedKey.text.isNotBlank() && form.password.text.length >= 8) {
+    LeafButton(Words.PERSONAL_RECOVER, enabled = !form.busy && form.typedKey.text.isNotBlank() && form.password.text.length >= Libraries.PASSWORD_MIN) {
         form.run({ Libraries.recover(form.api, form.typedKey.text.toString().trim(), form.password.text.toString()) }) {
             form.key = (it as? Entered.Made)?.recoveryKey.orEmpty()
             form.opened = library.copy(state = LibraryState.Open)
@@ -272,14 +272,14 @@ private fun TextLink(text: String, enabled: Boolean, onClick: () -> Unit) {
 
 /** The colours a personal library can wear, as circles, the chosen one ringed; its name is the caller's to show. */
 @Composable
-fun PalettePicker(chosen: String?, onPick: (String) -> Unit) {
+fun PalettePicker(chosen: String?, enabled: Boolean = true, onPick: (String) -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Palettes.all.forEach { p ->
             val tint = if (Leaf.colors.dark) p.dark.accent else p.light.accent
             androidx.compose.foundation.layout.Box(
                 Modifier.size(34.dp)
                     .border(2.dp, if (p.id == chosen) Leaf.colors.ink else Color.Transparent, CircleShape)
-                    .padding(4.dp).background(tint, CircleShape).clickable { onPick(p.id) },
+                    .padding(4.dp).background(tint, CircleShape).clickable(enabled = enabled) { onPick(p.id) },
             )
         }
     }

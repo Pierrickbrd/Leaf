@@ -636,7 +636,7 @@ private slots:
         QCOMPARE(Words::quotedAxis(u"Auteur"_s), u"«\u00A0Auteur\u00A0»"_s);
     }
 
-    /// The reader's shortcuts card, as the owner approved it on 22/10/2026 — every line and
+    /// The reader's shortcuts card, as approved on 22/10/2026 — every line and
     /// every key worded here, and the house typography held: « 100 % » keeps its sign on its
     /// figure, « l’on » takes the curly apostrophe.
     void the_shortcuts_card_is_worded_as_approved()
@@ -2084,6 +2084,18 @@ private slots:
         QVERIFY(Words::creditLines({}, {}).isEmpty());
     }
 
+    /// A section heading names a role and does not agree, in whatever language the line's own
+    /// label is: compared with « Auteurs » in French, it was the plural everywhere else.
+    void the_heading_of_a_shared_credit_is_singular_whatever_the_label()
+    {
+        const Words::CreditLine several =
+            Words::creditLines({u"A"_s, u"B"_s}, {u"A"_s, u"B"_s}).constFirst();
+        const Words::CreditLine one =
+            Words::creditLines({u"A"_s}, {u"A"_s}).constFirst();
+        QCOMPARE(several.heading, one.label);
+        QCOMPARE(several.heading, one.heading);
+    }
+
     /// The header named the writers alone: Death Note read « Tsugumi Ōba », and Takeshi Obata,
     /// who drew every page, was nowhere. Both, each person once.
     void the_header_names_the_drawer_too()
@@ -2374,6 +2386,16 @@ private slots:
                  u"1 série · 1 fichier · aucune information"_s);
         QCOMPARE(Words::apportSummary(2, 3, 5, Words::Source::Several),
                  u"2 univers · 3 séries · 5 fichiers · plusieurs sources"_s);
+    }
+
+    /// A yes-or-no value of a declaration is worded in `Words`, in lower case, and a number
+    /// with a fraction is written with the language's own separator: « 2,5 » and not « 2.5 ».
+    void a_declared_yes_or_no_and_a_decimal_number_are_words_of_the_language()
+    {
+        QCOMPARE(Words::yes(), u"oui"_s);
+        QCOMPARE(Words::no(), u"non"_s);
+        QCOMPARE(Words::decimal(2.5), u"2,5"_s);
+        QCOMPARE(Words::decimal(12), u"12"_s);
     }
 
     /// What a field lacking a value reads, and the fields by name, capital and accent included.

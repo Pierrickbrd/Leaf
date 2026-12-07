@@ -5,6 +5,7 @@
 // the library in two is not offered at all.
 
 #include "Filters.h"
+#include "Settles.h"
 #include "Shelf.h"
 
 #include <utility>
@@ -67,10 +68,9 @@ class HoldsTheFilters : public QObject
     Filters *m_filters = nullptr;
     Shelf *m_shelf = nullptr;
 
-    void settle()
+    [[nodiscard]] bool settle()
     {
-        for (int i = 0; i < 200 && m_filters->loading(); ++i)
-            QTest::qWait(10);
+        return settleWhileLoading(m_filters);
     }
 
 private slots:
@@ -108,8 +108,7 @@ private slots:
         m_pretend->answers(200, answer(counted({{u"UNREAD"_s, 12}, {u"IN_PROGRESS"_s, 3}}),
                                        counted({{u"manga"_s, 41}, {u"bd"_s, 12}})));
         m_filters->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_pretend->heard.contains("GET /filters"));
         QVERIFY(m_filters->trouble().isEmpty());
         QCOMPARE(m_filters->readStatuses().size(), 2);
@@ -135,8 +134,7 @@ private slots:
             200, answer(counted({{u"READ"_s, 4}, {u"IN_PROGRESS"_s, 3}, {u"UNREAD"_s, 5}}),
                         counted({{u"comics"_s, 1}, {u"bd"_s, 3}, {u"manga"_s, 8}})));
         m_filters->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(labelOf(m_filters->readStatuses(), 0), u"Non lues 5"_s);
         QCOMPARE(labelOf(m_filters->readStatuses(), 1), u"En cours 3"_s);
         QCOMPARE(labelOf(m_filters->readStatuses(), 2), u"Terminées 4"_s);
@@ -151,8 +149,7 @@ private slots:
     {
         m_pretend->answers(200, answer(counted({{u"UNREAD"_s, 6}}), counted({{u"manga"_s, 6}})));
         m_filters->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_filters->readStatuses().isEmpty());
         QVERIFY(m_filters->media().isEmpty());
         QVERIFY(m_filters->trouble().isEmpty());
@@ -171,8 +168,7 @@ private slots:
                                                 {u"manhwa"_s, 1},
                                                 {u"webtoon"_s, 1}})));
         m_filters->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_filters->readStatuses().size(), 2);
         QVERIFY(m_filters->media().isEmpty());
         QVERIFY(m_filters->tooManyValues());
@@ -187,8 +183,7 @@ private slots:
             200, answer(counted({{u"UNREAD"_s, 2}, {u"READ"_s, 2}, {u"SOMEDAY"_s, 1}}),
                         counted({{u"manga"_s, 2}, {u"bd"_s, 2}, {u"lightnovel"_s, 1}})));
         m_filters->reload();
-        settle();
-
+        QVERIFY(settle());
         QCOMPARE(m_filters->readStatuses().size(), 2);
         QCOMPARE(valueOf(m_filters->readStatuses(), 1), u"READ"_s);
         QCOMPARE(m_filters->media().size(), 2);
@@ -202,8 +197,7 @@ private slots:
         m_pretend->answers(200, answer(counted({{u"UNREAD"_s, 2}, {u"SOMEDAY"_s, 1}}),
                                        counted({{u"manga"_s, 2}, {u"lightnovel"_s, 1}})));
         m_filters->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_filters->readStatuses().isEmpty());
         QVERIFY(m_filters->media().isEmpty());
         QVERIFY(!m_filters->tooManyValues());
@@ -213,8 +207,7 @@ private slots:
     {
         m_pretend->answers(503, QByteArrayLiteral("{}"));
         m_filters->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_filters->readStatuses().isEmpty());
         QVERIFY(!m_filters->trouble().isEmpty());
     }
@@ -223,8 +216,7 @@ private slots:
     {
         m_pretend->answers(200, QByteArrayLiteral("[]"));
         m_filters->reload();
-        settle();
-
+        QVERIFY(settle());
         QVERIFY(m_filters->readStatuses().isEmpty());
         QCOMPARE(m_filters->trouble(), u"filters: expected an object"_s);
     }
@@ -247,7 +239,7 @@ private slots:
         m_pretend->answers(200, answer(counted({{u"UNREAD"_s, 5}, {u"IN_PROGRESS"_s, 1}}),
                                        counted({{u"manga"_s, 4}, {u"bd"_s, 2}})));
         m_filters->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(countOf(m_filters->readStatuses(), 0), 5);
         // Nothing is being searched for, so no row sits above a list of files.
         QVERIFY(m_filters->fileReadStatuses().isEmpty());
@@ -275,6 +267,23 @@ private slots:
         QCOMPARE(valueOf(m_filters->fileReadStatuses(), 0), u"UNREAD"_s);
     }
 
+    /// A count of files that failed to come is not the count of the query before it: the row
+    /// went on drawing the numbers of the previous search under the new one.
+    void a_failed_count_of_files_does_not_keep_the_numbers_of_the_search_before()
+    {
+        m_pretend->answers(200, answer(counted({{u"UNREAD"_s, 57}, {u"IN_PROGRESS"_s, 3}}),
+                                       counted({{u"manga"_s, 60}, {u"bd"_s, 2}})));
+        m_shelf->searchFor(u"assassinat"_s);
+        QTRY_VERIFY(!m_filters->fileReadStatuses().isEmpty());
+        QVERIFY(!m_filters->fileMedia().isEmpty());
+
+        m_pretend->answers(503, QByteArrayLiteral("{}"));
+        m_shelf->searchFor(u"assassin"_s);
+        QTRY_VERIFY(m_filters->fileReadStatuses().isEmpty());
+        QVERIFY(m_filters->fileMedia().isEmpty());
+        QVERIFY(m_filters->fileAxes().isEmpty());
+    }
+
     /// Asked again when the library changes, and without emptying first: « Terminées 1 »
     /// stayed at one after a series was marked read, and a pill that blinked out for the
     /// length of a request would be a pill moving under the pointer.
@@ -283,7 +292,7 @@ private slots:
         m_pretend->answers(200, answer(counted({{u"UNREAD"_s, 9}, {u"READ"_s, 1}}),
                                        counted({{u"manga"_s, 4}, {u"bd"_s, 2}})));
         m_filters->reload();
-        settle();
+        QVERIFY(settle());
         QCOMPARE(countOf(m_filters->readStatuses(), 1), 1);
 
         m_pretend->heard.clear();
@@ -303,7 +312,7 @@ private slots:
         m_pretend->answers(200, answer(counted({{u"UNREAD"_s, 9}, {u"READ"_s, 1}}),
                                        counted({{u"manga"_s, 4}, {u"bd"_s, 2}})));
         m_filters->reload();
-        settle();
+        QVERIFY(settle());
         m_pretend->heard.clear();
 
         emit m_shelf->taken(true, std::to_underlying(Api::ReadStatus::Unread),
@@ -327,7 +336,7 @@ private slots:
         m_pretend->answers(200, answer(counted({{u"UNREAD"_s, 9}, {u"READ"_s, 1}}),
                                        counted({{u"manga"_s, 4}, {u"bd"_s, 2}})));
         m_filters->reload();
-        settle();
+        QVERIFY(settle());
         m_pretend->heard.clear();
 
         emit m_shelf->taken(false, -1, std::to_underlying(Api::ReadStatus::Read));

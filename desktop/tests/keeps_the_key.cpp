@@ -514,6 +514,48 @@ private slots:
         QCOMPARE(settings.key(), QStringLiteral("former-key"));
     }
 
+    /// A first write at the new place carries what the former one held: a renamed device wrote
+    /// a file holding only its name, and the key that lived in the former file was never read
+    /// again — « not linked » after a rename.
+    void a_first_write_carries_the_former_files_key_along()
+    {
+        writeConfiguration(QStringLiteral("https://former:8081"), QStringLiteral("former-key"),
+                           QFileDevice::ReadOwner | QFileDevice::WriteOwner,
+                           formerConfigurationFile());
+        QFile::remove(Settings::configurationFile());
+        {
+            Settings settings;
+            waitFor(settings);
+            settings.rename(QStringLiteral("Salon"));
+        }
+        // The former file is gone from under the next start, as an update that removed it.
+        QFile::remove(formerConfigurationFile());
+        Settings again;
+        waitFor(again);
+
+        QCOMPARE(again.deviceName(), QStringLiteral("Salon"));
+        QCOMPARE(again.address(), QStringLiteral("https://former:8081"));
+        QCOMPARE(again.key(), QStringLiteral("former-key"));
+    }
+
+    /// Forgotten from the new file only, the key was read back from the former one at the next
+    /// start.
+    void forgetting_clears_the_former_file_too()
+    {
+        writeConfiguration(QStringLiteral("https://former:8081"), QStringLiteral("former-key"),
+                           QFileDevice::ReadOwner | QFileDevice::WriteOwner,
+                           formerConfigurationFile());
+        {
+            Settings settings;
+            waitFor(settings);
+            QCOMPARE(settings.key(), QStringLiteral("former-key"));
+            settings.forget();
+        }
+        Settings again;
+        waitFor(again);
+        QVERIFY(again.key().isEmpty());
+    }
+
     void the_installers_file_wins_over_the_former_place()
     {
         writeConfiguration(QStringLiteral("https://former:8081"), QStringLiteral("former-key"),
@@ -623,6 +665,9 @@ private slots:
         qInfo().noquote() << QStringLiteral("  keyring answered in %1 ms (median), %2 worst")
                                  .arg(taken.at(taken.size() / 2))
                                  .arg(taken.last());
+        // `waitFor` fails a keyring that does not answer within five seconds; without this
+        // line the failure was recorded and this test went on to report success.
+        QVERIFY(!QTest::currentTestFailed());
         QVERIFY(!taken.isEmpty());
     }
 
