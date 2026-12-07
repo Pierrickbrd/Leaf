@@ -15,8 +15,15 @@ POST   /profiles/code/recovery      draw the recovery code, shown once (principa
 POST   /profiles/code/recover       a new code from the recovery code, from any device
 PATCH  /profiles/{id}  ·  DELETE      change a profile, or delete it and its progress
 GET    /profile/reading  ·  PUT       this profile's reading preferences, kept for the client
+GET    /profile/export                this profile's shelf and places, as a JSON file to keep
 GET    /devices                       every linked device and the profile it sits on
 PATCH  /devices/{id}  ·  DELETE       seat a device on a profile, or remove it
+GET    /libraries                     the libraries this caller may open (`X-Leaf-Library` names one)
+POST   /libraries/common/unlock       open the sealed common library with its recovery key
+POST   /libraries/personal  ·  /unlock  ·  /lock  ·  /recover
+                                      make, open, close, or recover the personal library
+PUT    /libraries/personal/password  ·  /color   its password, its colour
+DELETE /libraries/personal/{profileId}   delete a profile's personal library
 GET    /series                        a "series" is an edition
 GET    /series?author=&artist=&genre=&medium=&status=&universe=&language=&publisher=&read=
                                       repeat a parameter to widen, add another to narrow
@@ -24,29 +31,37 @@ GET    /series?work=                  the other editions of this one
 GET    /series?sort=&page=&size=      name | added | updated | volumes · 100 by default,
                                       size=0 for all; `total` always says how many match
 GET    /filters                       the values worth offering, each with its count
+GET    /universes  ·  /universes/{id}/orders   the universes, and the named ways through one
+GET    /format                        the rules of the on-disk format, as the server applies them
 GET    /series/{id}/entries           volumes and loose chapters, in reading order
 GET    /series/{id}/chapters          the whole sequence, whatever the materialisation
 GET    /series/{id}/arcs
 GET    /series/{id}/cover?width=  ·  PUT an image  ·  DELETE back to the default (edit)
 GET    /entries/{id}/chapters         a volume's markers
 GET    /entries/{id}/pages
-GET    /entries/{id}/pages/{n}?width=
+GET    /entries/{id}/pages/{number}?width=
 GET    /entries/{id}/cover?width=  ·  PUT an image  ·  DELETE back to the default (edit)
 GET    /entries/{id}/file             the original, stamped with its identity
 GET    /series/{id}/folders           the folders with their sidecars, and the files a copy carries
 GET    /series/{id}/files/{index}     one of those files, streamed (volumes stamped as above)
 GET    /entries/{id}/progress   ·  PATCH  ·  DELETE
+GET    /series/{id}/progress  ·  PATCH  ·  DELETE   every entry of a series, or all read / unread
 PUT    /series/{id}/reading-direction this profile's choice of direction, null for the default
 GET    /next                          what you are reading, then what follows it (each line says its series' `seriesMedium`)
 GET    /changes?since=&wait=          held open until something a screen shows has changed (counters, not contents)
 GET    /search?q=&kind=&limit=        ranked, accents folded, half-typed words match
 GET    /scan                          where a running scan has got to
 PATCH  /series/{id}  ·  /series/{id}/arcs  ·  /entries/{id}
+DELETE /series/{id}  ·  /entries/{id}   take an edition, or one file, off the disk (`delete` right; no trash)
 POST   /entries                       drop a file, the server proposes a destination
 POST   /preflight                     hold a place and hear the proposal, before any byte
-GET    /intake/{id}                   how much of it the server holds, to resume against
+GET    /intake  ·  /intake/{id}       what waits for a decision; how much of one the server holds
+DELETE /intake/{id}                   abandon a file that was offered
+GET    /drop  ·  POST /drop           what waits in the shared folder; take one file from it
 PUT    /intake/{id}/file              the bytes, from an offset — 409 says the right one
 POST   /intake/{id}/file              you confirm, only then is it filed
+GET    /import  ·  /import/{id}  ·  DELETE   the sessions open, how much of each file is held, abandon
+PUT    /import/{id}/file              the bytes of one file, from an offset (409 says the right one, also when another request is writing it; 408 after a minute of silence)
 POST   /import  ·  /import/{id}/commit   a whole folder, resumable
                                       an archive may ask to be rewritten on arrival (`rewrite`:
                                       the `entry.json` to put inside, the members to drop, and
@@ -57,7 +72,8 @@ POST   /import  ·  /import/{id}/commit   a whole folder, resumable
                                       declaration, moves a series or resets a place only
                                       where `replace`, `declare`, `move` and `reset` name it
 POST   /works/{id}/move               a series into a universe, or back out to the root
-POST   /cleanup  ·  /scan
+POST   /cleanup  ·  /scan             delete named files (principal); start a scan
+DELETE /cache                         empty the cache of resized pages and covers (principal)
 POST   /series/{id}/rescan  ·  /entries/{id}/rescan   read one work again from its files
 ```
 

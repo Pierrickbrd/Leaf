@@ -77,9 +77,12 @@ tags:
       (the same whether or not it exists), the owner's own while closed is `423 Locked`. A
       route that does not yet read the header **refuses it** with `501` rather than answer
       from the common library. The routes that read it so far are the shelf and what it opens
-      onto: `GET` of `/series`, `/filters`, `/universes`, a series and its entries, chapters,
-      arcs and cover, an entry and its chapters, pages and cover. Everything that writes,
-      scans, imports or records progress is still the common library's alone.
+      onto: `GET` of `/series`, `/filters`, `/universes`, `/search`, `/next`, `/changes`, a series
+      and its entries, chapters, arcs and cover, an entry and its chapters, pages and cover; the
+      progress of a series and of an entry (read, recorded, erased) and the reading direction of a
+      series; the folder import (`/import`, `/import/{id}`, its file and its commit); and the scan
+      (`GET` and `POST /scan`). The rest that writes (records, covers, moves, rescans, erasing,
+      `/drop`, `/intake`, `/preflight`, `POST /entries`) is still the common library's alone.
 
       **The common library may itself be sealed** (`leaf-server library encrypt`). Until a device
       opens it every route that reads it answers `423 Locked`; while it is being opened, `503` with
@@ -198,7 +201,14 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "429":
+          description: |
+            Twenty codes are already waiting to be used, or ten for the device asking (they live ten minutes), or too many wrong
+            keys were tried from this address (`Retry-After` then says when to try again). Cancel a
+            code with `DELETE /link/codes/{id}` or wait for one to expire.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
 
   /link/codes/{id}:
     parameters:
@@ -326,8 +336,8 @@ paths:
       summary: Who reads — every profile, and where the calling device sits.
       description: |
         « Qui lit ? ». Answers any recognised caller, a device that must choose a profile
-        included: this and `PUT /profiles/active` are the two routes such a device reaches,
-        every other one answers it `409`.
+        included: this, `PUT /profiles/active` and `POST /profiles/code/recover` are the routes
+        such a device reaches (and `/health`), every other one answers it `409`.
 
         A key from `LEAF_KEYS` and a library still open have no device: they are the
         principal, `active` is `default`, `kept` is true, and nothing asks them to choose.
@@ -508,7 +518,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-        "429": { $ref: "#/components/responses/TooManyCodes" }
         "409":
           description: |
             `a profile is restricted`: nobody could be let out of it. Or the device must
@@ -516,7 +525,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
-        "429": { $ref: "#/components/responses/TooManyRequests" }
+        "429": { $ref: "#/components/responses/TooManyCodes" }
 
   /profiles/code/recovery:
     post:
@@ -580,6 +589,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/Recover" }
       responses:
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
         "200":
           description: The code is replaced; here is the next recovery code.
           content:
@@ -853,6 +863,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/PersonalPassword" }
       responses:
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
         "204": { description: Open, for this device and this profile. }
         "202":
           description: |
@@ -882,6 +893,7 @@ paths:
         The key is let go of as soon as no session holds it. Closing what is not open is
         closing it. Changing profile on the device does the same without being asked.
       responses:
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "204": { description: Closed. }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/ChooseAProfile" }
@@ -902,6 +914,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/RecoverPersonalLibrary" }
       responses:
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
         "200":
           description: The new recovery key, in the clear this once.
           content:
@@ -940,6 +953,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/NewPersonalPassword" }
       responses:
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
         "204": { description: Changed. }
         "400":
           description: A new password shorter than eight characters.
@@ -973,6 +987,8 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/PersonalLibraryColor" }
       responses:
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "204": { description: Changed. }
         "400":
           description: Not a word the palette can hold.
@@ -998,6 +1014,8 @@ paths:
       parameters:
         - { name: profileId, in: path, required: true, schema: { type: string } }
       responses:
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "204": { description: Deleted. }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404":
@@ -1110,6 +1128,11 @@ paths:
             The order stays the shelf's own: `sort` decides it, not relevance. A grid that
             reshuffled itself as you typed would be a different thing from the one you were
             reading a second ago.
+
+            The search is read once, for at most five hundred editions: a word found in more
+            editions than that narrows the shelf to the five hundred best, and `total` counts
+            the shelf that remains. Hits of equal relevance are ordered by kind and reference, so
+            two pages of one search never show the same hit nor skip another.
           in: query
           schema: { type: string }
         - name: sort
@@ -1336,7 +1359,7 @@ paths:
 
     delete:
       operationId: eraseSeries
-      tags: [library]
+      tags: [records]
       summary: Take a whole edition off the disk.
       description: |
         **There is no trash.** The library is the files and the index is rebuilt by scanning
@@ -1365,6 +1388,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erased" }
+      x-leaf-permission: delete
 
   /series/{id}/entries:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -1498,6 +1522,7 @@ paths:
           image/png: { schema: { type: string, format: binary } }
           image/webp: { schema: { type: string, format: binary } }
       responses:
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "204": { description: The cover is chosen. }
         "400":
           description: Not an image the server accepts, or too large.
@@ -1518,6 +1543,7 @@ paths:
         the folder stays, and speaks again. Nothing to remove is not an error. The
         `coverVolume` is forgotten too, so the folder's own image or the first volume speaks.
       responses:
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "204": { description: The default cover is back. }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -1608,6 +1634,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/ReadingChoice" }
       responses:
+        "409": { $ref: "#/components/responses/ChooseAProfile" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "200":
@@ -1660,6 +1687,11 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EntryPatch" }
       responses:
+        "400":
+          description: A field outside what the contract allows (a blank title, a number that is not one, an unknown cover volume).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/ChooseAProfileOrRenameBlocked" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -1673,7 +1705,7 @@ paths:
 
     delete:
       operationId: eraseEntry
-      tags: [library]
+      tags: [records]
       summary: Take one file off the disk.
       description: |
         The same rules as erasing a whole edition, for one archive. A cover sitting beside it
@@ -1695,6 +1727,7 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erased" }
+      x-leaf-permission: delete
 
   /entries/{id}/chapters:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -1831,6 +1864,7 @@ paths:
           image/png: { schema: { type: string, format: binary } }
           image/webp: { schema: { type: string, format: binary } }
       responses:
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "204": { description: The cover is chosen. }
         "400":
           description: Not an image the server accepts, or too large.
@@ -1852,6 +1886,7 @@ paths:
         cleared as well. Nothing to remove is not an error. A cover sent now is written into
         the archive as its page `000`, which this does not undo.
       responses:
+        "429": { $ref: "#/components/responses/TooManyRequests" }
         "204": { description: The default cover is back. }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2006,7 +2041,9 @@ paths:
         `rewind` explicitly.
 
         The page is clamped to the entry's page count, so a client that has the wrong idea
-        of how long a volume is cannot store a position that does not exist.
+        of how long a volume is cannot store a position that does not exist. `finished: true`
+        without a `page` puts the page on the entry's last: a volume finished at page nought
+        is a contradiction the shelf would draw as an empty bar under the word "read".
       requestBody:
         required: true
         content:
@@ -2054,7 +2091,8 @@ paths:
       parameters:
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, default: 20 }
+          description: At most 500; a larger number is read as 500.
+          schema: { type: integer, minimum: 1, maximum: 500, default: 20 }
       responses:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/ChooseAProfile" }
@@ -2155,7 +2193,7 @@ paths:
           explode: true
         - name: limit
           in: query
-          schema: { type: integer, minimum: 1, maximum: 200, default: 40 }
+          schema: { type: integer, minimum: 1, maximum: 500, default: 40 }
         - name: page
           in: query
           description: |
@@ -2165,7 +2203,7 @@ paths:
         - name: size
           in: query
           description: How many hits one page holds. Replaces `limit` when both are given.
-          schema: { type: integer, minimum: 1, maximum: 200, default: 40 }
+          schema: { type: integer, minimum: 1, maximum: 500, default: 40 }
         - name: sort
           in: query
           description: |
@@ -2242,6 +2280,7 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/DropRequest" }
       responses:
+        "404": { $ref: "#/components/responses/NotFound" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/ChooseAProfile" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -2322,6 +2361,11 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/PreflightRequest" }
       responses:
+        "400":
+          description: A name the library cannot hold, a file above the ceiling of one upload, a hundred places already waiting (`GET /intake`), or not enough room on the library's disk for `size`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/ChooseAProfile" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
@@ -2385,6 +2429,11 @@ paths:
           application/octet-stream:
             schema: { type: string, format: binary }
       responses:
+        "400":
+          description: A range that does not follow what is held, or bytes past the size announced, or past the ceiling of one upload.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "200":
@@ -2420,6 +2469,11 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/FileRequest" }
       responses:
+        "400":
+          description: A range that does not follow what is held, or bytes past the size announced, or past the ceiling of one upload.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
         "200":
@@ -2668,13 +2722,24 @@ paths:
           description: |
             The offset is past what the server holds. The body carries what it *does*
             hold, so the client knows exactly where to resume rather than starting over.
-            Or the device must choose a profile first (`error` is `choose a profile`).
+            Or another request is writing the same file already (`error` says it is being
+            received: wait for that one to end). It carries `received` too, as for an offset
+            that is too far: a client that lost its connection and asks again resumes from
+            there. Or the device must choose a profile first (`error` is `choose a profile`).
           content:
             application/json:
               schema:
                 anyOf:
                   - { $ref: "#/components/schemas/BadOffset" }
                   - { $ref: "#/components/schemas/Error" }
+        "408":
+          description: |
+            The body stopped arriving: sixty seconds without a byte. The request is given up and
+            the file is free again; what was written stays, and `GET /import/{id}` says how much
+            the server holds, to resume from.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
         "400":
           description: |
             A path the announcement did not list, or one that climbs out of its root:
@@ -2755,8 +2820,11 @@ paths:
       tags: [import]
       summary: Delete named files.
       description: |
-        Deletion on an explicit, file-by-file order, and never otherwise. It is the only
-        route that removes anything from the library, and it never infers what to remove.
+        Deletion on an explicit, file-by-file order, and never otherwise: it never infers what
+        to remove. The principal only (a key from the configuration that carries `import`
+        stands for the principal). The other erasing routes are `DELETE /series/{id}` and
+        `DELETE /entries/{id}` (the `delete` right), `DELETE /intake/{id}` and
+        `DELETE /import/{id}`, which abandon what was received, and `DELETE /cache`.
       requestBody:
         required: true
         content:
@@ -2775,7 +2843,7 @@ paths:
                 properties:
                   removed: { type: array, items: { type: string } }
                 required: [removed]
-      x-leaf-permission: import
+      x-leaf-permission: principal
 
   /cache:
     delete:
@@ -2802,7 +2870,7 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "409": { $ref: "#/components/responses/ChooseAProfile" }
         "429": { $ref: "#/components/responses/TooManyRequests" }
-      x-leaf-permission: import
+      x-leaf-permission: principal
 
   /works/{id}/move:
     parameters: [{ $ref: "#/components/parameters/Id" }]
@@ -2962,7 +3030,6 @@ paths:
                 anyOf:
                   - { $ref: "#/components/schemas/ScanStatus" }
                   - { $ref: "#/components/schemas/Error" }
-      x-leaf-permission: import
 
 components:
 
@@ -2977,8 +3044,9 @@ components:
         thing that holds.
 
         **Keys carry rights.** The desktop imports, the phone only reads. Operations marked
-        `x-leaf-permission: import` or `edit` need a key that carries that right; everything
-        else needs only a recognised key. Lose the phone and whoever finds it gets to look at
+        `x-leaf-permission: import`, `edit` or `delete` need a key that carries that right, and
+        `principal` the principal's profile (a configuration key carrying `import` counts);
+        everything else needs only a recognised key. Lose the phone and whoever finds it gets to look at
         comics, not to write to the disk.
 
         Recording progress deliberately needs only the read right: otherwise the phone
@@ -3096,7 +3164,9 @@ components:
       headers:
         ETag:
           schema: { type: string }
-          description: Built from the file's modification time. Send it back as `If-None-Match`.
+          description: |
+            Built from the file's modification time. Send it back as `If-None-Match`; the weak
+            form (`W/"…"`, which a proxy that recompresses puts there) matches as well.
         Cache-Control:
           schema: { type: string }
           description: "`private, max-age=31536000` — a page keyed by its ETag never goes stale."
@@ -3274,9 +3344,11 @@ components:
           description: |
             What the client is, said once, here. The server keeps it for this device and applies it
             to every later request: a `phone` reads, and is refused importing, editing, erasing,
-            taking a whole file and listing or moving the other devices, even on the principal profile.
-            It links another device (`POST /link/codes`) as any device on the principal profile
-            does. Left
+            taking a whole file and removing or moving the other devices, even on the principal
+            profile; it still sees the list of the devices (`GET /devices`). It links another
+            device (`POST /link/codes`) as any device on the principal profile does, but a code
+            made on a phone gives a phone whatever `kind` says: a phone cannot hand out a key
+            with more rights than its own. Left
             out, a client is a `desktop`, which is what every device linked before this field was;
             a word the server does not know is read as `phone`, the narrower of the two. A device
             linked before this field existed says it the same way, with the `X-Leaf-Kind` header
@@ -3815,7 +3887,7 @@ components:
         lastAddedAt:
           type: [integer, "null"]
           description: Epoch millis. When the latest did.
-      required: [id, workId, name, work, entryCount, chapterCount, arcCount]
+      required: [id, workId, name, work, entryCount, chapterCount, arcCount, declaredAuthors, declaredArtists]
 
     SeriesPage:
       type: object
@@ -4001,7 +4073,7 @@ components:
           type: boolean
           default: false
           description: The same for `artists`.
-      required: [id, type, pageCount, chapterCount, file, size]
+      required: [id, type, pageCount, chapterCount, file, size, authors, artists, authorsInherited, artistsInherited]
 
     Chapter:
       type: object
@@ -5471,8 +5543,7 @@ components:
         universe.
       properties:
         universeId:
-          type: string
-          nullable: true
+          type: [string, "null"]
       additionalProperties: false
 
     Moved:
