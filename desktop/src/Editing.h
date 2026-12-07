@@ -42,6 +42,12 @@ public:
     /// apostrophe separated, the ligatures stayed whole, and `\p{L}` — which this engine's
     /// regular expressions do not read — left the hyphen of « Jean-David » standing.
     Q_INVOKABLE QString searchKey(const QString &text) const;
+    /// The contract's word for a run or a medium as the window numbers them (`Api::Run`,
+    /// `Api::Medium`), or an empty one for a number that is neither. Spelled once in C++: the
+    /// window kept its own lists in the enums' order, and a word added in the middle of an
+    /// enum would have shifted every one after it without a sound.
+    Q_INVOKABLE QString runWord(int run) const;
+    Q_INVOKABLE QString mediumWord(int medium) const;
     /// Reads one series as the editing window needs it, and says it in `seriesLoaded`.
     Q_INVOKABLE void loadSeries(const QString &seriesId);
     /// The volumes of a series that can be its cover, in the order the server gives them, as

@@ -23,7 +23,7 @@ Canvas {
     transformOrigin: Item.Center
 
     Behavior on rotation {
-        NumberAnimation { duration: 90 }
+        NumberAnimation { duration: Preferences.motion === Preferences.Instant ? 0 : 90 }
     }
 
     onWidthChanged: requestPaint()
@@ -41,5 +41,15 @@ Canvas {
         ink.lineTo(7, 5)
         ink.lineTo(3, 9)
         ink.stroke()
+    }
+
+    // The colours are read in `onPaint`, which no binding follows: a canvas stays in the
+    // palette it was painted in until it is asked to paint again.
+    Connections {
+        target: Theme
+
+        function onChanged() {
+            chevron.requestPaint()
+        }
     }
 }

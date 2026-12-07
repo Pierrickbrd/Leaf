@@ -19,6 +19,10 @@ Column {
     required property var sheet
     /// The frame is a look at what already went: the readings are shown, not chosen.
     property bool readOnly: false
+    /// Whether the sheet is in the state that asks the question of a reading at all. Its own
+    /// word and not an assignment of `visible` from outside, which replaced the condition
+    /// below instead of adding to it.
+    property bool offered: true
 
     readonly property var readings: block.sheet.readings ?? []
     readonly property var clues: block.sheet.clues ?? []
@@ -43,7 +47,8 @@ Column {
     }
 
     objectName: "review-readings"
-    visible: block.readings.length > 0 || block.clues.length > 0 || block.writes.length > 0
+    visible: block.offered && (block.readings.length > 0 || block.clues.length > 0
+                               || block.writes.length > 0)
     spacing: Widths.space.compact
 
     Repeater {
@@ -211,29 +216,11 @@ Column {
         }
 
         // Why those files, in the quiet box every aside of the frame sits in.
-        Rectangle {
+        QuietNote {
             width: parent.width
             visible: (block.sheet.writesNote ?? "").length > 0
-            height: note.implicitHeight + 2 * Widths.space.row
-            radius: Widths.scale.size(10)
-            color: Theme.onPaper
-            border.color: Theme.rule
-            border.width: 1
-
-            Text {
-                id: note
-
-                objectName: "review-writes-note"
-                anchors.fill: parent
-                anchors.margins: Widths.space.row
-                text: block.sheet.writesNote ?? ""
-                textFormat: Text.PlainText
-                color: Theme.inkSoft
-                font.family: Theme.textFamily
-                font.pixelSize: Widths.scale.caption(12)
-                lineHeight: 1.3
-                wrapMode: Text.WordWrap
-            }
+            wordsName: "review-writes-note"
+            text: block.sheet.writesNote ?? ""
         }
     }
 }

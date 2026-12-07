@@ -17,12 +17,15 @@
 #include "Api.h"
 #include "Server.h"
 
+#include <QJsonObject>
 #include <QObject>
 #include <QQmlEngine>
 #include <QString>
 #include <QVariantList>
 #include <QStringList>
 #include <QVariantMap>
+
+#include <functional>
 
 /// What the profile screens say, as words and as sentences about a name or a number.
 ///
@@ -148,10 +151,15 @@ protected:
     /// and keeps the model from showing « busy » after a failure. `ok` is called only for an
     /// answer that went.
     enum class Verb { Get, Post, Patch, Put, Delete };
-    void ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok);
+    /// `intent` is the layer's own word for what this request is, handed back to `failed` for
+    /// this request's answer and no other: a flag on the object was consumed by whichever
+    /// refusal came first, so a second request in flight took the recovery wording of the one
+    /// it was not.
+    void ask(Verb verb, const QString &path, const QJsonObject &body, const Then &ok,
+             int intent = 0);
     /// Whether `answer` is a refusal, saying so in `m_trouble`. Virtual so that the layer that
     /// knows the recovery codes can word theirs.
-    virtual bool failed(const Server::Answer &answer);
+    virtual bool failed(const Server::Answer &answer, int intent);
     /// `GET /profiles`; `announce` says `switched` when the profile read as has changed.
     void reseat(bool announce);
     /// Keeps what the server said about who is seated.
@@ -248,17 +256,22 @@ signals:
     void codeRefused();
 
 protected:
-    bool failed(const Server::Answer &answer) override;
+    bool failed(const Server::Answer &answer, int intent) override;
 
 private:
-    /// Set for the one request that sends a recovery code, so that its refusal is worded as
-    /// one and not as a wrong code.
-    bool m_recovering = false;
-    /// Set for the request that draws a recovery code: its refusal is not the profile window's
-    /// trouble — the window that made the code has done its job — but the recovery window's.
-    bool m_drawing = false;
-    /// Whether the draw in flight follows the first code, which decides where a refusal is said.
-    bool m_afterNewCode = false;
+    void drawRecoveryAs(const QString &current, bool afterNewCode);
+    /// What a request is, for the wording of its refusal (see `ask`).
+    enum Intent : int {
+        /// The request that sends a recovery code: its refusal is worded as one and not as a
+        /// wrong code.
+        Recovering = 1,
+        /// The request that draws a recovery code: its refusal is not the profile window's
+        /// trouble — the window that made the code has done its job — but the recovery
+        /// window's.
+        Drawing = 2,
+        /// A draw that follows the first code, which decides where a refusal is said.
+        DrawingAfterNewCode = 3,
+    };
     QVariantList m_devices;
     QVariantMap m_reading;
 };

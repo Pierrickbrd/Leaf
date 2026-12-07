@@ -10,6 +10,7 @@
 // system trust it and show that being trusted is not the same as being pinned.
 
 #include "Covers.h"
+#include "TlsPretend.h"
 #include "Pinning.h"
 #include "Server.h"
 #include "Settings.h"
@@ -36,19 +37,7 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-QByteArray contents(const QString &name)
-{
-    QFile file(QStringLiteral(LEAF_TEST_DATA "/") + name);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return {};
-    }
-    return file.readAll();
-}
-
-QSslCertificate certificate(const QString &name)
-{
-    return QSslCertificate(contents(name + u".crt"_s), QSsl::Pem);
-}
+using TlsPretend::certificate;
 
 /// Answers `200 {}` over TLS with the certificate it is told to present, and remembers what
 /// it was asked — which is nothing at all when the client walked away from the handshake.
@@ -66,11 +55,7 @@ public:
 
     explicit Https(const QString &name, bool keepAlive = false)
     {
-        QSslConfiguration tls = QSslConfiguration::defaultConfiguration();
-        tls.setLocalCertificate(certificate(name));
-        tls.setPrivateKey(QSslKey(contents(name + u".key"_s), QSsl::Ec, QSsl::Pem));
-        tls.setPeerVerifyMode(QSslSocket::VerifyNone);
-        setSslConfiguration(tls);
+        TlsPretend::present(*this, name);
         connect(this, &QSslServer::pendingConnectionAvailable, this, [this, keepAlive] {
             while (auto *socket = qobject_cast<QSslSocket *>(nextPendingConnection())) {
                 connect(socket, &QSslSocket::disconnected, socket, &QObject::deleteLater);
@@ -139,9 +124,8 @@ private:
         });
         // Waited on here and not asserted: a `QVERIFY` cannot return an `Answer`. An answer
         // that never came reads as status 0 with no sentence, which every caller rejects.
-        for (int i = 0; i < 250 && !done; ++i) {
-            QTest::qWait(20);
-        }
+        if (!QTest::qWaitFor([&] { return done; }, 5000))
+            return got;
         return got;
     }
 

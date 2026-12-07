@@ -220,10 +220,6 @@ public:
     Q_PROPERTY(bool told MEMBER m_told WRITE setTold NOTIFY toldChanged)
     void setTold(bool on);
 
-    /// Whether `typed` is a recovery key, as the server reads one: 52 symbols of its alphabet,
-    /// in any case, `O` read as 0 and `I` and `L` as 1, dashes and spaces ignored.
-    Q_INVOKABLE bool looksLikeAKey(const QString &typed) const;
-
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 signals:

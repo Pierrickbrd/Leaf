@@ -39,6 +39,7 @@ Row {
 
             Accessible.role: Accessible.ListItem
             Accessible.name: step.modelData
+            Accessible.selected: step.on
 
             Rectangle {
                 anchors.verticalCenter: parent.verticalCenter

@@ -49,25 +49,54 @@ QList<Line> linesOf(const Card &card)
     return out;
 }
 
+/// What the screen says of an outcome, in one place: which of the three groups it goes under,
+/// the tone of its chip and the chip's word. They were two switches, `groupOf` and `chipOf`,
+/// and an outcome added to one fell into the other's default without a word.
 /// `Same` is identical and `Add` needs nobody's eye; everything else — a replacement, a file
 /// that is another volume or another series, a volume left behind — is for the reader.
+struct Verdict {
+    int group;
+    Card::Tone tone;
+    Words::Aim aim;
+};
+
+Verdict verdictOf(Outcome outcome)
+{
+    using enum Card::Tone;
+    using Words::Aim;
+    switch (outcome) {
+    case Outcome::Replace:
+        return {ToReview, Moving, Aim::Replace};
+    case Outcome::Update:
+        return {ToReview, Moving, Aim::Update};
+    case Outcome::Add:
+        return {Ready, Ordinary, Aim::Add};
+    case Outcome::OtherNumber:
+        return {ToReview, Attention, Aim::OtherNumber};
+    case Outcome::OtherSeries:
+        return {ToReview, Attention, Aim::OtherSeries};
+    case Outcome::Unnumbered:
+        return {ToReview, Attention, Aim::Unnumbered};
+    case Outcome::Twice:
+        return {ToReview, Attention, Aim::Twice};
+    case Outcome::Same:
+        return {Identical, Quiet, Aim::Same};
+    case Outcome::Other:
+        break;
+    }
+    // A word the server learned before the client: for the reader to look at, and said as
+    // « Identique » since no chip says better.
+    return {ToReview, Quiet, Aim::Same};
+}
+
 int groupOf(const Line &line)
 {
-    if (!line.match)
-        return ToReview;
-    switch (line.match->outcome) {
-    case Outcome::Same:
-        return Identical;
-    case Outcome::Add:
-        return Ready;
-    default:
-        return ToReview;
-    }
+    return line.match ? verdictOf(line.match->outcome).group : ToReview;
 }
 
 QString numberText(double number)
 {
-    return QString::number(number, 'g', 10).replace(u'.', u',');
+    return Words::decimal(number);
 }
 
 QString numberText(const std::optional<double> &number)
@@ -136,40 +165,13 @@ QString volumeNumberText(const Card &card)
 
 QString chipOf(const Line &line, int &tone)
 {
-    using Words::Aim;
-    using enum Card::Tone;
     if (!line.match) {
-        tone = std::to_underlying(Quiet);
-        return Words::aimChip(Aim::Keep);
+        tone = std::to_underlying(Card::Tone::Quiet);
+        return Words::aimChip(Words::Aim::Keep);
     }
-    switch (line.match->outcome) {
-    case Outcome::Replace:
-        tone = std::to_underlying(Moving);
-        return Words::aimChip(Aim::Replace);
-    case Outcome::Update:
-        tone = std::to_underlying(Moving);
-        return Words::aimChip(Aim::Update);
-    case Outcome::Add:
-        tone = std::to_underlying(Ordinary);
-        return Words::aimChip(Aim::Add);
-    case Outcome::OtherNumber:
-        tone = std::to_underlying(Attention);
-        return Words::aimChip(Aim::OtherNumber);
-    case Outcome::OtherSeries:
-        tone = std::to_underlying(Attention);
-        return Words::aimChip(Aim::OtherSeries);
-    case Outcome::Unnumbered:
-        tone = std::to_underlying(Attention);
-        return Words::aimChip(Aim::Unnumbered);
-    case Outcome::Twice:
-        tone = std::to_underlying(Attention);
-        return Words::aimChip(Aim::Twice);
-    case Outcome::Same:
-    case Outcome::Other:
-        break;
-    }
-    tone = std::to_underlying(Quiet);
-    return Words::aimChip(Aim::Same);
+    const Verdict verdict = verdictOf(line.match->outcome);
+    tone = std::to_underlying(verdict.tone);
+    return Words::aimChip(verdict.aim);
 }
 
 bool switchable(const Line &line)
@@ -294,7 +296,7 @@ QString show(const QJsonValue &value)
         return words.join(u", "_s);
     }
     if (value.isBool())
-        return value.toBool() ? u"oui"_s : u"non"_s;
+        return value.toBool() ? Words::yes() : Words::no();
     if (value.isDouble())
         return numberText(value.toDouble());
     return {};
@@ -598,11 +600,16 @@ struct SeriesLine {
 QList<SeriesLine> seriesLines(const Card &card)
 {
     QList<SeriesLine> out;
-    const auto lineFor = [&out](const QString &name) -> SeriesLine & {
-        for (SeriesLine &one : out) {
-            if (!one.absent && one.name == name)
-                return one;
-        }
+    // By name, and not by a walk of the lines found so far: twenty thousand volumes of a
+    // thousand series were twenty million comparisons, and the list, the counts and the
+    // subtitle each paid them — 0,3 s a call, measured. The absent series come after, and
+    // are never looked up.
+    QHash<QString, qsizetype> at;
+    const auto lineFor = [&out, &at](const QString &name) -> SeriesLine & {
+        const auto found = at.constFind(name);
+        if (found != at.constEnd())
+            return out[*found];
+        at.insert(name, out.size());
         out.append(SeriesLine{name, name});
         return out.last();
     };
@@ -1086,7 +1093,8 @@ static QVariantMap sheetOf(const Card &card, const Facts::Composed &composed, co
             out.insert(u"alarming"_s,
                        QVariantMap{{u"title"_s, Words::fileIsAnotherVolume(own, aimed)},
                                    {u"text"_s, Words::nothingWasModified()}});
-            const QString ownDetail = match.entryId.isEmpty() || match.entryId == card.road.target->id
+            const QString ownDetail = match.entryId.isEmpty()
+                    || (card.road.target && match.entryId == card.road.target->id)
                 ? Words::volumeIsAdded(own, aimed)
                 : Words::volumeIsReplaced(own, aimed);
             QVariantList choices;

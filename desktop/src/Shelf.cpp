@@ -243,7 +243,7 @@ QVariant Shelf::data(const QModelIndex &index, int role) const
         // Whole, and straight into an `Image`. The key it needs is put on by `Covers`, the
         // engine's network manager factory, so the route is spelled once here instead of
         // being assembled out of `Settings.address` in every `.qml` that draws a tile.
-        return m_server->address() + u"/series/"_s + Server::segment(one.id) + u"/cover"_s;
+        return Server::seriesCover(m_server->address(), one.id);
     case Medium:
         // Absent stays absent. "Autre" is the answer for a word this client has not been
         // taught, not the answer for a medium nobody recorded.

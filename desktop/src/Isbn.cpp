@@ -3,6 +3,7 @@
 #include <QClipboard>
 #include <QGuiApplication>
 
+#include <algorithm>
 #include <array>
 
 using namespace Qt::StringLiterals;
@@ -107,7 +108,7 @@ std::optional<Isbn::Code> Isbn::read(const QString &written)
             lines = {groups.mid(0, 3).join(u'-'), groups.mid(3).join(u'-')};
     } else if (bare.size() == 10) {
         if (!allDigits(QStringView(bare).first(9))
-            || !(bare.at(9).isDigit() || bare.at(9) == u'X' || bare.at(9) == u'x')
+            || !(allDigits(QStringView(bare).mid(9, 1)) || bare.at(9) == u'X' || bare.at(9) == u'x')
             || !isbn10Holds(bare))
             return std::nullopt;
         // The same book under the EAN prefix every ISBN-10 became: « 978 », the nine digits,

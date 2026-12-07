@@ -16,6 +16,9 @@ Rectangle {
     required property string cover
     required property string context
     required property bool selected
+    /// How tall a line is, which the list that holds the lines decides: the skeleton drawn
+    /// while they load is as tall, and the number was written in three places.
+    required property real rowHeight
 
     signal pointerEntered()
     signal pointerExited()
@@ -24,7 +27,7 @@ Rectangle {
     readonly property bool hovered: pointer.hovered
 
     objectName: "search-result-" + resultId
-    height: 72
+    height: row.rowHeight
     radius: Theme.buttonRadius
     color: selected || hovered ? Theme.onPaper : "transparent"
 

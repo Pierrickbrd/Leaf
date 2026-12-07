@@ -39,9 +39,9 @@ Item {
     /// Whether this is the one the reader stands in. Several files can be open at once — a
     /// webtoon read two chapters deep — and a wash on each said « here » twice, which looked
     /// like a hover that never left. The ring still says « started » on every one of them.
-    property bool current: state === 1
+    property bool current: state === Entries.State.InProgress
 
-    readonly property bool missing: state === 3
+    readonly property bool missing: state === Entries.State.Missing
     readonly property bool hovered: pointer.hovered || commands.opened
 
     signal opened()
@@ -75,14 +75,20 @@ Item {
     Accessible.role: Accessible.ListItem
     Accessible.name: row.number + " " + row.title
     Accessible.description: row.missing ? row.title : row.pages
+    Accessible.focusable: true
+    Accessible.focused: row.activeFocus
     Accessible.selected: row.picked
 
     /// A stop of the page's walk — see `KeyWalk` — unless it is a hole, which opens nothing.
     readonly property bool keyStop: !row.missing
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
+            // A key held down is one press: Enter held reopened the volume in a loop.
+            if (event.isAutoRepeat) {
+                event.accepted = true
+                return
+            }
             if (event.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))
                 Selection.toggle(row.entryId, row.seriesId, row.noun)
             else
@@ -143,7 +149,7 @@ Item {
         anchors.fill: parent
         anchors.topMargin: -1
         radius: 8
-        color: row.state === 1 && row.current ? Theme.accentWash
+        color: row.state === Entries.State.InProgress && row.current ? Theme.accentWash
                                : (row.hovered ? Theme.onPaper : "transparent")
     }
 
@@ -163,6 +169,8 @@ Item {
     // A hole in a collection is hatched rather than coloured: it is not a state of a file,
     // it is the absence of one, and a wash would have read as a fourth reading state.
     Canvas {
+        id: dashedEdge
+
         anchors.fill: parent
         visible: row.missing
         antialiasing: true
@@ -178,6 +186,16 @@ Item {
                 context.moveTo(at, height)
                 context.lineTo(at + height, 0)
                 context.stroke()
+            }
+        }
+
+        // The colours are read in `onPaint`, which no binding follows: a canvas stays in the
+        // palette it was painted in until it is asked to paint again.
+        Connections {
+            target: Theme
+
+            function onChanged() {
+                dashedEdge.requestPaint()
             }
         }
     }
@@ -196,7 +214,7 @@ Item {
         anchors.rightMargin: wash.radius
         anchors.bottom: parent.bottom
         height: 1
-        visible: !row.last && !(row.state === 1 && row.current) && !row.hovered
+        visible: !row.last && !(row.state === Entries.State.InProgress && row.current) && !row.hovered
         color: Theme.rule
         opacity: 0.55
     }
@@ -285,7 +303,7 @@ Item {
             Text {
                 textFormat: Text.PlainText
                 text: row.neverReadWord
-                visible: row.state === 0
+                visible: row.state === Entries.State.NeverRead
                 color: Theme.inkFaint
                 font.family: Theme.textFamily
                 font.pixelSize: 13
@@ -293,7 +311,7 @@ Item {
             }
 
             VolumeState {
-                visible: row.state === 1 || row.state === 2
+                visible: row.state === Entries.State.InProgress || row.state === Entries.State.Read
                 reading: row.state
                 howFarRead: row.howFarRead
                 anchors.verticalCenter: parent.verticalCenter

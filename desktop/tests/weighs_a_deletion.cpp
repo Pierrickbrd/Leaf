@@ -392,6 +392,65 @@ private slots:
         QCOMPARE(m_asking->said().value(u"question"_s).toString(), u"Supprimer 1 album\u00A0?"_s);
     }
 
+    /// The refusal that names what stayed used to hold `ready` shut with it: the button and
+    /// Enter were dead on the very question the dialog said could be asked again.
+    void after_a_partial_refusal_the_question_can_be_confirmed_again()
+    {
+        m_pretend->answerFor = [](const QByteArray &request) {
+            if (request.startsWith("DELETE /entries/v23 "))
+                return answering(QByteArrayLiteral(
+                    R"({"files":0,"bytes":0,"refused":["Elfes - Tome 23.cbz"]})"));
+            if (request.startsWith("DELETE "))
+                return answering(QByteArrayLiteral(R"({"files":1,"bytes":48000000})"));
+            if (request.contains("/entries "))
+                return answering(compact(QJsonArray{aVolume(22, u"A"_s), aVolume(23, u"B"_s)}));
+            return answering(compact(anEdition(u"albums"_s, u"Albums"_s, 2)));
+        };
+        m_asking->aboutMany({u"v22"_s, u"v23"_s}, u"albums"_s);
+        settle();
+        m_asking->typed(u"Supprimer"_s);
+        QSignalSpy gone(m_asking, &Erasure::erased);
+        m_asking->go();
+        QTRY_COMPARE_WITH_TIMEOUT(gone.size(), 1, 3000);
+
+        QVERIFY(!m_asking->trouble().isEmpty());
+        QVERIFY(m_asking->ready());
+    }
+
+    /// A list of the files that never came is a question about nothing it knows: the edition
+    /// read « 0 fichier » and the word typed under it confirmed the deletion of all of them.
+    void an_edition_whose_files_did_not_come_cannot_be_confirmed()
+    {
+        m_pretend->answerFor = [](const QByteArray &request) {
+            if (request.contains("/entries "))
+                return QByteArray("HTTP/1.1 500 .\r\nContent-Length: 2\r\n\r\n{}");
+            if (request.startsWith("GET /series?"))
+                return answering(compact(QJsonObject{{u"items"_s, QJsonArray{}}, {u"total"_s, 0},
+                                                     {u"page"_s, 0}, {u"size"_s, 0}}));
+            return answering(compact(anEdition(u"albums"_s, u"Albums"_s, 3)));
+        };
+        m_asking->aboutSeries(u"albums"_s);
+        settle();
+        m_asking->typed(u"Supprimer"_s);
+
+        QVERIFY(!m_asking->ready());
+    }
+
+    /// A file the list holds that cannot be read is counted as missing and would be deleted
+    /// with the others, uncounted: « 29 fichiers » for thirty.
+    void a_file_of_the_list_that_cannot_be_read_stops_the_count()
+    {
+        QJsonObject broken = aVolume(23, u"B"_s);
+        broken.remove(u"file"_s);
+        serve({aVolume(22, u"A"_s), broken, aVolume(24, u"C"_s)});
+        m_asking->aboutSeries(u"albums"_s);
+        settle();
+        m_asking->typed(u"Supprimer"_s);
+
+        QVERIFY(!m_asking->ready());
+        QVERIFY(!m_asking->trouble().isEmpty());
+    }
+
     /// A pick of nothing is not asked about.
     void a_pick_of_nothing_leaves_nothing_to_confirm()
     {

@@ -91,8 +91,7 @@ Rectangle {
     }
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             key.copy()
             event.accepted = true
         }

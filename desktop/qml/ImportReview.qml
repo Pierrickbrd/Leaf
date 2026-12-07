@@ -192,24 +192,8 @@ Item {
                         activeFocusOnTab: true
                         onPressed: Review.view.setFilter(pill.index)
 
-                        Accessible.role: Accessible.Button
-                        Accessible.name: pill.label
                         Accessible.checkable: true
                         Accessible.checked: pill.lit
-                        Accessible.onPressAction: Review.view.setFilter(pill.index)
-
-                        Keys.onPressed: event => {
-                            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                                    || event.key === Qt.Key_Enter) {
-                                Review.view.setFilter(pill.index)
-                                event.accepted = true
-                            }
-                        }
-
-                        FocusRing {
-                            objectName: pill.objectName + "-focus"
-                            cornerRadius: pill.height / 2
-                        }
                     }
                 }
             }
@@ -288,22 +272,7 @@ Item {
                     onPressed: OrderEditor.choose(tab.said.id)
 
                     Accessible.role: Accessible.PageTab
-                    Accessible.name: tab.label
                     Accessible.selected: tab.chosen
-                    Accessible.onPressAction: OrderEditor.choose(tab.said.id)
-
-                    Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                                || event.key === Qt.Key_Enter) {
-                            OrderEditor.choose(tab.said.id)
-                            event.accepted = true
-                        }
-                    }
-
-                    FocusRing {
-                        objectName: tab.objectName + "-focus"
-                        cornerRadius: tab.height / 2
-                    }
                 }
             }
         }

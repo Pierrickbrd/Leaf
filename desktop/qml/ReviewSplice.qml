@@ -123,7 +123,12 @@ Column {
             inputMethodHints: Qt.ImhDigitsOnly
             validator: IntValidator { bottom: 1 }
             text: splice.visible ? String(splice.splice_.source.from) : ""
-            onEditingFinished: Review.edits.setSplice(splice.splice_.id, Number(text), Number(toField.text))
+            Accessible.name: ReviewCaptions.spliceFromLabel()
+            // Only a changed value is written: leaving the field untouched re-announced the card.
+            onEditingFinished: {
+                if (Number(text) !== splice.splice_.source.from)
+                    Review.edits.setSplice(splice.splice_.id, Number(text), Number(toField.text))
+            }
         }
 
         Text {
@@ -144,7 +149,11 @@ Column {
             inputMethodHints: Qt.ImhDigitsOnly
             validator: IntValidator { bottom: 1 }
             text: splice.visible ? String(splice.splice_.source.to) : ""
-            onEditingFinished: Review.edits.setSplice(splice.splice_.id, Number(fromField.text), Number(text))
+            Accessible.name: ReviewCaptions.spliceToLabel()
+            onEditingFinished: {
+                if (Number(text) !== splice.splice_.source.to)
+                    Review.edits.setSplice(splice.splice_.id, Number(fromField.text), Number(text))
+            }
         }
     }
 

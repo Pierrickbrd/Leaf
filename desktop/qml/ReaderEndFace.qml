@@ -56,8 +56,14 @@ Rectangle {
 
     /// The line starts again from full, for an offer that is made again while it is up.
     function restartCountdown() {
-        countdown.restart()
+        // Off and on again through the binding that runs the line, and not `restart()`: the
+        // animation's `running` is bound to `counting`, and a call that writes it by hand can
+        // leave the binding behind, so that the line no longer stops with the card.
+        face.restarting = true
+        face.restarting = false
     }
+    /// True for the instant `restartCountdown` takes to stop the line before it runs again.
+    property bool restarting: false
 
     objectName: prefix + "-card"
     height: Math.min(column.height, face.room)
@@ -261,7 +267,7 @@ Rectangle {
                         from: 1
                         to: 0
                         duration: face.holdMs
-                        running: face.counting && face.holdMs > 0
+                        running: face.counting && face.holdMs > 0 && !face.restarting
                     }
                 }
             }

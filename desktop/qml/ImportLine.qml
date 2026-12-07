@@ -1,8 +1,8 @@
 // One thing read, on the choosing step: its name, what it is, how it was read — and nothing to
 // open.
 //
-// The queue's own card (`ImportRow`) unfolds its tree, and the tree is the checking step's
-// business now: this step says what was recognised, compactly, so that forty folders are forty
+// The checking step (`ReviewList`) unfolds the tree of what was read, and the tree is its
+// business: this step says what was recognised, compactly, so that forty folders are forty
 // lines and not forty cards. What a card asks before the checking can start stays on its line —
 // the series a lone file belongs to, a series that would leave the place it is held in, the
 // reason a reading failed — and the way out is still here.
@@ -47,9 +47,7 @@ Item {
     readonly property bool brief: line.width < Widths.scale.column(line.countBriefBelow)
     readonly property bool crossed: line.width < Widths.scale.column(line.removeCrossedBelow)
 
-    readonly property int asking: 0
     readonly property int deciding: 1
-    readonly property int failed: 7
 
     /// What it is and what it holds, said as the card's own root said it: « Univers · 76 tomes · 8,1 Gio ».
     readonly property string kind: {
@@ -127,8 +125,6 @@ Item {
                 // the card's own words only while it has no tree yet: those say the same
                 // count in the line under its name.
                 Item {
-                    id: counter
-
                     objectName: line.objectName + "-count"
                     anchors.verticalCenter: parent.verticalCenter
                     visible: line.folder && line.progress.state > 0

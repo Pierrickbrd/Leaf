@@ -2,8 +2,8 @@
 //
 // The one place that knows where a page begins. On 23/10/2026 every screen placed its own
 // first block — the band by its inset, the filters by twice the shelf's gap, the search tabs
-// at `y: 9`, the back button at `y: 12`, the settings' tabs centred in 56 — and the owner,
-// setting the shelf beside the search, saw « Reprendre » and « Aperçu – Séries – Fichiers »
+// at `y: 9`, the back button at `y: 12`, the settings' tabs centred in 56 — and,
+// setting the shelf beside the search, one saw « Reprendre » and « Aperçu – Séries – Fichiers »
 // stand at different heights under the same bar. A page in one of these starts at the same
 // place as every other.
 //

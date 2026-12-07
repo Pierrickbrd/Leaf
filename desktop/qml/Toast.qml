@@ -143,7 +143,8 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         side: Widths.scale.icon(16)
         glyph: "close"
-        label: bubble.headline
+        // Named for what it does: it announced the headline, as if it were the bubble again.
+        label: Toasts.closeLabel
         tint: Theme.inkFaint
         onTriggered: bubble.dismissed()
     }

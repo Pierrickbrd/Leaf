@@ -20,10 +20,8 @@ Rectangle {
     /// Drawn as though it were pressed in, for a button whose popup is open.
     property bool held: false
     /// The popup it opens, so that no caller can get the gesture wrong — the same care
-    /// `BarButton` takes, and for the same reason: a press outside a popup closes it, and a
-    /// button deciding on the release then finds it closed and opens it again.
+    /// `BarButton` takes, through the same `PopupPress`.
     property var popup: null
-    property bool wasOpen: false
 
     readonly property bool hovered: pointer.hovered
 
@@ -32,7 +30,7 @@ Rectangle {
     width: 26
     height: 26
     radius: width / 2
-    color: held ? Theme.onPaper : (hovered ? Theme.onPaper : "transparent")
+    color: held || hovered ? Theme.onPaper : "transparent"
 
     // The fill comes and goes with the pointer; switched, it blinked on every button the
     // pointer crossed.
@@ -44,6 +42,8 @@ Rectangle {
 
     Accessible.role: Accessible.Button
     Accessible.name: label
+    Accessible.focusable: true
+    Accessible.focused: button.activeFocus
     Accessible.onPressAction: button.press()
 
     /// A stop of a screen that walks its stops with `KeyWalk` — the list or grid switch of a
@@ -51,8 +51,7 @@ Rectangle {
     readonly property bool keyStop: true
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             // Once for a key held down, as `ActionButton`.
             if (!event.isAutoRepeat)
                 button.press()
@@ -66,13 +65,7 @@ Rectangle {
     }
 
     function press(open) {
-        if (popup) {
-            const up = open === undefined ? popup.opened : open
-            if (up)
-                popup.close()
-            else
-                popup.open()
-        }
+        tap.toggle(open)
         button.triggered()
     }
 
@@ -82,13 +75,11 @@ Rectangle {
         cursorShape: Qt.PointingHandCursor
     }
 
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onPressedChanged: {
-            if (pressed)
-                button.wasOpen = button.popup ? button.popup.opened : false
-        }
-        onTapped: button.press(button.wasOpen)
+    PopupPress {
+        id: tap
+
+        popup: button.popup
+        onPressedWith: open => button.press(open)
     }
 
     Glyph {

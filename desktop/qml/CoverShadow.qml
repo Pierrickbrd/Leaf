@@ -34,9 +34,6 @@ BorderImage {
     source: Theme.dark
             ? Qt.resolvedUrl("assets/cover-shadow-dark.png")
             : Qt.resolvedUrl("assets/cover-shadow-light.png")
-    asynchronous: false
-    cache: true
-    smooth: true
 
     border.left: 32
     border.right: 32

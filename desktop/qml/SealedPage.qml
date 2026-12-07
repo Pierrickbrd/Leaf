@@ -40,10 +40,15 @@ Rectangle {
 
     // The field is for a key and nothing else: focus goes to it when the page shows, so that
     // the key can be typed or pasted without reaching for the mouse.
-    onVisibleChanged: {
+    function takeTheKeys() {
         if (visible && mayOpen && !opening)
             keyField.forceActiveFocus(Qt.OtherFocusReason)
     }
+    // Also when what held the page back lets go while it is shown — an index finished opening,
+    // a profile that may open it chosen: the focus was taken only at the instant of showing.
+    onVisibleChanged: takeTheKeys()
+    onMayOpenChanged: takeTheKeys()
+    onOpeningChanged: takeTheKeys()
 
     Column {
         id: column

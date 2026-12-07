@@ -15,11 +15,6 @@ ReaderCaptions::ReaderCaptions(QObject *parent)
 {
 }
 
-QString ReaderCardCaptions::volumePanel() const
-{
-    return Words::readerVolumePanel();
-}
-
 QString ReaderCaptions::settings() const
 {
     return Words::readerSettings();

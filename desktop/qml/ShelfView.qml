@@ -20,7 +20,6 @@
 
 import QtQuick
 import QtQuick.Controls
-import Qt5Compat.GraphicalEffects
 import Leaf
 
 Item {
@@ -346,46 +345,42 @@ Item {
                 suppressed: Search.active
                 echoed: root.sourceModel.trouble
 
-            // The step from the band into the grid is made here rather than left to the focus
-            // chain. `forceActiveFocus` on a GridView whose `currentIndex` is -1 does not take:
-            // the view has no current item to give the focus to, so it stays where it was and the
-            // key does nothing at all. It happened to work on a live desktop often enough to look
-            // fine, and never once under xvfb, which is what CI runs.
-            Keys.onPressed: event => {
-                const back = event.key === Qt.Key_Up || event.key === Qt.Key_Backtab
-                        || (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier))
-                if (back) {
-                    // Upwards from the first thing on the screen is the bar, which is another
-                    // screen's business: the boundary signal carries it to the shell.
+                // The step from the band into the grid is made here rather than left to the focus
+                // chain. `forceActiveFocus` on a GridView whose `currentIndex` is -1 does not take:
+                // the view has no current item to give the focus to, so it stays where it was and the
+                // key does nothing at all. It happened to work on a live desktop often enough to look
+                // fine, and never once under xvfb, which is what CI runs.
+                Keys.onPressed: event => {
+                    const back = event.key === Qt.Key_Up || event.key === Qt.Key_Backtab
+                            || (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier))
+                    if (back) {
+                        // Upwards from the first thing on the screen is the bar, which is another
+                        // screen's business: the boundary signal carries it to the shell.
+                        band.focus = false
+                        root.navigationCursor.beginKeyboard(false)
+                        root.navigationBoundary(grid, false)
+                        event.accepted = true
+                        return
+                    }
+                    if (event.key !== Qt.Key_Down && event.key !== Qt.Key_Right
+                            && event.key !== Qt.Key_Tab)
+                        return
+                    root.navigationCursor.beginKeyboard(true)
+                    // Handed over, not added to. The band is the view's header, so this button is
+                    // a child of the grid: an item whose descendant already holds the active focus
+                    // is focused as far as Qt is concerned, and giving the grid the focus takes
+                    // nothing from the button — the ring would stay lit under a cursor that has
+                    // moved on, and two things on the screen would claim to be where you are.
                     band.focus = false
-                    root.navigationCursor.beginKeyboard(false)
-                    root.navigationBoundary(grid, false)
+                    if (filterPills.takeFocus(true) || root.enterNavigation(true)) {
+                        event.accepted = true
+                        return
+                    }
+                    root.navigationBoundary(band.button, true)
                     event.accepted = true
-                    return
                 }
-                if (event.key !== Qt.Key_Down && event.key !== Qt.Key_Right
-                        && event.key !== Qt.Key_Tab)
-                    return
-                root.navigationCursor.beginKeyboard(true)
-                // Handed over, not added to. The band is the view's header, so this button is
-                // a child of the grid: an item whose descendant already holds the active focus
-                // is focused as far as Qt is concerned, and giving the grid the focus takes
-                // nothing from the button — the ring would stay lit under a cursor that has
-                // moved on, and two things on the screen would claim to be where you are.
-                band.focus = false
-                if (filterPills.takeFocus(true) || root.enterNavigation(true)) {
-                    event.accepted = true
-                    return
-                }
-                root.navigationBoundary(band.button, true)
-                event.accepted = true
-            }
             }
         }
-    }
-
-    TileLines {
-        id: tileLines
     }
 
     // Everything on the shelf picked at once, as it is by hand one tile after another: a
@@ -393,7 +388,7 @@ Item {
     Shortcut {
         sequences: [StandardKey.SelectAll]
         context: Qt.WindowShortcut
-        enabled: root.visible && !Search.active && root.sourceModel.rowCount() > 0
+        enabled: root.visible && !Search.active && grid.count > 0
         onActivated: {
             Selection.clear()
             for (let row = 0; row < root.sourceModel.rowCount(); ++row)
@@ -427,7 +422,7 @@ Item {
         // breathing room before the next row rather than moving that row upward. Measured
         // from the words the tile draws (`TileLines`), not added up from the sizes they had
         // at 1100: that sum cut the count off a two-line name at 800 (audit, 23/10/2026).
-        cellHeight: Math.ceil(root.ringClearance + coverHeight + tileLines.under
+        cellHeight: Math.ceil(root.ringClearance + coverHeight + TileLines.under
                               + Widths.shelfGap)
 
         cacheBuffer: cellHeight
@@ -479,10 +474,6 @@ Item {
             if (!followed && !placing && Math.abs(contentY - originY) > 1)
                 followed = true
         }
-
-        // The wheel and the touchpad move a Flickable without a drag or a flick, so neither
-        // signal above comes: a shelf scrolled by them was still "not followed", and the next
-        // change of height — a refresh, a cover — took it back up to the beginning.
 
         // Where a key lands, glided to rather than jumped to. `positionViewAtIndex` alone
         // teleports the shelf a row at a time, and a reader holding Down lost track of which
@@ -780,7 +771,7 @@ Item {
             visible: !Search.active && !root.sourceModel.loading && grid.count === 0
                      && root.sourceModel.trouble.length === 0
             glyph: "collections_bookmark"
-            // The personal library starts empty and is filled by its owner's own imports, so
+            // The personal library starts empty and is filled by its own imports, so
             // what it says is where to begin, and not that the library holds nothing.
             headline: Libraries.inPersonal ? LibraryCaptions.emptyPersonalTitle
                                            : Captions.emptyHeadline

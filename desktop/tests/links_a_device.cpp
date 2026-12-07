@@ -11,11 +11,13 @@
 // so no network is needed for it.
 
 #include "Linking.h"
+#include "TlsPretend.h"
 #include "Pinning.h"
 #include "Settings.h"
 #include "Words.h"
 
 #include <QClipboard>
+#include <QScopeGuard>
 #include <QDir>
 #include <QEventLoop>
 #include <QFile>
@@ -41,44 +43,24 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-QByteArray contents(const QString &name)
-{
-    QFile file(QStringLiteral(LEAF_TEST_DATA "/") + name);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return {};
-    }
-    return file.readAll();
-}
+using TlsPretend::certificate;
 
-QSslCertificate certificate(const QString &name)
-{
-    return QSslCertificate(contents(name + u".crt"_s), QSsl::Pem);
-}
-
-QByteArray reply(int status, const QByteArray &body)
-{
-    return "HTTP/1.1 " + QByteArray::number(status) + " .\r\nContent-Type: application/json\r\n"
-           + "Content-Length: " + QByteArray::number(body.size())
-           + "\r\nConnection: close\r\n\r\n" + body;
-}
+using TlsPretend::reply;
 
 const QByteArray Healthy = R"({"status":"ok","api":1,"format":1,"library":11,"linked":true})";
 
-/// `Pretend` over TLS: answers what `answerFor` says for each whole request, bodies included,
+/// The plain-HTTP `Pretend` of the other tests, over TLS and named apart from it: answers
+/// what `answerFor` says for each whole request, bodies included,
 /// and remembers everything it heard. An empty answer holds the request without replying.
-class Pretend : public QSslServer
+class TlsHost : public QSslServer
 {
 public:
     QByteArray heard;
     std::function<QByteArray(const QByteArray &)> answerFor;
 
-    explicit Pretend(const QString &name)
+    explicit TlsHost(const QString &name)
     {
-        QSslConfiguration tls = QSslConfiguration::defaultConfiguration();
-        tls.setLocalCertificate(certificate(name));
-        tls.setPrivateKey(QSslKey(contents(name + u".key"_s), QSsl::Ec, QSsl::Pem));
-        tls.setPeerVerifyMode(QSslSocket::VerifyNone);
-        setSslConfiguration(tls);
+        TlsPretend::present(*this, name);
         // What a Leaf server answers by default: its health, and nothing to a code.
         answerFor = [](const QByteArray &request) {
             return request.startsWith("GET /health ") ? reply(200, Healthy) : QByteArray();
@@ -129,14 +111,14 @@ class LinksADevice : public QObject
     Q_OBJECT
 
 private:
-    Pretend *m_server = nullptr;
+    TlsHost *m_server = nullptr;
     Settings *m_settings = nullptr;
     Linking *m_linking = nullptr;
 
     /// Starts a server presenting `name` on 127.0.0.2.
     void serve(const QString &name)
     {
-        m_server = new Pretend(name);
+        m_server = new TlsHost(name);
         QVERIFY(m_server->listen(QHostAddress(u"127.0.0.2"_s)));
     }
 
@@ -376,6 +358,11 @@ private slots:
     {
         serve(u"pinned"_s);
         start();
+        // Whoever runs the tests keeps what they had copied.
+        const auto putBack = qScopeGuard(
+            [before = QGuiApplication::clipboard()->text()] {
+                QGuiApplication::clipboard()->setText(before);
+            });
         QGuiApplication::clipboard()->setText(u"une phrase copiée pour autre chose"_s);
         m_linking->lookAtTheClipboard();
         QVERIFY(m_linking->typed().isEmpty());
@@ -508,7 +495,7 @@ private slots:
         m_linking->offer(linkTo(u"pinned"_s));
         QTRY_VERIFY_WITH_TIMEOUT(m_server->heard.contains("\r\n\r\n"), 5000);
 
-        Pretend second(u"other"_s);
+        TlsHost second(u"other"_s);
         QVERIFY(second.listen(QHostAddress(u"127.0.0.2"_s)));
         QList<Linking::Stage> seen;
         const QMetaObject::Connection watching = connect(

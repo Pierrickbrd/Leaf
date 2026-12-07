@@ -39,7 +39,9 @@ private:
     {
         Server::Answer got; bool done = false;
         m_server->get(path, this, [&](const Server::Answer &a) { got = a; done = true; });
-        for (int i = 0; i < 200 && !done; ++i) QTest::qWait(20);
+        // An answer that never came is status 0, which the checks below refuse.
+        if (!QTest::qWaitFor([&] { return done; }, 4000))
+            return got;
         return got;
     }
 private slots:

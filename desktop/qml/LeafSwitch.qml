@@ -40,13 +40,14 @@ Item {
 
     Accessible.role: Accessible.CheckBox
     Accessible.name: lever.label
+    Accessible.focusable: true
+    Accessible.focused: lever.activeFocus
     Accessible.checkable: true
     Accessible.checked: lever.on
     Accessible.onPressAction: lever.toggled(!lever.on)
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             // Once per press: held down, the switch flickered.
             if (!event.isAutoRepeat)
                 lever.toggled(!lever.on)
@@ -69,8 +70,12 @@ Item {
 
     /// The knob's travel and its stretch, and the track's colour a little longer behind
     /// them: the iOS switch's own 300 and 400.
-    readonly property int travel: 300
-    readonly property int fill: 400
+    ///
+    /// None of it under « Sans effet »: the knob went on travelling for 300 ms and the track
+    /// on changing colour for 400, a switch that ignored the choice it was set to say.
+    readonly property bool still: Preferences.motion === Preferences.Instant
+    readonly property int travel: lever.still ? 0 : 300
+    readonly property int fill: lever.still ? 0 : 400
     /// CSS's `ease`, which is what the stretch and the colours run on: only the travel
     /// overshoots.
     readonly property var ease: [0.25, 0.1, 0.25, 1, 1, 1]

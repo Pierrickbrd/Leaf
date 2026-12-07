@@ -140,7 +140,7 @@ void Exports::resolve(const QString &seriesId, bool wholeUniverse)
             ids << seriesId;
         ask(ids);
     };
-    m_server->get(u"/series/"_s + seriesId, this,
+    m_server->get(u"/series/"_s + Server::segment(seriesId), this,
                   [this, mine, wholeUniverse, listed](const Server::Answer &answer) {
         if (mine != m_generation)
             return;
@@ -165,7 +165,7 @@ void Exports::ask(const QStringList &seriesIds)
     m_trees = QList<Api::Tree>(seriesIds.size());
     m_waiting = int(seriesIds.size());
     for (int at = 0; at < seriesIds.size(); ++at) {
-        m_server->get(u"/series/"_s + seriesIds.at(at) + u"/folders"_s, this,
+        m_server->get(u"/series/"_s + Server::segment(seriesIds.at(at)) + u"/folders"_s, this,
                       [this, mine, at](const Server::Answer &answer) {
             if (mine != m_generation)
                 return;
@@ -239,7 +239,7 @@ void Exports::next()
     const int mine = m_generation;
     QPointer<Exports> self(this);
     m_server->download(
-        u"/series/"_s + job.seriesId + u"/files/"_s + QString::number(job.index), this,
+        u"/series/"_s + Server::segment(job.seriesId) + u"/files/"_s + QString::number(job.index), this,
         [self, mine](const QByteArray &piece) {
             // Over, or stopped: the connection is dropped at the next piece.
             if (!self || mine != self->m_generation || !self->m_out)

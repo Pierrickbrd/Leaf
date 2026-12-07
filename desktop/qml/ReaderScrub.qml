@@ -67,6 +67,21 @@ Item {
     }
 
 
+    // The bar is drawn for a hand and was a silent rectangle to a screen reader: a slider that
+    // says the page and chapter it stands on, as the bubble does under the pointer, and that
+    // can be moved a page at a time. `value`, `from` and `to` are what Qt's accessibility
+    // reads off a slider. It takes no key of its own: the reader's page keys already move
+    // the same pages, and a second set here would fight them for the arrows.
+    readonly property int value: scrub.reached
+    readonly property int from: 0
+    readonly property int to: scrub.count - 1
+
+    Accessible.role: Accessible.Slider
+    Accessible.name: scrub.saidOf(scrub.reached)
+    Accessible.focusable: false
+    Accessible.onIncreaseAction: Reader.goToPage(Math.min(scrub.to, scrub.reached + 1))
+    Accessible.onDecreaseAction: Reader.goToPage(Math.max(scrub.from, scrub.reached - 1))
+
     objectName: "reader-scrub"
     implicitHeight: scrub.captioned ? band.height + caption.anchors.topMargin + caption.implicitHeight : band.height
 
@@ -116,7 +131,7 @@ Item {
 
                 visible: mark.modelData.startPage >= 0
                 x: scrub.xOf(mark.modelData.startPage / scrub.count) - width / 2
-                y: -3
+                y: -Widths.scale.size(3)
                 width: Widths.scale.size(2)
                 height: Widths.scale.size(11)
                 radius: width / 2
@@ -171,7 +186,7 @@ Item {
         delay: 0
         timeout: -1
         x: knob.x + knob.width / 2 - implicitWidth / 2
-        y: -implicitHeight - 12
+        y: -implicitHeight - Widths.scale.size(12)
         text: scrub.held >= 0 ? scrub.saidOf(scrub.held) : ""
         // A chapter's title is the server's, and text.
         textFormat: Text.PlainText

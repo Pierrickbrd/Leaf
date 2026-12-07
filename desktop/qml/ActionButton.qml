@@ -76,7 +76,7 @@ Rectangle {
     scale: hovered && ready ? 1.06 : 1.0
     Behavior on scale {
         NumberAnimation {
-            duration: 90
+            duration: Preferences.motion === Preferences.Instant ? 0 : 90
             easing.type: Easing.OutQuad
         }
     }
@@ -85,7 +85,7 @@ Rectangle {
     Accessible.name: pill.label
     Accessible.focusable: true
     Accessible.focused: pill.activeFocus
-    Accessible.onPressAction: pill.triggered()
+    Accessible.onPressAction: if (pill.ready) pill.triggered()
 
     HoverHandler {
         id: pointer
@@ -102,8 +102,7 @@ Rectangle {
     Keys.onPressed: event => {
         if (!pill.ready)
             return
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             // Once for a key held down: the repeats the system sends after it go to whatever
             // has the keys by then — the window this opened, its default button — and a press
             // is one decision, not one per repeat.

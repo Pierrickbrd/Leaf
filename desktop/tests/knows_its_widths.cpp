@@ -242,7 +242,7 @@ private slots:
         QCOMPARE(widths.scale()->room(14), 12);
     }
 
-    /// The one word that grows, for the three places the owner allowed on 23/10/2026: as a
+    /// The one word that grows, for the three places allowed on 23/10/2026: as a
     /// title under 1, at half a length's rate above it, and never past a quarter more.
     void the_subject_of_a_screen_grows_at_half_the_rate_and_no_further_than_a_quarter()
     {
@@ -376,8 +376,8 @@ private slots:
         QCOMPARE(widths.systemText(), 1.0);
     }
 
-    /// Each gap by its role, at the smallest window, the window it was drawn for and the
-    /// owner's. The first thing on a page stood 16, 14, 12, 11 or 9 under the bar on
+    /// Each gap by its role, at the smallest window, the window it was drawn for and a
+    /// large one. The first thing on a page stood 16, 14, 12, 11 or 9 under the bar on
     /// 23/10/2026, three of them literals that stayed put while the others grew: one number
     /// per role, and one law per number, is what keeps them from drifting apart again.
     void the_space_between_things_is_named_by_its_role()

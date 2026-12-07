@@ -97,7 +97,7 @@ qt_add_executable(leaf-desktop WIN32
     src/Doorbell.h
     src/Doorbell.cpp
     src/Api.h
-    src/Api.cpp
+    src/Api.cpp src/ApiImport.cpp
     src/Theme.h
     src/Theme.cpp
     src/Words.h
@@ -174,7 +174,7 @@ qt_add_executable(leaf-desktop WIN32
     src/SheetCaptions.h
     src/SheetCaptions.cpp
     src/Review.h
-    src/Review.cpp
+    src/Review.cpp src/ReviewView.cpp src/ReviewTicks.cpp src/ReviewEdits.cpp src/ReviewInternals.h
     src/Sagas.h
     src/Sagas.cpp
     src/Aimed.h
@@ -268,6 +268,7 @@ set(LEAF_QML
     qml/WhoReads.qml
     qml/CodeDialog.qml
     qml/ProfileDialog.qml
+    qml/CodeBox.qml
     qml/ProfileRemoval.qml
     qml/DialogBody.qml
     qml/FilterChip.qml
@@ -320,6 +321,21 @@ set(LEAF_QML
     qml/DevicesSection.qml
     qml/AboutSection.qml
     qml/SettingsTabs.qml
+    qml/PageTab.qml
+    qml/PopupPress.qml
+    qml/RowWalk.qml
+    qml/FadeIn.qml
+    qml/FadeOut.qml
+    qml/DarkVeil.qml
+    qml/ReaderVeil.qml
+    qml/Legend.qml
+    qml/SummaryField.qml
+    qml/FieldFrame.qml
+    qml/Focus.qml
+    qml/QuietNote.qml
+    qml/SheetHeading.qml
+    qml/SheetTitle.qml
+    qml/Press.qml
     qml/SettingsCard.qml
     qml/SettingsChoice.qml
     qml/StepSlider.qml
@@ -355,6 +371,7 @@ set(LEAF_QML
     qml/SeriesDescription.qml
     qml/SeriesSkeleton.qml
     qml/FactColumn.qml
+    qml/FactGrid.qml
     qml/VolumeRow.qml
     qml/ArcRow.qml
     qml/ChapterRange.qml
@@ -521,6 +538,9 @@ set_source_files_properties(
     ${CMAKE_CURRENT_SOURCE_DIR}/../assets/logos/leaf-mark-dark.svg
     PROPERTIES QT_RESOURCE_ALIAS "assets/logos/leaf-mark-dark.svg")
 
+# A QML singleton must be declared before the module that lists it.
+set_source_files_properties(qml/Press.qml qml/Focus.qml qml/TileLines.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+
 qt_add_qml_module(leaf-desktop
     URI Leaf
     VERSION 1.0
@@ -626,7 +646,7 @@ add_test(NAME hears-of-updates COMMAND hears-of-updates)
 
 # Nothing here needs a window, an event loop or a keyring — it is a parser and a pile of
 # JSON — so it runs applessly and stays the fastest test in the set.
-qt_add_executable(reads-the-contract tests/reads_the_contract.cpp src/Api.h src/Api.cpp)
+qt_add_executable(reads-the-contract tests/reads_the_contract.cpp src/Api.h src/Api.cpp src/ApiImport.cpp)
 target_include_directories(reads-the-contract PRIVATE src)
 target_link_libraries(reads-the-contract PRIVATE Qt6::Core Qt6::Test)
 add_test(NAME reads-the-contract COMMAND reads-the-contract)
@@ -720,15 +740,11 @@ target_include_directories(finds-its-way-back PRIVATE src)
 target_link_libraries(finds-its-way-back PRIVATE Qt6::Core Qt6::Qml Qt6::Test)
 add_test(NAME finds-its-way-back COMMAND finds-its-way-back)
 
-# The only test that loads real QML through a real engine. The tests on Navigation and Widths
-# all reach the C++ directly; `opens.sh` proves a window comes up at all —
-# but nothing between them proved that `import Leaf` in a `.qml` file actually resolves to
-# these same objects. This target runs `Boot::run` exactly as `main` does, headless, and reads
-# the singletons back afterwards to prove the seam holds both ways: the window picked up
-# `Widths.window` from its own width, and `Theme` and `Navigation` answer as the C++ says they
-# should.
-qt_add_executable(crosses-the-seam
-    tests/crosses_the_seam.cpp tests/Pretend.h
+# What the two targets that boot the whole window are built from: `crosses-the-seam`, which
+# drives screens, and `holds-the-qml`, which holds the components one by one. The list was
+# written once, inside the first; a second target would have copied seventy lines that the
+# next added source reaches only one of.
+set(LEAF_SEAM_SOURCES
     src/Boot.h src/Boot.cpp
     src/Covers.h src/Covers.cpp src/CoverTone.h src/CoverTone.cpp
     src/Card.h src/Card.cpp src/Carrier.h src/Carrier.cpp
@@ -739,7 +755,7 @@ qt_add_executable(crosses-the-seam
     src/ImportQueue.h src/ImportQueue.cpp src/ImportOffers.h src/ImportOffers.cpp
     src/DropCaptions.h src/DropCaptions.cpp src/RecapCaptions.h src/RecapCaptions.cpp
     src/ReviewCaptions.h src/ReviewCaptions.cpp src/SheetCaptions.h src/SheetCaptions.cpp
-    src/Review.h src/Review.cpp src/Sagas.h src/Sagas.cpp src/Aimed.h src/Aimed.cpp src/OrderEditor.h src/OrderEditor.cpp src/OrderDraft.h src/OrderDraft.cpp
+    src/Review.h src/Review.cpp src/ReviewView.cpp src/ReviewTicks.cpp src/ReviewEdits.cpp src/ReviewInternals.h src/Sagas.h src/Sagas.cpp src/Aimed.h src/Aimed.cpp src/OrderEditor.h src/OrderEditor.cpp src/OrderDraft.h src/OrderDraft.cpp
     src/CardCaptions.h src/CardCaptions.cpp
     src/ReaderCaptions.h src/ReaderCaptions.cpp
     src/Cbz.h src/Cbz.cpp src/Manifest.h src/Manifest.cpp
@@ -755,7 +771,7 @@ qt_add_executable(crosses-the-seam
     src/Widths.h src/Widths.cpp ${LEAF_DESKTOP_TEXT_SOURCES}
     src/Isbn.h src/Isbn.cpp
     src/Navigation.h src/Navigation.cpp
-    src/Api.h src/Api.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp
     src/Rearrange.h src/Rearrange.cpp
     src/Shelf.h src/Shelf.cpp
     src/Search.h src/Search.cpp
@@ -779,6 +795,19 @@ qt_add_executable(crosses-the-seam
     src/Selection.h src/Selection.cpp
     src/Toasts.h src/Toasts.cpp src/Warnings.h src/Warnings.cpp
     ${LEAF_NOTIFIER_SOURCES}
+)
+
+# The only test that loads real QML through a real engine. The tests on Navigation and Widths
+# all reach the C++ directly; `opens.sh` proves a window comes up at all —
+# but nothing between them proved that `import Leaf` in a `.qml` file actually resolves to
+# these same objects. This target runs `Boot::run` exactly as `main` does, headless, and reads
+# the singletons back afterwards to prove the seam holds both ways: the window picked up
+# `Widths.window` from its own width, and `Theme` and `Navigation` answer as the C++ says they
+# should.
+qt_add_executable(crosses-the-seam
+    tests/crosses_the_seam.h tests/crosses_the_seam.cpp tests/crosses_the_seam_2.cpp tests/crosses_the_seam_3.cpp
+    tests/crosses_the_seam_4.cpp tests/crosses_the_seam_5.cpp tests/crosses_the_seam_6.cpp tests/Pretend.h
+    ${LEAF_SEAM_SOURCES}
 )
 target_include_directories(crosses-the-seam PRIVATE src)
 qt_add_qml_module(crosses-the-seam
@@ -804,6 +833,42 @@ qt_add_resources(crosses-the-seam "leaf-palettes-for-the-seam-test"
 target_link_libraries(crosses-the-seam PRIVATE
     Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Qml Qt6::Concurrent
     ${LEAF_DBUS_LIB} ${LEAF_WIDGETS_LIB} Qt6::Test ZLIB::ZLIB qrcodegen ${QTKEYCHAIN_LIBRARIES})
+# The components one at a time, each alone in the window `Boot::run` opens: what a key does
+# to a pill, what a screen reader is told of a switch, what a select answers with nothing to
+# choose. `crosses-the-seam` reaches a component through the screen that holds it, and every
+# case of it pays for the whole screen; a defect of the component itself is held here, by
+# the item and not by the page. Same sources and same QML as the seam, a second build of the
+# one module.
+qt_add_executable(holds-the-qml
+    tests/holds_the_qml.cpp
+    ${LEAF_SEAM_SOURCES}
+)
+target_include_directories(holds-the-qml PRIVATE src)
+qt_add_qml_module(holds-the-qml
+    URI Leaf
+    VERSION 1.0
+    DEPENDENCIES QtQuick
+    RESOURCE_PREFIX "/qt/qml"
+    OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/holds-the-qml-qml/Leaf"
+    QML_FILES ${LEAF_QML}
+    RESOURCES ${LEAF_IMAGES} ${LEAF_LOGOS}
+)
+qt_add_resources(holds-the-qml "leaf-fonts-for-the-component-test"
+    PREFIX "/fonts"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/../assets/fonts"
+    FILES ${LEAF_FONTS})
+qt_add_resources(holds-the-qml "leaf-palettes-for-the-component-test"
+    PREFIX "/leaf"
+    BASE "${CMAKE_CURRENT_SOURCE_DIR}/data"
+    FILES data/palettes.json)
+target_link_libraries(holds-the-qml PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Quick Qt6::QuickControls2 Qt6::Network Qt6::Qml Qt6::Concurrent
+    ${LEAF_DBUS_LIB} ${LEAF_WIDGETS_LIB} Qt6::Test ZLIB::ZLIB qrcodegen ${QTKEYCHAIN_LIBRARIES})
+# Offscreen, and the test says so itself before the application exists: no window of it can
+# reach the display of whoever runs `ctest`, and there is no pointer here to move.
+add_test(NAME holds-the-qml COMMAND holds-the-qml)
+set_tests_properties(holds-the-qml PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+
 # The test opens a real window, so it must never be registered bare: see the comment at the
 # bottom of this file, where its display is settled.
 
@@ -813,7 +878,7 @@ qt_add_executable(holds-a-shelf
     tests/holds_a_shelf.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Rearrange.h src/Rearrange.cpp src/Shelf.h src/Shelf.cpp)
 target_include_directories(holds-a-shelf PRIVATE src)
@@ -831,7 +896,7 @@ qt_add_executable(holds-the-imports
     src/Imports.h src/Imports.cpp src/Cbz.h src/Cbz.cpp src/Manifest.h src/Manifest.cpp
     src/ImportRows.h src/ImportRows.cpp src/ImportTally.h src/ImportTally.cpp
     src/ImportQueue.h src/ImportQueue.cpp src/ImportOffers.h src/ImportOffers.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Server.h src/Server.cpp src/Settings.h src/Settings.cpp
     src/Pinning.h src/Pinning.cpp)
@@ -844,14 +909,14 @@ add_test(NAME holds-the-imports COMMAND holds-the-imports)
 # a sheet and a footer are decisions, and a decision drawn is one nobody can assert on.
 qt_add_executable(holds-the-review
     tests/holds_the_review.cpp tests/Pretend.h tests/Zip.h
-    src/Review.h src/Review.cpp src/Sagas.h src/Sagas.cpp src/Aimed.h src/Aimed.cpp
+    src/Review.h src/Review.cpp src/ReviewView.cpp src/ReviewTicks.cpp src/ReviewEdits.cpp src/ReviewInternals.h src/Sagas.h src/Sagas.cpp src/Aimed.h src/Aimed.cpp
     src/Card.h src/Card.cpp src/Carrier.h src/Carrier.cpp
     src/Facts.h src/Facts.cpp src/Orders.h src/Orders.cpp src/ComicInfo.h src/ComicInfo.cpp src/Shape.h src/Shape.cpp
     src/Fold.h src/Fold.cpp
     src/Imports.h src/Imports.cpp src/Cbz.h src/Cbz.cpp src/Manifest.h src/Manifest.cpp
     src/ImportRows.h src/ImportRows.cpp src/ImportTally.h src/ImportTally.cpp
     src/ImportQueue.h src/ImportQueue.cpp src/ImportOffers.h src/ImportOffers.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Server.h src/Server.cpp src/Settings.h src/Settings.cpp
     src/Pinning.h src/Pinning.cpp)
@@ -871,7 +936,7 @@ qt_add_executable(edits-an-order
     src/Imports.h src/Imports.cpp src/Cbz.h src/Cbz.cpp src/Manifest.h src/Manifest.cpp
     src/ImportRows.h src/ImportRows.cpp src/ImportTally.h src/ImportTally.cpp
     src/ImportQueue.h src/ImportQueue.cpp src/ImportOffers.h src/ImportOffers.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Server.h src/Server.cpp src/Settings.h src/Settings.cpp
     src/Pinning.h src/Pinning.cpp)
@@ -920,7 +985,7 @@ add_test(NAME opens-an-archive COMMAND opens-an-archive)
 qt_add_executable(keeps-a-preference
     tests/keeps_a_preference.cpp
     src/Preferences.h src/Preferences.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
-    src/Api.h src/Api.cpp src/Navigation.h src/Navigation.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Navigation.h src/Navigation.cpp
     src/Widths.h src/Widths.cpp)
 target_include_directories(keeps-a-preference PRIVATE src)
 target_link_libraries(keeps-a-preference PRIVATE
@@ -932,7 +997,7 @@ add_test(NAME keeps-a-preference COMMAND keeps-a-preference)
 qt_add_executable(warns-once
     tests/warns_once.cpp
     src/Preferences.h src/Preferences.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
-    src/Api.h src/Api.cpp src/Navigation.h src/Navigation.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Navigation.h src/Navigation.cpp
     src/Widths.h src/Widths.cpp src/Toasts.h src/Toasts.cpp src/Warnings.h src/Warnings.cpp
     ${LEAF_NOTIFIER_SOURCES})
 target_include_directories(warns-once PRIVATE src)
@@ -944,7 +1009,7 @@ qt_add_executable(holds-the-search
     tests/holds_the_search.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Rearrange.h src/Rearrange.cpp
     src/Shelf.h src/Shelf.cpp src/Search.h src/Search.cpp
@@ -959,7 +1024,7 @@ qt_add_executable(holds-the-resume
     tests/holds_the_resume.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Resume.h src/Resume.cpp)
 target_include_directories(holds-the-resume PRIVATE src)
@@ -973,7 +1038,7 @@ qt_add_executable(holds-the-changes
     tests/holds_the_changes.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Changes.h src/Changes.cpp)
 target_include_directories(holds-the-changes PRIVATE src)
@@ -988,7 +1053,7 @@ qt_add_executable(holds-the-series
     tests/holds_the_series.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Series.h src/Series.cpp src/Description.h src/Description.cpp)
 target_include_directories(holds-the-series PRIVATE src)
@@ -1001,7 +1066,7 @@ qt_add_executable(holds-the-volumes
     tests/holds_the_volumes.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Entries.h src/Entries.cpp src/Rearrange.h src/Rearrange.cpp
     # `SeriesCaptions` speaks for the universe block as well, so it carries that block with it
@@ -1021,7 +1086,7 @@ qt_add_executable(holds-elsewhere
     tests/holds_elsewhere.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Entries.h src/Entries.cpp src/Rearrange.h src/Rearrange.cpp src/SeriesCaptions.h src/SeriesCaptions.cpp
     src/Series.h src/Series.cpp src/Description.h src/Description.cpp
@@ -1037,7 +1102,7 @@ qt_add_executable(holds-the-reader
     tests/holds_the_reader.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Spreads.h src/Spreads.cpp src/Preferences.h src/Preferences.cpp
     src/Reader.h src/Reader.cpp
@@ -1057,7 +1122,7 @@ add_test(NAME holds-the-reader COMMAND holds-the-reader)
 qt_add_executable(lays-out-pages
     tests/lays_out_pages.cpp
     src/Spreads.h src/Spreads.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp)
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp)
 target_include_directories(lays-out-pages PRIVATE src)
 target_link_libraries(lays-out-pages PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
@@ -1069,7 +1134,7 @@ qt_add_executable(weighs-a-deletion
     tests/weighs_a_deletion.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Erasure.h src/Erasure.cpp)
 target_include_directories(weighs-a-deletion PRIVATE src)
@@ -1082,7 +1147,7 @@ qt_add_executable(commands-the-library
     tests/commands_the_library.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Commands.h src/Commands.cpp src/Editing.h src/Editing.cpp src/Fold.h src/Fold.cpp src/Selection.h src/Selection.cpp)
 target_include_directories(commands-the-library PRIVATE src)
@@ -1096,7 +1161,7 @@ qt_add_executable(writes-an-export
     tests/writes_an_export.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Fold.h src/Fold.cpp src/Exports.h src/Exports.cpp src/ExportPlan.h src/ExportPlan.cpp)
 target_include_directories(writes-an-export PRIVATE src)
@@ -1119,7 +1184,7 @@ qt_add_executable(holds-the-server-state
     tests/holds_the_server_state.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Health.h src/Health.cpp src/Updates.h src/Updates.cpp src/Scan.h src/Scan.cpp
     src/CachePurge.h src/CachePurge.cpp src/ReadingExport.h src/ReadingExport.cpp)
@@ -1133,7 +1198,7 @@ qt_add_executable(holds-the-profiles
     tests/holds_the_profiles.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Profiles.h src/Profiles.cpp)
 target_include_directories(holds-the-profiles PRIVATE src)
@@ -1145,7 +1210,7 @@ qt_add_executable(holds-the-libraries
     tests/holds_the_libraries.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Libraries.h src/Libraries.cpp)
 target_include_directories(holds-the-libraries PRIVATE src)
@@ -1157,7 +1222,7 @@ qt_add_executable(holds-the-filters
     tests/holds_the_filters.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp
     src/Pinning.h src/Pinning.cpp
-    src/Api.h src/Api.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
     src/Navigation.h src/Navigation.cpp src/Widths.h src/Widths.cpp
     src/Rearrange.h src/Rearrange.cpp src/Shelf.h src/Shelf.cpp
     src/Filters.h src/Filters.cpp)
@@ -1202,7 +1267,7 @@ add_test(NAME reads-a-link COMMAND reads-a-link)
 # the network. What the server heard is the proof that nothing left before « Relier ».
 qt_add_executable(links-a-device
     tests/links_a_device.cpp
-    src/Settings.h src/Settings.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp src/Api.h src/Api.cpp
+    src/Settings.h src/Settings.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp src/Api.h src/Api.cpp src/ApiImport.cpp
     src/Pinning.h src/Pinning.cpp src/Link.h src/Link.cpp src/Linking.h src/Linking.cpp)
 target_include_directories(links-a-device PRIVATE src)
 target_compile_definitions(links-a-device PRIVATE
@@ -1217,7 +1282,7 @@ add_test(NAME links-a-device COMMAND links-a-device)
 qt_add_executable(keeps-the-bond
     tests/keeps_the_bond.cpp tests/Pretend.h
     src/Settings.h src/Settings.cpp src/Server.h src/Server.cpp src/Words.h src/Words.cpp src/Fold.h src/Fold.cpp
-    src/Api.h src/Api.cpp src/Pinning.h src/Pinning.cpp src/Link.h src/Link.cpp
+    src/Api.h src/Api.cpp src/ApiImport.cpp src/Pinning.h src/Pinning.cpp src/Link.h src/Link.cpp
     src/Linking.h src/Linking.cpp src/Bond.h src/Bond.cpp src/QrImage.h src/QrImage.cpp)
 target_include_directories(keeps-the-bond PRIVATE src)
 target_compile_definitions(keeps-the-bond PRIVATE
@@ -1226,6 +1291,16 @@ target_link_libraries(keeps-the-bond PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::Network Qt6::Test qrcodegen
     ${QTKEYCHAIN_LIBRARIES})
 add_test(NAME keeps-the-bond COMMAND keeps-the-bond)
+
+# The QR code at a scale of 1,3333, where counting a module in item pixels and in screen pixels
+# are not the same number. A program of its own: the scale is read once, when the application
+# is created, and every other test runs at one.
+qt_add_executable(draws-a-code-at-a-fractional-scale
+    tests/draws_a_code_at_a_fractional_scale.cpp src/QrImage.h src/QrImage.cpp)
+target_include_directories(draws-a-code-at-a-fractional-scale PRIVATE src)
+target_link_libraries(draws-a-code-at-a-fractional-scale PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Quick Qt6::Test qrcodegen)
+add_test(NAME draws-a-code-at-a-fractional-scale COMMAND draws-a-code-at-a-fractional-scale)
 
 # The second launch handing its link to the first, over a real local socket. Each case names
 # its own socket, so that a Leaf open on the machine running the test is never rung.
@@ -1243,7 +1318,7 @@ target_include_directories(against-the-real-server PRIVATE src)
 target_link_libraries(against-the-real-server PRIVATE
     Qt6::Core Qt6::Gui Qt6::Qml Qt6::Network Qt6::Test ${QTKEYCHAIN_LIBRARIES})
 
-# The three Python guards. They run here as well as in continuous integration, because a check
+# The Python guards (twelve). They run here as well as in continuous integration, because a check
 # that only ever runs on a server is a check nobody notices going quiet.
 add_test(NAME knows-the-contract
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/client_knows_the_contract.py)
@@ -1278,12 +1353,17 @@ add_test(NAME requests-stay-on-http1
 add_test(NAME taps-stay-where-they-land
     COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/taps_stay_where_they_land.py)
 
+# The phone's strings are the client's too, as far as a missing translation goes: one that
+# reaches a release untranslated is read in French by someone who chose another language.
+add_test(NAME android-speaks-every-language
+    COMMAND python3 ${CMAKE_CURRENT_SOURCE_DIR}/../tools/android_speaks_every_language.py)
+
 # These tests never need a scene graph, so the software-only offscreen platform keeps them
 # independent of a desktop session.
 set_tests_properties(keeps-the-key talks-to-the-server keeps-its-contrast embeds-its-fonts
     holds-a-shelf holds-the-search holds-the-resume holds-the-changes holds-the-filters holds-the-reader
     puts-the-key-where-it-belongs pins-a-certificate links-a-device answers-the-doorbell
-    keeps-the-bond
+    keeps-the-bond draws-a-code-at-a-fractional-scale
     PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 # The seam test verifies the rounded shader one pixel at a time. It therefore needs the real

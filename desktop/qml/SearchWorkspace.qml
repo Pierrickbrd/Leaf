@@ -7,7 +7,6 @@
 // two lines, where two sections stand `section` apart.
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 Item {
@@ -362,6 +361,7 @@ Item {
                     }
 
                     SearchSkeleton {
+                        rowHeight: overviewFiles.rowHeight
                         width: parent.width
                         loading: Search.loading && Search.count === 0
                     }

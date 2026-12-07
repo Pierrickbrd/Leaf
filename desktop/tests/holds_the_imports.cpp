@@ -20,6 +20,7 @@
 #include "Server.h"
 #include "Settings.h"
 #include "Words.h"
+#include "Folders.h"
 #include "Zip.h"
 
 #include <QJsonArray>
@@ -270,29 +271,11 @@ private:
         return at;
     }
 
-    /// Volumes `from` to `to` in `folder`, real archives that say nothing about themselves:
-    /// what a folder of bare scans holds, so every role in it is read from its shape.
-    static void bareVolumes(const QString &folder, int from, int to)
-    {
-        [&] { QVERIFY(QDir().mkpath(folder)); }();
-        for (int number = from; number <= to; ++number) {
-            QFile file(folder + u"/Tome %1.cbz"_s.arg(number));
-            [&] { QVERIFY(file.open(QIODevice::WriteOnly)); }();
-            file.write(Zip::volume({}));
-        }
-    }
-
     /// A shelf with nothing said anywhere: a universe of two series, one series
     /// in two editions, and a folder of scans with no title.
     QString aShelfOfUnsaidFolders()
     {
-        const QString bd = m_folder.filePath(u"BD"_s);
-        bareVolumes(bd + u"/Terres d'Arran/Elfes"_s, 1, 4);
-        bareVolumes(bd + u"/Terres d'Arran/Mages"_s, 1, 3);
-        bareVolumes(bd + u"/Dragon Ball/Perfect"_s, 1, 3);
-        bareVolumes(bd + u"/Dragon Ball/Original"_s, 1, 3);
-        bareVolumes(bd + u"/Vrac"_s, 1, 2);
-        return bd;
+        return Folders::aShelfOfUnsaidFolders(m_folder.path());
     }
 
     /// A universe that declares itself, a series in it that does too, and at its root an
@@ -402,6 +385,10 @@ private slots:
         delete m_server;
         delete m_settings;
         delete m_pretend;
+        // The folders a test dropped (`Koro/cover.jpg`, `outside.cbz`, `Doublon/Tome 2.cbz`)
+        // stayed for the next one, which then walked what it had not made.
+        QDir(m_folder.path()).removeRecursively();
+        QDir().mkpath(m_folder.path());
     }
 
     /// A proposal the server is sure of needs no answer: asking anyway would be fifty
@@ -835,6 +822,34 @@ private slots:
                  m_pretend->heard.constData());
     }
 
+    /// The session to drop is named in the path as one segment, as every other request names
+    /// it: an identifier with a slash in it went to the server as two, and the session it
+    /// asked to drop was not the one it held.
+    void cancelling_a_line_names_its_session_as_one_path_segment()
+    {
+        m_pretend->answerFor = [](const QByteArray &request) {
+            if (request.startsWith("DELETE /import/"))
+                return aReply(204, QByteArray());
+            if (request.startsWith("POST /import")) {
+                return aReply(200, R"({"id":"imp/c1","root":"Koro","creates":[],)"
+                                   R"("toSend":["Tome 1.cbz","Tome 2.cbz"],)"
+                                   R"("alreadyThere":[],"bytesToSend":18})");
+            }
+            if (request.contains("Tome%202"))
+                return QByteArray();
+            return aReply(200, R"({"path":"x","received":9})");
+        };
+        m_offers->offer({aFolder()});
+        QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
+        m_queue->start(0);
+        QTRY_VERIFY(m_imports->data(m_imports->index(0), int(Imports::Role::Fraction))
+                        .toDouble() > 0.1);
+
+        m_queue->cancel(0);
+        QTRY_VERIFY2(m_pretend->heard.contains("DELETE /import/imp%2Fc1 "),
+                     m_pretend->heard.constData());
+    }
+
     /// Cancelling a card that nobody agreed to yet has nothing to put back: it is still being
     /// checked, and « Retirer » is the way it leaves.
     void cancelling_a_line_that_was_never_let_go_changes_nothing()
@@ -934,6 +949,8 @@ private slots:
 
     // ——— Sessions an application quit left on the server ————————————————————————
 
+    // Helpers, not tests: a plain `private:` section keeps QtTest from running them as slots.
+private:
     /// The next start of the application: the model goes, a new one is built on the same
     /// settings, the way a run that was closed and opened again does.
     void startAgain()
@@ -948,6 +965,7 @@ private slots:
 
     int dropsHeard() const { return int(m_pretend->heard.count("DELETE /import/")); }
 
+private slots:
     /// A place reserved on the library's disk is kept until somebody says otherwise: three
     /// folders announced and the application closed left three boxes in the inbox for ever.
     void sessions_announced_and_never_sent_are_dropped_on_the_next_start()
@@ -4216,6 +4234,35 @@ private slots:
                  Words::couldNotBeRead(u"Tome 1.cbz"_s));
     }
 
+    /// A volume that shrank between the walk and the transfer reads as nothing, and a request
+    /// with no bytes moves nothing: the same answer asked for again as fast as the server gave
+    /// it, a burst of empty PUTs. It is a file that cannot be read as it was announced.
+    void a_volume_that_shrank_between_the_walk_and_the_transfer_fails_instead_of_repeating()
+    {
+        m_pretend->answerFor = [](const QByteArray &request) {
+            if (request.startsWith("POST /import"))
+                return aReply(200, R"({"id":"imp_s","root":"Koro","creates":[],)"
+                                   R"("toSend":["Tome 1.cbz"],"alreadyThere":[],)"
+                                   R"("bytesToSend":9})");
+            return aReply(200, R"({"path":"Tome 1.cbz","received":0})");
+        };
+        const QString at = aFolder();
+        m_offers->offer({at});
+        QTRY_COMPARE(stageOf(0), int(Imports::Stage::Ready));
+
+        QFile shrunk(at + u"/Tome 1.cbz"_s);
+        QVERIFY(shrunk.open(QIODevice::ReadWrite));
+        QVERIFY(shrunk.resize(0));
+        shrunk.close();
+        m_pretend->heard.clear();
+        m_queue->send();
+
+        QTRY_COMPARE(stageOf(0), int(Imports::Stage::Failed));
+        QCOMPARE(m_imports->data(m_imports->index(0, 0), int(Imports::Role::Trouble)).toString(),
+                 Words::couldNotBeRead(u"Tome 1.cbz"_s));
+        QCOMPARE(m_pretend->heard.count("PUT "), 0);
+    }
+
     /// The list of what to send comes from the server, and a path in it is read from the
     /// disk. One that climbs out of the dropped folder is a file this client was never shown:
     /// it is refused, whatever its size would have come to — it used to send nothing only
@@ -4465,8 +4512,8 @@ private slots:
             return QByteArray();
         };
         const QString alone = m_folder.filePath(u"Seule/Dragon Ball"_s);
-        bareVolumes(alone + u"/Perfect"_s, 1, 3);
-        bareVolumes(alone + u"/Original"_s, 1, 3);
+        QVERIFY(Folders::bareVolumes(alone + u"/Perfect"_s, 1, 3));
+        QVERIFY(Folders::bareVolumes(alone + u"/Original"_s, 1, 3));
         m_offers->offer({alone});
         QTRY_COMPARE(stageOf(0), int(Imports::Stage::Reviewing));
         sayWhatIsLacking(0);
@@ -4572,8 +4619,8 @@ private slots:
     {
         m_pretend->answerFor = sessions();
         const QString arrivage = m_folder.filePath(u"Arrivage"_s);
-        bareVolumes(arrivage + u"/Death Note"_s, 1, 1);
-        bareVolumes(arrivage + u"/Bleach"_s, 1, 1);
+        QVERIFY(Folders::bareVolumes(arrivage + u"/Death Note"_s, 1, 1));
+        QVERIFY(Folders::bareVolumes(arrivage + u"/Bleach"_s, 1, 1));
         m_offers->offer({arrivage});
         QCOMPARE(m_imports->count(), 1);
         QCOMPARE(nameOf(0), u"Arrivage"_s);
@@ -4730,7 +4777,7 @@ private slots:
         // nobody can call anything: it waits, with its writer, its drawer and its direction
         // said, for the one thing left.
         const QString vrac = m_folder.filePath(u"Vrac"_s);
-        bareVolumes(vrac, 1, 2);
+        QVERIFY(Folders::bareVolumes(vrac, 1, 2));
         m_offers->offer({aGuessedFolder(u"Monster"_s), aGuessedFolder(u"Pluto"_s), vrac});
         QTRY_COMPARE(m_imports->reviewing(), 3);
         QCOMPARE(fieldOf(rowNamed(u"Vrac"_s), QString(), u"title"_s).origin,

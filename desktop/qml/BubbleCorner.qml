@@ -46,7 +46,7 @@ Item {
     // radio buttons: the ring goes round the screen and the place chosen is lit inside it.
     // Each zone was a stop of its own, ringed outside its edges: the ring of one zone stood
     // over its neighbours, in the green of the zone chosen elsewhere, and read as a second
-    // place picked (owner, 25/10/2026). Past an edge the key goes on, and the page walks out.
+    // place picked (25/10/2026). Past an edge the key goes on, and the page walks out.
     activeFocusOnTab: true
 
     Accessible.role: Accessible.RadioButton
@@ -162,8 +162,6 @@ Item {
         }
 
         Rectangle {
-            id: glass
-
             anchors.fill: parent
             radius: screen.rounding
             // The paper of the application itself, which is what a Leaf window shows.

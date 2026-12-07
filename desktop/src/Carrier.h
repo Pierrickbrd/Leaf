@@ -28,6 +28,8 @@
 #include <QString>
 #include <QTimer>
 
+#include <functional>
+
 class Imports;
 
 /// What a card's own fields say about it — whether it travels, is held back, can still be
@@ -47,8 +49,9 @@ struct Cargo
     /// there kept a card in `Reviewing` that nothing could ever let go.
     static bool travels(const Card &card, const Facts::Sheet &sheet);
 
-    /// The files of `tree.files` that `travels` has walked since the application started,
-    /// for a test to assert a cost on, as `Review::cost` does.
+    /// The files of `tree.files` that the walk indexing what travels has visited since the
+    /// application started, for a test to assert a cost on, as `Review::cost` does: once per
+    /// answer, never per question asked of `travels`.
     static qint64 looked();
 
     /// Whether this card has started going up: a byte sent, a file finished. A correction
@@ -199,6 +202,12 @@ public:
     // every one of them follows from that. The two roads, the walk and the retry are this
     // object's own business.
 private:
+    /// What `reannounce` and `restart` share once the card is let go of: asks the server to
+    /// drop the session at `route`, then runs `again` for the card's row. A refusal fails the
+    /// card with the id it still holds.
+    void dropSession(const QString &route, const Card &kept, quint64 token,
+                     const std::function<void(int)> &again);
+
     /// Reads a dropped folder — **off this thread, always**.
     ///
     /// It was read here, in `offer`, with a comment saying the full pass was "paid once

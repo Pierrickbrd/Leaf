@@ -51,9 +51,44 @@ public:
     /// test for a reason that has nothing to do with what it is testing.
     void answers(int status, const QByteArray &body, const QByteArray &extra = {})
     {
-        answer = "HTTP/1.1 " + QByteArray::number(status) + " .\r\n"
-                 "Content-Type: application/json\r\n" + extra
-                 + "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+        answer = http(status, body, extra);
+    }
+
+    /// The same answer as bytes, for a test that builds the replies of an `answerFor` itself
+    /// (`holds_the_reader` and `holds_the_volumes` each wrote their own copy of this).
+    static QByteArray http(int status, const QByteArray &body, const QByteArray &extra = {})
+    {
+        return "HTTP/1.1 " + QByteArray::number(status) + " .\r\n"
+               "Content-Type: application/json\r\n" + extra
+               + "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+    }
+
+    /// One request as the server read it: its first line, and its whole text after the head.
+    struct Request {
+        QByteArray line;
+        QByteArray body;
+    };
+
+    /// Everything in `heard`, one request at a time, each cut by its own `Content-Length`.
+    static QList<Request> parse(const QByteArray &heard)
+    {
+        QList<Request> all;
+        QByteArray rest = heard;
+        while (true) {
+            const qsizetype end = rest.indexOf("\r\n\r\n");
+            if (end < 0)
+                break;
+            const QByteArray head = rest.left(end);
+            qint64 length = 0;
+            for (const QByteArray &one : head.split('\n')) {
+                const QByteArray trimmed = one.trimmed();
+                if (trimmed.toLower().startsWith("content-length:"))
+                    length = trimmed.mid(trimmed.indexOf(':') + 1).trimmed().toLongLong();
+            }
+            all.append({head.left(head.indexOf("\r\n")), rest.mid(end + 4, length)});
+            rest.remove(0, end + 4 + length);
+        }
+        return all;
     }
 
     void incomingConnection(qintptr handle) override

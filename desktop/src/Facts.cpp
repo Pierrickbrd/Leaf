@@ -75,18 +75,6 @@ bool says(const QJsonValue &value)
     }
 }
 
-QString sidecarName(Level level)
-{
-    switch (level) {
-    case Level::Universe:
-        return u"universe.json"_s;
-    case Level::Edition:
-        return u"edition.json"_s;
-    default:
-        return u"work.json"_s;
-    }
-}
-
 bool isContainer(Level level)
 {
     using enum Manifest::Level;
@@ -109,7 +97,7 @@ QString joined(const QString &at, const QString &name)
 /// first; the canonical name beside the folder otherwise.
 QString sidecarOf(const Manifest::Node &node, const Manifest::Folder &tree)
 {
-    const QString name = sidecarName(node.level);
+    const QString name = Shape::sidecarOf(node.level);
     if (!node.declaration.isEmpty()) {
         for (const Manifest::Sidecar &one : tree.sidecars) {
             if (parentOf(one.path) == node.at &&
@@ -305,24 +293,6 @@ QList<std::pair<Field, Pick>> editionFields()
     };
 }
 
-Shape::Role roleOf(Level level)
-{
-    switch (level) {
-    case Level::Universe:
-        return Shape::Role::Universe;
-    case Level::Edition:
-        return Shape::Role::Edition;
-    case Level::Book:
-        return Shape::Role::Book;
-    case Level::Chapter:
-    case Level::Volume:
-        return Shape::Role::Volume;
-    case Level::Work:
-        break;
-    }
-    return Shape::Role::Work;
-}
-
 class Reader
 {
 public:
@@ -396,7 +366,7 @@ private:
     {
         // Declared is said whatever the roles say; undeclared, the scan reads it by its files
         // (Evident) unless the shape or a click made it something.
-        Shape::Choice choice{roleOf(node.level),
+        Shape::Choice choice{Shape::roleOf(node.level),
                              node.declared ? Shape::Origin::Said : Shape::Origin::Evident};
         if (!node.declared)
             choice = m_roles.value(node.at, choice);
@@ -448,7 +418,7 @@ private:
                                         const QJsonObject *work,
                                         const QList<const Reading *> &files) const
     {
-        const QString from = sidecarName(node.level);
+        const QString from = Shape::sidecarOf(node.level);
         QList<Field> fields;
         Field name = fieldNamed(u"name"_s);
         if (!fromJson(name, said, from))
@@ -460,7 +430,7 @@ private:
             if (work && says(work->value(field.key)))
                 field.fromWork = work->value(field.key);
             if (!fromJson(field, said, from) &&
-                !(work && fromJson(field, *work, sidecarName(Level::Work))))
+                !(work && fromJson(field, *work, Shape::sidecarOf(Level::Work))))
                 fromComicInfo(field, files, pick);
             fields << field;
         }
@@ -470,7 +440,7 @@ private:
     QList<Field> containerFields(const Manifest::Node &node, const QJsonObject &said,
                                  const QJsonObject *work)
     {
-        const QString from = sidecarName(node.level);
+        const QString from = Shape::sidecarOf(node.level);
         QList<const Reading *> files;
         filesUnder(node, files);
         QList<Field> fields;
@@ -602,7 +572,7 @@ private:
     {
         Sheet sheet;
         sheet.level = level;
-        sheet.role = roleOf(level);
+        sheet.role = Shape::roleOf(level);
         sheet.at = file.path;
         sheet.name = file.fileName;
         sheet.sidecar = file.path;

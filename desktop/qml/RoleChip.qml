@@ -43,6 +43,8 @@ OriginChip {
     // The folder with its role: a tree of chips each called « Série » told nobody which one
     // had the keys. And the greyed roles with their reasons, which the menu's arrows skip.
     Accessible.name: chip.node.roleSpoken || chip.label
+    Accessible.focusable: !chip.readOnly
+    Accessible.focused: chip.activeFocus
     Accessible.description: chip.readOnly ? "" : chip.node.rolesGreyed ?? ""
     Accessible.onPressAction: {
         if (!chip.readOnly)
@@ -50,8 +52,7 @@ OriginChip {
     }
 
     Keys.onPressed: event => {
-        if (!chip.readOnly && (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                               || event.key === Qt.Key_Enter)) {
+        if (!chip.readOnly && (Press.activates(event))) {
             chip.asked()
             event.accepted = true
         }

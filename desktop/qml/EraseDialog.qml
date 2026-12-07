@@ -6,7 +6,6 @@
 // one deletes something one can see, not a name in a box.
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 LeafDialog {

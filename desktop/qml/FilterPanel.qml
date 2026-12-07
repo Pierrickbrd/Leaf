@@ -142,13 +142,9 @@ Popup {
         }
     }
 
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 }
-    }
+    enter: FadeIn { }
 
-    exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 80 }
-    }
+    exit: FadeOut { }
 
     contentItem: Item {
         id: sheet

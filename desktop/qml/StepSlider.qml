@@ -37,11 +37,18 @@ Item {
             slider.moved(kept)
     }
 
-    implicitHeight: slider.knob + Widths.scale.size(8) + ends.implicitHeight
+    implicitHeight: slider.knob + Widths.scale.size(8) + endLabels.implicitHeight
     activeFocusOnTab: true
+    // `value`, `from` and `to` are what Qt's accessibility reads off a slider; the actions are
+    // what a screen reader's « increase » and « decrease » call, the arrows' own two steps.
+    readonly property int from: 0
+    readonly property int to: slider.last
     Accessible.role: Accessible.Slider
     Accessible.name: slider.label
     Accessible.focusable: true
+    Accessible.focused: slider.activeFocus
+    Accessible.onIncreaseAction: slider.take(slider.value + 1)
+    Accessible.onDecreaseAction: slider.take(slider.value - 1)
 
     Keys.onPressed: event => {
         switch (event.key) {
@@ -120,7 +127,7 @@ Item {
     }
 
     Item {
-        id: ends
+        id: endLabels
 
         y: slider.knob + Widths.scale.size(8)
         width: slider.width

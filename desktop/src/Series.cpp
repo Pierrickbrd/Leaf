@@ -74,7 +74,7 @@ QString Series::cover() const
     // Resolved server-side — « one request, not one to find the first entry and another for
     // its cover ». And it is the edition's own: the Intégrale shows its first volume, not the
     // albums'.
-    return m_server->address() + u"/series/"_s + Server::segment(m_one->id) + u"/cover"_s;
+    return Server::seriesCover(m_server->address(), m_one->id);
 }
 
 QVariantList Series::editions() const
@@ -94,7 +94,7 @@ QVariantList Series::editions() const
             {u"detail"_s, Words::holdings(one)},
             {u"cover"_s, m_server == nullptr
                              ? QString()
-                             : m_server->address() + u"/series/"_s + Server::segment(one.id) + u"/cover"_s},
+                             : Server::seriesCover(m_server->address(), one.id)},
             {u"inProgress"_s, one.holding.readStatus == Api::ReadStatus::InProgress},
             {u"howFarRead"_s, Api::howFarRead(one)},
             {u"here"_s, one.id == m_id},
@@ -179,7 +179,7 @@ void Series::reload()
     emit changed();
 
     const int mine = m_generation;
-    m_server->get(u"/series/"_s + m_id, this, [this, mine](const Server::Answer &answer) {
+    m_server->get(u"/series/"_s + Server::segment(m_id), this, [this, mine](const Server::Answer &answer) {
         if (mine == m_generation)
             took(answer);
     });
@@ -207,6 +207,11 @@ void Series::took(const Server::Answer &answer)
         return;
     }
 
+    // The editions kept belong to the work they were asked for: moving to an edition of another
+    // work with them still drawn offered the previous work's editions under the new title, and
+    // a refusal of the question below left them there.
+    if (!m_one || m_one->workId != read.value->workId)
+        m_siblings.clear();
     m_one = *read.value;
     m_trouble.clear();
     emit changed();

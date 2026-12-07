@@ -2,7 +2,6 @@
 // beside the facts, the read bar under them, the summary below. Read-only, and the one way out.
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 LeafDialog {

@@ -61,7 +61,6 @@ Item {
             }
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
-            cache: true
         }
     }
 

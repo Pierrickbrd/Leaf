@@ -7,6 +7,7 @@
 // a field name is a typo in one place.
 
 #include "Api.h"
+#include "Settles.h"
 #include "Pretend.h"
 #include "Profiles.h"
 #include "Server.h"
@@ -87,10 +88,9 @@ class HoldsTheProfiles : public QObject
     Server *m_server = nullptr;
     Profiles *m_profiles = nullptr;
 
-    void settle(const std::function<bool()> &until)
+    [[nodiscard]] bool settle(const std::function<bool()> &until)
     {
-        for (int i = 0; i < 500 && !until(); ++i)
-            QTest::qWait(10);
+        return settleUntil(until);
     }
 
     /// The server answers `GET /profiles` with `body`, and anything else with nothing.
@@ -257,8 +257,7 @@ private slots:
         QSignalSpy refused(m_profiles, &Profiles::codeRefused);
         QSignalSpy switched(m_profiles, &Profiles::switched);
         m_profiles->switchTo(u"default"_s, u"nope"_s, false);
-        settle([&] { return !refused.isEmpty(); });
-
+        QVERIFY(settle([&] { return !refused.isEmpty(); }));
         QCOMPARE(refused.size(), 1);
         QCOMPARE(switched.size(), 0);
         // Said in the profile's own words, not as « La clé a été refusée ».
@@ -308,8 +307,7 @@ private slots:
         QSignalSpy switched(m_profiles, &Profiles::switched);
         QSignalSpy changed(m_profiles, &Profiles::changed);
         m_profiles->switchTo(u"default"_s, QString(), true);
-        settle([&] { return !m_profiles->busy() && changed.size() >= 2; });
-
+        QVERIFY(settle([&] { return !m_profiles->busy() && changed.size() >= 2; }));
         QVERIFY(m_pretend->heard.contains(R"("keep":true)"));
         QCOMPARE(switched.size(), 0);
     }
@@ -327,8 +325,7 @@ private slots:
 
         QSignalSpy switched(m_profiles, &Profiles::switched);
         m_profiles->switchTo(u"default"_s, QString(), true);
-        settle([&] { return !switched.isEmpty(); });
-
+        QVERIFY(settle([&] { return !switched.isEmpty(); }));
         QCOMPARE(switched.size(), 1);
         QVERIFY(m_profiles->isPrincipal());
         QCOMPARE(m_profiles->codeScope(), u"none"_s);
@@ -409,8 +406,7 @@ private slots:
         };
         QSignalSpy changed(m_profiles, &Profiles::changed);
         m_server->get(u"/profile/reading"_s, this, [](const Server::Answer &) {});
-        settle([&] { return m_profiles->asksWhoReads(); });
-
+        QVERIFY(settle([&] { return m_profiles->asksWhoReads(); }));
         QVERIFY(m_profiles->asksWhoReads());
         QVERIFY(!changed.isEmpty());
 
@@ -432,8 +428,7 @@ private slots:
         bool answered = false;
         m_server->get(u"/profile/reading"_s, this,
                       [&](const Server::Answer &) { answered = true; });
-        settle([&] { return answered; });
-
+        QVERIFY(settle([&] { return answered; }));
         QVERIFY(answered);
         QVERIFY(!m_profiles->asksWhoReads());
     }
@@ -459,8 +454,7 @@ private slots:
 
         QSignalSpy drawn(m_profiles, &Profiles::recoveryDrawn);
         m_profiles->setCode(u"abcd"_s, u"abcd"_s, u"everything"_s, QString());
-        settle([&] { return m_profiles->codeScope() == u"everything"_s && !drawn.isEmpty(); });
-
+        QVERIFY(settle([&] { return m_profiles->codeScope() == u"everything"_s && !drawn.isEmpty(); }));
         QCOMPARE(m_profiles->codeScope(), u"everything"_s);
         QCOMPARE(asks, 1);
         // The first code of a household owes it a way back from forgetting it, said once.
@@ -487,7 +481,7 @@ private slots:
         QSignalSpy refused(m_profiles, &Profiles::recoveryRefused);
         QSignalSpy failed(m_profiles, &Profiles::recoveryFailed);
         m_profiles->drawRecovery(u"mauvais"_s);
-        settle([&] { return !refused.isEmpty(); });
+        QVERIFY(settle([&] { return !refused.isEmpty(); }));
         QCOMPARE(refused.constFirst().constFirst().toString(), Words::wrongCode());
         QCOMPARE(failed.size(), 0);
     }
@@ -505,7 +499,7 @@ private slots:
         };
         QSignalSpy drawn(m_profiles, &Profiles::recoveryDrawn);
         m_profiles->drawRecovery(u"vieux"_s);
-        settle([&] { return !drawn.isEmpty(); });
+        QVERIFY(settle([&] { return !drawn.isEmpty(); }));
         QVERIFY(m_pretend->heard.contains(R"("currentCode":"vieux")"));
     }
 
@@ -528,8 +522,7 @@ private slots:
 
         QSignalSpy drawn(m_profiles, &Profiles::recoveryDrawn);
         m_profiles->setCode(u"abcd"_s, u"abcd"_s, u"everything"_s, QString());
-        settle([&] { return m_profiles->codeScope() == u"everything"_s; });
-
+        QVERIFY(settle([&] { return m_profiles->codeScope() == u"everything"_s; }));
         QCOMPARE(drawn.size(), 0);
         QVERIFY(!m_pretend->heard.contains("/profiles/code/recovery"));
     }
@@ -547,8 +540,7 @@ private slots:
 
         QSignalSpy recovered(m_profiles, &Profiles::codeRecovered);
         m_profiles->recover(u"k7qm 2xwd"_s, u"97531"_s, u"97531"_s);
-        settle([&] { return !recovered.isEmpty(); });
-
+        QVERIFY(settle([&] { return !recovered.isEmpty(); }));
         QCOMPARE(recovered.constFirst().constFirst().toString(), u"AAAA-BBBB-CCCC-DDDD"_s);
         QVERIFY(m_pretend->heard.contains(R"("recoveryCode":"k7qm 2xwd")"));
         QVERIFY(m_pretend->heard.contains(R"("codeAgain":"97531")"));
@@ -570,8 +562,7 @@ private slots:
         QSignalSpy refused(m_profiles, &Profiles::codeRefused);
         QSignalSpy recovered(m_profiles, &Profiles::codeRecovered);
         m_profiles->recover(u"nope"_s, u"97531"_s, u"97531"_s);
-        settle([&] { return !refused.isEmpty(); });
-
+        QVERIFY(settle([&] { return !refused.isEmpty(); }));
         QCOMPARE(m_profiles->trouble(), Words::wrongRecovery());
         QCOMPARE(recovered.size(), 0);
         // And the next wrong code is a wrong code again.
@@ -581,7 +572,7 @@ private slots:
                        : QByteArray();
         };
         m_profiles->switchTo(u"default"_s, u"nope"_s, false);
-        settle([&] { return refused.size() == 2; });
+        QVERIFY(settle([&] { return refused.size() == 2; }));
         QCOMPARE(m_profiles->trouble(), Words::wrongCode());
     }
 
@@ -604,8 +595,7 @@ private slots:
                          {u"rights"_s, QVariantMap{{u"import"_s, true},
                                                    {u"edit"_s, false},
                                                    {u"erase"_s, true}}}});
-        settle([&] { return m_profiles->list().size() == 2; });
-
+        QVERIFY(settle([&] { return m_profiles->list().size() == 2; }));
         QCOMPARE(m_profiles->list().size(), 2);
         QVERIFY(m_pretend->heard.contains(R"("delete":true)"));
         QVERIFY(!m_pretend->heard.contains(R"("erase")"));
@@ -628,7 +618,7 @@ private slots:
         };
 
         m_profiles->devices();
-        settle([&] { return !m_profiles->deviceList().isEmpty(); });
+        QVERIFY(settle([&] { return !m_profiles->deviceList().isEmpty(); }));
         QCOMPARE(m_profiles->deviceList().size(), 1);
         const QVariantMap one = m_profiles->deviceList().at(0).toMap();
         QCOMPARE(one.value(u"name"_s).toString(), u"Tablette"_s);
@@ -636,7 +626,7 @@ private slots:
 
         m_pretend->heard.clear();
         m_profiles->placeDevice(u"d1"_s, u"p2"_s, true);
-        settle([&] { return m_pretend->heard.contains("GET /devices "); });
+        QVERIFY(settle([&] { return m_pretend->heard.contains("GET /devices "); }));
         QVERIFY(m_pretend->heard.contains("PATCH /devices/d1 "));
         QVERIFY(m_pretend->heard.contains(R"("profile":"p2")"));
         QVERIFY(m_pretend->heard.contains(R"("kept":true)"));
@@ -671,13 +661,13 @@ private slots:
 
         m_pretend->heard.clear();
         m_profiles->placeDevice(u"d2"_s, u"p3"_s, true);
-        settle([&] { return m_pretend->heard.contains("GET /devices "); });
+        QVERIFY(settle([&] { return m_pretend->heard.contains("GET /devices "); }));
         QTest::qWait(100);
         QVERIFY(!m_pretend->heard.contains("GET /profiles "));
         QCOMPARE(switched.size(), 0);
 
         m_profiles->placeDevice(u"d1"_s, u"p3"_s, true);
-        settle([&] { return !switched.isEmpty(); });
+        QVERIFY(settle([&] { return !switched.isEmpty(); }));
         QCOMPARE(switched.size(), 1);
         QVERIFY(m_profiles->isRestricted());
     }
@@ -696,11 +686,11 @@ private slots:
         };
 
         m_profiles->keepReading({{u"fit"_s, u"width"_s}, {u"pages"_s, 2}});
-        settle([&] { return m_pretend->heard.contains("PUT /profile/reading "); });
+        QVERIFY(settle([&] { return m_pretend->heard.contains("PUT /profile/reading "); }));
         QVERIFY(m_pretend->heard.contains(R"("fit":"width")"));
 
         m_profiles->reading();
-        settle([&] { return !m_profiles->readingPreferences().isEmpty(); });
+        QVERIFY(settle([&] { return !m_profiles->readingPreferences().isEmpty(); }));
         QCOMPARE(m_profiles->readingPreferences().value(u"fit"_s).toString(), u"width"_s);
         QCOMPARE(m_profiles->readingPreferences().value(u"pages"_s).toInt(), 2);
     }
@@ -717,7 +707,7 @@ private slots:
         };
         QSignalSpy heard(m_profiles, &Profiles::readingHeard);
         m_profiles->reading();
-        settle([&] { return !heard.isEmpty(); });
+        QVERIFY(settle([&] { return !heard.isEmpty(); }));
         QCOMPARE(heard.size(), 1);
     }
 
@@ -734,7 +724,7 @@ private slots:
         };
 
         m_profiles->remove(u"p2"_s);
-        settle([&] { return m_profiles->list().size() == 1; });
+        QVERIFY(settle([&] { return m_profiles->list().size() == 1; }));
         QCOMPARE(m_profiles->list().size(), 1);
         QVERIFY(!m_profiles->several());
     }

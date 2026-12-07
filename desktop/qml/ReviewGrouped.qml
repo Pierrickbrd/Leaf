@@ -19,7 +19,9 @@ Item {
     readonly property var fields: panel.grouped.fields ?? []
     /// The choice waiting on each field, by key: a place among its `choices`, 0 for none.
     property var chosen: ({})
-    readonly property bool anything: Object.keys(panel.chosen).some(key => panel.chosen[key] > 0)
+    /// Of the fields drawn now: a choice kept for a field the ticked series no longer have
+    /// lit the button for nothing the reader could see.
+    readonly property bool anything: panel.fields.some(field => (panel.chosen[field.key] ?? 0) > 0)
 
     function choose(key: string, at: int): void {
         const next = Object.assign({}, panel.chosen)
@@ -31,7 +33,8 @@ Item {
         const values = {}
         for (const field of panel.fields) {
             const at = panel.chosen[field.key] ?? 0
-            if (at > 0)
+            // A place in a list that may have shrunk since it was picked.
+            if (at > 0 && field.choices[at] !== undefined)
                 values[field.key] = field.choices[at].value
         }
         Review.ticks.applyToTicked(values)
@@ -50,7 +53,7 @@ Item {
     Accessible.role: Accessible.Pane
     Accessible.name: panel.grouped.title ?? ""
 
-    Item {
+    SheetTitle {
         id: heading
 
         anchors.left: parent.left
@@ -58,40 +61,9 @@ Item {
         anchors.top: parent.top
         anchors.margins: Widths.space.card
         anchors.bottomMargin: 0
-        height: title.implicitHeight
-
-        Text {
-            id: title
-
-            objectName: "review-grouped-title"
-            anchors.left: parent.left
-            anchors.right: aside.left
-            anchors.rightMargin: Widths.space.label
-            anchors.top: parent.top
-            text: panel.grouped.title ?? ""
-            textFormat: Text.PlainText
-            color: Theme.ink
-            font.family: Theme.displayFamily
-            font.pixelSize: Widths.scale.title(26)
-            font.weight: Font.DemiBold
-            elide: Text.ElideRight
-        }
-
-        // On the title's baseline, as the sheet's subtitle.
-        Text {
-            id: aside
-
-            anchors.right: parent.right
-            anchors.baseline: title.baseline
-            width: Math.min(implicitWidth, heading.width * 0.55)
-            text: panel.grouped.aside ?? ""
-            textFormat: Text.PlainText
-            color: Theme.inkSoft
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(12)
-            horizontalAlignment: Text.AlignRight
-            elide: Text.ElideRight
-        }
+        titleName: "review-grouped-title"
+        title: panel.grouped.title ?? ""
+        aside: panel.grouped.aside ?? ""
     }
 
     Flickable {
@@ -172,35 +144,14 @@ Item {
 
     // Why a name or a number is never offered here, in the quiet box every aside of the
     // frame sits in.
-    Rectangle {
+    QuietNote {
         id: note
 
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: Widths.space.card
-        height: noteText.implicitHeight + 2 * Widths.space.row
-        radius: Widths.scale.size(10)
-        color: Theme.onPaper
-        border.color: Theme.rule
-        border.width: 1
-
-        Text {
-            id: noteText
-
-            objectName: "review-grouped-note"
-            anchors.fill: parent
-            anchors.margins: Widths.space.row
-            text: panel.grouped.note ?? ""
-            textFormat: Text.PlainText
-            color: Theme.inkSoft
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(12)
-            lineHeight: 1.3
-            wrapMode: Text.WordWrap
-
-            Accessible.role: Accessible.StaticText
-            Accessible.name: text
-        }
+        wordsName: "review-grouped-note"
+        text: panel.grouped.note ?? ""
     }
 }

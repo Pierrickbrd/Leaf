@@ -7,7 +7,6 @@
 // QR and the text show only while the code is good — gone once used, once run out.
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 LeafDialog {
@@ -20,7 +19,12 @@ LeafDialog {
     initialFocus: closeAction
 
     onOpened: Bond.relay()
-    onClosed: Bond.stopRelay()
+    onClosed: {
+        // The « copied » mark's delay dies with the panel: it fired on a panel shut and reopened.
+        settle.stop()
+        relaying.copied = false
+        Bond.stopRelay()
+    }
     // The settings may be torn down with the panel open — an unlinking elsewhere, a key
     // revoked — and then `closed` never comes.
     Component.onDestruction: Bond.stopRelay()

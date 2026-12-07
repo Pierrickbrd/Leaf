@@ -47,13 +47,8 @@ Column {
         color: Theme.rule
     }
 
-    Text {
+    SheetHeading {
         text: block.words.readingOrders
-        textFormat: Text.PlainText
-        color: Theme.ink
-        font.family: Theme.textFamily
-        font.pixelSize: Widths.scale.body(13)
-        font.weight: Font.Medium
     }
 
     Repeater {
@@ -94,8 +89,7 @@ Column {
             }
 
             Keys.onPressed: event => {
-                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                        || event.key === Qt.Key_Enter) {
+                if (Press.activates(event)) {
                     order.open()
                     event.accepted = true
                 }
@@ -125,7 +119,10 @@ Column {
                 objectName: order.objectName + "-name"
                 anchors.left: parent.left
                 anchors.leftMargin: Widths.space.row
-                anchors.right: mark.left
+                // Short of the badge only when there is one: an unseen badge still held its
+                // width, and the names of the orders that had none stopped short of the edge
+                // (as `ReviewList`'s names no longer do).
+                anchors.right: mark.visible ? mark.left : parent.right
                 anchors.rightMargin: Widths.space.row
                 anchors.top: parent.top
                 anchors.topMargin: Widths.space.compact

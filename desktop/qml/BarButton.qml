@@ -1,7 +1,6 @@
 // A command in the application bar: no permanent frame, one hover surface, one focus ring.
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 Rectangle {
@@ -17,14 +16,11 @@ Rectangle {
     /// The popup this button opens, when it opens one. Given here rather than toggled by the
     /// caller so that no button can get the gesture wrong.
     property var popup: null
-    /// Whether the popup was open when the press began.
-    ///
-    /// Read at the press and not at the release, because between the two the popup may have
-    /// closed itself: a press outside a popup shuts it, and a button that decides on the
-    /// release then finds it closed and opens it again — one gesture, and the popup never
-    /// appears to shut. Asking at the press makes the answer independent of which of the
-    /// two halves the popup happened to act on, and of any timing.
-    property bool popupWasOpen: false
+    /// Whether the popup was open when the press began — taken at the press and not at the
+    /// release, see `PopupPress`. Writable on purpose: a synthetic click cannot begin with the
+    /// popup already open, since the press itself closes it first, so `crosses-the-seam` sets
+    /// it to say that the press found it open.
+    property alias popupWasOpen: tap.wasOpen
 
     signal triggered()
     signal pointerEntered()
@@ -56,23 +52,18 @@ Rectangle {
     Accessible.onPressAction: button.press()
 
     /// What every way of pressing this button goes through. `wasOpen` is what the popup was
-    /// doing when the gesture started; left out, it is asked for now, which is right for a
-    /// key press since a key cannot have closed anything on its way down.
+    /// doing when the gesture started, see `PopupPress.toggle`.
     function press(wasOpen) {
-        if (popup) {
-            const open = wasOpen === undefined ? popup.opened : wasOpen
-            if (open)
-                popup.close()
-            else
-                popup.open()
-        }
+        tap.toggle(wasOpen)
         button.triggered()
     }
 
+    // Once for a key held down, as `ActionButton` and `IconButton`: a held Enter opened the
+    // popup and shut it again at the rate of the keyboard's repeat.
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
-            button.press()
+        if (Press.activates(event)) {
+            if (!event.isAutoRepeat)
+                button.press()
             event.accepted = true
         }
     }
@@ -87,13 +78,11 @@ Rectangle {
         }
     }
 
-    TapHandler {
-        gesturePolicy: TapHandler.ReleaseWithinBounds
-        onPressedChanged: {
-            if (pressed)
-                button.popupWasOpen = button.popup ? button.popup.opened : false
-        }
-        onTapped: button.press(button.popupWasOpen)
+    PopupPress {
+        id: tap
+
+        popup: button.popup
+        onPressedWith: open => button.press(open)
     }
 
     FocusRing {

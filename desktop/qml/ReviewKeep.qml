@@ -13,18 +13,23 @@ Column {
     /// `Review.sheet.fields` of the series aimed at: `[{id, key, label, present, arriving,
     /// keep}]`.
     property var pairs: []
+    /// The frame is a look at what already went: nothing is kept or replaced any more.
+    property bool readOnly: false
 
     objectName: "review-keeps"
     visible: keep.pairs.length > 0
     spacing: Widths.space.row
 
     Repeater {
-        model: keep.pairs
+        // A count and not the list itself: every choice made handed the repeater a new list,
+        // which destroyed and rebuilt the rows and took the keyboard's focus with them.
+        model: keep.pairs.length
 
         delegate: Column {
             id: pair
 
-            required property var modelData
+            required property int index
+            readonly property var modelData: keep.pairs[pair.index] ?? ({})
 
             width: keep.width
             spacing: Widths.space.compact
@@ -45,6 +50,7 @@ Column {
                 label: pair.modelData.present
                 badge: ReviewCaptions.keepLabel()
                 chosen: pair.modelData.keep === true
+                readOnly: keep.readOnly
                 onPicked: Review.edits.setKeep(pair.modelData.id, pair.modelData.key, true)
             }
 
@@ -54,6 +60,7 @@ Column {
                 label: pair.modelData.arriving
                 badge: ReviewCaptions.newValueLabel()
                 chosen: pair.modelData.keep !== true
+                readOnly: keep.readOnly
                 onPicked: Review.edits.setKeep(pair.modelData.id, pair.modelData.key, false)
             }
         }

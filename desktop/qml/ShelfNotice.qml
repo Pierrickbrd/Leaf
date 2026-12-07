@@ -6,7 +6,7 @@
 // empty library drew nothing at all, four hundred and fifty pixels of paper under the pills,
 // and the failure drew a card of its own with its own sizes; two answers to one question.
 //
-// The headline is one of the three words the owner allowed to grow with the window
+// The headline is one of the three words allowed to grow with the window
 // (`Widths.scale.display`): it is the subject of the whole screen. Everything else follows
 // the window's rules for words, and the box takes its height from them.
 //

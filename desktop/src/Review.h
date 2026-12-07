@@ -299,6 +299,10 @@ private:
     /// and the sheet shown, and every node alone under its parent.
     QSet<QString> shownBy(const QVariantList &whole) const;
     /// Folds every node of the tree but those `shownBy` keeps.
+    /// Folds everything but what leads to the node shown. `whole` is the tree unfolded when the
+    /// caller already has it: it is only read for its ids, depths and what can be folded, none
+    /// of which the choice of node changes.
+    void foldAround(const QVariantList &whole);
     void foldAround();
 
     Review *m_review;

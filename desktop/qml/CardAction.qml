@@ -38,15 +38,14 @@ Rectangle {
 
     Accessible.role: Accessible.Button
     Accessible.name: action.label
-    Accessible.onPressAction: action.triggered()
+    Accessible.onPressAction: if (action.enabled) action.triggered()
 
     Behavior on color {
-        ColorAnimation { duration: 90 }
+        ColorAnimation { duration: Preferences.motion === Preferences.Instant ? 0 : 90 }
     }
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             action.triggered()
             event.accepted = true
         }

@@ -5,7 +5,6 @@
 // Staying is the way that loses nothing, and the one Enter takes.
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 LeafDialog {

@@ -131,6 +131,9 @@ Column {
         const wanted = letters.toLowerCase()
         const same = wanted.split("").every(one => one === wanted[0])
         const count = select.options.length
+        // No options (an order with no works yet): `% 0` is NaN and `options[NaN]` threw.
+        if (count === 0)
+            return -1
         for (let step = same ? 1 : 0; step <= count; ++step) {
             const at = (Math.max(0, select.pointed) + step) % count
             if (select.options[at].possible !== false
@@ -177,7 +180,7 @@ Column {
             opacity: pointer.hovered && !select.opened ? 1 : 0
 
             Behavior on opacity {
-                NumberAnimation { duration: 90 }
+                NumberAnimation { duration: Preferences.motion === Preferences.Instant ? 0 : 90 }
             }
         }
 
@@ -188,8 +191,7 @@ Column {
         Accessible.onPressAction: select.open()
 
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                    || event.key === Qt.Key_Enter || event.key === Qt.Key_Down
+            if (Press.activates(event) || event.key === Qt.Key_Down
                     || event.key === Qt.Key_Up) {
                 if (!event.isAutoRepeat)
                     select.open()
@@ -371,8 +373,7 @@ Column {
                         select.keyed = true
                         select.point(to, toward)
                         event.accepted = true
-                    } else if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                               || event.key === Qt.Key_Enter) {
+                    } else if (Press.activates(event)) {
                         if (!event.isAutoRepeat)
                             select.take(select.pointed)
                         event.accepted = true
@@ -435,7 +436,7 @@ Column {
                             border.width: lit ? 1 : 0
 
                             Behavior on color {
-                                ColorAnimation { duration: 90 }
+                                ColorAnimation { duration: Preferences.motion === Preferences.Instant ? 0 : 90 }
                             }
 
                             Accessible.role: Accessible.ListItem

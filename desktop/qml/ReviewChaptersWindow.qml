@@ -2,7 +2,7 @@
 // over how many pages, a line each — its number, its title, the page it starts on, its ✕ —
 // and, between the lines, the arcs of the series that cross them.
 //
-// The order is the pages' (owner, 04/11/2026): a page typed past the next line's sends its line
+// The order is the pages' (04/11/2026): a page typed past the next line's sends its line
 // there once the box is left (`Review.edits.chapterPlace`), sliding, and the lines it crosses slide
 // the other way. Dragged by a handle, a line could be put where its page said it was not.
 //
@@ -186,13 +186,8 @@ LeafDialog {
     Row {
         spacing: window.gap
 
-        component Head: Text {
+        component Head: Legend {
             color: Theme.inkFaint
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(11)
-            font.weight: Font.DemiBold
-            font.capitalization: Font.AllUppercase
-            font.letterSpacing: 0.6
         }
 
         Head { width: window.numberWidth; text: window.words.chaptersNumber }
@@ -256,19 +251,14 @@ LeafDialog {
                             width: lines.width
                             height: arcName.implicitHeight + Widths.space.row + Widths.space.tight
 
-                            Text {
+                            Legend {
                                 id: arcWord
 
                                 anchors.left: parent.left
                                 anchors.baseline: arcName.baseline
-                                textFormat: Text.PlainText
                                 text: window.words.chaptersArc
                                 color: band.modelData.starts ? Theme.inkSoft : Theme.accent
-                                font.family: Theme.textFamily
                                 font.pixelSize: Widths.scale.caption(10)
-                                font.weight: Font.DemiBold
-                                font.capitalization: Font.AllUppercase
-                                font.letterSpacing: 0.6
                             }
 
                             Text {
@@ -281,7 +271,7 @@ LeafDialog {
                                 anchors.bottom: parent.bottom
                                 anchors.bottomMargin: Widths.space.tight
                                 textFormat: Text.PlainText
-                                text: band.modelData.name + " · " + band.modelData.state
+                                text: SeriesCaptions.dotted(band.modelData.name, band.modelData.state)
                                 color: band.modelData.starts ? Theme.inkSoft : Theme.accent
                                 font.family: Theme.textFamily
                                 font.pixelSize: Widths.scale.caption(12)
@@ -376,14 +366,10 @@ LeafDialog {
         }
     }
 
-    Rectangle {
+    QuietNote {
         visible: window.work.length > 0
         width: parent.width
         height: note.implicitHeight + 2 * Widths.space.row
-        radius: Widths.scale.size(10)
-        color: Theme.onPaper
-        border.color: Theme.rule
-        border.width: 1
 
         Row {
             id: note

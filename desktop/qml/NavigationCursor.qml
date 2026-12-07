@@ -46,7 +46,7 @@ QtObject {
         // is the keyboard's, and a click is the hand. A focus change that neither made is the
         // screen's, and keeps whatever the last hand or key decided: it was read as the
         // keys', so a page opened by a click, a dialog closing back onto its opener and a
-        // tab chosen with the pointer all came up ringed (owner, 25/10/2026).
+        // tab chosen with the pointer all came up ringed (25/10/2026).
         if (pointerDown)
             pointerTookOver = true
         else if (keyDown)

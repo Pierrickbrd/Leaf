@@ -19,6 +19,7 @@
 #include "Zip.h"
 
 #include <QDir>
+#include <QSettings>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -250,6 +251,10 @@ private slots:
     void init()
     {
         QVERIFY(m_folder.isValid());
+        // Emptied: the sessions an `Imports` keeps live in this file, and the ones a previous
+        // test of the run left would be read as this test's own.
+        QSettings(QSettings::IniFormat, QSettings::UserScope, u"Leaf"_s, u"preferences"_s)
+            .clear();
         m_pretend = new Pretend;
         QVERIFY(m_pretend->listen(QHostAddress::LocalHost));
         m_settings = new Settings;

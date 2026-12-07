@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDir>
+#include <QHostAddress>
 #include <QNetworkReply>
 #include <QNetworkRequest>
 #include <QProcess>
@@ -177,6 +178,12 @@ bool Updates::installs() const
 #endif
 }
 
+bool Updates::mayInstallFrom(const QUrl &release)
+{
+    return release.scheme() == u"https"_s || release.host().compare(u"localhost"_s, Qt::CaseInsensitive) == 0
+           || QHostAddress(release.host()).isLoopback();
+}
+
 QString Updates::installLabel() const
 {
     return Words::installUpdate();
@@ -249,6 +256,13 @@ void Updates::install()
 {
     if (!installs() || m_busy)
         return;
+    // An installer is run as it comes: fetched over plain http its checksum list is as
+    // forged as the file it vouches for. https, or the loopback a test serves from; the
+    // check of the address the release was announced from used to stop at « a redirect ».
+    if (!mayInstallFrom(m_release)) {
+        failed(Words::updateUnverified());
+        return;
+    }
     m_busy = true;
     m_trouble.clear();
     emit changed();

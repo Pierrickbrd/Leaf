@@ -529,6 +529,9 @@ bool OrderDraft::change(const Apply &apply)
         m_orders[m_chosen].steps = before;
         m_edited[m_chosen] = wasEdited;
         m_selected = wasSelected;
+        // The reading above was made of the steps just taken back: kept, the next one — the
+        // ceiling, the counts — would answer for an order that is no longer the one drawn.
+        m_state.reset();
         refuse(m_selected, Words::orderPastTheCeiling());
         return false;
     }

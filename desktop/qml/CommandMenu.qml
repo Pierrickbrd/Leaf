@@ -8,7 +8,6 @@
 // « … » over fifty illustrations are fifty stains on a wall the application exists to show.
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Dialogs
 import Leaf
 
@@ -86,7 +85,7 @@ Item {
     /// Asks where, then exports `scope` — "series", "work" or "universe".
     function exportTo(scope) {
         exportInto.scope = scope
-        if (Preferences.lastPlace != "")
+        if (Preferences.lastPlace !== "")
             exportInto.currentFolder = Preferences.lastPlace
         exportInto.open()
     }
@@ -109,12 +108,11 @@ Item {
     /// tile the row is the stop, and the Menu key on it opens this.
     readonly property bool keyStop: true
 
-    // What it is, said by the button inside it and not again here: a second accessible
-    // button around the first, and the window drew no more frames once its menu was open —
-    // every run of `crosses-the-seam`, at the click on « Supprimer ».
+    // No `Accessible` of its own here: what it is, is said by the button inside it. A second
+    // accessible button around the first, and the window drew no more frames once its menu
+    // was open — every run of `crosses-the-seam`, at the click on « Supprimer ».
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter || event.key === Qt.Key_Menu
+        if (Press.activates(event) || event.key === Qt.Key_Menu
                 || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
             dots.show()
             event.accepted = true
@@ -143,12 +141,11 @@ Item {
     // On an illustration it carries its own dark, which is the design's own value: an
     // illustration can be pale, and grey dots laid straight on one are invisible one time in
     // three. Off an illustration there is nothing to carry.
-    Rectangle {
+    // In the colour and not in `opacity`, so the glyph above keeps its own strength.
+    DarkVeil {
         anchors.fill: parent
         radius: width / 2
         visible: dots.veiled
-        // In the colour and not in `opacity`, so the glyph above keeps its own strength.
-        color: Qt.rgba(12 / 255, 16 / 255, 14 / 255, 0.74)
     }
 
     // No tooltip: the label is what this commands, and on a tile it is written under the
@@ -173,10 +170,6 @@ Item {
 
         y: button.height + Widths.space.compact
 
-
-        // Below the button, as every menu opens — or above it when the window has no room
-        // below and more above: pushed back inside by its margins, a menu opened from a line
-        // near the bottom lay over the button that had opened it.
         onAboutToShow: {
             // Read once and cleared, whoever opens it: the button opens this menu itself and
             // never goes through `show`, so a right click's spot, kept until the next
@@ -194,6 +187,9 @@ Item {
                         : dots.spot.y
                 return
             }
+            // Below the button, as every menu opens — or above it when the window has no room
+            // below and more above: pushed back inside by its margins, a menu opened from a line
+            // near the bottom lay over the button that had opened it.
             menu.x = 0
             const below = dots.mapToItem(null, 0, button.height).y + Widths.space.compact
             const roomBelow = dots.Window.height - below - menu.margins

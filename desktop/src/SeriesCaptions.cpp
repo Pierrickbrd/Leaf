@@ -69,13 +69,13 @@ QString SeriesCaptions::universeLine() const
     // else, so the count is there only when the block is the flat list.
     const bool walking = !m_elsewhere->chosenOrder().isEmpty();
     return Words::universeLine(m_elsewhere->universe(),
-                               walking ? 0 : int(m_elsewhere->tiles().size()));
+                               walking ? 0 : m_elsewhere->tileCount());
 }
 
 QString SeriesCaptions::outsideLine() const
 {
     return m_elsewhere == nullptr ? QString()
-                                  : Words::seriesCount(int(m_elsewhere->outside().size()));
+                                  : Words::seriesCount(m_elsewhere->outsideCount());
 }
 
 QString SeriesCaptions::hereToo(const QString &detail) const
@@ -101,6 +101,11 @@ QString SeriesCaptions::descriptionTab() const
 QString SeriesCaptions::elsewhereTab() const
 {
     return Words::tab(Words::Tab::Elsewhere);
+}
+
+QString SeriesCaptions::dotted(const QString &first, const QString &second) const
+{
+    return Words::dotted(first, second);
 }
 
 QString SeriesCaptions::neverRead() const

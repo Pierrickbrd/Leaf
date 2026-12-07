@@ -87,20 +87,31 @@ private slots:
         QVERIFY(!Isbn::read(u"978-2-505-0653３-3"_s)); // a full-width digit is not a digit
     }
 
+private:
+    /// What `Isbn::read` says of `text`, line by line, or a marker when it read nothing: the
+    /// comparison below fails with it, where dereferencing an empty result took the whole binary
+    /// down and every test after it.
+    static QStringList linesOf(const QString &text)
+    {
+        const auto read = Isbn::read(text);
+        return read ? read->lines : QStringList{u"(not read)"_s};
+    }
+
+private slots:
     /// The hyphens a file wrote are kept, split after the publisher; bare digits are grouped
     /// without hyphens, since where they go cannot be known without the agency's ranges.
     void the_number_is_shown_as_the_file_hyphenated_it_and_never_hyphenated_by_guess()
     {
-        QCOMPARE(Isbn::read(u"978-2-505-06533-3"_s)->lines,
+        QCOMPARE(linesOf(u"978-2-505-06533-3"_s),
                  (QStringList{u"978-2-505"_s, u"06533-3"_s}));
-        QCOMPARE(Isbn::read(u"978 2 505 06533 3"_s)->lines,
+        QCOMPARE(linesOf(u"978 2 505 06533 3"_s),
                  (QStringList{u"978-2-505"_s, u"06533-3"_s}));
-        QCOMPARE(Isbn::read(u"9782505065333"_s)->lines,
+        QCOMPARE(linesOf(u"9782505065333"_s),
                  (QStringList{u"978 2505"_s, u"06533 3"_s}));
         // Three groups is not a hyphenation, it is a number typed in pieces.
-        QCOMPARE(Isbn::read(u"978-2505-065333"_s)->lines,
+        QCOMPARE(linesOf(u"978-2505-065333"_s),
                  (QStringList{u"978 2505"_s, u"06533 3"_s}));
-        QCOMPARE(Isbn::read(u"080442957X"_s)->lines,
+        QCOMPARE(linesOf(u"080442957X"_s),
                  (QStringList{u"978 0804"_s, u"42957 3"_s}));
     }
 
@@ -138,6 +149,15 @@ private slots:
         QCOMPARE(first.value(u"from"_s).toInt(), 0);
         QCOMPARE(first.value(u"width"_s).toInt(), 1);
         QVERIFY(first.value(u"guard"_s).toBool());
+    }
+
+    /// `isDigit` is true of the digits of every script, and the last character of an ISBN-10
+    /// was asked of it: an Arabic-Indic five passed for the check digit of a book number.
+    void a_check_digit_written_in_another_script_is_not_a_digit()
+    {
+        QVERIFY(Isbn::read(u"2505065330"_s));
+        // Arabic-Indic nought, which `digitAt` counts as 1584: nought modulo eleven.
+        QVERIFY(!Isbn::read(u"250506533\u0660"_s));
     }
 };
 

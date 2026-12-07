@@ -81,6 +81,7 @@ public:
     /// « 29 albums · ici » — a tile's grey line with the mark that it is the one being read.
     /// A function and not a property: it is said of a tile, and there are as many as the
     /// block draws.
+    Q_INVOKABLE QString dotted(const QString &first, const QString &second) const;
     Q_INVOKABLE QString hereToo(const QString &detail) const;
 
 signals:

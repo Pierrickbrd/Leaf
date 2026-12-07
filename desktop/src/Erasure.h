@@ -133,6 +133,9 @@ private:
     QList<Api::Series> m_siblings;
     QString m_written;
     QString m_trouble;
+    /// The question was read wrongly (a list that did not come, an entry that would not parse):
+    /// nothing is confirmed on it. Not `m_trouble`, which also names what a refusal left.
+    bool m_unsure = false;
     bool m_asking = false;
     bool m_onScreen = false;
     /// What went, said once the modal has finished closing: see `drawn`.

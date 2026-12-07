@@ -6,7 +6,6 @@
 // `Profiles` last heard.
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 FocusScope {
@@ -216,8 +215,7 @@ FocusScope {
                     Accessible.onPressAction: whoReads.choose(tile.modelData)
 
                     Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                                || event.key === Qt.Key_Enter) {
+                        if (Press.activates(event)) {
                             // Once for a key held down, as `ActionButton`.
                             if (!event.isAutoRepeat)
                                 whoReads.choose(tile.modelData)
@@ -335,9 +333,10 @@ FocusScope {
                 Accessible.onPressAction: whoReads.add()
 
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter) {
-                        whoReads.add()
+                    if (Press.activates(event)) {
+                        // One press, not a held key: « Ajouter » asked for the window again.
+                        if (!event.isAutoRepeat)
+                            whoReads.add()
                         event.accepted = true
                     }
                 }

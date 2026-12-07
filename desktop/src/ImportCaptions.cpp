@@ -78,21 +78,6 @@ QString ImportCaptions::returnLabel() const
     return Words::back();
 }
 
-QString ImportCaptions::pauseLabel() const
-{
-    return Words::pauseIt();
-}
-
-QString ImportCaptions::resumeLabel() const
-{
-    return Words::resumeIt();
-}
-
-QString ImportCaptions::abandonLabel() const
-{
-    return Words::abandonIt();
-}
-
 QString ImportCaptions::sendLabel() const
 {
     return Words::importAll();

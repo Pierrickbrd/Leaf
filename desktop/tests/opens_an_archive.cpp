@@ -442,6 +442,34 @@ private slots:
         QCOMPARE(members.entry.sidecar, Sidecar);
         QCOMPARE(members.comicInfo.sidecar, QByteArray("<ComicInfo/>"));
     }
+
+    /// An empty page said nothing, packed or stored: its two bytes of deflate were hashed in
+    /// the one case, so the same empty file read as two different ones.
+    void an_empty_member_is_hashed_as_nothing_whatever_its_packing()
+    {
+        const Cbz::Members members = Cbz::membersOf(
+            wrote(anArchive({{"packed.jpg", {}, true, {}}, {"stored.jpg", {}, false, {}}})), true);
+
+        const QString nothing = u"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"_s;
+        QCOMPARE(members.digests.size(), 2);
+        QCOMPARE(members.digests.at(0).checksum, nothing);
+        QCOMPARE(members.digests.at(1).checksum, nothing);
+    }
+
+    /// The size of the catalogue is the archive's own word, and was handed to `read` as it
+    /// stood: four gigabytes asked of a file of a few hundred bytes.
+    void a_catalogue_longer_than_the_file_is_a_missing_catalogue_and_nothing_is_allocated()
+    {
+        QByteArray file = anArchive({{"entry.json", Sidecar, true, {}}});
+        const qsizetype end = file.lastIndexOf(QByteArray("PK\x05\x06", 4));
+        QVERIFY(end >= 0);
+        for (int i = 0; i < 4; ++i)
+            file[end + 12 + i] = char(i == 3 ? 0x7F : 0xFF);
+
+        const Cbz::Members members = Cbz::membersOf(wrote(file));
+
+        QCOMPARE(members.entry.trouble, Words::catalogueMissing());
+    }
 };
 
 QTEST_MAIN(OpensAnArchive)

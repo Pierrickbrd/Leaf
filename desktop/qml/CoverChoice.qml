@@ -121,7 +121,7 @@ Row {
         return choice.kept ? choice.words.coverChosenImage : choice.defaultStatus
     }
 
-    spacing: Widths.space.compact + Widths.space.compact
+    spacing: 2 * Widths.space.compact
 
     Item {
         width: Widths.scale.size(70)
@@ -167,8 +167,8 @@ Row {
             textFormat: Text.PlainText
         }
 
-        // The pill the client already has for a secondary command (`Pill`), with what a pill
-        // lacks to be reached by the keys: a stop, a ring, and Space or Return to press it.
+        // The pill the client already has for a secondary command (`Pill`), made a stop of Tab:
+        // its ring and Space or Return come with the pill.
         Pill {
             id: change
 
@@ -178,25 +178,6 @@ Row {
             padding: Widths.scale.size(16)
             activeFocusOnTab: true
             onPressed: ways.opened ? ways.close() : ways.open()
-
-            Accessible.role: Accessible.Button
-            Accessible.name: change.label
-            Accessible.focusable: true
-            Accessible.onPressAction: change.pressed()
-
-            Keys.onPressed: event => {
-                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                        || event.key === Qt.Key_Enter) {
-                    if (!event.isAutoRepeat)
-                        change.pressed()
-                    event.accepted = true
-                }
-            }
-
-            FocusRing {
-                objectName: choice.prefix + "-change-focus"
-                cornerRadius: change.height / 2
-            }
 
             LeafMenu {
                 id: ways

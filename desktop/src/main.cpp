@@ -15,6 +15,14 @@
 #include <QIcon>
 #include <QLocale>
 #include <iostream>
+#ifdef Q_OS_WIN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+
+#include <cstdio>
+#endif
 #include <QGuiApplication>
 #ifdef Q_OS_WIN
 // The icon in the notification area and its menu are widgets, and a widget cannot be made
@@ -28,6 +36,16 @@
 int main(int argc, char *argv[])
 {
     if (argc == 2 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--version")) {
+#ifdef Q_OS_WIN
+        // The client is built for the windows subsystem, which has no console of its own: the
+        // line below went nowhere, and `leaf-desktop --version` in a terminal printed nothing,
+        // so a person asking which release they run got no answer. The parent's console is
+        // borrowed for this one line.
+        if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+            FILE *console = nullptr;
+            freopen_s(&console, "CONOUT$", "w", stdout);
+        }
+#endif
         std::cout << "leaf-desktop " LEAF_VERSION << '\n';
         return 0;
     }

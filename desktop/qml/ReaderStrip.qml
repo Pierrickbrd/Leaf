@@ -117,6 +117,15 @@ ListView {
         return room > 0 ? Math.max(0, Math.min(1, (strip.contentY - strip.originY) / room)) : 1
     }
 
+    /// The lowest `contentY` the chapter lets the view reach, and the view held between the
+    /// top and that. Spelled out beside every one of the five places that move the strip, where
+    /// a sixth copy of « contentHeight − height + originY » was one to get wrong.
+    readonly property real lastY: Math.max(0, strip.contentHeight - strip.height) + strip.originY
+
+    function clampY(y) {
+        return Math.max(strip.originY, Math.min(strip.lastY, y))
+    }
+
     /// A hand on the strip: whatever reads by itself stops, and whatever was still coasting.
     function handOn(down) {
         glide.stop()
@@ -147,9 +156,7 @@ ListView {
 
     /// A screen down, or up: by most of one, so the last lines read stay in view.
     function scrollScreen(direction) {
-        const farthest = Math.max(0, strip.contentHeight - strip.height) + strip.originY
-        const target = Math.max(strip.originY, Math.min(farthest,
-                                                        strip.contentY + direction * strip.screen))
+        const target = strip.clampY(strip.contentY + direction * strip.screen)
         strip.handOn(direction > 0)
         glide.from = strip.contentY
         glide.to = target
@@ -162,8 +169,7 @@ ListView {
     /// hand at its own measure and knows nothing of the settings.
     function scrollBy(pixels) {
         strip.handOn(pixels > 0)
-        const farthest = Math.max(0, strip.contentHeight - strip.height) + strip.originY
-        strip.contentY = Math.max(strip.originY, Math.min(farthest, strip.contentY + pixels))
+        strip.contentY = strip.clampY(strip.contentY + pixels)
     }
 
     /// A stroke of two fingers on the pad, `pixels` down: followed, and remembered for the
@@ -222,9 +228,7 @@ ListView {
         strip.speed = Math.abs(gap) <= step ? aimed : strip.speed + Math.sign(gap) * step
         if (strip.speed === 0)
             return
-        const farthest = Math.max(0, strip.contentHeight - strip.height) + strip.originY
-        const to = Math.max(strip.originY,
-                            Math.min(farthest, strip.contentY + strip.speed * seconds))
+        const to = strip.clampY(strip.contentY + strip.speed * seconds)
         if (to === strip.contentY)
             strip.speed = 0
         strip.contentY = to
@@ -303,10 +307,7 @@ ListView {
         const after = strip.itemAtIndex(index)
         if (!after)
             return
-        const farthest = Math.max(0, strip.contentHeight - strip.height) + strip.originY
-        strip.contentY = Math.max(strip.originY, Math.min(farthest, after.y
-                                                          + fraction * after.height
-                                                          - strip.height / 2))
+        strip.contentY = strip.clampY(after.y + fraction * after.height - strip.height / 2)
     }
 
     function toTheEnd(down) {
@@ -381,7 +382,6 @@ ListView {
     }
     onContentYChanged: strip.report()
     onAtYEndChanged: strip.report()
-    onMovementStarted: strip.handOn(false)
     onAutoReadChanged: {
         if (!strip.autoRead)
             return
@@ -429,7 +429,6 @@ ListView {
             visible: picture.status !== Image.Ready && before.status === Image.Ready
             asynchronous: true
             fillMode: Image.Stretch
-            smooth: true
             mipmap: true
         }
 
@@ -443,7 +442,6 @@ ListView {
             source: Reader.pageUrl(slice.index, strip.requestWidth)
             asynchronous: true
             fillMode: Image.Stretch
-            smooth: true
             mipmap: true
 
             onStatusChanged: {
@@ -538,9 +536,7 @@ ListView {
         running: strip.coasting !== 0
         onTriggered: {
             const seconds = Math.min(frameTime, 0.05)
-            const farthest = Math.max(0, strip.contentHeight - strip.height) + strip.originY
-            const to = Math.max(strip.originY,
-                                Math.min(farthest, strip.contentY + strip.coasting * seconds))
+            const to = strip.clampY(strip.contentY + strip.coasting * seconds)
             strip.coasting *= Math.pow(0.67, seconds / 0.1)
             if (to === strip.contentY || Math.abs(strip.coasting) < 20)
                 strip.coasting = 0
@@ -553,8 +549,7 @@ ListView {
         objectName: "strip-auto"
         running: strip.autoRead
         onTriggered: {
-            const farthest = Math.max(0, strip.contentHeight - strip.height) + strip.originY
-            const to = Math.min(farthest,
+            const to = Math.min(strip.lastY,
                                 strip.contentY + strip.autoSpeed * Math.min(frameTime, 0.05))
             if (to <= strip.contentY) {
                 strip.autoRead = false

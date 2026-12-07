@@ -110,7 +110,7 @@ LeafDialog {
                                   && !dialog.waiting && !dialog.halfTyped && dialog.bornOk
                                   && (!dialog.codeNeeded || (code.length > 0 && again.length > 0))
                                   // Four is the shortest a code can be: fewer is not it.
-                                  && (!dialog.asksCurrent || current.length >= 4)
+                                  && (!dialog.asksCurrent || current.longEnough)
 
     /// Opens the window for `how` on `target`; `typed` is the code from the code window.
     function show(how, target, typed) {
@@ -343,11 +343,15 @@ LeafDialog {
                     width: 40
                     height: 40
                     enabled: owner.length === 0
-                    activeFocusOnTab: dialog.color === modelData
+                    // With no colour chosen yet (a new profile) every free swatch is a stop:
+                    // none was, and the row could not be reached by the keys.
+                    activeFocusOnTab: dialog.color === modelData || dialog.color.length === 0
                     Accessible.role: Accessible.RadioButton
                     Accessible.name: Profiles.sayColourName(modelData, holder ? holder.name : "")
                     Accessible.checkable: true
                     Accessible.checked: dialog.color === modelData
+                    Accessible.focusable: enabled
+                    Accessible.focused: activeFocus
                     Accessible.onPressAction: dialog.color = modelData
 
                     Rectangle {
@@ -382,8 +386,7 @@ LeafDialog {
                     }
 
                     Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                                || event.key === Qt.Key_Enter) {
+                        if (Press.activates(event)) {
                             dialog.color = swatch.modelData
                         } else if (event.key === Qt.Key_Left) {
                             swatches.moveFocus(swatch.index, -1)
@@ -496,8 +499,6 @@ LeafDialog {
                 spacing: 8
 
                 LeafField {
-                    id: bornMonth
-
                     objectName: "profile-born-month"
                     width: 56
                     activeFocusOnTab: true
@@ -512,8 +513,6 @@ LeafDialog {
                 }
 
                 LeafField {
-                    id: bornYear
-
                     objectName: "profile-born-year"
                     width: 80
                     activeFocusOnTab: true
@@ -612,15 +611,12 @@ LeafDialog {
             onPicked: value => dialog.scope = value === 1 ? "everything" : "restricted"
         }
 
-        LeafField {
+        CodeBox {
             id: current
 
             objectName: "profile-code-current"
             width: parent.width
-            activeFocusOnTab: true
             visible: dialog.asksCurrent
-            echoMode: TextInput.Password
-            maximumLength: 8
             placeholderText: Profiles.words.currentCode
             Accessible.name: Profiles.words.currentCode
             onAccepted: dialog.submit()
@@ -676,28 +672,22 @@ LeafDialog {
             width: parent.width
             spacing: 10
 
-            LeafField {
+            CodeBox {
                 id: code
 
                 objectName: "profile-code"
                 width: dialog.makesTheCode ? parent.width : (parent.width - 10) / 2
-                activeFocusOnTab: true
-                echoMode: TextInput.Password
-                maximumLength: 8
                 placeholderText: Profiles.words.codeFirst
                 Accessible.name: dialog.makesTheCode ? Profiles.words.codeToCreate
                                                      : Profiles.words.aCode
                 onAccepted: dialog.submit()
             }
 
-            LeafField {
+            CodeBox {
                 id: again
 
                 objectName: "profile-code-again"
                 width: code.width
-                activeFocusOnTab: true
-                echoMode: TextInput.Password
-                maximumLength: 8
                 placeholderText: Profiles.words.codeAgain
                 Accessible.name: Profiles.words.codeAgain
                 onAccepted: dialog.submit()

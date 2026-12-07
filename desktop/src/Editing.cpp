@@ -22,7 +22,7 @@ QVariantMap seriesFields(const Api::Series &one, const QString &address)
     };
     QVariantMap said{
         {u"id"_s, one.id},
-        {u"cover"_s, address + u"/series/"_s + one.id + u"/cover"_s},
+        {u"cover"_s, Server::seriesCover(address, one.id)},
         {u"coverImage"_s, one.cover.image},
         // The number of the volume chosen as the cover; left out, so that the window
         // reads `undefined`, when none was: a volume can be numbered 0.
@@ -105,11 +105,25 @@ QVariantList Editing::mediums() const
     return all;
 }
 
+QString Editing::runWord(int run) const
+{
+    if (run < std::to_underlying(Api::Run::Ongoing) || run > std::to_underlying(Api::Run::Cancelled))
+        return {};
+    return Api::spell(static_cast<Api::Run>(run));
+}
+
+QString Editing::mediumWord(int medium) const
+{
+    if (medium < 0 || medium >= int(Api::Mediums.size()))
+        return {};
+    return Api::spell(Api::Mediums.at(medium));
+}
+
 void Editing::loadSeries(const QString &seriesId)
 {
     if (seriesId.isEmpty() || m_server == nullptr)
         return;
-    m_server->get(u"/series/"_s + seriesId, this, [this](const Server::Answer &answer) {
+    m_server->get(u"/series/"_s + Server::segment(seriesId), this, [this](const Server::Answer &answer) {
         if (!answer.went() || !answer.body.isObject())
             return;
         const Api::Read<Api::Series> read = Api::series(answer.body.object());
@@ -123,7 +137,7 @@ void Editing::loadVolumes(const QString &seriesId)
 {
     if (seriesId.isEmpty() || m_server == nullptr)
         return;
-    m_server->get(u"/series/"_s + seriesId + u"/entries"_s, this,
+    m_server->get(u"/series/"_s + Server::segment(seriesId) + u"/entries"_s, this,
                   [this, seriesId](const Server::Answer &answer) {
         if (!answer.went() || !answer.body.isArray())
             return;
@@ -138,7 +152,7 @@ void Editing::loadVolumes(const QString &seriesId)
             volumes.append(QVariantMap{
                 {u"number"_s, *read.value->number},
                 {u"label"_s, Words::readerVolume(*read.value->number)},
-                {u"cover"_s, m_server->address() + u"/entries/"_s + read.value->id + u"/cover"_s}});
+                {u"cover"_s, Server::entryCover(m_server->address(), read.value->id)}});
         }
         emit volumesLoaded(seriesId, volumes);
     });

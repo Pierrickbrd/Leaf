@@ -113,6 +113,7 @@ private:
     static constexpr int Between = 3000;
 
     void took(const Server::Answer &answer);
+    void unknown();
 
     Server *m_server;
     QTimer m_again;

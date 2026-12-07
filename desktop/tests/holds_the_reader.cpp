@@ -34,8 +34,7 @@ QByteArray json(const QJsonValue &value)
 
 QByteArray answering(int status, const QByteArray &body)
 {
-    return "HTTP/1.1 " + QByteArray::number(status) + " .\r\nContent-Type: application/json\r\n"
-           "Content-Length: " + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+    return Pretend::http(status, body);
 }
 
 /// One request as the server read it: its first line and its body.
@@ -194,22 +193,8 @@ class HoldsTheReader : public QObject
     QList<Heard> heard() const
     {
         QList<Heard> all;
-        QByteArray rest = m_pretend->heard;
-        while (true) {
-            const qsizetype end = rest.indexOf("\r\n\r\n");
-            if (end < 0)
-                break;
-            const QByteArray head = rest.left(end);
-            qint64 length = 0;
-            for (const QByteArray &one : head.split('\n')) {
-                const QByteArray trimmed = one.trimmed();
-                if (trimmed.toLower().startsWith("content-length:"))
-                    length = trimmed.mid(trimmed.indexOf(':') + 1).trimmed().toLongLong();
-            }
-            all.append({head.left(head.indexOf("\r\n")),
-                        QJsonDocument::fromJson(rest.mid(end + 4, length)).object()});
-            rest.remove(0, end + 4 + length);
-        }
+        for (const Pretend::Request &one : Pretend::parse(m_pretend->heard))
+            all.append({one.line, QJsonDocument::fromJson(one.body).object()});
         return all;
     }
 
@@ -323,6 +308,18 @@ private slots:
         // Landing is not reading: nothing is written for a page nobody has turned yet.
         QTest::qWait(1100);
         QVERIFY(writes().isEmpty());
+    }
+
+    /// A position kept for a volume that was replaced by a shorter one points past its last
+    /// page: the reader lands on the last page the file has, not on nothing.
+    void a_position_past_the_last_page_lands_on_the_last_page()
+    {
+        m_pageCount = 40;
+        m_progress = QJsonObject{{u"page"_s, 190}, {u"finished"_s, false}};
+        opened();
+
+        QCOMPARE(m_reader->pageCount(), 40);
+        QCOMPARE(m_reader->firstPage(), 39);
     }
 
     /// A 204 is « never opened », which is an answer: the cover, and nothing to rewind.
@@ -1028,7 +1025,10 @@ private slots:
         QCOMPARE(m_reader->entryLabel(), u"Tome 11"_s);
         QCOMPARE(m_reader->pageCount(), 100);
         QCOMPARE(m_reader->firstPage(), 99);
-        // Landing is not reading: nothing written for tome 11 before a page is turned.
+        // Landing is not reading: nothing written for tome 11 before a page is turned. A write
+        // is held back about a second after the page lands, so the absence is read after it
+        // (as the test above reads it) and not at the instant the page arrived.
+        QTest::qWait(1100);
         QCOMPARE(asked("PATCH /entries/e11/progress"), 0);
     }
 

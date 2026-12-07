@@ -14,7 +14,6 @@
 // that manages what it holds (`Settings.sections`).
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Dialogs
 import Leaf
 
@@ -28,6 +27,8 @@ Item {
     readonly property string current: sectionIndex(section) >= 0 ? section : "general"
     /// The address being typed in, in place of the line that shows it.
     property bool moving: false
+    /// The kinds of finding of the last scan that were opened to every line, by title.
+    property var unfoldedKinds: ({})
 
     readonly property bool sideBySide: Widths.band === Widths.Wide
 
@@ -172,11 +173,16 @@ Item {
                 id: columns
 
                 width: sheetColumn.measure
-                height: Math.max(acted.height, observed.height,
+                // Stacked, `observed` stands under `acted` (its `y` says so): the page is as
+                // tall as the two together, and not as the taller one plus a gap, which cut
+                // the last `min(acted, observed)` pixels out of the scroll — the Export card
+                // of the general tab was clipped.
+                height: Math.max(page.sideBySide
+                                 ? Math.max(acted.height, observed.height)
+                                 : acted.height + (observed.height > 0 ? page.gap + observed.height : 0),
                                  profilesSection.visible ? profilesSection.height : 0,
                                  devicesSection.visible ? devicesSection.height : 0,
                                  aboutSection.visible ? aboutSection.height : 0)
-                        + (page.sideBySide ? 0 : observed.height > 0 ? page.gap : 0)
 
                 // Halves, because that is what two columns means. The left one holds what
                 // you act on and the right what the library is doing; neither earns more of
@@ -365,7 +371,7 @@ Item {
                                 text: Preferences.eventColumn
                                 color: Theme.inkFaint
                                 font.family: Theme.textFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Widths.scale.caption(11)
                                 font.capitalization: Font.AllUppercase
                             }
 
@@ -377,7 +383,7 @@ Item {
                                 text: Preferences.bubbleColumn
                                 color: Theme.inkFaint
                                 font.family: Theme.textFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Widths.scale.caption(11)
                                 font.capitalization: Font.AllUppercase
                             }
 
@@ -389,7 +395,7 @@ Item {
                                 text: Preferences.desktopColumn
                                 color: Theme.inkFaint
                                 font.family: Theme.textFamily
-                                font.pixelSize: 10
+                                font.pixelSize: Widths.scale.caption(11)
                                 font.capitalization: Font.AllUppercase
                             }
                         }
@@ -419,6 +425,8 @@ Item {
                                     objectName: "warns-" + family.name
                                     width: heads.width
                                     switches: heads.switches
+                                    bubbleName: Preferences.bubbleColumn
+                                    desktopName: Preferences.desktopColumn
                                     label: family.label
                                     detail: family.detail
                                     bubble: family.bubble
@@ -469,7 +477,11 @@ Item {
                                 activeFocusOnTab: true
                                 placeholderText: Bond.movePlaceholder
                                 enabled: !Bond.busy
-                                onAccepted: Bond.move(text)
+                                // The button waits for an address; Enter waits with it.
+                                onAccepted: {
+                                    if (tryIt.ready)
+                                        Bond.move(text)
+                                }
                                 // Escape is the window's « back » before it is a key: taken here
                                 // first, or it left the settings with the address half typed.
                                 Keys.onShortcutOverride: event =>
@@ -538,7 +550,14 @@ Item {
                             // While one runs there is nothing to ask for: the state says so, and
                             // a second scan over one library is the same work done twice.
                             visible: !Scan.running && Health.reachable
-                            onTriggered: Scan.start()
+                            // The button goes while a scan runs, and the focus it held went with
+                            // it, to nothing: the keys of the screen were dead until a click.
+                            onTriggered: {
+                                const held = activeFocus
+                                Scan.start()
+                                if (held)
+                                    page.forceActiveFocus()
+                            }
                         }
 
                         SettingsNote {
@@ -762,7 +781,9 @@ Item {
                             readonly property int shortList: 3
                             readonly property int held: modelData.items.length
                                                         + (modelData.more.length > 0 ? 1 : 0)
-                            property bool unfolded: false
+                            // Kept by the page, by the kind's title: a scan that ends rebuilds
+                            // the list, and a card the person had opened came back folded.
+                            readonly property bool unfolded: page.unfoldedKinds[modelData.title] === true
 
                             title: modelData.title
 
@@ -789,7 +810,11 @@ Item {
                                 visible: finding.held > finding.shortList
                                 label: finding.unfolded ? Scan.foldLabel
                                                         : Scan.seeAllLabel(finding.held)
-                                onTriggered: finding.unfolded = !finding.unfolded
+                                onTriggered: {
+                                    const kept = Object.assign({}, page.unfoldedKinds)
+                                    kept[finding.modelData.title] = !finding.unfolded
+                                    page.unfoldedKinds = kept
+                                }
                             }
                         }
                     }

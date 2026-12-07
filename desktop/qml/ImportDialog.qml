@@ -59,9 +59,6 @@ Popup {
     readonly property int verifyAsideNeeds: 520
     readonly property bool cramped: commands.y - heading.height < Widths.scale.column(dialog.verifyAsideNeeds)
 
-    /// Whether anything is still being set up — what the × would throw away.
-    readonly property bool preparing: phase !== watching && Imports.count > 0
-
     objectName: "import-dialog"
     // As wide and as tall as its words, and never closer to the window's edge than the
     // page's gutter: held 80 pixels off it whatever the window, it sat at 620 × 480 in a
@@ -110,13 +107,9 @@ Popup {
         antialiasing: true
     }
 
-    enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 110 }
-    }
+    enter: FadeIn { }
 
-    exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 80 }
-    }
+    exit: FadeOut { }
 
     // Abandoning the last card left the dialog on an empty step: the list had nothing left
     // to show and the drop zone was two screens back. A queue that empties while still being
@@ -468,15 +461,13 @@ Popup {
                     spacing: Widths.space.row
 
                     ActionButton {
-                        id: chooseFolder
-
                         objectName: "import-choose-folder"
                         scaled: true
                         height: Widths.scale.fit(40)
                         activeFocusOnTab: true
                         label: DropCaptions.chooseFolderLabel
                         onTriggered: {
-                            if (Preferences.lastPlace != "")
+                            if (Preferences.lastPlace !== "")
                                 folder.currentFolder = Preferences.lastPlace
                             folder.open()
                         }
@@ -492,7 +483,7 @@ Popup {
                         focus: dialog.phase === dialog.choosing
                         label: DropCaptions.chooseFilesLabel
                         onTriggered: {
-                            if (Preferences.lastPlace != "")
+                            if (Preferences.lastPlace !== "")
                                 files.currentFolder = Preferences.lastPlace
                             files.open()
                         }
@@ -564,8 +555,6 @@ Popup {
             }
 
             ImportStatus {
-                id: status
-
                 width: parent.width
                 visible: dialog.split
                 counting: Imports.foldersToRead > 0 || ImportTally.reading > 0
@@ -680,8 +669,6 @@ Popup {
             // and no taller, and scrolls inside itself when forty folders are more than the
             // window has — the note at the foot of the column does not move at all.
             Rectangle {
-                id: listBox
-
                 objectName: "import-lines-box"
                 anchors.left: parent.left
                 anchors.right: parent.right
@@ -1012,8 +999,6 @@ Popup {
                 // while the transfers are watched, for the lines a reader stopped or that failed
                 // and for a drop added since; grey when there is nothing left to let go.
                 ActionButton {
-                    id: sendAction
-
                     objectName: "import-send"
                     anchors.verticalCenter: parent.verticalCenter
                     scaled: true
@@ -1035,12 +1020,21 @@ Popup {
         }
     }
 
+    /// What a reimport aimed at is forgotten. Anything that opens the window for a plain
+    /// import goes through here: « Réimporter X », closed, then a folder dropped on the window
+    /// opened it titled « Réimporter X » and sent the drop to the reimport.
+    function aimAtNothing() {
+        aimKind = ""
+        aimId = ""
+        aimName = ""
+        aimVolumes = 0
+    }
+
     /// Opened from the bar, which knows nothing of phases: the dialog picks the one that
     /// answers the question being asked. Something moving means « show me where it is »;
     /// nothing moving means « let me drop something ».
     function show() {
-        aimKind = ""
-        aimVolumes = 0
+        aimAtNothing()
         // A card stopped to be checked is a question as surely as a tick is: opened on the
         // transfers, the window showed a folder nobody had sent as if it were moving.
         //

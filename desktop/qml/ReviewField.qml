@@ -63,6 +63,11 @@ Item {
         width: Widths.scale.size(22)
         height: Widths.scale.size(15)
 
+        // For the pointer: the box beside them takes the same two steps from the keys and from
+        // a screen reader's « increase » and « decrease », and two nameless buttons in front of
+        // it said nothing a reader could use.
+        Accessible.ignored: true
+
         Glyph {
             anchors.centerIn: parent
             source: "assets/icons/" + step.glyph + ".svg"
@@ -247,24 +252,11 @@ Item {
             // Edged in the rule at rest, as the frame was drawn. `LeafField` has no edge until
             // it holds the keys, which on the light theme's paper left a sheet of values with
             // no box round any of them: `onBar` is two shades off `paper` there.
-            //
-            // And no fill when nothing can be typed into it: a value read-only drawn as the box
-            // one types in is a box clicked for nothing.
-            background: Rectangle {
-                radius: Widths.scale.size(6)
-                color: line.editable && !line.inherited ? Theme.onBar : "transparent"
-                border.color: input.activeFocus ? Theme.accent
-                              : line.inherited ? "transparent"
-                              : line.lacking ? Theme.alert : Theme.rule
-                border.width: 1
-
-                DashedEdge {
-                    anchors.fill: parent
-                    visible: line.inherited && !input.activeFocus
-                    radius: parent.radius
-                    ink: Theme.inkFaint
-                    fill: "transparent"
-                }
+            background: FieldFrame {
+                focused: input.activeFocus
+                editable: line.editable
+                inherited: line.inherited
+                lacking: line.lacking
             }
             color: line.inherited && !input.activeFocus ? Theme.inkFaint : Theme.ink
 
@@ -286,6 +278,10 @@ Item {
             }
 
             Accessible.name: line.field.label
+            Accessible.onIncreaseAction: if (line.kind === "number" && line.editable)
+                                             line.stepNumber(1)
+            Accessible.onDecreaseAction: if (line.kind === "number" && line.editable)
+                                             line.stepNumber(-1)
 
             onEditingFinished: {
                 if (line.editable && input.text !== line.field.text)
@@ -313,16 +309,14 @@ Item {
 
         // A summary is a paragraph: the line it was drawn as showed its first sentence and
         // hid the rest.
-        Rectangle {
+        FieldFrame {
             id: paragraph
 
             objectName: line.kind === "long" ? "review-field-" + line.field.key : ""
             anchors.fill: parent
             visible: line.kind === "long"
-            radius: Widths.scale.size(6)
-            color: line.editable ? Theme.onBar : "transparent"
-            border.color: area.activeFocus ? Theme.accent : Theme.rule
-            border.width: 1
+            focused: area.activeFocus
+            editable: line.editable
 
             Flickable {
                 id: textScroll
@@ -461,37 +455,34 @@ Item {
         // A choice is one of its values and nothing typed: « droite » written into a
         // `work.json` is a direction the server does not read. So a box that opens a menu,
         // shaped as the field beside it.
-        Rectangle {
+        FieldFrame {
             id: chooser
 
             objectName: line.choosing ? "review-field-" + line.field.key : ""
             anchors.fill: parent
             visible: line.choosing
-            radius: Widths.scale.size(6)
-            color: line.editable && !line.inherited ? Theme.onBar : "transparent"
-            border.color: chooser.activeFocus ? Theme.accent
-                          : line.inherited ? "transparent"
-                          : line.lacking ? Theme.alert : Theme.rule
-            border.width: 1
+            focused: chooser.activeFocus
+            editable: line.editable
+            inherited: line.inherited
+            lacking: line.lacking
             activeFocusOnTab: visible && line.editable
-
-            DashedEdge {
-                anchors.fill: parent
-                visible: line.inherited && !chooser.activeFocus
-                radius: chooser.radius
-                ink: Theme.inkFaint
-                fill: "transparent"
-            }
 
             Accessible.role: Accessible.ComboBox
             Accessible.name: line.field.label
             Accessible.description: chosen.text
+            Accessible.focusable: line.editable
+            Accessible.focused: chooser.activeFocus
+            Accessible.checkable: line.editable
+            Accessible.checked: choices.opened
+            Accessible.onPressAction: if (line.editable) choices.open()
 
+            // Once for a key held down: held, Enter opened the menu again at the rate of the
+            // keyboard's repeat, as it did for the other buttons.
             Keys.onPressed: event => {
-                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                        || event.key === Qt.Key_Enter
+                if (Press.activates(event)
                         || (event.key === Qt.Key_Down && (event.modifiers & Qt.AltModifier))) {
-                    choices.open()
+                    if (!event.isAutoRepeat)
+                        choices.open()
                     event.accepted = true
                 }
             }

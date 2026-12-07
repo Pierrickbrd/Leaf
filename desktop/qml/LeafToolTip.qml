@@ -70,10 +70,10 @@ ToolTip {
     }
 
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 90 }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Preferences.motion === Preferences.Instant ? 0 : 90 }
     }
 
     exit: Transition {
-        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: 70 }
+        NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Preferences.motion === Preferences.Instant ? 0 : 70 }
     }
 }

@@ -136,73 +136,35 @@ PageStrip {
         return all
     }
 
-    function at(all) {
-        for (let i = 0; i < all.length; ++i) {
-            if (all[i].activeFocus)
-                return i
-        }
-        return -1
-    }
-
     /// Takes the focus by its first chip going forward, its last coming back. False when there
     /// is no chip to take it — an axis that cuts nothing is not drawn, so this row is often
     /// not there at all, and the band then hands straight over to the covers.
     function takeFocus(forward) {
-        const all = stops()
-        if (all.length === 0)
-            return false
-        all[forward ? 0 : all.length - 1].forceActiveFocus(
-            forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
-        return true
+        return walk.take(forward)
     }
 
-    /// The whole selection with one value turned on or off, handed back as one map. The
-    /// shelf holds every axis together because it asks for them together; two lists could
-    /// disagree about what is being narrowed.
+    /// The whole selection with one value turned on or off, handed back as one map — the
+    /// panel's, which is the same shelf's: the row had a copy of it that the two kept in step
+    /// by being written twice. The shelf holds every axis together because it asks for them
+    /// together; two lists could disagree about what is being narrowed.
     function toggle(axis, value) {
-        const narrowing = {}
-        for (const key in shelf.narrowing)
-            narrowing[key] = shelf.narrowing[key].slice()
-        const lit = narrowing[axis] ? narrowing[axis] : []
-        const at = lit.indexOf(value)
-        if (at >= 0)
-            lit.splice(at, 1)
-        else
-            lit.push(value)
-        narrowing[axis] = lit
-        shelf.filterBy(narrowing)
+        panel.toggle(axis, value)
     }
 
     function isLit(axis, value) {
-        const lit = shelf.narrowing[axis]
-        return lit !== undefined && lit.indexOf(value) >= 0
+        return panel.isLit(axis, value)
     }
 
     // Left and right walk the row; past either end, the screen takes over. Down and Up leave
     // it outright — the row is one line, so there is nowhere else for them to go.
-    Keys.onPressed: event => {
-        const all = stops()
-        const here = at(all)
-        if (here < 0)
-            return
+    RowWalk {
+        id: walk
 
-        const back = event.key === Qt.Key_Left || event.key === Qt.Key_Up
-                || event.key === Qt.Key_Backtab
-                || (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier))
-        const on = event.key === Qt.Key_Right || event.key === Qt.Key_Down
-                || event.key === Qt.Key_Tab
-        if (!back && !on)
-            return
-
-        event.accepted = true
-        const leaves = event.key === Qt.Key_Down || event.key === Qt.Key_Up
-        const to = here + (on ? 1 : -1)
-        if (leaves || to < 0 || to >= all.length) {
-            row.wentPast(on)
-            return
-        }
-        all[to].forceActiveFocus(on ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+        owner: row
+        onWentPast: forward => row.wentPast(forward)
     }
+
+    Keys.onPressed: event => event.accepted = walk.step(event)
 
     // The command that produces the pills, at the head of the line they appear on. It was
     // in the application bar, between the field and the order, where it was one command

@@ -46,19 +46,13 @@ Column {
         width: block.width
         height: title.implicitHeight
 
-        Text {
+        SheetHeading {
             id: title
 
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
             text: block.words.seriesCredits
-            textFormat: Text.PlainText
-            color: Theme.ink
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.body(13)
-            font.weight: Font.Medium
         }
-
     }
 
     Text {

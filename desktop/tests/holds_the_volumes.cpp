@@ -102,8 +102,7 @@ class HoldsTheVolumes : public QObject
             const QByteArray &chosen = request.contains("/progress ") ? states
                                      : request.contains("/arcs ")     ? ranges
                                                                       : files;
-            return "HTTP/1.1 200 .\r\nContent-Type: application/json\r\nContent-Length: "
-                   + QByteArray::number(chosen.size()) + "\r\n\r\n" + chosen;
+            return Pretend::http(200, chosen);
         };
     }
 
@@ -242,6 +241,54 @@ private slots:
 
         QCOMPARE(at(0, "state").value<Entries::State>(), Entries::State::InProgress);
         QCOMPARE(at(0, "timesFinished").toString(), u"×2"_s);
+    }
+
+    /// All of it when finished, whatever the page count says: a finished file whose count was
+    /// lost read « 0 % » in the list and « all » in its card, from two copies of the same
+    /// arithmetic.
+    void a_finished_volume_is_all_read_whatever_its_page_count_says()
+    {
+        QJsonObject finished = standing(u"v1"_s, 0, true, 1);
+        finished.insert(u"pageCount"_s, 0);
+        serve(rows({volume(1, u"Le Crystal"_s)}), rows({finished}));
+        m_list->point(u"albums"_s);
+        settle();
+
+        QCOMPARE(at(0, "howFarRead").toDouble(), 1.0);
+    }
+
+    /// The other two ends of the same arithmetic: a file not finished whose page count was lost
+    /// has no share to say and reads nothing, and a page past the count (a file replaced by a
+    /// shorter one) reads all of it and never more.
+    void an_unfinished_volume_reads_nothing_without_a_count_and_never_more_than_all()
+    {
+        QJsonObject lost = standing(u"v1"_s, 12, false);
+        lost.insert(u"pageCount"_s, 0);
+        const QJsonObject past = standing(u"v2"_s, 90, false);
+        serve(rows({volume(1, u"Le Crystal"_s), volume(2, u"L'Ombre"_s)}), rows({lost, past}));
+        m_list->point(u"albums"_s);
+        settle();
+
+        QCOMPARE(at(0, "howFarRead").toDouble(), 0.0);
+        QCOMPARE(at(1, "howFarRead").toDouble(), 1.0);
+    }
+
+    /// Two arcs at one position keep the order the server gave them, and the arcs kept from
+    /// the last visit are used only when they are as many as the page says: the old ones were
+    /// drawn again until the answer replaced them.
+    void arcs_kept_from_the_last_visit_are_used_only_when_as_many_as_the_page_says()
+    {
+        serve(rows({volume(1, u"Un"_s), volume(2, u"Deux"_s), volume(3, u"Trois"_s)}), rows({}),
+              rows({anArc(u"a1"_s, u"Premier cycle"_s, 2, 3, u"VOLUME"_s)}));
+        m_list->point(u"albums"_s, {}, 1);
+        settle();
+        QCOMPARE(m_list->count(), 4);
+
+        // The page now says there are two, and the answer takes a moment: the line drawn at
+        // once must not carry the one arc of before as if it were the two.
+        m_pretend->answerFor = [](const QByteArray &) { return QByteArray(); };
+        m_list->point(u"albums"_s, {}, 2);
+        QCOMPARE(m_list->count(), 3);
     }
 
     /// From two. A finished series would otherwise carry « ×1 » on every line for no news.
@@ -427,8 +474,7 @@ private slots:
             if (request.contains("/progress "))
                 return "HTTP/1.1 500 .\r\nContent-Length: 0\r\n\r\n";
             const QByteArray files = rows({volume(1, u"Le Crystal"_s)});
-            return "HTTP/1.1 200 .\r\nContent-Type: application/json\r\nContent-Length: "
-                   + QByteArray::number(files.size()) + "\r\n\r\n" + files;
+            return Pretend::http(200, files);
         };
         m_list->point(u"albums"_s);
         settle();
@@ -1067,8 +1113,7 @@ private slots:
             const QByteArray body = request.contains("/progress ")
                                         ? QByteArrayLiteral("[]")
                                         : rows({volume(1, u"Un"_s)});
-            return "HTTP/1.1 200 .\r\nContent-Type: application/json\r\nContent-Length: "
-                   + QByteArray::number(body.size()) + "\r\n\r\n" + body;
+            return Pretend::http(200, body);
         };
         m_list->point(u"albums"_s, {}, 1);
         settle();

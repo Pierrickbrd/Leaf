@@ -220,11 +220,16 @@ int waitFor(int attempts)
     return Steps[at];
 }
 
-/// `Carrier::looked`. A plain count, as `Review::cost` is: `travels` is asked on the thread
-/// that draws the frame and the queue, and on no other. It reads `Card::Road::travelling`
-/// now and walks no file, so the count stays where it is; a walk put back in `travels` is
-/// to count here, and the tests bounding it say so.
-constexpr qint64 s_looked = 0;
+/// `Carrier::looked`: the files `indexTravelling` visited. A plain count, as `Review::cost`
+/// is, on the thread that draws and on no other. It counted nothing once — a constant nought
+/// the tests compared to nought — from the day the walk moved out of `travels`; it counts
+/// where the walk is now, so that a question asked once per row that walks again fails the
+/// tests bounding it instead of passing them.
+qint64 &walked()
+{
+    static qint64 files = 0;
+    return files;
+}
 
 /// `Card::Road::travelling` from the files the walk found and what the server holds of them,
 /// each folder above a file that goes. Once per answer, where `travels` asked it of the
@@ -232,6 +237,7 @@ constexpr qint64 s_looked = 0;
 void indexTravelling(Card::Road &road)
 {
     road.travelling.clear();
+    walked() += road.tree.files.size();
     for (const Manifest::Entry &file : std::as_const(road.tree.files)) {
         if (road.alreadyThere.contains(file.path))
             continue;
@@ -251,7 +257,7 @@ void indexTravelling(Card::Road &road)
 
 qint64 Cargo::looked()
 {
-    return s_looked;
+    return walked();
 }
 
 Roster::Roster(Imports *of) : QObject(of), m_of(of)
@@ -855,17 +861,29 @@ void Carrier::reannounce(int row)
     const quint64 token = card.token;
     card.road.edited = false;
     settle(row, Stage::Asking);
-    m_server->remove(u"/import/"_s + id, this, [this, token, kept](const Server::Answer &answer) {
+    dropSession(u"/import/"_s + Server::segment(id), kept, token, [this](int at) {
+        announceFolder(at, model()->m_rows.at(at).road.tree);
+    });
+}
+
+/// What `reannounce` and `restart` share once the card is let go of: the server is asked to
+/// drop the session, and `again` runs for the row (by token, it may have moved) when it has.
+/// A refusal is this card's own fact, never the queue's, and the card keeps the id it still
+/// holds so that abandoning it asks again.
+void Carrier::dropSession(const QString &route, const Card &kept, quint64 token,
+                          const std::function<void(int)> &again)
+{
+    m_server->remove(route, this, [this, token, kept, again](const Server::Answer &answer) {
         const int at = rowOfToken(token);
         if (answer.went()) {
             model()->forget(kept.id);
             if (at >= 0)
-                announceFolder(at, model()->m_rows.at(at).road.tree);
+                again(at);
             return;
         }
-        // Refused, as `abandon` reads a refusal: this card's own fact, never the queue's.
-        // Abandoned meanwhile, the row is gone and `abandon` asked nothing — the id had
-        // already been let go — so the refusal would otherwise be said to nobody.
+        // Refused, as `abandon` reads a refusal. Abandoned meanwhile, the row is gone and
+        // `abandon` asked nothing — the id had already been let go — so the refusal would
+        // otherwise be said to nobody.
         if (at < 0) {
             cameBack(kept);
             return;
@@ -1010,25 +1028,12 @@ void Carrier::restart(int row)
     // send, and a card whose bytes were all there may have nothing left. The reader's
     // agreement stays (`confirmed`), so the new answer does not stop on what was checked.
     settle(row, Stage::Asking);
-    const QString route = (kept.folder ? u"/import/"_s : u"/intake/"_s) + id;
-    m_server->remove(route, this, [this, token, kept](const Server::Answer &answer) {
-        const int at = rowOfToken(token);
-        if (answer.went()) {
-            model()->forget(kept.id);
-            if (at < 0)
-                return;
-            if (kept.folder)
-                announceFolder(at, model()->m_rows.at(at).road.tree);
-            else
-                ask(at);
-            return;
-        }
-        if (at < 0) {
-            cameBack(kept);
-            return;
-        }
-        model()->m_rows[at].id = kept.id;
-        settle(at, Stage::Failed, Words::couldNotCleanUp(kept.name));
+    const QString route = (kept.folder ? u"/import/"_s : u"/intake/"_s) + Server::segment(id);
+    dropSession(route, kept, token, [this, folder = kept.folder](int at) {
+        if (folder)
+            announceFolder(at, model()->m_rows.at(at).road.tree);
+        else
+            ask(at);
     });
     if (wasHolding)
         pump();
@@ -1056,11 +1061,20 @@ void Carrier::sendMore(int row)
         return;
     }
     const QByteArray chunk = file.read(qMin(ChunkBytes, one.size - one.sent));
+    // A file that shrank since it was measured reads as nothing here, and a request with no
+    // bytes moves nothing: the same answer asked for again as fast as the server gave it, a
+    // burst of empty PUTs. It changed under the import, which is a file that cannot be read
+    // as it was announced.
+    if (chunk.isEmpty()) {
+        settle(row, Stage::Failed, Words::couldNotBeRead(one.name));
+        pump();
+        return;
+    }
     const QString path = one.path;
     const qint64 from = one.sent;
     const qint64 whole = one.size;
 
-    m_server->put(u"/intake/"_s + one.id + u"/file"_s, chunk, from, whole, this,
+    m_server->put(u"/intake/"_s + Server::segment(one.id) + u"/file"_s, chunk, from, whole, this,
                   [this, path, chunk](const Server::Answer &answer) {
                       const int at = rowOf(path);
                       if (at < 0)
@@ -1186,6 +1200,13 @@ bool Carrier::startLane(int row, int lane)
             return false;
         }
         if (chunk->isEmpty()) {
+            // A file that ended before the bytes it was announced with is not landed: it shrank
+            // since the walk measured it, and what is on the server is a part of it.
+            if (mine.sent < whole) {
+                settle(row, Stage::Failed, Words::couldNotBeRead(relative));
+                pump();
+                return false;
+            }
             // Nothing left of this one. On to the next, without a request that would carry no
             // bytes and no range.
             fileLanded(row, lane);
@@ -1203,7 +1224,7 @@ bool Carrier::startLane(int row, int lane)
         QUrlQuery query;
         query.addQueryItem(u"path"_s, relative);
         model()->m_rows[row].road.lanes[lane].flying = true;
-        m_server->put(u"/import/"_s + one.id + u"/file"_s, query, *chunk, from, whole, this,
+        m_server->put(u"/import/"_s + Server::segment(one.id) + u"/file"_s, query, *chunk, from, whole, this,
                       [this, ask, went = chunk->size(), whole](const Server::Answer &answer) {
                           chunkAnswered(ask, went, whole, answer);
                       });
@@ -1287,7 +1308,7 @@ void Carrier::resumeFrom(int row, int lane)
     const LaneAsk ask{one.path, lane, one.road.epoch, one.road.lanes.at(lane).file};
     // The lane stays `flying` until the server has said how much it holds, so the other
     // lane's answers do not start this one again at the offset it was refused.
-    m_server->get(u"/import/"_s + one.id, this,
+    m_server->get(u"/import/"_s + Server::segment(one.id), this,
                   [this, ask](const Server::Answer &answer) { resumeAnswered(ask, answer); });
 }
 
@@ -1347,7 +1368,7 @@ void Carrier::commitFolder(int row)
         asked.insert(u"reset"_s, starts);
     }
     const QByteArray body = QJsonDocument(asked).toJson(QJsonDocument::Compact);
-    m_server->post(u"/import/"_s + model()->m_rows.at(row).id + u"/commit"_s, body, this,
+    m_server->post(u"/import/"_s + Server::segment(model()->m_rows.at(row).id) + u"/commit"_s, body, this,
                    [this, path](const Server::Answer &answer) {
                        committed(rowOf(path), answer);
                    });
@@ -1389,7 +1410,7 @@ void Carrier::confirm(int row)
 
     const QString path = model()->m_rows.at(row).path;
     const QJsonObject body{{u"seriesId"_s, model()->m_rows.at(row).chosen}};
-    m_server->post(u"/intake/"_s + model()->m_rows.at(row).id + u"/file"_s,
+    m_server->post(u"/intake/"_s + Server::segment(model()->m_rows.at(row).id) + u"/file"_s,
                    QJsonDocument(body).toJson(QJsonDocument::Compact), this,
                    [this, path](const Server::Answer &answer) {
                        const int at = rowOf(path);

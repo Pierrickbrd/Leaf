@@ -38,8 +38,6 @@ PageStrip {
     }
 
     Row {
-        id: tabRow
-
         height: 34
         spacing: Widths.space.pill
 
@@ -48,70 +46,20 @@ PageStrip {
 
             model: tabs.choices
 
-            delegate: Rectangle {
+            delegate: PageTab {
                 id: tab
 
                 required property int index
                 required property var modelData
 
-                readonly property bool chosen: tabs.currentIndex === index
-                readonly property bool hovered: pointer.hovered
-
                 objectName: "settings-tab-" + modelData.name
-                width: word.implicitWidth + 26
-                height: 34
-                radius: height / 2
-                color: chosen ? Theme.accentWash
-                              : (hovered || activeFocus ? Theme.onPaper : "transparent")
-                border.color: chosen ? Theme.accent : "transparent"
-                border.width: 1
+                label: modelData.label
+                chosen: tabs.currentIndex === index
                 // Stops, each of them: none was, and the keys could reach no tab but the first
                 // and nothing under it.
                 activeFocusOnTab: true
-
-                Accessible.role: Accessible.PageTab
-                Accessible.name: modelData.label
-                Accessible.selected: chosen
-                Accessible.focusable: true
-                Accessible.focused: activeFocus
-                Accessible.onPressAction: tabs.selected(index)
-
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter) {
-                        tabs.selected(index)
-                        event.accepted = true
-                    }
-                }
-
-                HoverHandler {
-                    id: pointer
-
-                    cursorShape: Qt.PointingHandCursor
-                }
-
-                TapHandler {
-                    gesturePolicy: TapHandler.ReleaseWithinBounds
-                    onTapped: tabs.selected(tab.index)
-                }
-
-                FocusRing {
-                    objectName: tab.objectName + "-focus"
-                    cornerRadius: tab.height / 2
-                }
-
-                Text {
-                    id: word
-
-                    objectName: tab.objectName + "-text"
-                    anchors.centerIn: parent
-                    textFormat: Text.PlainText
-                    text: tab.modelData.label
-                    color: tab.chosen ? Theme.accent : Theme.inkSoft
-                    font.family: Theme.textFamily
-                    font.pixelSize: 14
-                    font.weight: tab.chosen ? Font.Medium : Font.Normal
-                }
+                onActivated: tabs.selected(tab.index)
+                onTapped: tabs.selected(tab.index)
             }
         }
     }

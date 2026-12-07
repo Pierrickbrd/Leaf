@@ -38,11 +38,12 @@ Item {
 
     Accessible.role: Accessible.Button
     Accessible.name: action.label
+    Accessible.focusable: true
+    Accessible.focused: action.activeFocus
     Accessible.onPressAction: action.triggered()
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             // Once for a key held down, as `ActionButton`.
             if (!event.isAutoRepeat)
                 action.triggered()

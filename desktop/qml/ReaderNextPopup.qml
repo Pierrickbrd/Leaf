@@ -26,8 +26,10 @@ Item {
 
     /// Up: the view says when, and puts it away.
     property bool shown: false
-    /// How long it stays up, which the view's timer decides and this only draws.
-    property int holdMs: 15000
+    /// How long it stays up, which the view's timer decides and this only draws. Not given a
+    /// default of its own: fifteen seconds written here as well as on the timer were two
+    /// numbers that had to agree.
+    required property int holdMs
     readonly property bool followed: Reader.next.entryId !== undefined
 
     signal readNextRequested()
@@ -59,10 +61,7 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.dark ? Qt.rgba(0, 0, 0, 0.55) : Qt.rgba(0.047, 0.063, 0.055, 0.42)
-    }
+    ReaderVeil { }
 
     ReaderEndFace {
         id: face

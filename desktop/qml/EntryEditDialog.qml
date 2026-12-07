@@ -165,7 +165,7 @@ LeafDialog {
     // page has nothing to pick among, so only the image is offered.
     Row {
         width: parent.width
-        spacing: Widths.space.compact + Widths.space.compact
+        spacing: 2 * Widths.space.compact
 
         CoverChoice {
             id: covering
@@ -234,8 +234,6 @@ LeafDialog {
 
         objectName: "entry-edit-authors"
         name: dialog.words.authors
-        hint: dialog.words.list
-        createLabel: dialog.words.create
         vocabulary: dialog.vocabulary.authors ?? []
         inherited: dialog.defaults.authors ?? dialog.loaded.seriesAuthors ?? []
     }
@@ -244,60 +242,17 @@ LeafDialog {
 
         objectName: "entry-edit-artists"
         name: dialog.words.artists
-        hint: dialog.words.list
-        createLabel: dialog.words.create
         vocabulary: dialog.vocabulary.artists ?? []
         inherited: dialog.defaults.artists ?? dialog.loaded.seriesArtists ?? []
     }
 
-    Column {
+    SummaryField {
+        id: summary
+
         width: parent.width
-        spacing: Widths.space.compact
-
-        Text {
-            textFormat: Text.PlainText
-            text: dialog.words.summary
-            color: Theme.inkFaint
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.caption(12)
-            font.weight: Font.Medium
-        }
-
-        Rectangle {
-            width: parent.width
-            height: Widths.scale.size(72)
-            radius: 6
-            color: Theme.onBar
-            border.color: summary.activeFocus ? Theme.accent : "transparent"
-
-            Flickable {
-                id: textScroll
-
-                WheelBoost {
-                    flickable: textScroll
-                }
-
-                anchors.fill: parent
-                anchors.margins: 6
-                clip: true
-                contentHeight: summary.implicitHeight
-                boundsBehavior: Flickable.StopAtBounds
-
-                TextArea.flickable: TextArea {
-                    id: summary
-
-                    objectName: "entry-edit-summary"
-                    activeFocusOnTab: true
-                    wrapMode: TextEdit.Wrap
-                    color: Theme.ink
-                    selectionColor: Theme.accent
-                    selectedTextColor: Theme.onAccent
-                    font.family: Theme.textFamily
-                    font.pixelSize: 14
-                    background: null
-                }
-            }
-        }
+        heading: dialog.words.summary
+        boxHeight: Widths.scale.size(72)
+        areaName: "entry-edit-summary"
     }
 
     commands: [

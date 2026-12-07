@@ -99,8 +99,14 @@ private slots:
     // the program would silently not speak.
     void every_catalogue_the_build_compiled_loads_and_says_something_other_than_french()
     {
-        const QStringList codes{u"de"_s, u"en"_s, u"es"_s, u"it"_s, u"ja"_s,
-                                u"nl"_s, u"pt_BR"_s, u"pt_PT"_s};
+        // From the table itself, so a language added to it is loaded here too, and not left
+        // out by a second list that nobody updated; the first test pins the table's content.
+        QStringList codes;
+        for (const Words::Language &one : Words::languages()) {
+            if (one.code != u"fr"_s)
+                codes << one.code;
+        }
+        QVERIFY(!codes.isEmpty());
         for (const QString &code : codes) {
             QVERIFY2(Words::chooseLanguage(code, folder()), qPrintable(code));
             QCOMPARE(Words::spokenLanguage(), code);

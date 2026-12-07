@@ -112,7 +112,6 @@ class ReaderCardCaptions : public ReaderPanelCaptions
     Q_OBJECT
     QML_ANONYMOUS
 
-    Q_PROPERTY(QString volumePanel READ volumePanel CONSTANT)
     Q_PROPERTY(QString cardTitle READ cardTitle CONSTANT)
     Q_PROPERTY(QString closeCard READ closeCard CONSTANT)
     Q_PROPERTY(QString backToSeries READ backToSeries CONSTANT)
@@ -135,7 +134,6 @@ class ReaderCardCaptions : public ReaderPanelCaptions
 public:
     using ReaderPanelCaptions::ReaderPanelCaptions;
 
-    QString volumePanel() const;
     QString cardTitle() const;
     QString closeCard() const;
     QString backToSeries() const;

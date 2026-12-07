@@ -9,7 +9,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQuick.Controls
 import Leaf
 
 Column {
@@ -36,14 +35,9 @@ Column {
     Row {
         spacing: Widths.space.row
 
-        Text {
+        SheetHeading {
             anchors.verticalCenter: parent.verticalCenter
             text: block.words.arcsSection
-            textFormat: Text.PlainText
-            color: Theme.ink
-            font.family: Theme.textFamily
-            font.pixelSize: Widths.scale.body(13)
-            font.weight: Font.Medium
         }
 
         // A button with a height of its own, which the keys reach: a `Pill` takes its height

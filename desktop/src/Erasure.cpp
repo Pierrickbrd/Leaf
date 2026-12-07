@@ -200,12 +200,20 @@ QVariantMap Erasure::said() const
 bool Erasure::ready() const
 {
     if (m_many)
-        return !loading() && !m_going && !m_targets.isEmpty() && m_trouble.isEmpty()
+        // `m_trouble` is not asked here: after a partial refusal it names what stayed, and the
+        // question about what is left must be askable again (a button and an Enter that stayed
+        // dead after « 2 would not go » made the retry the dialog promised impossible).
+        // What blocks is a question that was read wrongly, `m_unsure`.
+        return !loading() && !m_going && !m_unsure && !m_targets.isEmpty()
                && m_written == Words::eraseButton();
     if (loading() || m_going || !m_one.has_value())
         return false;
     if (!whole())
         return theEntry(m_files, m_entryId) != nullptr;
+    // A list of files that did not come, or one that came short, makes « 0 fichier » or
+    // « 29 fichiers » for thirty: a number said to somebody about to type the word under it.
+    if (m_unsure)
+        return false;
     // The word, typed. The only protection that works against a gesture made by reflex, and
     // it is compared as it was written. It is « Supprimer » and not the edition's name: a
     // name of forty characters is typed once and then pasted, which protects nothing.
@@ -240,6 +248,7 @@ void Erasure::begin(const QString &seriesId)
     m_siblings.clear();
     m_written.clear();
     m_trouble.clear();
+    m_unsure = false;
     m_going = false;
     m_pending = 0;
     m_asking = true;
@@ -256,21 +265,28 @@ void Erasure::ask(const QString &seriesId)
 
     const int mine = m_generation;
     m_pending = 2;
-    m_server->get(u"/series/"_s + seriesId, this, [this, mine](const Server::Answer &answer) {
+    m_server->get(u"/series/"_s + Server::segment(seriesId), this, [this, mine](const Server::Answer &answer) {
         if (mine == m_generation)
             tookSeries(answer);
     });
-    m_server->get(u"/series/"_s + seriesId + u"/entries"_s, this,
+    m_server->get(u"/series/"_s + Server::segment(seriesId) + u"/entries"_s, this,
                   [this, mine](const Server::Answer &answer) {
         if (mine != m_generation)
             return;
         --m_pending;
         if (!answer.went() || !answer.body.isArray()) {
             m_trouble = answer.went() ? Words::unreadableAnswer() : answer.trouble;
+            m_unsure = true;
         } else {
             for (const QJsonValue &one : answer.body.array()) {
-                if (const Api::Read<Api::Entry> read = Api::entry(one.toObject()); read.ok())
+                if (const Api::Read<Api::Entry> read = Api::entry(one.toObject()); read.ok()) {
                     m_files.append(*read.value);
+                } else {
+                    // Counted as missing, it would be deleted without being counted.
+                    m_unsure = true;
+                    if (m_trouble.isEmpty())
+                        m_trouble = read.trouble;
+                }
             }
         }
         emit changed();
@@ -292,7 +308,7 @@ void Erasure::aboutMany(const QStringList &ids, const QString &seriesId)
         // Editions: each is read for its name and how many files it holds.
         m_pending = int(ids.size());
         for (const QString &id : ids) {
-            m_server->get(u"/series/"_s + id, this, [this, mine, id](const Server::Answer &answer) {
+            m_server->get(u"/series/"_s + Server::segment(id), this, [this, mine, id](const Server::Answer &answer) {
                 if (mine == m_generation)
                     tookManySeries(answer, id);
             });
@@ -300,11 +316,11 @@ void Erasure::aboutMany(const QStringList &ids, const QString &seriesId)
     } else {
         // Files of one edition: the edition for the noun, the list for what each weighs.
         m_pending = 2;
-        m_server->get(u"/series/"_s + seriesId, this, [this, mine](const Server::Answer &answer) {
+        m_server->get(u"/series/"_s + Server::segment(seriesId), this, [this, mine](const Server::Answer &answer) {
             if (mine == m_generation)
                 tookManySeries(answer, QString());
         });
-        m_server->get(u"/series/"_s + seriesId + u"/entries"_s, this,
+        m_server->get(u"/series/"_s + Server::segment(seriesId) + u"/entries"_s, this,
                       [this, mine, ids](const Server::Answer &answer) {
             if (mine == m_generation)
                 tookManyEntries(answer, ids);
@@ -316,7 +332,10 @@ void Erasure::aboutMany(const QStringList &ids, const QString &seriesId)
 void Erasure::tookManySeries(const Server::Answer &answer, const QString &id)
 {
     --m_pending;
-    if (const auto read = seriesIn(answer, m_trouble); read && id.isEmpty()) {
+    const auto read = seriesIn(answer, m_trouble);
+    if (!read)
+        m_unsure = true;
+    if (read && id.isEmpty()) {
         m_one = read;
     } else if (read) {
         // The files an edition holds are its entries; its chapters are inside them, and
@@ -331,6 +350,7 @@ void Erasure::tookManyEntries(const Server::Answer &answer, const QStringList &i
     --m_pending;
     if (!answer.went() || !answer.body.isArray()) {
         m_trouble = answer.went() ? Words::unreadableAnswer() : answer.trouble;
+        m_unsure = true;
         emit changed();
         return;
     }
@@ -338,7 +358,13 @@ void Erasure::tookManyEntries(const Server::Answer &answer, const QStringList &i
     qint64 chapters = 0;
     for (const QJsonValue &one : answer.body.array()) {
         const Api::Read<Api::Entry> read = Api::entry(one.toObject());
-        if (!read.ok() || !ids.contains(read.value->id))
+        if (!read.ok()) {
+            m_unsure = true;
+            if (m_trouble.isEmpty())
+                m_trouble = read.trouble;
+            continue;
+        }
+        if (!ids.contains(read.value->id))
             continue;
         m_targets.append({m_seriesId, read.value->id, 1, read.value->size});
         ++(read.value->kind == Api::Entry::Kind::Chapter ? chapters : volumes);
@@ -410,8 +436,8 @@ void Erasure::go()
         // A copy: the answers remove from the list as they come.
         const QList<Target> all = m_targets;
         for (const Target &one : all) {
-            const QString path = one.entry.isEmpty() ? u"/series/"_s + one.series
-                                                     : u"/entries/"_s + one.entry;
+            const QString path = one.entry.isEmpty() ? u"/series/"_s + Server::segment(one.series)
+                                                     : u"/entries/"_s + Server::segment(one.entry);
             m_server->remove(path, this, [this, mine, one](const Server::Answer &answer) {
                 if (mine == m_generation)
                     tookManyErasure(answer, one.series, one.entry);
@@ -421,8 +447,8 @@ void Erasure::go()
     }
 
     emit changed();
-    const QString path = whole() ? u"/series/"_s + m_seriesId
-                                 : u"/entries/"_s + m_entryId;
+    const QString path = whole() ? u"/series/"_s + Server::segment(m_seriesId)
+                                 : u"/entries/"_s + Server::segment(m_entryId);
     m_server->remove(path, this, [this, mine](const Server::Answer &answer) {
         if (mine == m_generation)
             tookErasure(answer);
@@ -543,6 +569,7 @@ void Erasure::dismiss()
     m_siblings.clear();
     m_written.clear();
     m_trouble.clear();
+    m_unsure = false;
     m_many = false;
     m_targets.clear();
     m_refused.clear();

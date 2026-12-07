@@ -18,6 +18,17 @@ Item {
     /// assigns it: it gets the one singleton for the whole run.
     property var page: Series
     property var volumes: Entries
+    /// How many rows the volumes hold, as a property: QML does not follow a call to
+    /// `rowCount()`, so « Tout sélectionner » stayed disabled until something else moved.
+    property int volumeCount: view.volumes.rowCount()
+
+    Connections {
+        target: view.volumes
+
+        function onRowsInserted() { view.volumeCount = view.volumes.rowCount() }
+        function onRowsRemoved() { view.volumeCount = view.volumes.rowCount() }
+        function onModelReset() { view.volumeCount = view.volumes.rowCount() }
+    }
 
     readonly property int volumesTab: 0
     readonly property int descriptionTab: 1
@@ -129,7 +140,7 @@ Item {
     function chooseTab(which) {
         if (which === view.current)
             return
-        const kept = view.offsets
+        const kept = Object.assign({}, view.offsets)
         kept[view.current] = scroll.contentY
         view.offsets = kept
         view.current = which
@@ -175,7 +186,7 @@ Item {
         sequences: [StandardKey.SelectAll]
         context: Qt.WindowShortcut
         enabled: view.visible && Navigation.destination === Navigation.Series
-                 && view.volumes.rowCount() > 0
+                 && view.volumeCount > 0
         onActivated: {
             Selection.clear()
             for (let row = 0; row < view.volumes.rowCount(); ++row) {
@@ -306,8 +317,6 @@ Item {
             // The list. The page scrolls, not a box inside it — one scroll, like the shelf,
             // and the cut is the bottom of the screen rather than a box with white under it.
             Column {
-                id: asList
-
                 width: parent.width
                 spacing: 0
                 visible: view.listShown
@@ -348,8 +357,8 @@ Item {
                         // Above its neighbours while the keys are on it: a row hovered below
                         // is drawn after the one above and its tint covered that one's ring.
                         z: line.item && line.item.activeFocus ? 1 : 0
-                        sourceComponent: kind === 2 ? arcSeparator
-                                       : kind === 3 ? chapterStretch
+                        sourceComponent: kind === Entries.Kind.Arc ? arcSeparator
+                                       : kind === Entries.Kind.Range ? chapterStretch
                                                     : volumeLine
 
                         Component {
@@ -361,7 +370,7 @@ Item {
                                 title: line.title
                                 pages: line.pages
                                 state: line.state
-                                current: line.state === 1
+                                current: line.state === Entries.State.InProgress
                                          && line.entryId === view.volumes.readingEntry
                                 howFarRead: line.howFarRead
                                 timesFinished: line.timesFinished
@@ -459,7 +468,7 @@ Item {
                         // A file and a gap are drawn; a separator and a stretch of chapters
                         // are not, and an invisible item is one a `Flow` steps over rather
                         // than laying out at nought by nought.
-                        visible: kind <= 1
+                        visible: kind === Entries.Kind.File || kind === Entries.Kind.Gap
                         active: visible
                         sourceComponent: oneVolume
 

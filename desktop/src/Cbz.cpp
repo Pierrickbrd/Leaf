@@ -225,7 +225,11 @@ QByteArray memberAt(QFile &file, const Listed &row)
     const QByteArray header = file.read(30);
     if (header.size() < 30 || fourAt(header, 0) != LocalHeader)
         return {};
-    if (!file.seek(row.where + 30 + twoAt(header, 26) + twoAt(header, 28)))
+    const qint64 data = qint64(row.where) + 30 + twoAt(header, 26) + twoAt(header, 28);
+    // The size is the writer's to choose and `read` makes room for it before it reads: a
+    // catalogue claiming four gigabytes for a member of a few kilobytes asked for four. What
+    // the file does not hold past where the data begins is not a member.
+    if (data + qint64(row.packedSize) > file.size() || !file.seek(data))
         return {};
 
     const QByteArray packed = file.read(row.packedSize);
@@ -268,8 +272,11 @@ Cbz::Found readMember(QFile &file, const std::optional<Listed> &row)
 QString digestOf(QByteArray packed, const Listed &row)
 {
     QCryptographicHash hash(QCryptographicHash::Sha256);
-    if (row.method == Stored || row.wholeSize == 0) {
+    if (row.method == Stored) {
         hash.addData(packed);
+    } else if (row.wholeSize == 0) {
+        // Nothing inside, whatever the two bytes of an empty deflate stream say: it hashed
+        // those, so an empty page packed by one tool and stored by another read as two files.
     } else if (row.method == Deflated) {
         z_stream stream {};
         if (inflateInit2(&stream, -MAX_WBITS) != Z_OK)
@@ -342,7 +349,10 @@ Members membersOf(const QString &path, bool withDigests)
         const Found trouble{{}, Words::archiveTooBig()};
         return {trouble, trouble, trouble, -1, {}, withDigests ? trouble.trouble : QString()};
     }
-    if (!file.seek(catalogue.offset)) {
+    // As large as the file has room for, and no more: the size is read from the archive's own
+    // end record and was handed to `read` as it stood, up to four gigabytes of allocation for
+    // an archive of a few kilobytes.
+    if (qint64(catalogue.offset) + catalogue.size > file.size() || !file.seek(catalogue.offset)) {
         const Found trouble{{}, Words::catalogueMissing()};
         return {trouble, trouble, trouble, -1, {}, withDigests ? trouble.trouble : QString()};
     }

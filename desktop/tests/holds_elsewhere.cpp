@@ -6,6 +6,7 @@
 #include "Server.h"
 #include "Settings.h"
 
+#include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -360,6 +361,33 @@ private slots:
         QVERIFY(m_block->orders().isEmpty());
     }
 
+    /// Another universe does not wear the series of the one before: they stayed drawn when the
+    /// new universe's question was refused, naming siblings of a series that is not here.
+    void another_universe_refused_does_not_keep_the_series_of_the_one_before()
+    {
+        m_block->point(u"u-arran"_s, u"Terres d'Arran"_s, u"elfes"_s);
+        settle();
+        QVERIFY(!m_block->tiles().isEmpty());
+
+        m_pretend->answerFor = nullptr;
+        m_pretend->answers(500, QByteArrayLiteral("{}"));
+        m_block->point(u"u-ailleurs"_s, u"Ailleurs"_s, u"autre"_s);
+        settle();
+        QVERIFY(m_block->tiles().isEmpty());
+    }
+
+    /// Forgotten with a question out: the block stops saying « loading », and says so, for the
+    /// answer that will now be dropped never ends it.
+    void forgetting_with_a_question_out_ends_the_loading_and_says_so()
+    {
+        m_block->point(u"u-arran"_s, u"Terres d'Arran"_s, u"elfes"_s);
+        QVERIFY(m_block->loading());
+        QSignalSpy told(m_block, &Elsewhere::changed);
+        m_block->forget();
+        QVERIFY(!m_block->loading());
+        QVERIFY(!told.isEmpty());
+    }
+
     void a_refusal_of_the_ways_costs_the_ways_and_not_the_universe()
     {
         const QByteArray siblings = shelfOf({aSeries(u"elfes"_s, u"Elfes"_s, 29),
@@ -418,6 +446,29 @@ private slots:
         QCOMPARE(words.outsideLine(), u"1 série"_s);
         // « 29 albums · ici » — the mark goes on the line the tile already has.
         QCOMPARE(words.hereToo(u"29 albums"_s), u"29 albums · ici"_s);
+    }
+
+    /// The line over the block says how many series it draws, and it is asked at every
+    /// repaint: a universe of a thousand series must not build a thousand tiles to count them.
+    void the_headings_of_a_thousand_series_are_read_in_a_bounded_time()
+    {
+        QJsonArray rows;
+        for (int one = 0; one < 1000; ++one)
+            rows << aSeries(u"s%1"_s.arg(one), u"Série %1"_s.arg(one), 12);
+        serve(shelfOf(rows), QJsonArray{}, 0);
+        m_block->point(u"u-arran"_s, u"Terres d'Arran"_s, u"s0"_s);
+        settle();
+        SeriesCaptions words(nullptr, m_block);
+
+        QElapsedTimer clock;
+        clock.start();
+        QString line;
+        for (int repaint = 0; repaint < 50; ++repaint)
+            line = words.universeLine();
+        const qint64 ms = clock.elapsed();
+        QCOMPARE(line, u"Terres d'Arran · 999 autres"_s);
+        qInfo("fifty universe lines over a thousand series: %lld ms", ms);
+        QVERIFY2(ms <= 100, qPrintable(u"%1 ms"_s.arg(ms)));
     }
 
     /// The block goes with the page. A universe kept from the last series is a list of

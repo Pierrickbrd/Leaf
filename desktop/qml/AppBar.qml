@@ -63,50 +63,21 @@ Item {
             profileButton.forceActiveFocus(Qt.OtherFocusReason)
     }
 
-    function at(all) {
-        for (let i = 0; i < all.length; ++i) {
-            if (all[i].activeFocus)
-                return i
-        }
-        return -1
-    }
-
     /// Takes the focus by its first stop going forward, its last coming back.
     function takeFocus(forward) {
-        const all = stops()
-        if (all.length === 0)
-            return false
-        all[forward ? 0 : all.length - 1].forceActiveFocus(
-            forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
-        return true
+        return walk.take(forward)
     }
 
     // Tab and the arrows walk the bar; past either end the page takes over. Left and Right
     // are left to the field, which is a text field and needs them to move a caret.
-    Keys.onPressed: event => {
-        const all = stops()
-        const here = at(all)
-        if (here < 0)
-            return
+    RowWalk {
+        id: walk
 
-        const typing = all[here] === searchField
-        const back = event.key === Qt.Key_Backtab || event.key === Qt.Key_Up
-                || (event.key === Qt.Key_Tab && (event.modifiers & Qt.ShiftModifier))
-                || (!typing && event.key === Qt.Key_Left)
-        const on = event.key === Qt.Key_Tab || event.key === Qt.Key_Down
-                || (!typing && event.key === Qt.Key_Right)
-        if (!back && !on)
-            return
-
-        event.accepted = true
-        const leaves = event.key === Qt.Key_Down || event.key === Qt.Key_Up
-        const to = here + (on ? 1 : -1)
-        if (leaves || to < 0 || to >= all.length) {
-            bar.wentPast(on)
-            return
-        }
-        all[to].forceActiveFocus(on ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+        owner: bar
+        onWentPast: forward => bar.wentPast(forward)
     }
+
+    Keys.onPressed: event => event.accepted = walk.step(event)
 
     Rectangle {
         anchors.fill: parent
@@ -235,8 +206,7 @@ Item {
                 }
 
                 Keys.onPressed: event => {
-                    if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                            || event.key === Qt.Key_Enter) {
+                    if (Press.activates(event)) {
                         clear()
                         event.accepted = true
                     }
@@ -422,8 +392,7 @@ Item {
             Accessible.onPressAction: bar.whoReadsRequested()
 
             Keys.onPressed: event => {
-                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                        || event.key === Qt.Key_Enter) {
+                if (Press.activates(event)) {
                     bar.whoReadsRequested()
                     event.accepted = true
                 }

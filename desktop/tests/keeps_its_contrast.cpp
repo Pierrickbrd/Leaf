@@ -174,6 +174,22 @@ private slots:
                  QByteArray("changed"));
     }
 
+    /// The bar sits one step above the paper under it. It read the paper's own token, so under
+    /// every palette of the picker the two were one colour and only the built-in kept the step.
+    void the_bar_stays_one_step_above_the_paper_under_a_palette_of_the_picker()
+    {
+        Theme theme;
+        theme.setDark(false);
+        theme.setPalette(u"terre-cuite"_s);
+        const QColor paper = theme.onPaper();
+        const QColor bar = theme.onBar();
+
+        QVERIFY(paper != bar);
+        QCOMPARE(bar.red(), qMin(paper.red() + 12, 255));
+        QCOMPARE(bar.green(), qMin(paper.green() + 12, 255));
+        QCOMPARE(bar.blue(), qMin(paper.blue() + 12, 255));
+    }
+
     /// A token given a value in one theme and forgotten in the other.
     void every_token_has_a_value_in_both_themes()
     {

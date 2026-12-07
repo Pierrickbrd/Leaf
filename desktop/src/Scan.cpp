@@ -148,13 +148,13 @@ void Scan::start()
 void Scan::rescanSeries(const QString &seriesId)
 {
     if (!seriesId.isEmpty())
-        startAt(u"/series/"_s + seriesId + u"/rescan"_s);
+        startAt(u"/series/"_s + Server::segment(seriesId) + u"/rescan"_s);
 }
 
 void Scan::rescanEntry(const QString &entryId)
 {
     if (!entryId.isEmpty())
-        startAt(u"/entries/"_s + entryId + u"/rescan"_s);
+        startAt(u"/entries/"_s + Server::segment(entryId) + u"/rescan"_s);
 }
 
 void Scan::startAt(const QString &path)
@@ -167,11 +167,25 @@ void Scan::startAt(const QString &path)
 
     m_starting = true;
     emit changed();
-    m_server->post(path, {}, this, [this](const Server::Answer &answer) {
+    const int mine = ++m_generation;
+    m_server->post(path, {}, this, [this, mine](const Server::Answer &answer) {
         m_starting = false;
-        // The answer to a start is the state it left the scan in, read like any other.
-        took(answer);
+        // The answer to a start is the state it left the scan in, read like any other — and
+        // dropped like any other when a later question has been asked since: it described a
+        // moment the poll's answer has already replaced.
+        if (mine == m_generation)
+            took(answer);
+        else
+            emit changed();
     });
+}
+
+void Scan::unknown()
+{
+    // Not asking any more means not knowing: the last word was « running », and left standing
+    // it was a scan the client believed in for ever — `start` refused on it, and the button
+    // for the one thing that could have shown the state again stayed dead.
+    m_state = State::Unknown;
 }
 
 void Scan::took(const Server::Answer &answer)
@@ -184,6 +198,7 @@ void Scan::took(const Server::Answer &answer)
         // down.
         m_again.stop();
         m_trouble = answer.trouble;
+        unknown();
         emit changed();
         return;
     }
@@ -192,6 +207,7 @@ void Scan::took(const Server::Answer &answer)
     if (!read.ok()) {
         m_again.stop();
         m_trouble = read.trouble;
+        unknown();
         emit changed();
         return;
     }

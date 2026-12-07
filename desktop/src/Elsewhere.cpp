@@ -67,7 +67,7 @@ QVariantMap Elsewhere::tileOf(const Api::Series *one, const QString &name,
                               : Words::holdings(*one)},
             {u"cover"_s, identifier.isEmpty() || m_server == nullptr
                              ? QString()
-                             : m_server->address() + u"/series/"_s + Server::segment(identifier) + u"/cover"_s},
+                             : Server::seriesCover(m_server->address(), identifier)},
             {u"inProgress"_s,
              one != nullptr && one->holding.readStatus == Api::ReadStatus::InProgress},
             {u"howFarRead"_s, one == nullptr ? 0.0 : Api::howFarRead(*one)},
@@ -138,7 +138,7 @@ QVariantList Elsewhere::tiles() const
     return said;
 }
 
-QVariantList Elsewhere::outside() const
+QList<const Api::Series *> Elsewhere::outsideTheWay() const
 {
     const Api::ReadingOrder *walk = chosen();
     if (walk == nullptr)
@@ -152,19 +152,47 @@ QVariantList Elsewhere::outside() const
         });
     };
 
-    QVariantList said;
+    QList<const Api::Series *> out;
     for (const Api::Series &one : m_siblings) {
-        if (one.id == m_seriesId || walked(one))
-            continue;
-        said.append(tileOf(&one, one.work, QString(), false));
+        if (one.id != m_seriesId && !walked(one))
+            out << &one;
     }
+    return out;
+}
+
+QVariantList Elsewhere::outside() const
+{
+    QVariantList said;
+    for (const Api::Series *one : outsideTheWay())
+        said.append(tileOf(one, one->work, QString(), false));
     return said;
+}
+
+int Elsewhere::outsideCount() const
+{
+    return int(outsideTheWay().size());
+}
+
+int Elsewhere::tileCount() const
+{
+    // What `tiles` draws, counted without drawing it: the headings ask at every repaint, and a
+    // universe of a thousand series built a thousand tiles to say « 999 autres » — 7 ms a
+    // line, measured.
+    if (const Api::ReadingOrder *walk = chosen())
+        return int(walk->steps.size());
+    return int(std::ranges::count_if(m_siblings, [this](const Api::Series &one) {
+        return one.id != m_seriesId;
+    }));
 }
 
 void Elsewhere::point(const QString &universeId, const QString &universeName,
                       const QString &seriesId)
 {
     ++m_generation;
+    // Other series of another universe are not these ones: they stayed drawn when the new
+    // universe's question was refused, naming siblings of a series that is not here.
+    if (m_universe != universeName)
+        m_siblings.clear();
     m_universeId = universeId;
     m_universe = universeName;
     m_seriesId = seriesId;
@@ -209,8 +237,13 @@ void Elsewhere::point(const QString &universeId, const QString &universeName,
 void Elsewhere::forget()
 {
     ++m_generation;
-    if (m_seriesId.isEmpty() && m_siblings.isEmpty())
+    if (m_seriesId.isEmpty() && m_siblings.isEmpty()) {
+        // A question in flight whose answer will now be dropped must not keep the block
+        // « loading » for good.
+        if (std::exchange(m_pending, 0) != 0)
+            emit changed();
         return;
+    }
     m_universeId.clear();
     m_universe.clear();
     m_seriesId.clear();
@@ -279,7 +312,7 @@ void Elsewhere::tookUniverses(const Server::Answer &answer)
 
     ++m_pending;
     const int mine = m_generation;
-    m_server->get(u"/universes/"_s + m_universeId + u"/orders"_s, this,
+    m_server->get(u"/universes/"_s + Server::segment(m_universeId) + u"/orders"_s, this,
                   [this, mine](const Server::Answer &ways) {
         if (mine == m_generation)
             tookOrders(ways);

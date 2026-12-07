@@ -70,8 +70,7 @@ LeafDialog {
         }
 
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter
-                    || event.key === Qt.Key_Space) {
+            if (Press.activates(event)) {
                 if (!event.isAutoRepeat && grid.currentIndex >= 0)
                     grid.choose(grid.currentIndex)
                 event.accepted = true

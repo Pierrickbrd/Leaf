@@ -81,9 +81,21 @@ Item {
         /// A stop of the panel's walk — see `KeyWalk`. Enter folds and unfolds it.
         readonly property bool keyStop: true
 
+        // The heading is a button that folds: said as one, with whether it is open and how
+        // many of its values are lit or offered, which is all its tally says on the screen.
+        Accessible.role: Accessible.Button
+        Accessible.name: axisItem.title
+        Accessible.description: tally.text
+        Accessible.focusable: true
+        Accessible.focused: head.activeFocus
+        // Qt Quick has no « expanded » for the accessibility tree: an open fold is said as the
+        // checked state of the button that opens it, which a reader announces as such.
+        Accessible.checkable: true
+        Accessible.checked: axisItem.open
+        Accessible.onPressAction: axisItem.open = !axisItem.open
+
         Keys.onPressed: event => {
-            if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                    || event.key === Qt.Key_Enter) {
+            if (Press.activates(event)) {
                 axisItem.open = !axisItem.open
                 event.accepted = true
             }
@@ -188,7 +200,7 @@ Item {
         }
 
         // A view and not a repeater: it builds the rows it draws and no more. The axis is
-        // as tall as its values up to seven of them, and scrolls beyond that.
+        // as tall as its values up to `atMostOnScreen` of them, and scrolls beyond that.
         ListView {
             id: rows
 

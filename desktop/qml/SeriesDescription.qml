@@ -2,7 +2,7 @@
 // library holds of the edition.
 //
 // Not the genres: the header carries them, and the foot of this tab drew the same pills a
-// second time. On 23/10/2026 the owner chose one place for them, and the header is the one
+// second time. On 23/10/2026 one place was chosen for them, and the header is the one
 // seen without opening a tab.
 //
 // The two are not the same fact, and `Api.h` says so already: « Holding separates what this
@@ -57,10 +57,6 @@ Column {
                                       + Widths.scale.column(200)
     readonly property int factGap: Widths.scale.room(36)
 
-    function factColumnsIn(width) {
-        return width >= 2 * description.factColumn + description.factGap ? 2 : 1
-    }
-
     objectName: "series-description"
     // Three sections — the story, what the work is, what you hold of it — and so a section
     // apart, as on the last tab and in the settings: room(16) was a block's gap between
@@ -100,27 +96,16 @@ Column {
     // Two columns: who made it and who publishes it on the left, what it is on the right —
     // and one column when the width is too narrow to hold two without the values drifting
     // away from their labels. The card below collapses its own at the same rule.
-    Grid {
+    FactGrid {
         objectName: "series-facts"
         width: description.span
-        columns: description.factColumnsIn(width)
-        columnSpacing: description.factGap
-        rowSpacing: Widths.scale.room(10)
-
-        readonly property real side: columns === 1 ? width : (width - columnSpacing) / 2
-
-        FactColumn {
-            objectName: "facts-credits"
-            width: parent.side
-            rows: description.credits
-            onLinkActivated: description.peopleAsked()
-        }
-
-        FactColumn {
-            objectName: "facts-nature"
-            width: parent.side
-            rows: description.nature
-        }
+        firstRows: description.credits
+        secondRows: description.nature
+        firstName: "facts-credits"
+        secondName: "facts-nature"
+        columnWidth: description.factColumn
+        gap: description.factGap
+        onLinkActivated: description.peopleAsked()
     }
 
     // The one block that speaks about *you* rather than about the work, which is why it is
@@ -141,24 +126,13 @@ Column {
         // Two columns like the pair above it: what is on the shelf on the left, when it
         // arrived on the right. Stacked in one, the dates read as two more facts about the
         // collection rather than as a history of it.
-        Grid {
+        FactGrid {
             objectName: "holding-facts"
             width: parent.width
-            columns: description.factColumnsIn(width)
-            columnSpacing: description.factGap
-            rowSpacing: Widths.scale.room(10)
-
-            readonly property real side: columns === 1 ? width : (width - columnSpacing) / 2
-
-            FactColumn {
-                width: parent.side
-                rows: description.holding
-            }
-
-            FactColumn {
-                width: parent.side
-                rows: description.received
-            }
+            firstRows: description.holding
+            secondRows: description.received
+            columnWidth: description.factColumn
+            gap: description.factGap
         }
     }
 }

@@ -33,7 +33,15 @@ Item {
 
     // The devices name where each profile is kept; only the principal is given them. Later,
     // for the reason `DevicesSection` gives.
-    onVisibleChanged: if (visible && Profiles.isPrincipal) Qt.callLater(Profiles.devices)
+    onVisibleChanged: {
+        if (section.visible && Profiles.isPrincipal)
+            Qt.callLater(Profiles.devices)
+        // A refusal of the recovery card said under the field outlived the tab: back from
+        // another one, the box was empty and the sentence about the last attempt was still
+        // under it.
+        if (!section.visible)
+            redrawTrouble.text = ""
+    }
     Component.onCompleted: if (visible && Profiles.isPrincipal) Qt.callLater(Profiles.devices)
 
     // Another device linked, renamed or removed: the list is asked again while it is on screen.
@@ -41,7 +49,7 @@ Item {
         target: Changes
 
         function onDevicesMoved() {
-            if (visible && Profiles.isPrincipal)
+            if (section.visible && Profiles.isPrincipal)
                 Profiles.devices()
         }
     }
@@ -217,16 +225,13 @@ Item {
                     muted: true
                 }
 
-                LeafField {
+                CodeBox {
                     id: redrawCurrent
 
                     objectName: "recovery-current"
                     width: parent.width
                     // A stop, as every field of the settings is: the keys could not reach it,
                     // and the action under it waits for what is typed here.
-                    activeFocusOnTab: true
-                    echoMode: TextInput.Password
-                    maximumLength: 8
                     placeholderText: Profiles.words.currentCode
                     Accessible.name: Profiles.words.currentCode
                     onAccepted: redrawAction.triggered()
@@ -238,8 +243,7 @@ Item {
                     objectName: "recovery-redraw"
                     x: -8
                     activeFocusOnTab: true
-                    // Four is the shortest a code can be: fewer is not it.
-                    enabled: redrawCurrent.length >= 4
+                    enabled: redrawCurrent.longEnough
                     opacity: enabled ? 1 : 0.45
                     label: Profiles.words.recoveryRedraw
                     onTriggered: {
@@ -306,7 +310,9 @@ Item {
 
                         required property int index
                         readonly property var modelData: section.others[index] ?? ({})
-                        readonly property var rights: modelData.rights
+                        // `section.others` may be shorter than the repeater for a moment: the empty object of
+                        // `modelData` has no rights, and `entry.rights[...]` threw.
+                        readonly property var rights: modelData.rights ?? ({})
 
                         width: parent.width
                         spacing: 6

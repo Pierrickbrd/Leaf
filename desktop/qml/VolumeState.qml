@@ -60,6 +60,16 @@ Item {
             context.strokeStyle = Theme.accent
             context.stroke()
         }
+
+        // The colours are read in `onPaint`, which no binding follows: a canvas stays in the
+        // palette it was painted in until it is asked to paint again.
+        Connections {
+            target: Theme
+
+            function onChanged() {
+                ring.requestPaint()
+            }
+        }
     }
 
     // Filled when it is done, so the ring and its centre say the same thing twice over —
@@ -102,6 +112,8 @@ Item {
 
     // Under way: a triangle rather than a fraction, for the reason above.
     Canvas {
+        id: triangle
+
         anchors.fill: parent
         visible: state.started
         antialiasing: true
@@ -116,6 +128,16 @@ Item {
             context.closePath()
             context.fillStyle = Theme.accent
             context.fill()
+        }
+
+        // The colours are read in `onPaint`, which no binding follows: a canvas stays in the
+        // palette it was painted in until it is asked to paint again.
+        Connections {
+            target: Theme
+
+            function onChanged() {
+                triangle.requestPaint()
+            }
         }
     }
 }

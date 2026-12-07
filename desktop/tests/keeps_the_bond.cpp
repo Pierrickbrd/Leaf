@@ -16,6 +16,7 @@
 #include "Linking.h"
 #include "Pinning.h"
 #include "Pretend.h"
+#include "TlsPretend.h"
 #include "QrImage.h"
 #include "Server.h"
 #include "Settings.h"
@@ -51,31 +52,14 @@ using namespace Qt::StringLiterals;
 
 namespace {
 
-QByteArray contents(const QString &name)
-{
-    QFile file(QStringLiteral(LEAF_TEST_DATA "/") + name);
-    if (!file.open(QIODevice::ReadOnly)) {
-        return {};
-    }
-    return file.readAll();
-}
-
-QSslCertificate certificate(const QString &name)
-{
-    return QSslCertificate(contents(name + u".crt"_s), QSsl::Pem);
-}
+using TlsPretend::certificate;
 
 QString pinOf(const QString &name)
 {
     return Pinning::fingerprint(certificate(name));
 }
 
-QByteArray reply(int status, const QByteArray &body)
-{
-    return "HTTP/1.1 " + QByteArray::number(status) + " .\r\nContent-Type: application/json\r\n"
-           + "Content-Length: " + QByteArray::number(body.size())
-           + "\r\nConnection: close\r\n\r\n" + body;
-}
+using TlsPretend::reply;
 
 const QByteArray Unknown = R"({"error":"unknown key"})";
 const QByteArray NoSeries = R"({"items":[],"total":0})";
@@ -113,11 +97,7 @@ public:
 
     explicit Https(const QString &name)
     {
-        QSslConfiguration tls = QSslConfiguration::defaultConfiguration();
-        tls.setLocalCertificate(certificate(name));
-        tls.setPrivateKey(QSslKey(contents(name + u".key"_s), QSsl::Ec, QSsl::Pem));
-        tls.setPeerVerifyMode(QSslSocket::VerifyNone);
-        setSslConfiguration(tls);
+        TlsPretend::present(*this, name);
         connect(this, &QSslServer::pendingConnectionAvailable, this, [this] {
             while (auto *socket = qobject_cast<QSslSocket *>(nextPendingConnection())) {
                 connect(socket, &QSslSocket::disconnected, socket, &QObject::deleteLater);

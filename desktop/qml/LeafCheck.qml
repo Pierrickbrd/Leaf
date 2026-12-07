@@ -52,8 +52,7 @@ Item {
     Accessible.onPressAction: box.toggled(!box.checked)
 
     Keys.onPressed: event => {
-        if (event.key === Qt.Key_Space || event.key === Qt.Key_Return
-                || event.key === Qt.Key_Enter) {
+        if (Press.activates(event)) {
             // Once per press: held down, Space ticked and unticked a right, and asked the
             // server each time.
             if (!event.isAutoRepeat)
@@ -104,7 +103,7 @@ Item {
 
         // Round the box, as round a switch's lever or a pill: the control is the box, and its
         // words say what it is. Round the whole line, the ring was a rectangle as wide as the
-        // column with a word and empty paper inside it (owner, 25/10/2026).
+        // column with a word and empty paper inside it (25/10/2026).
         FocusRing {
             objectName: box.objectName + "-focus"
             cornerRadius: mark.radius

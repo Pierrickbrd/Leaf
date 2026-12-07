@@ -85,6 +85,23 @@ private:
     }
 
 private slots:
+    /// The role a level plays and the sidecar its folder is written to were two tables in two
+    /// files, to be remembered at every new level: one now, here.
+    void a_level_has_one_role_and_one_sidecar()
+    {
+        using Manifest::Level;
+        QCOMPARE(Shape::roleOf(Level::Universe), Shape::Role::Universe);
+        QCOMPARE(Shape::roleOf(Level::Work), Shape::Role::Work);
+        QCOMPARE(Shape::roleOf(Level::Edition), Shape::Role::Edition);
+        QCOMPARE(Shape::roleOf(Level::Book), Shape::Role::Book);
+        QCOMPARE(Shape::roleOf(Level::Volume), Shape::Role::Volume);
+        QCOMPARE(Shape::roleOf(Level::Chapter), Shape::Role::Volume);
+        QCOMPARE(Shape::sidecarOf(Level::Universe), u"universe.json"_s);
+        QCOMPARE(Shape::sidecarOf(Level::Edition), u"edition.json"_s);
+        QCOMPARE(Shape::sidecarOf(Level::Work), u"work.json"_s);
+        QCOMPARE(Shape::sidecarOf(Level::Volume), u"work.json"_s);
+    }
+
     void init() { m_folder = std::make_unique<QTemporaryDir>(); }
 
     /// Two editions of one series, and the reading that would make them two series beside it.

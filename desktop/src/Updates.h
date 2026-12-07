@@ -57,6 +57,10 @@ public:
     QString notice() const;
     QString arrives() const;
     bool installs() const;
+    /// Whether an installer announced at `release` may be fetched from there: https, or the
+    /// loopback a test serves from. Apart from `install` so that it is tested on a machine
+    /// where nothing installs.
+    static bool mayInstallFrom(const QUrl &release);
     QString installLabel() const;
     bool busy() const { return m_busy; }
     QString trouble() const { return m_trouble; }
