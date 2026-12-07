@@ -199,7 +199,7 @@ public:
     /// Opens a pass, or joins the one that is open: the state is shared, and lives as long as
     /// the last `Pass` holding it — no address of a local is kept anywhere, and the next pass
     /// finds nothing of this one.
-    Pass() : m_state(joinOrOpen()) {}
+    Pass() = default;
 
     Beneath beneath(const Card &card, const QString &at)
     {
@@ -319,7 +319,7 @@ private:
         return (*m_state)[&card];
     }
 
-    std::shared_ptr<State> m_state;
+    std::shared_ptr<State> m_state = joinOrOpen();
 };
 
 /// Identical, to review, or ready — the three groups, and what the filters count.

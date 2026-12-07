@@ -81,8 +81,7 @@ object Releases {
         val location = try {
             withContext(Dispatchers.IO) { latest() }
         } catch (e: kotlinx.coroutines.CancellationException) { asked = false; throw e }
-        if (location == null) return
-        val version = Versions.of(location) ?: return
+        val version = location?.let { Versions.of(it) } ?: return
         // Switched off while the answer was on its way: it is not said.
         if (!checking || !Versions.newer(version, BuildConfig.VERSION_NAME)) return
         newer = version
