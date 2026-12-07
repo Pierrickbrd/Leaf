@@ -145,19 +145,7 @@ void Commands::markMany(const QStringList &ids, const QString &seriesId, bool re
                 batch->trouble = answer.trouble;
             if (--batch->waiting > 0)
                 return;
-            // The marks are said whatever happened since, but « busy » and the trouble are the
-            // ones of the command that is running now: this batch ending cleared the flag of a
-            // later one that was still asking.
-            if (mine == m_generation) {
-                m_busy = false;
-                m_trouble = batch->trouble;
-            }
-            emit changed();
-            if (entries && !batch->went.isEmpty())
-                emit marked(seriesId, QString());
-            else if (!entries)
-                for (const QString &one : std::as_const(batch->went))
-                    emit marked(one, QString());
+            batchEnded(mine, batch->trouble, batch->went, seriesId, entries);
         };
         const QString path = (entries ? u"/entries/"_s : u"/series/"_s) + id + u"/progress"_s;
         if (read) {
@@ -167,6 +155,25 @@ void Commands::markMany(const QStringList &ids, const QString &seriesId, bool re
         } else {
             m_server->remove(path, this, answered);
         }
+    }
+}
+
+void Commands::batchEnded(int mine, const QString &trouble, const QStringList &went,
+                          const QString &seriesId, bool entries)
+{
+    // The marks are said whatever happened since, but « busy » and the trouble are the ones of
+    // the command that is running now: this batch ending cleared the flag of a later one that
+    // was still asking.
+    if (mine == m_generation) {
+        m_busy = false;
+        m_trouble = trouble;
+    }
+    emit changed();
+    if (!entries) {
+        for (const QString &one : went)
+            emit marked(one, QString());
+    } else if (!went.isEmpty()) {
+        emit marked(seriesId, QString());
     }
 }
 

@@ -225,11 +225,11 @@ QByteArray memberAt(QFile &file, const Listed &row)
     const QByteArray header = file.read(30);
     if (header.size() < 30 || fourAt(header, 0) != LocalHeader)
         return {};
-    const qint64 data = qint64(row.where) + 30 + twoAt(header, 26) + twoAt(header, 28);
     // The size is the writer's to choose and `read` makes room for it before it reads: a
     // catalogue claiming four gigabytes for a member of a few kilobytes asked for four. What
     // the file does not hold past where the data begins is not a member.
-    if (data + qint64(row.packedSize) > file.size() || !file.seek(data))
+    if (const qint64 data = qint64(row.where) + 30 + twoAt(header, 26) + twoAt(header, 28);
+        data + qint64(row.packedSize) > file.size() || !file.seek(data))
         return {};
 
     const QByteArray packed = file.read(row.packedSize);

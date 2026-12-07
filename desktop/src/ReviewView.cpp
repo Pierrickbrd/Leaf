@@ -32,9 +32,9 @@
 #include <utility>
 
 using namespace Qt::StringLiterals;
+using namespace ReviewInternals;
 
 
-using namespace Qt::StringLiterals;
 
 
 ReviewView::ReviewView(Review *review, Review::Frame *frame)
@@ -744,6 +744,54 @@ QVariantMap shelfSheet(const Imports *imports, const std::pair<quint64, QString>
                              {u"notes"_s, QVariantList{}}});
 }
 
+/// Whether the sheet shows no box for `field`.
+bool hasNoBox(const Sheet &sheet, const Field &field)
+{
+    // The orders are a list of their own (`orders`), not a box to type JSON into. As the orders,
+    // a list of ranges (`arcs`) is edited in a window of its own, not typed.
+    if (field.key == u"orders"_s || field.key == u"defaultOrder"_s || field.key == u"arcs"_s)
+        return true;
+    // Hidden, not greyed, on a webtoon: « Verticale » is a direction for reading a BD or a
+    // manga vertically, and a webtoon has none — its reader is vertical by itself. What the
+    // file says is left as it is, and nothing is put in it: a field nobody is shown is
+    // neither filled in nor emptied, and it is no longer asked for (`Facts::lacks`).
+    return sheet.webtoon && field.key == u"readingDirection"_s;
+}
+
+/// One box of a sheet, without the words a list offers. `typed` is what could not be read.
+QVariantMap boxOf(const Sheet &sheet, const Field &field, bool writable, const QString &typed)
+{
+    const bool missing = field.origin == Facts::Origin::Missing;
+    const InheritedValue inherited = inheritedOf(sheet, field);
+    // An empty box with a value given from elsewhere shows that value, greyed, where it
+    // said « Non renseigné »: the series' default form of a chapter's name was computed
+    // and never drawn. A list draws its own (`inheritedWords`).
+    const bool given = missing && inherited.held && !isListKey(field.key);
+    QVariantMap shown{{u"key"_s, field.key},
+                      {u"label"_s, Words::fieldLabel(field.key, sheet.level, entriesHeld(sheet))},
+                      {u"text"_s, missing ? QString() : textOf(field)},
+                      // Whether it is red, and nothing of where it was read: a field
+                      // shows what it holds.
+                      {u"lacking"_s, Facts::lacks(sheet, field)},
+                      {u"placeholder"_s, given ? inherited.text : Words::notFilledIn()},
+                      {u"choices"_s, choicesOf(field.key)},
+                      // Per field: a box that takes keystrokes `edit` then drops would
+                      // be worse than one that says it cannot be typed into.
+                      {u"editable"_s, writable && field.key != u"chapters"_s},
+                      {u"doubt"_s, typed.isEmpty() ? field.doubt : typed}};
+    shown.insert(u"kind"_s, kindOf(field.key));
+    shown.insert(u"required"_s, field.weight == Facts::Weight::Required);
+    shown.insert(u"inherited"_s, inherited.held);
+    shown.insert(u"inheritedText"_s, inherited.text);
+    shown.insert(u"inheritedWords"_s, inherited.words);
+    shown.insert(u"hint"_s, hintOf(sheet, field));
+    if (field.key == u"chapters"_s) {
+        shown.insert(u"lines"_s, missing ? QVariantList() : chapterLines(field));
+        shown.insert(u"text"_s, QString());
+    }
+    return shown;
+}
+
 /// The boxes of the sheet `id`, as the screen draws them. `doubts` is what could not be
 /// read, by `id + '\n' + key`; `library` the names the library holds.
 QVariantList fieldsOf(const Sheet &sheet, bool writable, const QHash<QString, QString> &doubts,
@@ -753,48 +801,9 @@ QVariantList fieldsOf(const Sheet &sheet, bool writable, const QHash<QString, QS
     QVariantList fields;
     QHash<QString, QStringList> offered;
     for (const Field &field : sheet.fields) {
-        // The orders are a list of their own (`orders`), not a box to type JSON into.
-        if (field.key == u"orders"_s || field.key == u"defaultOrder"_s)
+        if (hasNoBox(sheet, field))
             continue;
-        // Hidden, not greyed, on a webtoon: « Verticale » is a direction for reading a BD or a
-        // manga vertically, and a webtoon has none — its reader is vertical by itself. What the
-        // file says is left as it is, and nothing is put in it: a field nobody is shown is
-        // neither filled in nor emptied, and it is no longer asked for (`Facts::lacks`).
-        if (sheet.webtoon && field.key == u"readingDirection"_s)
-            continue;
-        // As the orders: a list of ranges is edited in a window of its own, not typed.
-        if (field.key == u"arcs"_s)
-            continue;
-        const QString typed = doubts.value(id + u'\n' + field.key);
-        const bool missing = field.origin == Facts::Origin::Missing;
-        const InheritedValue inherited = inheritedOf(sheet, field);
-        // An empty box with a value given from elsewhere shows that value, greyed, where it
-        // said « Non renseigné »: the series' default form of a chapter's name was computed
-        // and never drawn. A list draws its own (`inheritedWords`).
-        const bool given = missing && inherited.held && !isListKey(field.key);
-        QVariantMap shown{{u"key"_s, field.key},
-                          {u"label"_s,
-                           Words::fieldLabel(field.key, sheet.level, entriesHeld(sheet))},
-                          {u"text"_s, missing ? QString() : textOf(field)},
-                          // Whether it is red, and nothing of where it was read: a field
-                          // shows what it holds.
-                          {u"lacking"_s, Facts::lacks(sheet, field)},
-                          {u"placeholder"_s, given ? inherited.text : Words::notFilledIn()},
-                          {u"choices"_s, choicesOf(field.key)},
-                          // Per field: a box that takes keystrokes `edit` then drops would
-                          // be worse than one that says it cannot be typed into.
-                          {u"editable"_s, writable && field.key != u"chapters"_s},
-                          {u"doubt"_s, typed.isEmpty() ? field.doubt : typed}};
-        shown.insert(u"kind"_s, kindOf(field.key));
-        shown.insert(u"required"_s, field.weight == Facts::Weight::Required);
-        shown.insert(u"inherited"_s, inherited.held);
-        shown.insert(u"inheritedText"_s, inherited.text);
-        shown.insert(u"inheritedWords"_s, inherited.words);
-        shown.insert(u"hint"_s, hintOf(sheet, field));
-        if (field.key == u"chapters"_s) {
-            shown.insert(u"lines"_s, missing ? QVariantList() : chapterLines(field));
-            shown.insert(u"text"_s, QString());
-        }
+        QVariantMap shown = boxOf(sheet, field, writable, doubts.value(id + u'\n' + field.key));
         if (isListKey(field.key)) {
             shown.insert(u"words"_s, wordsOf(&field));
             // Authors and artists offer the same words — whoever writes may draw — so the

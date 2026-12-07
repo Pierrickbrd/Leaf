@@ -32,9 +32,9 @@
 #include <utility>
 
 using namespace Qt::StringLiterals;
+using namespace ReviewInternals;
 
 
-using namespace Qt::StringLiterals;
 
 
 ReviewEdits::ReviewEdits(Review *review, Review::Frame *frame)

@@ -18,29 +18,29 @@ Scan *Scan::create(QQmlEngine *engine, QJSEngine *)
 }
 
 Scan::Scan(Server *server, QObject *parent)
-    : QObject(parent)
+    : ScanWords(parent)
     , m_server(server)
 {
     m_again.setSingleShot(true);
     connect(&m_again, &QTimer::timeout, this, &Scan::ask);
 }
 
-QString Scan::title() const
+QString ScanWords::title() const
 {
     return Words::theScan();
 }
 
-QString Scan::foundTitle() const
+QString ScanWords::foundTitle() const
 {
     return Words::whatItFound();
 }
 
-QString Scan::foldLabel() const
+QString ScanWords::foldLabel() const
 {
     return Words::foldFindings();
 }
 
-QString Scan::seeAllLabel(int count) const
+QString ScanWords::seeAllLabel(int count) const
 {
     return Words::seeAllFindings(count);
 }
@@ -71,7 +71,7 @@ QString Scan::lastScanLabel() const
     return Words::lastScan(m_finishedAt);
 }
 
-QString Scan::startLabel() const
+QString ScanWords::startLabel() const
 {
     return Words::startAScan();
 }

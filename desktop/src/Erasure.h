@@ -123,6 +123,7 @@ private:
     void tookManySeries(const Server::Answer &answer, const QString &id);
     void tookManyEntries(const Server::Answer &answer, const QStringList &ids);
     void tookManyErasure(const Server::Answer &answer, const QString &series, const QString &entry);
+    void tookEntries(const Server::Answer &answer);
     void tookSeries(const Server::Answer &answer);
     void tookErasure(const Server::Answer &answer);
     Server *m_server;

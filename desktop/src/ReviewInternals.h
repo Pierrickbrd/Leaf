@@ -37,9 +37,9 @@
 #include <unordered_map>
 #include <utility>
 
-using namespace Qt::StringLiterals;
-
 namespace ReviewInternals {
+
+using Qt::StringLiterals::operator""_s;
 
 using Facts::Field;
 using Facts::Sheet;
@@ -196,26 +196,10 @@ public:
         bool reviewing = false;
     };
 
-    Pass()
-    {
-        if (!live()) {
-            live() = this;
-            m_owner = true;
-        }
-    }
-    ~Pass()
-    {
-        if (m_owner)
-            live() = nullptr;
-    }
-    Pass(const Pass &) = delete;
-    Pass &operator=(const Pass &) = delete;
-
-    /// The pass that is open, if any: questions asked inside it share what it has read.
-    static Pass &current()
-    {
-        return *live();
-    }
+    /// Opens a pass, or joins the one that is open: the state is shared, and lives as long as
+    /// the last `Pass` holding it — no address of a local is kept anywhere, and the next pass
+    /// finds nothing of this one.
+    Pass() : m_state(joinOrOpen()) {}
 
     Beneath beneath(const Card &card, const QString &at)
     {
@@ -224,7 +208,7 @@ public:
             for (const Sheet &sheet : card.road.sheets) {
                 const bool travels = Carrier::travels(card, sheet);
                 const bool looks = travels && Facts::needsReview(sheet);
-                eachAbove(sheet.at, [&](const QString &above) {
+                eachAbove(sheet.at, [&parts, travels, looks](const QString &above) {
                     if (!travels)
                         return;
                     Beneath &held = parts.beneath[above];
@@ -265,7 +249,9 @@ public:
         if (!parts.haveWeight) {
             for (const Manifest::Entry &file : card.road.tree.files) {
                 ++spent().entries;
-                eachAbove(file.path, [&](const QString &above) { parts.weight[above] += file.size; });
+                eachAbove(file.path, [&parts, &file](const QString &above) {
+                    parts.weight[above] += file.size;
+                });
             }
             parts.haveWeight = true;
         }
@@ -283,10 +269,17 @@ private:
         QHash<QString, qint64> weight;
     };
 
-    static Pass *&live()
+    /// What every card has been asked, by card.
+    using State = std::unordered_map<const Card *, Parts>;
+
+    static std::shared_ptr<State> joinOrOpen()
     {
-        thread_local Pass *open = nullptr;
-        return open;
+        thread_local std::weak_ptr<State> open;
+        if (std::shared_ptr<State> live = open.lock())
+            return live;
+        auto fresh = std::make_shared<State>();
+        open = fresh;
+        return fresh;
     }
 
     static const QList<const Sheet *> &none()
@@ -312,7 +305,9 @@ private:
     {
         for (const Sheet &sheet : card.road.sheets) {
             if (isFile(sheet.level))
-                eachAbove(sheet.at, [&](const QString &above) { parts.files[above] << &sheet; });
+                eachAbove(sheet.at, [&parts, &sheet](const QString &above) {
+                    parts.files[above] << &sheet;
+                });
             else if (sheet.level == Level::Edition)
                 parts.editions[parentOf(sheet.at)] << &sheet;
         }
@@ -321,11 +316,10 @@ private:
 
     Parts &partsOf(const Card &card)
     {
-        return m_cards[&card];
+        return (*m_state)[&card];
     }
 
-    std::unordered_map<const Card *, Parts> m_cards;
-    bool m_owner = false;
+    std::shared_ptr<State> m_state;
 };
 
 /// Identical, to review, or ready — the three groups, and what the filters count.
@@ -378,7 +372,7 @@ inline Filter groupOf(const Item &item)
     if (resemblanceAt(card, sheet.at))
         return ToReview;
     Pass local;
-    const Pass::Beneath below = Pass::current().beneath(card, sheet.at);
+    const Pass::Beneath below = local.beneath(card, sheet.at);
     const bool goes = below.goes;
     const bool reviewing = below.reviewing;
     if (!goes)
@@ -406,7 +400,7 @@ inline QList<Item> editionsOf(const Item &series)
 {
     QList<Item> out;
     Pass local;
-    for (const Sheet *sheet : Pass::current().editions(*series.card, series.sheet->at)) {
+    for (const Sheet *sheet : local.editions(*series.card, series.sheet->at)) {
         if (sheet != series.sheet)
             out << Item{series.card, sheet};
     }
@@ -417,7 +411,7 @@ inline QList<Item> filesOf(const Item &container)
 {
     QList<Item> out;
     Pass local;
-    for (const Sheet *sheet : Pass::current().files(*container.card, container.sheet->at)) {
+    for (const Sheet *sheet : local.files(*container.card, container.sheet->at)) {
         // Never the container itself: a sheet that is a file by its level would otherwise
         // appear among its own lines and count once more in « Tout ».
         if (sheet != container.sheet)
@@ -438,7 +432,7 @@ public:
     {
         if (!isFile(item.sheet->level)) {
             Pass local;
-            return Pass::current().weight(*item.card, item.sheet->at);
+            return local.weight(*item.card, item.sheet->at);
         }
         QHash<QString, qint64> &sizes = m_sizes[item.card];
         if (sizes.isEmpty()) {
@@ -680,10 +674,10 @@ inline QVariantList arcsCrossing(const Sheet &work, const QList<Sheet> &sheets, 
                                                                       ? opening->page
                                                                       : std::nullopt));
         } else {
-            const auto holds = [&](const Sheet &sheet) {
+            const auto holds = [&work, &sheets, &edition, from, to](const Sheet &sheet) {
                 return isVolumeOf(work, sheet) && editionOf(work, sheets, sheet) == edition
                        && std::ranges::any_of(chapterStartsOf(sheet),
-                                              [&](const Facts::Sheet::ChapterStart &chapter) {
+                                              [from, to](const Facts::Sheet::ChapterStart &chapter) {
                                                   return chapter.number >= from
                                                          && chapter.number <= to;
                                               });
@@ -1828,4 +1822,3 @@ inline QString idAt(const Imports *imports, quint64 drop, const QString &at)
 
 } // namespace ReviewInternals
 
-using namespace ReviewInternals;

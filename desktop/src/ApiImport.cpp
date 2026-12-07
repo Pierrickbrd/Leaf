@@ -536,22 +536,22 @@ Read<Opened> opened(const QJsonObject &from)
     // Each list in turn, the first that does not read being the trouble said. Written once, in
     // a table, where it was eleven copies of the same four lines.
     const std::initializer_list<std::function<QString()>> reads{
-        [&] { return readEach(list(u"creates"_s), creation, said.creates); },
-        [&] { return readEach(list(u"moves"_s), relocation, said.moves); },
-        [&] { return readEach(list(u"replaces"_s), replacement, said.replaces); },
-        [&] { return readEach(list(u"declarations"_s), declaration, said.declarations); },
-        [&] { return readEach(list(u"volumes"_s), volumeMatch, said.volumes); },
-        [&] { return readEach(list(u"absent"_s), heldVolume, said.absent); },
-        [&] { return readEach(list(u"absentSeries"_s), absentSeries, said.absentSeries); },
-        [&] { return readEach(list(u"resembles"_s), resemblance, said.resembles); },
-        [&] { return readEach(list(u"landsAs"_s), landing, said.landsAs); },
-        [&] { return readEach(list(u"collisions"_s), namesMeet, said.collisions); },
-        [&] { return readEach(list(u"reshelved"_s), reshelved, said.reshelved); },
-        [&] {
+        [&list, &said] { return readEach(list(u"creates"_s), creation, said.creates); },
+        [&list, &said] { return readEach(list(u"moves"_s), relocation, said.moves); },
+        [&list, &said] { return readEach(list(u"replaces"_s), replacement, said.replaces); },
+        [&list, &said] { return readEach(list(u"declarations"_s), declaration, said.declarations); },
+        [&list, &said] { return readEach(list(u"volumes"_s), volumeMatch, said.volumes); },
+        [&list, &said] { return readEach(list(u"absent"_s), heldVolume, said.absent); },
+        [&list, &said] { return readEach(list(u"absentSeries"_s), absentSeries, said.absentSeries); },
+        [&list, &said] { return readEach(list(u"resembles"_s), resemblance, said.resembles); },
+        [&list, &said] { return readEach(list(u"landsAs"_s), landing, said.landsAs); },
+        [&list, &said] { return readEach(list(u"collisions"_s), namesMeet, said.collisions); },
+        [&list, &said] { return readEach(list(u"reshelved"_s), reshelved, said.reshelved); },
+        [&list, &said] {
             return readEach(list(u"editionsNeedingAName"_s), needsAName,
                             said.editionsNeedingAName);
         },
-        [&] { return readEach(list(u"problems"_s), nameProblem, said.problems); },
+        [&list, &said] { return readEach(list(u"problems"_s), nameProblem, said.problems); },
     };
     for (const auto &read : reads) {
         if (const QString trouble = read(); !trouble.isEmpty())

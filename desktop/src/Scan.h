@@ -27,7 +27,30 @@
 #include <optional>
 #include <QTimer>
 
-class Scan : public QObject
+/// The words of the scan screen that no state changes: its title, the heading of what was found,
+/// the fold and the start button. Apart from `Scan` so that the class that holds the state and
+/// the requests is not also the one that holds every constant sentence of its screen.
+class ScanWords : public QObject
+{
+    Q_OBJECT
+    QML_ANONYMOUS
+
+    Q_PROPERTY(QString title READ title CONSTANT)
+    Q_PROPERTY(QString foundTitle READ foundTitle CONSTANT)
+    Q_PROPERTY(QString foldLabel READ foldLabel CONSTANT)
+    Q_PROPERTY(QString startLabel READ startLabel CONSTANT)
+
+public:
+    using QObject::QObject;
+
+    QString title() const;
+    QString foundTitle() const;
+    QString foldLabel() const;
+    Q_INVOKABLE QString seeAllLabel(int count) const;
+    QString startLabel() const;
+};
+
+class Scan : public ScanWords
 {
     Q_OBJECT
     QML_ELEMENT
@@ -52,12 +75,8 @@ class Scan : public QObject
     /// Set when the scan itself failed, and empty otherwise.
     Q_PROPERTY(QString failure READ failure NOTIFY changed)
 
-    Q_PROPERTY(QString title READ title CONSTANT)
-    Q_PROPERTY(QString foundTitle READ foundTitle CONSTANT)
-    Q_PROPERTY(QString foldLabel READ foldLabel CONSTANT)
     Q_PROPERTY(QString stateLabel READ stateLabel NOTIFY changed)
     Q_PROPERTY(QString lastScanLabel READ lastScanLabel NOTIFY changed)
-    Q_PROPERTY(QString startLabel READ startLabel CONSTANT)
 
 public:
     /// The client's own word for it, so QML never compares strings from the wire. `Other`
@@ -82,13 +101,8 @@ public:
     QVariantList findings() const;
     QString withoutStartPage() const;
     QString failure() const;
-    QString title() const;
-    QString foundTitle() const;
-    QString foldLabel() const;
-    Q_INVOKABLE QString seeAllLabel(int count) const;
     QString stateLabel() const;
     QString lastScanLabel() const;
-    QString startLabel() const;
     Q_INVOKABLE void ask();
     /// Starts one, unless one is already running: two scans over one library is work done
     /// twice and a report nobody can attribute.

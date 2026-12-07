@@ -271,26 +271,33 @@ void Erasure::ask(const QString &seriesId)
     });
     m_server->get(u"/series/"_s + Server::segment(seriesId) + u"/entries"_s, this,
                   [this, mine](const Server::Answer &answer) {
-        if (mine != m_generation)
-            return;
-        --m_pending;
-        if (!answer.went() || !answer.body.isArray()) {
-            m_trouble = answer.went() ? Words::unreadableAnswer() : answer.trouble;
-            m_unsure = true;
-        } else {
-            for (const QJsonValue &one : answer.body.array()) {
-                if (const Api::Read<Api::Entry> read = Api::entry(one.toObject()); read.ok()) {
-                    m_files.append(*read.value);
-                } else {
-                    // Counted as missing, it would be deleted without being counted.
-                    m_unsure = true;
-                    if (m_trouble.isEmpty())
-                        m_trouble = read.trouble;
-                }
-            }
-        }
-        emit changed();
+        if (mine == m_generation)
+            tookEntries(answer);
     });
+}
+
+/// The files of the one series asked about. A file that does not read is counted as unsure and
+/// not as missing: counted as missing, it would be deleted without being counted.
+void Erasure::tookEntries(const Server::Answer &answer)
+{
+    --m_pending;
+    if (!answer.went() || !answer.body.isArray()) {
+        m_trouble = answer.went() ? Words::unreadableAnswer() : answer.trouble;
+        m_unsure = true;
+        emit changed();
+        return;
+    }
+    for (const QJsonValue &one : answer.body.array()) {
+        const Api::Read<Api::Entry> read = Api::entry(one.toObject());
+        if (read.ok()) {
+            m_files.append(*read.value);
+            continue;
+        }
+        m_unsure = true;
+        if (m_trouble.isEmpty())
+            m_trouble = read.trouble;
+    }
+    emit changed();
 }
 
 void Erasure::aboutMany(const QStringList &ids, const QString &seriesId)

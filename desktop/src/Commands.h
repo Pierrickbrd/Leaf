@@ -116,6 +116,9 @@ private:
                 const QString &seriesId, const QString &entryId);
     void sendCover(const QString &path, const QVariantMap &cover,
                    const std::function<void(const Server::Answer &)> &then);
+    /// The last answer of a batch of marks: what is said, and of what.
+    void batchEnded(int mine, const QString &trouble, const QStringList &went,
+                    const QString &seriesId, bool entries);
     void took(const Server::Answer &answer, const QString &seriesId, const QString &entryId);
     /// The copy being written, beside where the reader chose, until it is whole.
     std::unique_ptr<QSaveFile> m_copy;

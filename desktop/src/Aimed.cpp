@@ -606,8 +606,7 @@ QList<SeriesLine> seriesLines(const Card &card)
     // are never looked up.
     QHash<QString, qsizetype> at;
     const auto lineFor = [&out, &at](const QString &name) -> SeriesLine & {
-        const auto found = at.constFind(name);
-        if (found != at.constEnd())
+        if (const auto found = at.constFind(name); found != at.constEnd())
             return out[*found];
         at.insert(name, out.size());
         out.append(SeriesLine{name, name});
@@ -1049,6 +1048,45 @@ QVariantList rows(const Card &card, int filter, bool showIdentical, const QStrin
     return out;
 }
 
+/// What a file that is not the one aimed at says on its sheet: it belongs to another series, or
+/// it is another volume — then its own place first, and replacing the aimed one anyway.
+static void saysWhyItIsNotTheOneAimedAt(const Card &card, const Api::VolumeMatch &match,
+                                        QVariantMap &out)
+{
+    if (match.outcome == Outcome::OtherSeries) {
+        out.insert(u"alarming"_s,
+                   QVariantMap{{u"title"_s,
+                                Words::fileBelongsToAnotherSeries(seriesSaid(card, match.path))},
+                               {u"text"_s, Words::nothingWasModified()}});
+    } else if (match.outcome == Outcome::OtherNumber) {
+        const QString own = numberText(match.number);
+        const QString aimed = volumeNumberText(card);
+        const Api::HeldVolume *held = aimedVolume(card);
+        out.insert(u"alarming"_s,
+                   QVariantMap{{u"title"_s, Words::fileIsAnotherVolume(own, aimed)},
+                               {u"text"_s, Words::nothingWasModified()}});
+        const QString ownDetail = match.entryId.isEmpty()
+                || (card.road.target && match.entryId == card.road.target->id)
+            ? Words::volumeIsAdded(own, aimed)
+            : Words::volumeIsReplaced(own, aimed);
+        QVariantList choices;
+        choices << QVariantMap{{u"id"_s, u"own"_s},
+                               {u"label"_s, Words::filePutAtVolume(own)},
+                               {u"badge"_s, Words::recommended()},
+                               {u"chosen"_s, !givenTheAimedNumber(card, match.path)},
+                               {u"detail"_s, ownDetail}};
+        choices << QVariantMap{{u"id"_s, u"aimed"_s},
+                               {u"label"_s, Words::replaceAnyway(aimed)},
+                               {u"badge"_s, QString()},
+                               {u"chosen"_s, givenTheAimedNumber(card, match.path)},
+                               {u"detail"_s, held && match.arriving.pages.has_value()
+                                                 ? Words::pagesGoFromToSentence(
+                                                       held->pages, *match.arriving.pages)
+                                                 : QString()}};
+        out.insert(u"choices"_s, choices);
+    }
+}
+
 static QVariantMap sheetOf(const Card &card, const Facts::Composed &composed, const QString &id)
 {
     if (onAChapter(card))
@@ -1081,38 +1119,7 @@ static QVariantMap sheetOf(const Card &card, const Facts::Composed &composed, co
         out.insert(u"compare"_s, compareOf(card, match));
         if (match.present)
             out.insert(u"progress"_s, progressOf(card, match));
-        if (match.outcome == Outcome::OtherSeries) {
-            out.insert(u"alarming"_s,
-                       QVariantMap{{u"title"_s,
-                                    Words::fileBelongsToAnotherSeries(seriesSaid(card, match.path))},
-                                   {u"text"_s, Words::nothingWasModified()}});
-        } else if (match.outcome == Outcome::OtherNumber) {
-            const QString own = numberText(match.number);
-            const QString aimed = volumeNumberText(card);
-            const Api::HeldVolume *held = aimedVolume(card);
-            out.insert(u"alarming"_s,
-                       QVariantMap{{u"title"_s, Words::fileIsAnotherVolume(own, aimed)},
-                                   {u"text"_s, Words::nothingWasModified()}});
-            const QString ownDetail = match.entryId.isEmpty()
-                    || (card.road.target && match.entryId == card.road.target->id)
-                ? Words::volumeIsAdded(own, aimed)
-                : Words::volumeIsReplaced(own, aimed);
-            QVariantList choices;
-            choices << QVariantMap{{u"id"_s, u"own"_s},
-                                   {u"label"_s, Words::filePutAtVolume(own)},
-                                   {u"badge"_s, Words::recommended()},
-                                   {u"chosen"_s, !givenTheAimedNumber(card, match.path)},
-                                   {u"detail"_s, ownDetail}};
-            choices << QVariantMap{{u"id"_s, u"aimed"_s},
-                                   {u"label"_s, Words::replaceAnyway(aimed)},
-                                   {u"badge"_s, QString()},
-                                   {u"chosen"_s, givenTheAimedNumber(card, match.path)},
-                                   {u"detail"_s, held && match.arriving.pages.has_value()
-                                                     ? Words::pagesGoFromToSentence(
-                                                           held->pages, *match.arriving.pages)
-                                                     : QString()}};
-            out.insert(u"choices"_s, choices);
-        }
+        saysWhyItIsNotTheOneAimedAt(card, match, out);
         return out;
     }
     return seriesSheet(card, composed);

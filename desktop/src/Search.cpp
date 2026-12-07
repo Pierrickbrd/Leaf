@@ -411,11 +411,11 @@ void Search::replaceFiles(QList<Api::Hit> files)
 void Search::appendFiles(QList<Api::Hit> files)
 {
     // What a page asked again after a deletion repeats is not shown twice.
-    files.erase(std::remove_if(files.begin(), files.end(), [this](const Api::Hit &one) {
+    files.removeIf([this](const Api::Hit &one) {
         return std::ranges::any_of(m_files, [&one](const Api::Hit &held) {
             return held.kind == one.kind && held.id == one.id;
         });
-    }), files.end());
+    });
     if (files.isEmpty())
         return;
     const int first = m_files.size();
