@@ -12,11 +12,20 @@ import tempfile
 import unittest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-ARCH = subprocess.run(["dpkg", "--print-architecture"], capture_output=True, text=True, check=True).stdout.strip()
+# dpkg answered at import with check=True: on a machine without it (a Fedora developer's, the
+# one the RPM paths of this file are about) the whole file failed to load instead of the
+# tests that need a .deb being skipped.
+HAS_DPKG = shutil.which("dpkg") is not None and shutil.which("dpkg-deb") is not None
+ARCH = (
+    subprocess.run(["dpkg", "--print-architecture"], capture_output=True, text=True, check=True).stdout.strip()
+    if HAS_DPKG else "amd64"
+)
 
 
 def a_package(folder, name, version="9.9.9", file_name=None):
     """A real .deb that holds nothing, so that dpkg-deb reads its fields."""
+    if not HAS_DPKG:
+        raise unittest.SkipTest("dpkg-deb is not installed")
     stage = pathlib.Path(folder, f".stage-{name}")
     (stage / "DEBIAN").mkdir(parents=True)
     (stage / "DEBIAN" / "control").write_text(
@@ -751,11 +760,54 @@ class RendersTheEnvironment(unittest.TestCase):
             'LEAF_LIBRARY="/srv/a\\"b"',
             'LEAF_INBOX="/srv/inbox"',
             'LEAF_PERSONAL="/srv/personal"',
+            'LEAF_SEALED="/srv/sealed"',
             "LEAF_KEYS=",
             'LEAF_PUBLIC_URL="https://leaf.example.net"',
             "LEAF_DB=/var/lib/leaf/leaf.sqlite",
         ):
             self.assertIn(line, lines)
+
+class EnsuresTheRustTheServerAsks(unittest.TestCase):
+    """install.sh wrote 1.90.0 while server/Cargo.toml asked for 1.98: an install from the
+    sources failed in the middle of the build, and `rustup default` had changed the
+    toolchain of whoever ran it."""
+
+    def ensure(self, found, rust_version='rust-version = "1.98"'):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder, "checkout")
+            (root / "server").mkdir(parents=True)
+            (root / "server" / "Cargo.toml").write_text(f"[package]\nname = \"leaf\"\n{rust_version}\n")
+            home = pathlib.Path(folder, "home")
+            (home / ".cargo").mkdir(parents=True)
+            (home / ".cargo" / "env").write_text("")
+            return run(
+                f"LEAF_ROOT='{root}'; HOME='{home}'; install_apt() {{ :; }}; "
+                f'cargo() {{ echo "cargo {found} (abc 2026-01-01)"; }}; '
+                'rustup() { echo "RUSTUP $*"; }; '
+                "ensure_rust; echo \"TOOLCHAIN=${RUSTUP_TOOLCHAIN:-none}\""
+            )
+
+    def test_a_cargo_that_meets_the_manifest_is_left_alone(self):
+        result = self.ensure("1.98.2")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("RUSTUP", result.stdout)
+        self.assertIn("TOOLCHAIN=none", result.stdout)
+
+    def test_a_cargo_older_than_the_manifest_gets_the_version_the_manifest_names(self):
+        result = self.ensure("1.90.0")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("RUSTUP toolchain install 1.98.0 --profile minimal", result.stdout)
+        self.assertIn("TOOLCHAIN=1.98.0", result.stdout)
+
+    def test_the_default_toolchain_of_the_person_is_never_changed(self):
+        result = self.ensure("1.90.0")
+        self.assertNotIn("default", result.stdout)
+
+    def test_a_manifest_that_names_no_version_stops_the_installation(self):
+        result = self.ensure("1.90.0", rust_version="")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("rust-version", result.stderr)
+
 
 # The server's update path: server.env exists, and every `sed` or `grep` on it finds
 # nothing unless the test says otherwise.
@@ -1305,10 +1357,6 @@ class ChecksHealthWhereItListens(ServerHarness, unittest.TestCase):
         self.assertEqual(self.asked("127.0.0.1"), "CURL -fsS http://127.0.0.1:8081/health")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 # curl as the installer calls it: `-w` asks where /releases/latest leads, `-o` saves a file
 # that FILES holds under the URL's last segment.
 FAKE_CURL = (
@@ -1537,3 +1585,6 @@ class RegistersTheRepository(unittest.TestCase):
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertEqual(result.stdout, "")
 
+
+if __name__ == "__main__":
+    unittest.main()

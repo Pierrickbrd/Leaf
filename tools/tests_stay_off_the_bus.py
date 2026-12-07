@@ -59,7 +59,9 @@ def speaking(file: Path) -> list[tuple[int, str]]:
 
 
 def main() -> int:
-    files = sorted(TESTS.glob("*.cpp"))
+    # Headers too: `Boot::run` of the seam test moved into `crosses_the_seam.h`, and a call
+    # written there with two arguments would have passed a guard that read only `*.cpp`.
+    files = sorted([*TESTS.glob("*.cpp"), *TESTS.glob("*.h")])
     boots = sum(len(BOOTS_AT_ALL.findall(f.read_text(encoding="utf-8"))) for f in files)
 
     if not files or boots == 0:

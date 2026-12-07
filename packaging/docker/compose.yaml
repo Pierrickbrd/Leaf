@@ -12,7 +12,9 @@ services:
     volumes:
       # Your comics. Owned by uid 1000, which the server runs as: `chown -R 1000:1000`.
       - ./library:/library
-      # The index, the cache, the keys and the personal libraries.
+      # The index, the cache, the keys and the personal libraries. And the inbox: a different
+      # mount from the library, so that committing an import copies a volume instead of renaming
+      # it (docs/install.md says how to have the rename).
       - ./data:/data
     environment:
       # The address the devices will type, once you know it.

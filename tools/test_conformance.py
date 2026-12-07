@@ -14,7 +14,9 @@ import hashlib
 import http.server
 import io
 import json
+import pathlib
 import re
+import tempfile
 import threading
 import unittest
 import urllib.error
@@ -66,6 +68,10 @@ class FromTheContract(http.server.BaseHTTPRequestHandler):
     contract = None
     templates = ()
     perturb = None
+    # `(METHOD, template) -> status`: answers that status, as a server refusing would.
+    forced = {}
+    # `(METHOD, template) -> (content type, bytes)`: answers that body whatever the contract says.
+    chatty = {}
 
     def log_message(self, *_):
         pass
@@ -85,15 +91,26 @@ class FromTheContract(http.server.BaseHTTPRequestHandler):
             self.end_headers()
             return
         declared = operation.get("responses", {})
+        said = self.chatty.get((self.command, template))
+        if said:
+            self.send_response(int(next(s for s in declared if s.startswith("2"))))
+            self.send_header("Content-Type", said[0])
+            self.send_header("Content-Length", str(len(said[1])))
+            self.end_headers()
+            self.wfile.write(said[1])
+            return
         # A made-up id asks for the "not there" answer, which is what the run checks next to
         # every "here it is". Otherwise the first success — the contract does not list its
         # responses in numerical order, and /series/{id}/entries declares 403 before 200.
         missing = "nope" in path or "deadbeef" in path
-        if missing and "404" in declared:
+        forced = self.forced.get((self.command, template))
+        if forced:
+            status = str(forced)
+        elif missing and "404" in declared:
             status = "404"
         else:
             status = next((s for s in declared if s.startswith("2")), next(iter(declared)))
-        content = self.contract.resolve(declared[status]).get("content", {})
+        content = self.contract.resolve(declared.get(status, {})).get("content", {})
         schema = (content.get("application/json") or {}).get("schema")
 
         body = b""
@@ -128,13 +145,15 @@ def templates_of(contract):
 
 
 @contextlib.contextmanager
-def a_server(contract, perturb=None):
+def a_server(contract, perturb=None, forced=None, chatty=None):
     # `staticmethod`, because a plain function put on a class becomes a bound method and
     # would be handed `self` as its first argument.
     handler = type("Bound", (FromTheContract,), {
         "contract": contract,
         "templates": templates_of(contract),
         "perturb": staticmethod(perturb) if perturb else None,
+        "forced": forced or {},
+        "chatty": chatty or {},
     })
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
@@ -155,6 +174,15 @@ def quietly(*argv):
 
 
 CONTRACT = Contract.read(conformance.CONTRACT)
+# The calls one run makes, listed lines of `✓` and `·`: `NOT_DRIVEN` ones are not among them. A
+# call added to the run raises this, on purpose, so that it is a decision somebody took.
+CHECKS = 103
+
+
+def calls_in(said):
+    """The lines saying a call was made: what is above the count of operations, which lists
+    the ones left alone with the same sign."""
+    return said.split(" operations driven")[0].count("  ✓") + said.split(" operations driven")[0].count("  ·")
 
 
 class RunsEveryCheck(unittest.TestCase):
@@ -164,6 +192,7 @@ class RunsEveryCheck(unittest.TestCase):
         self.assertEqual(code, 0, said)
         self.assertIn("the server answers what the contract promises", said)
         for stage in ("— reading —", "— progress —", "— records —", "— profiles —",
+                      "— writes with nothing to write to —", "— linking —", "— libraries —",
                       "— import —"):
             self.assertIn(stage, said)
         self.assertNotIn("✗", said)
@@ -173,14 +202,14 @@ class RunsEveryCheck(unittest.TestCase):
             _, said = quietly(base)
         # One line per check, and the count is the thing: a stage that stopped early would
         # leave the rest silently unrun.
-        self.assertEqual(said.count("✓") + said.count("·"), 66)
+        self.assertEqual(calls_in(said), CHECKS)
 
     def test_a_key_brings_the_guard_out(self):
         with a_server(CONTRACT) as base:
             code, said = quietly(base, "a-key")
         self.assertEqual(code, 0, said)
         self.assertIn("— the guard —", said)
-        self.assertEqual(said.count("✓") + said.count("·"), 67)
+        self.assertEqual(calls_in(said), CHECKS + 1)
 
     def test_an_answer_that_diverges_is_named_and_fails_the_run(self):
         def drop_the_name(template, value):
@@ -193,6 +222,147 @@ class RunsEveryCheck(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("divergence(s) between the server and its contract", said)
         self.assertIn("'name' is a required property", said)
+
+
+class WritesOnlyOnThisMachine(unittest.TestCase):
+    """It renames, deletes, empties the cache and links devices: a base URL out of a shell
+    history must not be the whole distance between a check and somebody's reading positions."""
+
+    def test_a_server_on_another_machine_is_refused_before_any_call(self):
+        for base in ("http://192.0.2.7:8081", "https://leaf.example", "http://10.0.0.5"):
+            with self.subTest(base=base), mock.patch("urllib.request.urlopen") as called:
+                code, said = quietly(base, "key")
+                self.assertEqual(code, 2, said)
+                self.assertIn("not on this machine", said)
+                called.assert_not_called()
+
+    def test_this_machine_is_never_refused(self):
+        for base in ("http://127.0.0.1:1", "http://127.4.5.6:1", "http://localhost:1", "http://[::1]:1"):
+            with self.subTest(base=base):
+                self.assertTrue(conformance.on_this_machine(base), base)
+
+    def test_a_real_server_is_driven_when_the_option_says_so(self):
+        # Refused without the option, so the option is what lets the first call go out.
+        with mock.patch("urllib.request.urlopen", side_effect=urllib.error.URLError("down")) as called:
+            with self.assertRaises(urllib.error.URLError):
+                quietly("http://192.0.2.7:8081", "key", conformance.ALLOW_WRITES)
+        self.assertTrue(called.called)
+
+
+class SaysWhatItDidNotDrive(unittest.TestCase):
+    """The first version drove about half of the operations and said nothing of the rest."""
+
+    def test_the_run_counts_the_operations_it_drove_and_the_ones_it_left_alone(self):
+        with a_server(CONTRACT) as base:
+            _, said = quietly(base)
+        total = len(CONTRACT.operations())
+        self.assertIn(f"{total - len(conformance.NOT_DRIVEN)} of {total} operations driven", said)
+        for method, template in conformance.NOT_DRIVEN:
+            self.assertIn(f"· {method} {template}:", said)
+
+    def test_an_operation_the_contract_gained_and_nobody_drives_fails_the_run(self):
+        spec = json.loads(json.dumps(CONTRACT.spec))
+        spec["paths"]["/brand-new"] = {"get": {"responses": {"200": {"description": "here"}}}}
+        with tempfile.TemporaryDirectory() as folder:
+            path = pathlib.Path(folder, "openapi.yaml")
+            path.write_text(json.dumps(spec), encoding="utf-8")
+            with a_server(CONTRACT) as base:
+                said = io.StringIO()
+                with contextlib.redirect_stdout(said):
+                    code = main([base], contract=str(path))
+        self.assertEqual(code, 1)
+        self.assertIn("GET /brand-new — in the contract, driven nowhere and not in NOT_DRIVEN", said.getvalue())
+
+    def test_a_left_alone_operation_that_is_driven_all_the_same_is_named(self):
+        with mock.patch.dict(conformance.NOT_DRIVEN, {("GET", "/health"): "a reason"}):
+            with a_server(CONTRACT) as base:
+                code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("GET /health — listed in NOT_DRIVEN and driven all the same", said)
+
+    def test_a_left_alone_operation_the_contract_no_longer_has_is_named(self):
+        with mock.patch.dict(conformance.NOT_DRIVEN, {("GET", "/gone"): "a reason"}):
+            with a_server(CONTRACT) as base:
+                code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("GET /gone — listed in NOT_DRIVEN, and the contract no longer has it", said)
+
+
+class SaysWhenTheServerDiverges(unittest.TestCase):
+    """One divergence tested was the property removed; a server drifts in other ways."""
+
+    def test_a_number_spelled_as_text_is_named(self):
+        def as_text(template, value):
+            if template == "/health" and isinstance(value, dict) and "api" in value:
+                value["api"] = str(value["api"])
+            return value
+
+        with a_server(CONTRACT, perturb=as_text) as base:
+            code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("is not of type 'integer'", said)
+
+    def test_a_status_the_contract_does_not_declare_is_named(self):
+        with a_server(CONTRACT, forced={("GET", "/health"): 418}) as base:
+            code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("the contract declares no 418 for GET /health", said)
+
+    def test_a_body_where_the_contract_declares_none_is_named(self):
+        # A 204 carries no body whatever a server writes; a 202 declared without one does.
+        chatty = {("POST", "/libraries/common/unlock"): ("application/json", b'{"left": "over"}')}
+        with a_server(CONTRACT, chatty=chatty) as base:
+            code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("the contract declares no body, the server sent one", said)
+
+    def test_a_file_of_another_kind_than_the_contract_says_is_named(self):
+        chatty = {("GET", "/series/{id}/files/{index}"): ("text/html", b"<p>an error page</p>")}
+        with a_server(CONTRACT, chatty=chatty) as base:
+            code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("a text/html, the contract declares application/octet-stream", said)
+
+    def test_text_where_the_contract_promises_json_is_a_divergence_not_a_crash(self):
+        chatty = {("GET", "/health"): ("text/plain", b"ok")}
+        with a_server(CONTRACT, chatty=chatty) as base:
+            code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("health", said)
+
+
+class DoesNotCrashOnWhatItNeeds(unittest.TestCase):
+    def test_a_library_with_no_series_is_reported_not_raised(self):
+        def empty(template, value):
+            if template == "/series" and isinstance(value, dict):
+                value["items"] = []
+            return value
+
+        with a_server(CONTRACT, perturb=empty) as base:
+            code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("the library holds no series", said)
+        # The rest of the run still happens: what needs no series is checked all the same.
+        self.assertIn("— profiles —", said)
+
+    def test_a_series_with_no_entry_is_reported_not_raised(self):
+        def empty(template, value):
+            if template == "/series/{id}/entries":
+                return []
+            return value
+
+        with a_server(CONTRACT, perturb=empty) as base:
+            code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("holds no entry", said)
+
+    def test_an_import_that_will_not_open_is_reported_not_raised(self):
+        # `POST /import` refused (409): there is no id to follow, and the TypeError that used to
+        # come out of it hid every check after.
+        with a_server(CONTRACT, forced={("POST", "/import"): 409}) as base:
+            code, said = quietly(base)
+        self.assertEqual(code, 1)
+        self.assertIn("no import was opened", said)
 
 
 class ReadsTheContract(unittest.TestCase):
@@ -305,14 +475,17 @@ class TrustsOnlyWhatItWasPinned(unittest.TestCase):
         with self.offering() as digest, \
              mock.patch.object(conformance.ssl, "create_default_context", mock.MagicMock()):
             spaced = ":".join(digest[i:i + 2] for i in range(0, len(digest), 2)).upper()
-            with self.assertRaises(urllib.error.URLError):
-                # Past the pin, and then straight into a host that does not exist — which is
-                # as far as this needs to go.
-                quietly("https://leaf.example:8443", "", spaced)
+            # Past the pin, and then into a call that is refused: as far as this needs to go. The
+            # refusal is made here, not by a resolver: this used to need a DNS lookup of a name
+            # that is only reserved to answer nothing.
+            with mock.patch.object(conformance.urllib.request, "urlopen",
+                                   side_effect=urllib.error.URLError("refused")):
+                with self.assertRaises(urllib.error.URLError):
+                    quietly("https://leaf.example:8443", "", spaced, conformance.ALLOW_WRITES)
 
     def test_a_refusal_stops_the_run_before_a_single_call(self):
         with self.offering():
-            code, said = quietly("https://leaf.example:8443", "", "0" * 64)
+            code, said = quietly("https://leaf.example:8443", "", "0" * 64, conformance.ALLOW_WRITES)
         self.assertEqual(code, 2)
         self.assertIn("not the one pinned", said)
 

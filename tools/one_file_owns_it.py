@@ -38,6 +38,8 @@ import re
 import sys
 from pathlib import Path
 
+from _qml import masked, qml_files
+
 ROOT = Path(__file__).resolve().parent.parent
 QML = ROOT / "desktop" / "qml"
 
@@ -75,41 +77,45 @@ OWNED = [
 ]
 
 
-def block(lines: list[str], start: int) -> str:
-    """The lines written directly inside the block the line at `start` belongs to."""
+def block(lines: list[str], quiet: list[str], start: int) -> str:
+    """The lines written directly inside the block the line at `start` belongs to. Braces are
+    counted on `quiet`, the same lines without their strings and comments; the text returned is
+    the original, whose strings the patterns still need (`color: "#000000"`)."""
     depth = 0
     for i in range(start, -1, -1):
-        depth += lines[i].count("}") - lines[i].count("{")
+        depth += quiet[i].count("}") - quiet[i].count("{")
         if depth < 0:
             opened = i
             break
     else:
         return "\n".join(lines)
     depth, held = 1, []
-    for line in lines[opened + 1:]:
-        held.append(line)
-        depth += line.count("{") - line.count("}")
+    for at in range(opened + 1, len(lines)):
+        held.append(lines[at])
+        depth += quiet[at].count("{") - quiet[at].count("}")
         if depth <= 0:
             break
     return "\n".join(held)
 
 
 def copies(file: Path, shape: Owned) -> list[tuple[int, str]]:
-    lines = file.read_text(encoding="utf-8").splitlines()
+    text = file.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    quiet = masked(text).splitlines()
     said: list[tuple[int, str]] = []
     for number, line in enumerate(lines, 1):
         if line.lstrip().startswith(("//", "/*", "*")):
             continue
         if not shape.shows_up.search(line):
             continue
-        if shape.also is not None and not shape.also.search(block(lines, number - 1)):
+        if shape.also is not None and not shape.also.search(block(lines, quiet, number - 1)):
             continue
         said.append((number, line.strip()))
     return said
 
 
 def main() -> int:
-    files = sorted(QML.glob("*.qml"))
+    files = qml_files(QML)
     if not files:
         print(f"✗ this guard is broken: no .qml at all in {QML.relative_to(ROOT)}.",
               file=sys.stderr)

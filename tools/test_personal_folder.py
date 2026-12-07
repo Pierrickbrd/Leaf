@@ -23,7 +23,10 @@ def stubs(owner="0"):
     """Nothing runs as root here: what would be made is printed, and the parent is said to be
     owned by `owner` (root's, unless a case says otherwise)."""
     return (
-        'mkdir() { [ "$1" = -m ] && shift 2; shift; echo "mkdir $*"; }\n'
+        # The mode is printed with the path, not dropped: a stub that swallowed `-m 0700` left this
+        # suite green when the option was taken out of the script, and the folder of sealed files
+        # was then made readable by whoever the umask allowed.
+        'mkdir() { mode=; [ "$1" = -m ] && { mode=" -m $2"; shift 2; }; shift; echo "mkdir$mode $*"; }\n'
         'chown() { echo "chown $*"; }\n'
         f'held_by_alone() {{ [ "$2" = root ] && [ {owner} = 0 ]; }}\n'
         f"systemctl() {{ echo '{getpass.getuser()}'; }}\n"
@@ -55,7 +58,7 @@ class MakesThePersonalFolderOnUpgrade(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(
             result.stdout.splitlines(),
-            [f"mkdir {folder}/personal", f"chown -h {user}:{group} {folder}/personal"],
+            [f"mkdir -m 0700 {folder}/personal", f"chown -h {user}:{group} {folder}/personal"],
         )
 
     def test_an_unquoted_library_is_read_too(self):
@@ -108,7 +111,10 @@ class MakesThePersonalFolderOnUpgrade(unittest.TestCase):
 
             parent.chmod(0o755)
             self.assertTrue(held(me))
-            self.assertFalse(held("root"), "somebody else's folder")
+            # Another account than the one running this: `root` is the one to name, unless this
+            # runs as root (a container's default), which owns the folder it just made.
+            other = "root" if me != "root" else "nobody"
+            self.assertFalse(held(other), "somebody else's folder")
             for mode in (0o775, 0o757, 0o777):
                 parent.chmod(mode)
                 self.assertFalse(held(me), oct(mode))

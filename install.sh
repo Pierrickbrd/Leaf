@@ -299,20 +299,36 @@ version_at_least() {
     [[ "$(printf '%s\n%s\n' "$2" "$1" | sort -V | head -n1)" == "$2" ]]
 }
 
+# The Rust the server asks for, read where cargo reads it. A number written here went on
+# installing 1.90.0 after the server moved to 1.98: `LEAF_INSTALL_REF=main ./install.sh server`
+# then failed in the middle of the build, and `rustup default` had already changed the
+# toolchain of the person who ran it.
+required_rust() {
+    local wanted
+    wanted=$(sed -n 's/^rust-version *= *"\([0-9][0-9.]*\)".*/\1/p' "$LEAF_ROOT/server/Cargo.toml" | head -n1)
+    [[ -n "$wanted" ]] || fail "server/Cargo.toml ne dit pas quelle version de Rust il exige (rust-version)."
+    # "1.98" names a minor release; rustup and sort -V want the three parts.
+    [[ "$wanted" == *.*.* ]] || wanted=$wanted.0
+    printf '%s' "$wanted"
+}
+
 ensure_rust() {
     install_apt build-essential curl pkg-config openssl ca-certificates
+    local wanted
+    wanted=$(required_rust)
     if command -v cargo >/dev/null; then
         local found
         found=$(cargo --version | awk '{print $2}')
-        version_at_least "$found" "1.90.0" && return 0
+        version_at_least "$found" "$wanted" && return 0
     fi
 
     if command -v rustup >/dev/null; then
-        rustup toolchain install 1.90.0 --profile minimal
-        rustup default 1.90.0
+        rustup toolchain install "$wanted" --profile minimal
+        # Only this run builds with it: the person's default toolchain is theirs.
+        export RUSTUP_TOOLCHAIN=$wanted
     else
         curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs -o "$LEAF_TMP/rustup.sh"
-        sh "$LEAF_TMP/rustup.sh" -y --profile minimal --default-toolchain 1.90.0
+        sh "$LEAF_TMP/rustup.sh" -y --profile minimal --default-toolchain "$wanted"
     fi
     # shellcheck disable=SC1091
     source "$HOME/.cargo/env"
@@ -697,6 +713,10 @@ render_server_env() {
     printf 'LEAF_INBOX=%s\n' "$(quote_environment_value "$base/inbox")"
     printf 'LEAF_DROP=%s\n' "$(quote_environment_value "$base/drop")"
     printf 'LEAF_PERSONAL=%s\n' "$(quote_environment_value "$base/personal")"
+    # Said, like the folder above: `library encrypt` reads this file, and left out it put the
+    # sealed objects beside the library, wherever that is, rather than under $base with the
+    # rest of what the service keeps (and what ReadWritePaths opens to it).
+    printf 'LEAF_SEALED=%s\n' "$(quote_environment_value "$base/sealed")"
     printf 'LEAF_CACHE=/var/cache/leaf\n'
     printf 'LEAF_DB=/var/lib/leaf/leaf.sqlite\n'
     printf 'LEAF_KEYS=\n'

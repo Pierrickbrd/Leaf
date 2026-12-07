@@ -25,9 +25,8 @@ jobs:
         shell: msys2 {0}
         working-directory: desktop
     steps:
-      - uses: actions/checkout@v7
-
-      - uses: msys2/setup-msys2@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c # v2
         with:
           msystem: UCRT64
           update: true
@@ -122,9 +121,12 @@ jobs:
         run: |
           # What the program asks for and the folder does not hold: the usual reason it does not
           # start, and one Windows reports in a dialog nobody on a runner will click.
-          objdump -p dist/leaf-desktop.exe | awk '/DLL Name/ {print $3}' | grep -vi '^api-ms-' | while read -r dll; do
-            if [ ! -f "dist/$dll" ] && [ ! -f "/c/Windows/System32/$dll" ]; then echo "missing: $dll"; fi
-          done
+          # Said and refused: the loop ran in a pipe, so the line was printed and the step went
+          # on, and a runner whose PATH holds MSYS2's own libraries starts the program all the same.
+          missing=$(objdump -p dist/leaf-desktop.exe | awk '/DLL Name/ {print $3}' | grep -vi '^api-ms-' | while read -r dll; do
+            if [ ! -f "dist/$dll" ] && [ ! -f "/c/Windows/System32/$dll" ]; then echo "$dll"; fi
+          done)
+          if [ -n "$missing" ]; then echo "missing: $missing"; exit 1; fi
           # Bounded, and its words kept: the program is a graphical one, so it writes to the
           # files it is handed and not to a console.
           for argument in --version --check-startup; do
@@ -164,7 +166,7 @@ jobs:
           if (-not $iscc) { choco install innosetup -y --no-progress; $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" } else { $iscc = $iscc.Source }
           & $iscc "/DAppVersion=$version" "/DSourceDir=$PWD\dist" "/O$PWD\installer" windows\leaf.iss
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: leaf-windows
           path: desktop/installer/*.exe

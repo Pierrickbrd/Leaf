@@ -200,22 +200,46 @@ def disk_facts(system, path):
     }
 
 
-def refuse_the_production_index(db):
+# Where the installation's settings say its index is, which is where `install.sh` writes them.
+_SETTINGS = "/etc/leaf/server.env"
+
+
+def _where_production_keeps_its_index(environment, env_file):
+    """The folders a production index may be in: the package's own, the one `LEAF_DB` names in this
+    environment, and the one the service's settings file names. An administrator who moved the
+    index (a bigger disk, a volume) had it deleted by a bench pointed at its new place, which the
+    one folder written down here knew nothing of."""
+    places = [_PRODUCTION_INDEX]
+    named = [environment.get("LEAF_DB", "")]
+    if env_file and os.path.isfile(env_file):
+        with open(env_file, encoding="utf-8") as settings:
+            named += [line.partition("=")[2].strip().strip('"') for line in settings
+                      if line.startswith("LEAF_DB=")]
+    # A relative `LEAF_DB` (the server's own default is `data/leaf.sqlite`) is relative to where the
+    # service runs, which is not here: resolved against this folder it named the working directory,
+    # and every `--db` under it was refused. Only an absolute path says a place.
+    places += [os.path.dirname(os.path.realpath(path)) for path in named
+               if path and os.path.isabs(path)]
+    return places
+
+
+def refuse_the_production_index(db, environment=os.environ, env_file=_SETTINGS):
     """Refuses an index the bench is not allowed to delete.
 
     Every pass starts by unlinking the index it is given. In production that index is
-    `/var/lib/leaf/leaf.sqlite`, which holds read progress — the only thing in the whole
-    installation a rescan cannot rebuild.
+    `/var/lib/leaf/leaf.sqlite`, or where `LEAF_DB` puts it, which holds read progress — the
+    only thing in the whole installation a rescan cannot rebuild.
     """
     resolved = os.path.realpath(db)
-    root = os.path.realpath(_PRODUCTION_INDEX)
-    if resolved == root or resolved.startswith(root + os.sep):
-        raise ValueError(
-            f"refusing --db {db} ({resolved}): it lives under {_PRODUCTION_INDEX}, where "
-            "the production index does. Every pass deletes the index it is given, and "
-            "read progress is the one thing a rescan cannot rebuild. Point --db at a "
-            "bench index of its own, on the internal disk"
-        )
+    for place in _where_production_keeps_its_index(environment, env_file):
+        root = os.path.realpath(place)
+        if resolved == root or resolved.startswith(root + os.sep):
+            raise ValueError(
+                f"refusing --db {db} ({resolved}): it lives under {place}, where "
+                "the production index does. Every pass deletes the index it is given, and "
+                "read progress is the one thing a rescan cannot rebuild. Point --db at a "
+                "bench index of its own, on the internal disk"
+            )
 
 
 def refuse_a_volatile_index(system, db):

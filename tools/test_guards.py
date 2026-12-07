@@ -16,6 +16,9 @@ import tempfile
 import unittest
 import unittest.mock
 
+import yaml
+
+import _qml
 import bytes_stay_utf8
 import client_knows_the_contract as contract
 import covers_stay_round
@@ -96,17 +99,44 @@ class RefusesLatin1(unittest.TestCase):
     def test_it_reads_the_client_and_nothing_else(self):
         suffixes = {p.suffix for p in bytes_stay_utf8.files_to_read()}
         self.assertTrue(suffixes)
-        self.assertTrue(suffixes <= {".h", ".cpp", ".qml"}, suffixes)
+        self.assertTrue(suffixes <= {".h", ".cpp", ".qml", ".kt", ".java"}, suffixes)
 
-    def test_a_place_that_is_not_there_is_walked_past(self):
-        # The client's three folders are named ahead of time; a checkout without one of them
-        # is not an error, it is simply nothing to read.
+    def test_a_place_that_is_not_there_is_walked_past_by_the_reader(self):
         was = bytes_stay_utf8.LOOKED_AT
         try:
             bytes_stay_utf8.LOOKED_AT = [pathlib.Path("/no/such/folder/anywhere")]
             self.assertEqual(list(bytes_stay_utf8.files_to_read()), [])
         finally:
             bytes_stay_utf8.LOOKED_AT = was
+
+    def test_a_place_that_is_not_there_is_a_broken_guard_not_a_clean_client(self):
+        # A renamed folder printed "Latin-1 appears nowhere" over an empty list.
+        was = bytes_stay_utf8.LOOKED_AT
+        try:
+            bytes_stay_utf8.LOOKED_AT = [bytes_stay_utf8.ROOT / "no" / "such" / "folder"]
+            with contextlib.redirect_stdout(io.StringIO()) as said:
+                self.assertEqual(bytes_stay_utf8.main(), 1)
+            self.assertIn("this guard is broken", said.getvalue())
+            self.assertNotIn("nowhere", said.getvalue())
+        finally:
+            bytes_stay_utf8.LOOKED_AT = was
+
+    def test_a_folder_with_no_source_file_is_a_broken_guard_too(self):
+        with tempfile.TemporaryDirectory() as root:
+            was = (bytes_stay_utf8.LOOKED_AT, bytes_stay_utf8.ROOT)
+            try:
+                bytes_stay_utf8.ROOT = pathlib.Path(root)
+                bytes_stay_utf8.LOOKED_AT = [pathlib.Path(root)]
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(bytes_stay_utf8.main(), 1)
+            finally:
+                bytes_stay_utf8.LOOKED_AT, bytes_stay_utf8.ROOT = was
+
+    def test_the_phone_application_is_read_too(self):
+        # `Charsets.ISO_8859_1` is the Kotlin spelling and has no "Latin1" in it.
+        self.assertTrue(any("android" in p.parts for p in bytes_stay_utf8.LOOKED_AT))
+        self.assertEqual(self.named("val bytes = text.toByteArray(Charsets.ISO_8859_1)"), ["ISO_8859_1"])
+        self.assertEqual(self.named("val bytes = text.toByteArray(Charsets.UTF_8)"), [])
 
     def test_the_client_as_it_stands_has_none(self):
         said = io.StringIO()
@@ -172,7 +202,7 @@ Read<Page> page(const QJsonObject &from)
             self.assertIn(depth, ("whole", "part"))
             self.assertTrue(functions)
 
-    def against(self, source: str, schemas: dict, watched: dict):
+    def against(self, source: str, schemas: dict, watched: dict, ignored: dict = None):
         """`main`, reading a contract and a client written for the occasion."""
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
@@ -180,16 +210,17 @@ Read<Page> page(const QJsonObject &from)
                 json.dumps({"components": {"schemas": schemas}}), encoding="utf-8"
             )
             (folder / "Api.cpp").write_text(source, encoding="utf-8")
-            was = (contract.CONTRACT, contract.SOURCE, contract.WATCHED)
+            was = (contract.CONTRACT, contract.SOURCE, contract.WATCHED, contract.IGNORED)
             try:
                 contract.CONTRACT = folder / "openapi.yaml"
                 contract.SOURCE = folder / "Api.cpp"
                 contract.WATCHED = watched
+                contract.IGNORED = ignored or {}
                 said = io.StringIO()
                 with contextlib.redirect_stdout(said):
                     return contract.main(), said.getvalue()
             finally:
-                contract.CONTRACT, contract.SOURCE, contract.WATCHED = was
+                contract.CONTRACT, contract.SOURCE, contract.WATCHED, contract.IGNORED = was
 
     def test_a_guard_that_reads_no_field_says_so_about_itself(self):
         # The one failure that must never be reported as the client's. A rename of how
@@ -236,6 +267,60 @@ Read<Page> page(const QJsonObject &from)
             self.assertEqual(contract.main(), 0)
         self.assertIn("The client knows the contract.", said.getvalue())
 
+    def test_a_schema_with_no_properties_of_its_own_is_not_called_read(self):
+        # `allOf` and `$ref` schemas have none: "all 0 fields read" in green was the answer.
+        code, said = self.against(
+            self.SOURCE, {"Series": {"allOf": [{"$ref": "#/components/schemas/Other"}]}, "Other": {}},
+            {"Series": ("whole", ["series"])}, ignored={"Other": "a request"},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("declares no properties of its own", said)
+        self.assertNotIn("all 0 fields read", said)
+
+    def test_a_schema_the_contract_gained_is_refused_until_it_is_sorted(self):
+        # Nothing else made a new schema enter the watch.
+        code, said = self.against(
+            self.SOURCE,
+            {"Series": {"properties": {"id": {}, "work": {}}}, "Brand": {"properties": {"a": {}}}},
+            {"Series": ("whole", ["series"])},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Brand — in the contract, watched nowhere and ignored nowhere", said)
+
+    def test_an_ignored_schema_that_is_gone_or_also_watched_is_refused(self):
+        code, said = self.against(
+            self.SOURCE, {"Series": {"properties": {"id": {}, "work": {}}}},
+            {"Series": ("whole", ["series"])}, ignored={"Gone": "a request", "Series": "a request"},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Gone — ignored here, and the contract no longer has it", said)
+        self.assertIn("Series — both watched and ignored", said)
+
+    def test_the_contract_as_it_stands_leaves_no_schema_unsorted(self):
+        schemas = yaml.safe_load(contract.CONTRACT.read_text(encoding="utf-8"))["components"]["schemas"]
+        self.assertEqual(contract.unsorted_schemas(schemas), [])
+        for name, reason in contract.IGNORED.items():
+            self.assertTrue(reason, name)
+
+    def test_a_name_inside_a_message_is_not_a_field_read(self):
+        source = """
+Read<Series> series(const QJsonObject &from)
+{
+    one.id = field.text(u"id"_s);
+    qWarning() << u"work"_s;
+    const QString label = u"universe"_s;
+}
+"""
+        found = set(contract.READS.findall(contract.body_of(source, "series")))
+        self.assertEqual(found, {"id"})
+
+    def test_a_function_defined_twice_is_not_read_by_its_first_definition_alone(self):
+        source = ("Read<A> series(const QJsonObject &from)\n{\n a(u\"id\"_s);\n}\n"
+                  "Read<A> series(const QJsonObject &one)\n{\n a(u\"work\"_s);\n}\n")
+        with self.assertRaises(SystemExit) as refused:
+            contract.body_of(source, "series")
+        self.assertIn("defined 2 times", str(refused.exception))
+
 
 class KeepsFrenchTypography(unittest.TestCase):
     # A header promising one separator, and the function keeping it: what every case below
@@ -246,7 +331,7 @@ class KeepsFrenchTypography(unittest.TestCase):
            '    return a + Nbsp + u"· "_s + b;\n}\n'
 
     def against(self, source: str, beside: dict[str, str] | None = None,
-                header: str | None = None, alone: bool = False):
+                header: str | None = None, alone: bool = False, qml: dict[str, str] | None = None):
         """`main`, reading a `Words.cpp` written for the occasion — with the function the
         default header promises, unless `header` is given — its `Words.h`, and the other
         sources `beside` names, by file name: one innocuous source unless `alone`."""
@@ -256,19 +341,25 @@ class KeepsFrenchTypography(unittest.TestCase):
                                               encoding="utf-8")
             (folder / "Words.h").write_text(self.HEADER if header is None else header,
                                             encoding="utf-8")
+            screens = folder / "qml"
+            screens.mkdir()
             if not alone:
                 (folder / "Other.cpp").write_text('auto k = u"key"_s;\n', encoding="utf-8")
+                (screens / "Fine.qml").write_text('Text { text: "ok" }\n', encoding="utf-8")
             for name, text in (beside or {}).items():
                 (folder / name).write_text(text, encoding="utf-8")
-            was = (words_stay_french.SOURCE, words_stay_french.ROOT)
+            for name, text in (qml or {}).items():
+                (screens / name).write_text(text, encoding="utf-8")
+            was = (words_stay_french.SOURCE, words_stay_french.ROOT, words_stay_french.QML)
             try:
                 words_stay_french.SOURCE = folder / "Words.cpp"
                 words_stay_french.ROOT = folder
+                words_stay_french.QML = screens
                 said = io.StringIO()
                 with contextlib.redirect_stdout(said):
                     return words_stay_french.main(), said.getvalue()
             finally:
-                words_stay_french.SOURCE, words_stay_french.ROOT = was
+                words_stay_french.SOURCE, words_stay_french.ROOT, words_stay_french.QML = was
 
     def test_a_sentence_given_to_say_is_read_like_a_literal(self):
         # `say("…")` is how a sentence reaches a catalogue: a plain narrow literal that
@@ -376,6 +467,48 @@ class KeepsFrenchTypography(unittest.TestCase):
                                    "Review.h": '// « un · commentaire »\n'})
         self.assertEqual(code, 0, said)
 
+    def test_a_separator_drawn_in_a_screen_is_refused(self):
+        # `" · "` between a state and a count, in `VolumeTile.qml`: an ordinary space on the
+        # separator that must not break, in a folder this guard did not read.
+        code, said = self.against(
+            'auto a = u"fine"_s;\n',
+            qml={"VolumeTile.qml": 'Text {\n    text: word + " · " + pages\n}\n'},
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("VolumeTile.qml:2", said)
+        self.assertIn("drawn outside Words.cpp", said)
+
+    def test_a_separator_in_single_quotes_is_refused_too(self):
+        # QML strings are as often written between `'`; the guard looked at `"` only.
+        code, said = self.against(
+            'auto a = u"fine"_s;\n',
+            qml={"Row.qml": "Text {\n    text: word + ' · ' + pages\n}\n"},
+        )
+        self.assertEqual(code, 1, said)
+        self.assertIn("Row.qml:2", said)
+
+    def test_a_separator_in_a_screens_comment_is_not_drawn(self):
+        code, said = self.against(
+            'auto a = u"fine"_s;\n',
+            qml={"Note.qml": '// « un · commentaire » "a · b"\nText { text: "ok" }\n'},
+        )
+        self.assertEqual(code, 0, said)
+
+    def test_a_screen_in_a_sub_folder_is_read_too(self):
+        with tempfile.TemporaryDirectory() as folder:
+            qml = pathlib.Path(folder)
+            (qml / "parts").mkdir()
+            (qml / "parts" / "Tile.qml").write_text('Text { text: "a · b" }\n', encoding="utf-8")
+            found, read = words_stay_french.separators_in_qml(qml)
+        self.assertEqual((len(found), read), (1, 1))
+
+    def test_a_guard_that_reads_no_screen_says_so_about_itself(self):
+        # Sources beside Words.cpp, and no .qml at all: the separators of the screens went unread.
+        code, said = self.against('auto a = u"fine"_s;\n', beside={"Other.cpp": 'auto k = u"key"_s;\n'},
+                                  alone=True)
+        self.assertEqual(code, 2)
+        self.assertIn("this guard is broken, not the client", said)
+
     def test_a_guard_that_reads_no_other_source_says_so_about_itself(self):
         # Moved or renamed, the folder holds Words.cpp alone, every separator outside it
         # goes unread, and a guard that said nothing would read as a client that has none.
@@ -432,11 +565,50 @@ class TextStaysPlain(unittest.TestCase):
         self.assertEqual([(1, "Label"), (4, "TextEdit")], plain.unformatted(source))
 
     def test_the_format_of_a_nested_block_is_not_the_outer_ones(self):
+        # The outer block used to hold the inner's format in its span and pass on it: a limit the
+        # old test froze under a name that said the opposite.
         source = ("Text {\n    text: a\n    Text {\n        textFormat: Text.PlainText\n"
                   "        text: b\n    }\n}\n")
-        # The outer block holds the inner's format in its span, so it passes: a limit of the
-        # rule, taken for the simplicity of reading one block as one span.
+        self.assertEqual([(1, "Text")], plain.unformatted(source))
+
+    def test_the_format_of_the_outer_block_is_its_own(self):
+        source = ("Text {\n    textFormat: Text.PlainText\n    text: a\n    Text {\n"
+                  "        textFormat: Text.PlainText\n    }\n}\n")
         self.assertEqual([], plain.unformatted(source))
+
+    def test_a_text_that_opens_as_a_property_value_is_read_too(self):
+        # `delegate: Text {` and `contentItem: Text {` began no line with the type, and two of
+        # the six written that way had no format.
+        for opening in ("delegate: Text", "contentItem: Text", "background: Label"):
+            source = f"Repeater {{\n    {opening} {{\n        text: title\n    }}\n}}\n"
+            self.assertEqual(1, len(plain.unformatted(source)), opening)
+        source = "Repeater {\n    delegate: Text {\n        textFormat: Text.PlainText\n    }\n}\n"
+        self.assertEqual([], plain.unformatted(source))
+
+    def test_a_brace_in_a_string_or_a_comment_does_not_end_the_block(self):
+        # The block was cut at the `}` of the string, and the format below it was never seen.
+        source = ('Text {\n    text: "}"\n    // closes the } above\n'
+                  '    textFormat: Text.PlainText\n}\n')
+        self.assertEqual([], plain.unformatted(source))
+
+    def test_a_format_named_only_in_a_comment_is_not_a_format(self):
+        source = "Text {\n    // textFormat: Text.PlainText\n    text: title\n}\n"
+        self.assertEqual([(1, "Text")], plain.unformatted(source))
+
+    def test_a_file_in_a_sub_folder_is_read(self):
+        with tempfile.TemporaryDirectory() as folder:
+            qml = pathlib.Path(folder) / "desktop" / "qml"
+            (qml / "parts").mkdir(parents=True)
+            (qml / "A.qml").write_text("Text {\n    textFormat: Text.PlainText\n}\n", encoding="utf-8")
+            (qml / "parts" / "B.qml").write_text("Text {\n    text: x\n}\n", encoding="utf-8")
+            was = (plain.ROOT, plain.QML)
+            try:
+                plain.ROOT, plain.QML = pathlib.Path(folder), qml
+                with contextlib.redirect_stderr(io.StringIO()) as said:
+                    self.assertEqual(1, plain.main())
+                self.assertIn("B.qml:1", said.getvalue())
+            finally:
+                plain.ROOT, plain.QML = was
 
     def test_the_real_tree_is_read_and_is_clean(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -532,6 +704,30 @@ class NothingTalksToTheConsole(unittest.TestCase):
                 code, _ = self.against({"server/src/a.rs": "fn a() { %s }\n" % call})
                 self.assertEqual(code, 1, call)
 
+    def test_the_other_spellings_of_the_same_line_are_refused(self):
+        # The first rule named `println!` and `eprintln!`: `print!` and a handle on stderr walked past.
+        for path, call in (
+            ("server/src/a.rs", 'print!("{x}");'),
+            ("server/src/a.rs", 'eprint!("{x}");'),
+            ("server/src/a.rs", 'let mut e = std::io::stderr();'),
+            ("server/src/a.rs", 'let o = io::stdout();'),
+            ("desktop/src/a.cpp", "std::cout << x;"),
+            ("desktop/src/a.cpp", "std::cerr << x;"),
+            ("desktop/src/a.cpp", 'printf("%d", x);'),
+            ("desktop/src/a.cpp", 'fprintf(stderr, "%d", x);'),
+            ("desktop/src/a.cpp", "qCDebug(category) << x;"),
+        ):
+            with self.subTest(call=call):
+                code, _ = self.against({path: "void a() { %s }\n" % call})
+                self.assertEqual(code, 1, call)
+
+    def test_the_prompt_and_the_version_have_a_terminal_and_a_second_main_does_not(self):
+        code, said = self.against({"server/src/cli/profile.rs": "fn a() { let e = io::stderr(); }\n",
+                                   "desktop/src/main.cpp": "void a() { std::cout << 1; }\n"})
+        self.assertEqual(code, 0, said)
+        code, _ = self.against({"server/src/cli/main.rs": 'fn a() { println!("x"); }\n'})
+        self.assertEqual(code, 1)
+
     def test_a_developers_line_in_the_phone_application_is_refused(self):
         for call in ('Log.d("leaf", x)', "println(x)", "e.printStackTrace()"):
             with self.subTest(call=call):
@@ -614,6 +810,26 @@ class CoversStayRound(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("SeriesHeader.qml:2", said)
 
+    def test_a_rectangle_that_opens_as_a_property_value_is_read_too(self):
+        # `background: Rectangle {` began no line with the type: twenty-eight of them were not looked at.
+        code, said = self.against(
+            {"Bar.qml": "Item {\n    background: Rectangle {\n        radius: 8\n        clip: true\n    }\n}\n"}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Bar.qml:2", said)
+
+    def test_a_brace_in_a_string_does_not_end_the_rectangle(self):
+        # The `}` of the label closed the block early, and the `clip` after it fell to nobody.
+        code, said = self.against(
+            {"Tag.qml": 'Rectangle {\n    radius: 8\n    property string mark: "}"\n    clip: true\n}\n'}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Tag.qml:1", said)
+
+    def test_a_clip_in_a_comment_is_not_a_clip(self):
+        code, said = self.against({"Note.qml": "Rectangle {\n    radius: 8\n    // clip: true\n}\n"})
+        self.assertEqual(code, 0, said)
+
     def test_clipping_without_a_rounding_is_left_alone(self):
         # A square rectangle that clips tells the truth: there is no corner to lie about.
         code, said = self.against({"List.qml": "Rectangle {\n    clip: true\n}\n"})
@@ -685,6 +901,12 @@ class TestsStayOffTheBus(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("seam.cpp:1", said)
 
+    def test_a_boot_on_the_default_bus_written_in_a_header_is_refused(self):
+        code, said = self.against(
+            {"seam.h": "inline void a() { Boot::run(engine, *qGuiApp); }\n"})
+        self.assertEqual(code, 1)
+        self.assertIn("seam.h:1", said)
+
     def test_a_notifier_on_the_default_bus_is_refused(self):
         for built in ("Notifier bus;", "Notifier bus();"):
             with self.subTest(built=built):
@@ -752,6 +974,14 @@ class OneFileOwnsIt(unittest.TestCase):
                     return owns.main(), said.getvalue()
             finally:
                 owns.ROOT, owns.QML = was
+
+    def test_a_brace_in_a_string_does_not_move_the_block_of_a_copy(self):
+        # The glow below is a lift only with its `glowRadius`; a `"}"` in the line above ended its block early.
+        code, said = self.against(
+            {"Card.qml": 'Item {\n    property string mark: "}"\n    RectangularGlow {\n        glowRadius: 8\n    }\n}\n'}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Card.qml:3", said)
 
     def test_one_owner_each_passes(self):
         code, said = self.against({})
@@ -870,6 +1100,22 @@ class TapsStayWhereTheyLand(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("Two.qml:2", said)
 
+    def test_a_brace_in_a_string_does_not_hide_the_policy_of_the_next_handler(self):
+        # The count ended the first block at the `}` of the string and read the second's policy as its own.
+        code, said = self.against(
+            {"Brace.qml": 'Item {\n    TapHandler {\n        onTapped: say("}")\n    }\n'
+                          "    TapHandler {\n        gesturePolicy: TapHandler.ReleaseWithinBounds\n    }\n}\n"}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Brace.qml:2", said)
+
+    def test_a_policy_named_only_in_a_comment_is_not_one(self):
+        code, said = self.against(
+            {"Note.qml": "Item {\n    TapHandler {\n        // gesturePolicy: TapHandler.ReleaseWithinBounds\n    }\n}\n"}
+        )
+        self.assertEqual(code, 1)
+        self.assertIn("Note.qml:2", said)
+
     def test_it_refuses_to_see_nothing(self):
         with tempfile.TemporaryDirectory() as folder:
             folder = pathlib.Path(folder)
@@ -892,8 +1138,39 @@ class TapsStayWhereTheyLand(unittest.TestCase):
             self.assertEqual(taps.main(), 0)
 
 
-if __name__ == "__main__":
-    unittest.main()
+class SharesWhatItReadsOfQml(unittest.TestCase):
+    """`_qml.py`, which five guards counted braces without."""
+
+    def test_the_inside_of_strings_and_comments_is_blanked_and_nothing_moves(self):
+        source = 'a { text: "}" // } here\n b { /* { */ c: 1 } }\n'
+        quiet = _qml.masked(source)
+        self.assertEqual(len(quiet), len(source))
+        self.assertEqual(quiet.count("\n"), source.count("\n"))
+        self.assertEqual((quiet.count("{"), quiet.count("}")), (2, 2))
+
+    def test_an_escaped_quote_does_not_end_a_string(self):
+        quiet = _qml.masked('say("a \\" } b") }')
+        self.assertEqual(quiet.count("}"), 1)
+
+    def test_a_string_that_was_never_closed_stops_at_its_line(self):
+        quiet = _qml.masked('x: "oops\nTextFormat { }\n')
+        self.assertIn("TextFormat { }", quiet)
+
+    def test_the_closing_brace_is_the_one_that_matches(self):
+        quiet = _qml.masked('A { B { "}" } C { } }')
+        self.assertEqual(_qml.matching_brace(quiet, 2), len(quiet) - 1)
+
+    def test_a_block_that_never_closes_ends_with_the_text(self):
+        self.assertEqual(_qml.matching_brace("A { B {", 2), len("A { B {"))
+
+    def test_every_qml_file_is_listed_sub_folders_included(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = pathlib.Path(folder)
+            (root / "parts").mkdir()
+            (root / "A.qml").write_text("")
+            (root / "parts" / "B.qml").write_text("")
+            (root / "notes.txt").write_text("")
+            self.assertEqual([p.name for p in _qml.qml_files(root)], ["A.qml", "B.qml"])
 
 
 class PalettesStayDistinct(unittest.TestCase):
@@ -996,6 +1273,75 @@ class AndroidSpeaksEveryLanguage(unittest.TestCase):
             lines, _ = phone_words.gaps(res)
         self.assertEqual(lines, [])
 
+    def test_a_translation_that_loses_an_argument_is_named(self):
+        # `%1$s` missing formats the sentence without the title it was written to carry.
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">Lire %1$s en %2$d</string>',
+                "values-en": '<string name="a">Read it</string>',
+                "values-de": '<string name="a">Lies %2$d von %1$s</string>',
+            })
+            lines, _ = phone_words.gaps(res)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("values-en: « a » formats [], the source [(1, 's'), (2, 'd')]", lines[0])
+
+    def test_an_argument_the_source_does_not_have_is_named_too(self):
+        # `String.format` throws on it, when the screen is drawn.
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">Lire</string>',
+                "values-en": '<string name="a">Read %s</string>',
+                "values-de": '<string name="a">Lesen</string>',
+            })
+            lines, _ = phone_words.gaps(res)
+        self.assertEqual(len(lines), 1)
+        self.assertIn("values-en", lines[0])
+
+    def test_an_unnumbered_argument_equals_the_same_one_numbered(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">%s sur %d, 100%%</string>',
+                "values-en": '<string name="a">%2$d of %1$s</string>',
+                "values-de": '<string name="a">%s von %d</string>',
+            })
+            lines, _ = phone_words.gaps(res)
+        self.assertEqual(lines, [])
+
+    def test_a_string_that_is_not_a_format_is_not_compared(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a" formatted="false">100% sûr %s</string>',
+                "values-en": '<string name="a" formatted="false">100% sure</string>',
+                "values-de": '<string name="a" formatted="false">100% sicher</string>',
+            })
+            lines, _ = phone_words.gaps(res)
+        self.assertEqual(lines, [])
+
+    def test_the_arguments_of_a_plural_are_those_of_all_its_quantities(self):
+        # "one" says "1 tome" and names no number: it must not be asked for one.
+        with tempfile.TemporaryDirectory() as folder:
+            plural = ('<plurals name="n"><item quantity="one">1 tome</item>'
+                      '<item quantity="other">%d tomes</item></plurals>')
+            res = self.written(pathlib.Path(folder), {
+                "values": plural, "values-en": plural, "values-de": plural,
+            })
+            lines, _ = phone_words.gaps(res)
+        self.assertEqual(lines, [])
+
+    def test_a_language_folder_with_no_strings_file_is_a_gap_not_a_silence(self):
+        with tempfile.TemporaryDirectory() as folder:
+            res = self.written(pathlib.Path(folder), {
+                "values": '<string name="a">a</string>',
+                "values-en": '<string name="a">a</string>',
+                "values-de": '<string name="a">a</string>',
+            })
+            (res / "values-ja").mkdir()
+            (res / "values-ja" / "other.xml").write_text("<resources/>", encoding="utf-8")
+            (res / "values-night").mkdir()
+            lines, read = phone_words.gaps(res)
+        self.assertEqual(read, 2)
+        self.assertEqual(lines, ["✗ values-ja: a language the application ships, with no strings.xml"])
+
     def test_a_gap_makes_the_guard_fail_and_says_how_many(self):
         with tempfile.TemporaryDirectory() as folder:
             res = self.written(pathlib.Path(folder), {
@@ -1023,3 +1369,7 @@ class AndroidSpeaksEveryLanguage(unittest.TestCase):
         said = io.StringIO()
         with contextlib.redirect_stdout(said):
             self.assertEqual(phone_words.main(), 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

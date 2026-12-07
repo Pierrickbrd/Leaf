@@ -28,6 +28,8 @@ from pathlib import Path
 
 import yaml
 
+from _qml import masked, matching_brace
+
 # Schema -> (depth, the functions allowed to satisfy it).
 #
 # Scoped to functions on purpose. Searching the whole file would count `Chapter.number` as
@@ -129,13 +131,46 @@ WATCHED = {
     # The reader lays pages out from these; a field the server grows about a page is a fact
     # about how to draw it.
     "Page": ("whole", ["pageInfo"]),
+    # What a replacement is, the declarations an import makes, the folders and files of an
+    # export, and what a scan counted and found. They were read by `Api.cpp` and watched by
+    # nobody, so a field the server grew in any of them was dropped with the build green.
+    "Replacement": ("whole", ["replacement"]),
+    "Declaration": ("whole", ["declaration"]),
+    "Folder": ("whole", ["exportedFolder"]),
+    "ExportFile": ("whole", ["exportedFile"]),
+    "ScanCounts": ("whole", ["scanStatus"]),
+    "ScanFindings": ("whole", ["scanStatus"]),
+    "ScanFinding": ("whole", ["scanStatus"]),
+}
+
+# Every other schema of the contract, and why the client does not read it field by field. A new
+# schema is in neither list until somebody says which it is: `main` refuses one that is, because
+# nothing else would — the day a search answer grew six fields, the schema they were in was not
+# watched, and nothing said it had to be.
+REQUEST = "a request body: the client writes it, and the server is what reads it"
+SLICE = "an answer the client reads by one key or in part, to tell what happened"
+IGNORED = {
+    **{name: REQUEST for name in (
+        "ArcInput", "ArchiveRewrite", "CleanupRequest", "CodeChange", "CommitRequest",
+        "CurrentCode", "DeviceRename", "DropRequest", "EntryPatch", "FileRequest",
+        "FoundInFile", "ImportRequest", "ImportTarget", "LinkRequest", "ManifestFile",
+        "ManifestMember", "ManifestSidecar", "MoveRequest", "NewPersonalLibrary",
+        "NewPersonalPassword", "NewProfile", "PersonalLibraryColor", "PersonalPassword",
+        "Placement", "PreflightRequest", "ProfilePatch", "ProgressPatch", "ReadingChoice",
+        "Recover", "RecoverPersonalLibrary", "Seat", "SeriesPatch", "SeriesProgressPatch",
+        "Splice", "UnlockCommonLibrary",
+    )},
+    **{name: SLICE for name in (
+        "DropListing", "Error", "Format", "Moved", "NameTaken", "Open", "ReadingExport",
+        "ReadingPreferences", "RecoveryCode",
+    )},
 }
 
 ROOT = Path(__file__).resolve().parent.parent
 CONTRACT = ROOT / "contract" / "openapi.yaml"
 SOURCE = ROOT / "desktop" / "src" / "Api.cpp"
 
-# `field.text("workId"_ascii)` and friends. The name is what sits inside the quotes, and it is
+# `field.text(u"workId"_s)` and friends. The name is what sits inside the quotes, and it is
 # the only thing here that has to match the contract.
 #
 # The spelling has changed three times: `_L1`, then `_ascii`, now `u"…"_s` — the client went
@@ -144,30 +179,67 @@ SOURCE = ROOT / "desktop" / "src" / "Api.cpp"
 # every field looked read. The second and third times it said so itself, which is the whole
 # point of `body_of` refusing a function it reads nothing out of. A guard that can silently
 # see nothing is worth no more than no guard.
-READS = re.compile(r'u"([A-Za-z][A-Za-z0-9]*)"_s')
+#
+# Only a literal handed over as an argument counts as a field read — `.text(u"x"_s)`,
+# `facetsUnder(from, u"x"_s)` — not one assigned or compared. Every `u"x"_s` of the body did, a
+# label or a message included, and a field whose name something else repeated was reported read.
+READS = re.compile(r'[(,]\s*u"([A-Za-z][A-Za-z0-9]*)"_s')
 
 
 def body_of(source: str, name: str) -> str:
     """The braces of one function, found by counting them from its opening one."""
-    start = re.search(rf"\b{re.escape(name)}\s*\([^)]*\)\s*\n?\{{", source)
-    if start is None:
+    starts = list(re.finditer(rf"\b{re.escape(name)}\s*\([^)]*\)\s*\n?\{{", source))
+    if not starts:
         raise SystemExit(f"cannot find {name}() in {SOURCE} — this guard needs updating")
-    depth, i = 0, start.end() - 1
-    while i < len(source):
-        if source[i] == "{":
-            depth += 1
-        elif source[i] == "}":
-            depth -= 1
-            if depth == 0:
-                return source[start.end():i]
-        i += 1
-    raise SystemExit(f"{name}() has unbalanced braces")
+    if len(starts) > 1:
+        # The first one would be read and the others never: the fields of an overload would
+        # count as read or unread by whichever came first.
+        raise SystemExit(f"{name}() is defined {len(starts)} times in {SOURCE} — say which this guard reads")
+    start = starts[0]
+    # Counted on the source without its strings and comments: a `"{"` in a message moved the count.
+    quiet = masked(source)
+    end = matching_brace(quiet, start.end() - 1)
+    if end >= len(quiet):
+        raise SystemExit(f"{name}() has unbalanced braces")
+    return source[start.end():end]
+
+
+def unsorted_schemas(schemas: dict) -> list[str]:
+    """Contract schemas that are neither watched nor ignored, and listed names that are gone."""
+    known = set(WATCHED) | set(IGNORED)
+    return sorted(
+        [f"{name} — in the contract, watched nowhere and ignored nowhere" for name in schemas if name not in known]
+        + [f"{name} — ignored here, and the contract no longer has it" for name in IGNORED if name not in schemas]
+        + [f"{name} — both watched and ignored" for name in set(WATCHED) & set(IGNORED)]
+    )
+
+
+def judge(name: str, depth: str, schema, read: set) -> tuple[bool, str]:
+    """(behind, the line to print) for one watched schema."""
+    if schema is None:
+        return True, f"✗ {name} — the contract no longer has this schema"
+    declared = list((schema.get("properties") or {}).keys())
+    if not declared:
+        # `allOf` or a `$ref` has no `properties` of its own: "all 0 fields read" in green
+        # was what this printed for a schema it could not see into.
+        return True, f"✗ {name} — declares no properties of its own, so this guard sees no field to check"
+    unread = [field for field in declared if field not in read]
+    if depth == "whole":
+        if unread:
+            return True, f"✗ {name} — declared but never read: {', '.join(unread)}"
+        return False, f"✓ {name} — all {len(declared)} fields read"
+    taken = len(declared) - len(unread)
+    return False, (f"· {name} — {taken}/{len(declared)} read on purpose"
+                   + (f", left: {', '.join(unread)}" if unread else ""))
 
 
 def main() -> int:
     contract = yaml.safe_load(CONTRACT.read_text(encoding="utf-8"))
     schemas = contract["components"]["schemas"]
-    source = SOURCE.read_text(encoding="utf-8")
+    # `Api.cpp` and, beside it, `ApiImport.cpp` — the reader of an import is a file of its own,
+    # and a guard that read only the first would call every import field unread.
+    source = "\n".join(path.read_text(encoding="utf-8")
+                       for path in (SOURCE, SOURCE.with_name("ApiImport.cpp")) if path.exists())
     within = {fn: set(READS.findall(body_of(source, fn)))
               for fn in {fn for _, fns in WATCHED.values() for fn in fns}}
 
@@ -184,28 +256,18 @@ def main() -> int:
     behind = False
     for name, (depth, functions) in WATCHED.items():
         read = set().union(*(within[fn] for fn in functions))
-        schema = schemas.get(name)
-        if schema is None:
-            print(f"✗ {name} — the contract no longer has this schema")
-            behind = True
-            continue
+        failed, line = judge(name, depth, schemas.get(name), read)
+        behind = behind or failed
+        print(line)
 
-        declared = list((schema.get("properties") or {}).keys())
-        unread = [field for field in declared if field not in read]
-
-        if depth == "whole" and unread:
-            print(f"✗ {name} — declared but never read: {', '.join(unread)}")
-            behind = True
-        elif depth == "whole":
-            print(f"✓ {name} — all {len(declared)} fields read")
-        else:
-            taken = len(declared) - len(unread)
-            print(f"· {name} — {taken}/{len(declared)} read on purpose"
-                  + (f", left: {', '.join(unread)}" if unread else ""))
+    for line in unsorted_schemas(schemas):
+        print(f"✗ {line}")
+        behind = True
 
     if behind:
         print("\nThe contract moved and the client did not. Teach Api.cpp the new fields, or"
-              "\nmove the schema to `part` here and say in a comment why the slice is right.")
+              "\nmove the schema to `part` here and say in a comment why the slice is right;"
+              "\na schema the client does not read goes in IGNORED, with the reason.")
         return 1
 
     print("\nThe client knows the contract.")

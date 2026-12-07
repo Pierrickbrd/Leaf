@@ -9,6 +9,7 @@
 #     tools/qt64.sh                    build, then every test
 #     tools/qt64.sh build [args]       build only; args go to `cmake --build`
 #     tools/qt64.sh test [ctest args]  tests only, in a build that already exists
+#     tools/qt64.sh packages           the packages the image installs, and nothing else
 #
 # LEAF_QT64_DIR holds the build tree and the compiler cache (default /tmp/leaf-qt64). A build
 # of the client weighs well over a gigabyte: point it at a disk, not at a memory-backed /tmp.
@@ -19,21 +20,27 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 work=${LEAF_QT64_DIR:-/tmp/leaf-qt64}
 jobs=${LEAF_QT64_JOBS:-6}
 image=leaf-qt64
+
+# What the CI builds with: packaging/ubuntu/client-build.txt, which the `qt` action, install.sh
+# and the release read too, plus what a runner has and a bare image does not (a compiler, git,
+# what the guards under ctest need). The list used to be cut out of the action's YAML; when the
+# action began reading the file, the cut kept the literal `$(grep ...)` and the generated image
+# installed no Qt at all — hidden by an image built earlier. Read from the one file, and
+# `tools/qt64.sh packages` prints it so a test can see it.
+packages() {
+    grep -Ev '^(#|$)' "$root/packaging/ubuntu/client-build.txt" | tr '\n' ' '
+    echo "ccache xauth xvfb"
+}
+
+if [[ ${1:-} == packages ]]; then
+    packages
+    exit 0
+fi
+
 mkdir -p "$work"
 
-# The package list of .github/actions/qt/action.yml, plus what a runner has and a bare image
-# does not: a compiler, git, and what the guards that run under
-# ctest need. Read from the action rather than copied, so the two cannot disagree.
 if ! docker image inspect "$image" > /dev/null 2>&1; then
-    packages=$(python3 - "$root/.github/actions/qt/action.yml" <<'PY'
-import re, sys
-text = open(sys.argv[1], encoding="utf-8").read()
-block = text.split("--no-install-recommends", 1)[1]
-block = block.split("# apt leaves", 1)[0]
-words = re.sub(r"-o \S+|\\", " ", block).split()
-print(" ".join(words))
-PY
-)
+    packages=$(packages)
     docker build -t "$image" - <<DOCKERFILE
 FROM ubuntu:24.04
 ENV DEBIAN_FRONTEND=noninteractive

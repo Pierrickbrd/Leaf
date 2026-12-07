@@ -42,7 +42,7 @@ cd android
 # the guards, from the repository root
 python3 -m unittest discover -s tools -p 'test_*.py'
 python3 tools/fixture.py /tmp/leaf                       # a small library on disk
-python3 tools/conformance.py <url> <key>                 # every answer against the contract
+python3 tools/conformance.py <url> <key>                 # every answer against the contract; it WRITES, so only a server on this machine (a copy: tools/fixture.py)
 python3 tools/client_knows_the_contract.py               # every declared field, read by the client
 python3 tools/bytes_stay_utf8.py                         # refuses Latin-1 in the client
 python3 tools/android_speaks_every_language.py           # every string of the phone application, in every language
