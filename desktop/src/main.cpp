@@ -40,8 +40,12 @@ int main(int argc, char *argv[])
         // The client is built for the windows subsystem, which has no console of its own: the
         // line below went nowhere, and `leaf-desktop --version` in a terminal printed nothing,
         // so a person asking which release they run got no answer. The parent's console is
-        // borrowed for this one line.
-        if (AttachConsole(ATTACH_PARENT_PROCESS)) {
+        // borrowed for this one line — and only when the output was not handed somewhere already:
+        // `leaf-desktop --version | grep …` has a pipe for standard output, and reopening the
+        // console over it sent the line to the terminal and left the pipe empty (the release
+        // check of the Windows job found no version).
+        const HANDLE handed = GetStdHandle(STD_OUTPUT_HANDLE);
+        if ((handed == nullptr || handed == INVALID_HANDLE_VALUE) && AttachConsole(ATTACH_PARENT_PROCESS)) {
             FILE *console = nullptr;
             freopen_s(&console, "CONOUT$", "w", stdout);
         }
