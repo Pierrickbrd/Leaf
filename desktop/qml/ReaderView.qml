@@ -1806,13 +1806,14 @@ FocusScope {
         onTriggered: view.still = true
     }
 
-    // At the middle of a strip, over it and under the bars.
+    // Over a strip and under the bars, the card of the book's end drawn for a chapter.
     ReaderNextPopup {
         id: nextOffer
 
-        anchors.centerIn: parent
+        anchors.fill: parent
         holdMs: offerHeld.interval
         onCloseRequested: view.closeNextOffer()
+        onBackToSeriesRequested: Navigation.back()
         onReadNextRequested: {
             nextOffer.shown = false
             Reader.openNextEntry()

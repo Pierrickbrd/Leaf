@@ -402,6 +402,7 @@ set(LEAF_QML
     qml/ReaderBar.qml
     qml/ReaderDock.qml
     qml/ReaderScrub.qml
+    qml/ReaderEndFace.qml
     qml/ReaderNextCard.qml
     qml/ReaderNextPopup.qml
     qml/ReaderPage.qml

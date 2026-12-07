@@ -11245,10 +11245,10 @@ private slots:
         const auto putBack = qScopeGuard([&] { view->window()->resize(1100, 760); });
 
         QString wrong = aCardThatDoesNotFollow(view, u"reader-end-card"_s, u"reader-end-done"_s,
-                                               380, 14, Scale::bodyFor, 1, 32);
+                                               380, 13, Scale::bodyFor, 1, 32);
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
         wrong = aCardThatDoesNotFollow(view, u"reader-end-card"_s, u"reader-end-title"_s, 380,
-                                       20, Scale::titleFor, 1, 32);
+                                       26, Scale::titleFor, 1, 32);
         QVERIFY2(wrong.isEmpty(), qPrintable(wrong));
     }
 
@@ -14720,10 +14720,12 @@ private slots:
 
         QTest::keyClick(window, Qt::Key_End);
         QTRY_VERIFY(offer->isVisible() && offer->opacity() == 1.0);
-        // The card says what it is, « Chapitre suivant », and the number of the chapter is
-        // written on its picture.
-        QCOMPARE(itemNamed(offer, u"reader-next-offer-title"_s)->property("text").toString(),
+        // The card says what it is, « Chapitre suivant », over the chapter's name, and the number
+        // of the chapter is written large and faint on its picture.
+        QCOMPARE(itemNamed(offer, u"reader-next-offer-caption"_s)->property("text").toString(),
                  reader->next().value(u"caption"_s).toString());
+        QCOMPARE(itemNamed(offer, u"reader-next-offer-title"_s)->property("text").toString(),
+                 reader->next().value(u"label"_s).toString());
         QCOMPARE(itemNamed(offer, u"reader-next-offer-number"_s)->property("text").toString(),
                  reader->next().value(u"number"_s).toString());
         QTRY_VERIFY(pretend.heard.contains("GET /entries/e13/pages/0 HTTP"));
