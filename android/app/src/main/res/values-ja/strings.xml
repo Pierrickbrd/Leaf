@@ -16,7 +16,6 @@
     <string name="update_unverified">ダウンロードしたファイルはリリースのものではありません。何もインストールされていません。</string>
     <string name="server_behind">サーバーの更新が必要です</string>
     <string name="server_behind_detail">サーバーは %1$s、このアプリは %2$s です。ほかの端末での変更が、ここに届かないことがあります。</string>
-    <string name="server_behind_line">要更新：このアプリは %1$s です</string>
     <string name="check_updates">新しいバージョンを確認する</string>
     <string name="check_updates_detail">起動のたびに一度、Leaf は GitHub に最新バージョンを問い合わせます。あなたやライブラリに関する情報は送信されません。</string>
     <string name="server_update_how">サーバーのマシンでインストールしてください：システムの更新、「docker compose pull」、または Windows では新しいインストーラーで。</string>
@@ -105,9 +104,7 @@
     <string name="fact_years">発売日</string>
     <string name="field_born">生まれた月</string>
     <string name="field_code">コード</string>
-    <string name="field_code_again">コード（再入力）</string>
     <string name="field_color">カラー</string>
-    <string name="field_max_age">上限年齢</string>
     <string name="field_name">名前</string>
     <string name="field_role">このプロフィールでできること</string>
     <string name="filter">絞り込み</string>
@@ -134,19 +131,16 @@
     <string name="found">ライブラリが見つかりました：%1$s</string>
     <string name="found_verified">確認済み · %1$s</string>
     <string name="in_progress">読書中</string>
-    <string name="info_added">追加日</string>
     <string name="info_artists">作画</string>
     <string name="info_authors">原作</string>
     <string name="info_chapter_list">話一覧</string>
     <string name="info_chapters">話数</string>
     <string name="info_content">内容</string>
-    <string name="info_file">ファイル</string>
     <string name="info_isbn">ISBN</string>
     <string name="info_pages">ページ数</string>
     <string name="info_published">発売日</string>
     <string name="info_read">読み方向</string>
     <string name="info_series">シリーズ</string>
-    <string name="info_size">サイズ</string>
     <string name="info_status">ステータス</string>
     <string name="info_type">種類</string>
     <string name="info_universe">ユニバース</string>
@@ -205,7 +199,6 @@
     <string name="paste_card">リンクを貼り付ける</string>
     <string name="paste_card_help">リンク済みのデバイスや、ライブラリを設置した人から受け取った、leaf:// で始まるURLです。</string>
     <string name="paste_instead">代わりにリンクを貼り付ける</string>
-    <string name="personal_ask_password">暗号化されています。開くたびにパスワードが必要です。</string>
     <string name="personal_change">変更</string>
     <string name="personal_change_title">パスワードを変更</string>
     <string name="personal_colour">カラー</string>
@@ -238,7 +231,6 @@
     <string name="personal_recover">パスワードを変更</string>
     <string name="personal_recover_note">復旧キーはパスワードの代わりになります。その後、新しいキーに置き換えられ、1回だけ表示されます。</string>
     <string name="personal_recovery_key">復旧キー</string>
-    <string name="personal_settings">個人ライブラリ</string>
     <string name="personal_state">状況</string>
     <string name="personal_state_absent">未作成</string>
     <string name="personal_state_locked">ロック中</string>
@@ -277,10 +269,6 @@
     <string name="reader_last_volume">シリーズの最終巻</string>
     <string name="reader_next_chapter">次の話</string>
     <string name="reader_next_chapter_label">次の話</string>
-    <string name="reader_next_chapter_up">次の話 · %1$s</string>
-    <string name="reader_next_in">%1$d秒後に次の話</string>
-    <string name="reader_next_other">続き</string>
-    <string name="reader_next_volume">次の巻 · %1$s</string>
     <string name="reader_next_volume_label">次の巻</string>
     <string name="reader_on_device">このデバイス</string>
     <string name="reader_page_failed">このページを表示できませんでした</string>
@@ -355,7 +343,6 @@
     <string name="series_not_started">未読</string>
     <string name="series_tab_also">関連</string>
     <string name="series_tab_description">説明</string>
-    <string name="series_tab_volumes">巻</string>
     <string name="series_unreachable">シリーズに接続できません</string>
     <string name="series_unreachable_help">このシリーズを読み込めませんでした。接続を確認して、もう一度お試しください。</string>
     <string name="server_unreachable">サーバーに接続できません。</string>
@@ -366,7 +353,6 @@
     <string name="settings_connected">接続済み</string>
     <string name="settings_connection">接続</string>
     <string name="settings_content">内容</string>
-    <string name="settings_device">デバイス</string>
     <string name="settings_devices">端末</string>
     <string name="settings_direction">読み方向</string>
     <string name="settings_elements">項目</string>
@@ -375,7 +361,6 @@
     <string name="settings_general">一般</string>
     <string name="settings_keep_awake">読書中は画面を点灯したままにする</string>
     <string name="settings_language">言語</string>
-    <string name="settings_language_help">選択はすぐに反映されます。対象はアプリのみです。</string>
     <string name="settings_last_scan">前回のスキャン</string>
     <string name="settings_library">ライブラリ</string>
     <string name="settings_link">リンク</string>
@@ -383,7 +368,6 @@
     <string name="settings_never_scanned">なし</string>
     <string name="settings_page_change">ページ切り替え</string>
     <string name="settings_pages">ページ数</string>
-    <string name="settings_profile">プロフィール</string>
     <string name="settings_profiles">プロフィール</string>
     <string name="settings_progress_kept">読書の進捗を保持</string>
     <string name="settings_reader">閲覧者</string>
@@ -429,10 +413,6 @@
     <string name="too_many_codes_in">失敗が多すぎます。%1$s後にもう一度お試しください。</string>
     <string name="too_many_codes_soon">失敗が多すぎます。しばらくしてからもう一度お試しください。</string>
     <string name="too_many_tries">このデバイスからの失敗が多すぎます。%1$sお待ちください。</string>
-    <string name="unit_byte">%1$d B</string>
-    <string name="unit_gio">%1$s GiB</string>
-    <string name="unit_kio">%1$d KiB</string>
-    <string name="unit_mio">%1$s MiB</string>
     <string name="up_next">次に読む</string>
     <string name="validate">確定</string>
     <string name="volume_mark_read">この巻を既読にする</string>

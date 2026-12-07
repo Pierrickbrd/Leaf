@@ -61,8 +61,6 @@ class PersonalSheetTest {
         }
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun type(index: Int, text: String) = compose.onAllNodes(hasSetTextAction())[index].performTextInput(text)
 
@@ -82,7 +80,7 @@ class PersonalSheetTest {
         show(LibraryState.Locked)
         type(0, "the password")
         compose.onNodeWithText(Words.PERSONAL_OPEN).performClick()
-        waitFor(words)
+        compose.waitForText(words)
     }
 
     @Test fun a_wrong_password_is_said() = unlockRefused(401, Words.PERSONAL_WRONG_PASSWORD)
@@ -132,7 +130,7 @@ class PersonalSheetTest {
         compose.onAllNodes(hasSetTextAction())[1].performTextClearance()
         type(1, "a long password")
         compose.onNodeWithText(Words.PERSONAL_CREATE).performClick()
-        waitFor("KEY-ONE")
+        compose.waitForText("KEY-ONE")
         compose.onNodeWithText(Words.PERSONAL_COPY_KEY).performClick()
         compose.onNodeWithText(Words.PERSONAL_KEY_WRITTEN).performClick()
         assertEquals(LibraryState.Open, spy.entered?.state)
@@ -151,11 +149,11 @@ class PersonalSheetTest {
         val spy = Spy()
         show(LibraryState.Locked, spy = spy)
         compose.onNodeWithText(Words.PERSONAL_FORGOTTEN).performClick()
-        waitFor(Words.PERSONAL_RECOVER_NOTE)
+        compose.waitForText(Words.PERSONAL_RECOVER_NOTE)
         type(0, "OLD-KEY-1")
         type(1, "a new password")
         compose.onNodeWithText(Words.PERSONAL_RECOVER).performClick()
-        waitFor("KEY-TWO")
+        compose.waitForText("KEY-TWO")
         compose.onNodeWithText(Words.PERSONAL_KEY_WRITTEN).performClick()
         assertEquals(LibraryState.Open, spy.entered?.state)
     }
@@ -164,12 +162,12 @@ class PersonalSheetTest {
         server.on("POST", "/libraries/personal/recover", 401)
         show(LibraryState.Locked)
         compose.onNodeWithText(Words.PERSONAL_FORGOTTEN).performClick()
-        waitFor(Words.PERSONAL_RECOVER_NOTE)
+        compose.waitForText(Words.PERSONAL_RECOVER_NOTE)
         type(0, "WRONG-KEY")
         type(1, "a new password")
         compose.onNodeWithText(Words.PERSONAL_RECOVER).performClick()
-        waitFor(Words.PERSONAL_WRONG_KEY)
+        compose.waitForText(Words.PERSONAL_WRONG_KEY)
         compose.onNodeWithText(Words.CANCEL).performClick()
-        waitFor(Words.PERSONAL_OPEN)
+        compose.waitForText(Words.PERSONAL_OPEN)
     }
 }

@@ -8,6 +8,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** One page of a volume: the number the server knows it by, and its shape when the archive said it. */
@@ -31,18 +32,13 @@ class ReaderBook(
     val finishedBefore: Boolean,
 ) {
     val last: Int get() = pages.size - 1
-    val webtoon: Boolean get() = info.medium == "webtoon" || info.direction == "WEBTOON"
+    val webtoon: Boolean get() = info.webtoon
 
     /** The entry that follows this one in the series' own order, if there is one. */
     val next: Volume? get() = volumes.indexOfFirst { it.id == entry.id }.let { at -> if (at in 0 until volumes.size - 1) volumes[at + 1] else null }
 
     /** The way the pages turn: what the reader chose for this series, else what it declares. */
-    val direction: ReadingDirection
-        get() = when (info.chosenDirection ?: info.direction) {
-            "RIGHT_TO_LEFT" -> ReadingDirection.RightToLeft
-            "VERTICAL" -> ReadingDirection.Vertical
-            else -> ReadingDirection.LeftToRight
-        }
+    val direction: ReadingDirection get() = ReadingDirection.of(info.chosenDirection ?: info.direction)
 }
 
 object ReaderModel {
@@ -57,13 +53,13 @@ object ReaderModel {
                 o.optBoolean("spread", false),
             )
         }
-    } catch (_: Exception) { null }
+    } catch (_: JSONException) { null }
 
     /** `null` for a volume never opened (204), a record otherwise. */
     fun parseProgress(body: String): Mark? = try {
         val o = JSONObject(body)
         Mark(o.getInt("page"), o.optInt("pageCount"), o.optBoolean("finished"))
-    } catch (_: Exception) { null }
+    } catch (_: JSONException) { null }
 
     /** The page to open on: where the reader was, the cover for a volume never opened or read to the end. */
     fun startOf(mark: Mark?, count: Int): Int =

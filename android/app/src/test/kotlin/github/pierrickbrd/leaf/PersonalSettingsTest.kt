@@ -42,8 +42,6 @@ class PersonalSettingsTest {
     private fun seating(active: Profile) = Seating(listOf(boss, kid), active.id, false, false, false, "none")
     private fun api() = Api(FixedWire(server.address))
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private class Spy {
         var opened = 0; var left = 0; var colour: String? = null; var changed = 0
@@ -97,7 +95,7 @@ class PersonalSettingsTest {
         val spy = Spy()
         show(LibraryState.Locked, spy = spy)
         compose.onNodeWithText(Words.PERSONAL_CHANGE_TITLE).performClick()
-        waitFor(Words.PERSONAL_CURRENT_PASSWORD)
+        compose.waitForText(Words.PERSONAL_CURRENT_PASSWORD)
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("old password")
         compose.onAllNodes(hasSetTextAction())[1].performTextInput("a new password")
         compose.onAllNodes(hasSetTextAction())[2].performTextInput("a different one")
@@ -113,12 +111,12 @@ class PersonalSettingsTest {
         server.on("PUT", "/libraries/personal/password", status, body)
         show(LibraryState.Locked)
         compose.onNodeWithText(Words.PERSONAL_CHANGE_TITLE).performClick()
-        waitFor(Words.PERSONAL_CURRENT_PASSWORD)
+        compose.waitForText(Words.PERSONAL_CURRENT_PASSWORD)
         compose.onAllNodes(hasSetTextAction())[0].performTextInput("old password")
         compose.onAllNodes(hasSetTextAction())[1].performTextInput("a new password")
         compose.onAllNodes(hasSetTextAction())[2].performTextInput("a new password")
         compose.onNodeWithText(Words.PERSONAL_CHANGE).performClick()
-        waitFor(words)
+        compose.waitForText(words)
         compose.onNodeWithText(Words.CANCEL).performClick()
     }
 
@@ -140,6 +138,19 @@ class PersonalSettingsTest {
         assertTrue(server.heard.single().body.contains("\"color\":\"${spy.colour}\""))
     }
 
+    @Test fun two_quick_touches_on_the_palette_make_one_request() {
+        // Each touch read the control as it was at that touch: two colours were sent for one choice (7 December 2026).
+        server.answer = { exchange -> Thread.sleep(500); server.send(exchange, 204) }
+        val spy = Spy()
+        show(LibraryState.Open, spy = spy)
+        compose.onNodeWithText(Words.PERSONAL_COLOUR).performClick()
+        compose.waitUntil(10_000) { compose.onAllNodes(clickWithoutWords).fetchSemanticsNodes().size >= Palettes.all.size }
+        compose.onAllNodes(clickWithoutWords)[1].performClick()
+        compose.onAllNodes(clickWithoutWords)[2].performClick()
+        compose.waitUntil(10_000) { spy.changed == 1 }
+        assertEquals(1, server.heard.count { it.method == "PUT" })
+    }
+
     @Test fun erasing_is_the_principals_alone_and_asks_before_it_does() {
         show(LibraryState.Open, who = kid)
         compose.onNodeWithText(Words.PERSONAL_DELETE_LINE).assertDoesNotExist()
@@ -150,7 +161,7 @@ class PersonalSettingsTest {
         val spy = Spy()
         show(LibraryState.Open, spy = spy)
         compose.onNodeWithText(Words.PERSONAL_DELETE_LINE).performClick()
-        waitFor(Words.PERSONAL_DELETE_TITLE)
+        compose.waitForText(Words.PERSONAL_DELETE_TITLE)
         compose.onNodeWithText(Words.PERSONAL_DELETE).performClick()
         compose.waitUntil(10_000) { spy.left == 1 && spy.changed == 1 }
     }
@@ -158,9 +169,25 @@ class PersonalSettingsTest {
     @Test fun erasing_can_be_given_up() {
         show(LibraryState.Open)
         compose.onNodeWithText(Words.PERSONAL_DELETE_LINE).performClick()
-        waitFor(Words.PERSONAL_DELETE_TITLE)
+        compose.waitForText(Words.PERSONAL_DELETE_TITLE)
         compose.onNodeWithText(Words.CANCEL).performClick()
         compose.waitForIdle()
         assertTrue(server.heard.isEmpty())
+    }
+}
+
+/** One call of the personal library at a time, whatever the touches say. */
+class PersonalUiTest {
+    @org.junit.Test fun a_second_touch_while_a_call_is_going_does_nothing() {
+        val ui = PersonalUi()
+        val release = java.util.concurrent.CountDownLatch(1)
+        var calls = 0
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default)
+        val api = Api(FixedWire("http://127.0.0.1:1"))
+        ui.run(scope, api, { calls++; release.await(10, java.util.concurrent.TimeUnit.SECONDS); Entered.Done }) {}
+        ui.run(scope, api, { calls++; Entered.Done }) {}
+        release.countDown()
+        while (ui.busy) Thread.sleep(5)
+        org.junit.Assert.assertEquals(1, calls)
     }
 }

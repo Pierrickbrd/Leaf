@@ -52,6 +52,11 @@ android {
         }
         release {
             isMinifyEnabled = true
+            // The platform's own rules, which R8 was given none of: what is kept for the system to call (views,
+            // enumerations, the entry points of the manifest). Shrinking resources goes with it, and `assembleRelease` is
+            // run by the checks, so that a rule that breaks the build breaks it before a release is cut.
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
             // Without a key in the environment the build is unsigned, and installs nowhere: a release is only
             // ever made where the key is, and a build that was not signed says so by not installing.
             signingConfig = signingConfigs.findByName("release")

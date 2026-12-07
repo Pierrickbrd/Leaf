@@ -1,6 +1,7 @@
 package github.pierrickbrd.leaf
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -38,7 +39,7 @@ object ReadingOrders {
                 },
             )
         }
-    } catch (_: Exception) { emptyList() }
+    } catch (_: JSONException) { emptyList() }
 
     /** The one the file marks, and the first otherwise: a universe that declares a way means it to be walked. */
     fun chosen(orders: List<Order>, id: String?): Order? =

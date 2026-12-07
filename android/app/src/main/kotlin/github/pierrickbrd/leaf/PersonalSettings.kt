@@ -1,10 +1,5 @@
 package github.pierrickbrd.leaf
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -15,9 +10,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -66,7 +59,9 @@ internal class PersonalUi {
 internal fun rememberPersonalUi() = remember { PersonalUi() }
 
 /** Runs a call of the personal library off the main thread, and says what a refusal means. */
-private fun PersonalUi.run(scope: kotlinx.coroutines.CoroutineScope, api: Api, work: () -> Entered, done: () -> Unit) {
+internal fun PersonalUi.run(scope: kotlinx.coroutines.CoroutineScope, api: Api, work: () -> Entered, done: () -> Unit) {
+    // One at a time: two quick touches on a colour made two requests, each reading the control as it was at its touch.
+    if (busy) return
     busy = true
     said = null
     scope.launch {
@@ -105,7 +100,7 @@ internal fun PersonalGroup(api: Api, seating: Seating, control: PersonalControls
             })
         }
         if (exists) {
-            SettingRow(Words.PERSONAL_COLOUR, R.drawable.ic_palette, Palettes.of(library.color ?: "")?.let { Words.paletteName(it.id) }, onClick = { ui.open(Face.Colour) })
+            SettingRow(Words.PERSONAL_COLOUR, R.drawable.ic_palette, Words.colourName(library.color), onClick = { ui.open(Face.Colour) })
             SettingRow(Words.PERSONAL_CHANGE_TITLE, R.drawable.ic_edit, null, onClick = { ui.open(Face.Password) })
         } else {
             SettingRow(Words.PERSONAL_CREATE_LINE, R.drawable.ic_add, null, onClick = control.onOpen)
@@ -134,7 +129,7 @@ internal fun BoxScope.PersonalSheets(api: Api, seating: Seating, control: Person
                 ui.said?.let { FieldError(it) }
                 LeafButton(
                     Words.PERSONAL_CHANGE,
-                    enabled = !ui.busy && ui.current.text.isNotEmpty() && ui.next.text.length >= 8 && ui.next.text.toString() == ui.again.text.toString(),
+                    enabled = !ui.busy && ui.current.text.isNotEmpty() && ui.next.text.length >= Libraries.PASSWORD_MIN && ui.next.text.toString() == ui.again.text.toString(),
                 ) {
                     ui.run(scope, api, { Libraries.changePassword(api, ui.current.text.toString(), ui.next.text.toString()) }) { ui.close(); control.onChanged() }
                 }
@@ -142,7 +137,7 @@ internal fun BoxScope.PersonalSheets(api: Api, seating: Seating, control: Person
             }
             Face.Colour -> {
                 Text(Words.PERSONAL_COLOUR, style = Leaf.type.title20, color = Leaf.colors.ink)
-                PalettePicker(library.color) { picked ->
+                PalettePicker(library.color, enabled = !ui.busy) { picked ->
                     ui.run(scope, api, { Libraries.chooseColor(api, picked) }) {
                         // Drawn at once where the library is being read, and the shell asks again for the rest.
                         if (control.reading) control.onColour(picked)
@@ -150,7 +145,7 @@ internal fun BoxScope.PersonalSheets(api: Api, seating: Seating, control: Person
                         ui.close()
                     }
                 }
-                Text(Palettes.of(library.color ?: "")?.let { Words.paletteName(it.id) }.orEmpty(), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
+                Text(Words.colourName(library.color).orEmpty(), style = Leaf.type.body12, color = Leaf.colors.inkSoft)
                 ui.said?.let { FieldError(it) }
                 LeafButton(Words.CLOSE, enabled = !ui.busy, filled = false) { ui.close() }
             }

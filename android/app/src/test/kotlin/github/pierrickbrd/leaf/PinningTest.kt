@@ -5,7 +5,6 @@ import java.security.cert.CertificateException
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -70,11 +69,7 @@ class PinningTest {
         assertSame(before, https.sslSocketFactory)
         val plain = URL("http://127.0.0.1/").openConnection() as java.net.HttpURLConnection
         Pinning.apply(plain, pin)
-        assertNotNull(plain)
-    }
-
-    @Test fun the_system_judges_with_its_own_trust_manager() {
-        assertTrue(Pinning.system().acceptedIssuers.isNotEmpty())
+        assertEquals("http", plain.url.protocol)
     }
 
     @Test fun an_address_that_is_no_address_is_an_io_error_whatever_is_wrong_with_it() {
@@ -84,6 +79,6 @@ class PinningTest {
                 fail("opened $bad")
             } catch (_: java.io.IOException) { /* said as an I/O error */ }
         }
-        assertNotNull(Pinning.open("http://127.0.0.1:1/"))
+        assertEquals("127.0.0.1", Pinning.open("http://127.0.0.1:1/").url.host)
     }
 }

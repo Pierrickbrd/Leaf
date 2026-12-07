@@ -34,7 +34,7 @@ class SeriesMenuTest {
     @After fun stop() = server.close()
 
     private class Spy {
-        var closed = 0; var info = 0; var changed = 0; var direction = 0; var marked: Boolean? = null
+        var closed = 0; var info = 0; var direction = 0; var marked: Boolean? = null
     }
 
     private fun info(medium: String = "bd") =
@@ -46,7 +46,7 @@ class SeriesMenuTest {
                 Box(Modifier.fillMaxSize()) {
                     SeriesMenu(
                         Api(FixedWire(server.address)), "s1", open,
-                        onClose = { spy.closed++ }, onInfo = { spy.info++ }, onChanged = { spy.changed++ },
+                        onClose = { spy.closed++ }, onInfo = { spy.info++ },
                         shown = { spy.marked = it }, onDirection = { spy.direction++ },
                     )
                 }
@@ -54,16 +54,14 @@ class SeriesMenuTest {
         }
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun a_series_is_marked_read_with_one_touch_and_the_lists_are_told() {
         server.on("GET", "/series/s1", 200, info()).on("PATCH", "/series/s1/progress", 204)
         val spy = Spy()
         show(spy)
-        waitFor("Blacksad")
+        compose.waitForText("Blacksad")
         compose.onNodeWithText(Words.SERIES_MARK_READ).performClick()
-        compose.waitUntil(10_000) { spy.changed == 1 }
+        compose.waitUntil(10_000) { server.heard.any { it.method == "PATCH" } }
         assertEquals(true, spy.marked)
         assertEquals(1, spy.closed)
         assertTrue(server.heard.any { it.method == "PATCH" && it.body.contains("\"finished\":true") })
@@ -73,9 +71,9 @@ class SeriesMenuTest {
         server.on("GET", "/series/s1", 200, info()).on("DELETE", "/series/s1/progress", 204)
         val spy = Spy()
         show(spy)
-        waitFor("Blacksad")
+        compose.waitForText("Blacksad")
         compose.onNodeWithText(Words.SERIES_MARK_UNREAD).performClick()
-        compose.waitUntil(10_000) { spy.changed == 1 }
+        compose.waitUntil(10_000) { server.heard.any { it.method == "DELETE" } }
         assertEquals(false, spy.marked)
     }
 
@@ -83,7 +81,7 @@ class SeriesMenuTest {
         server.on("GET", "/series/s1", 200, info())
         val spy = Spy()
         show(spy)
-        waitFor("Blacksad")
+        compose.waitForText("Blacksad")
         compose.onNodeWithText(Words.MENU_INFO).performClick()
         assertEquals(1, spy.info)
         assertEquals(1, spy.closed)
@@ -93,19 +91,19 @@ class SeriesMenuTest {
         server.on("GET", "/series/s1", 200, info()).on("PUT", "/series/s1/reading-direction", 204)
         val spy = Spy()
         show(spy)
-        waitFor("Blacksad")
+        compose.waitForText("Blacksad")
         compose.onNodeWithText(Words.seriesDirection(Words.directionWord("RIGHT_TO_LEFT"))).performClick()
-        waitFor(Words.FACT_DIRECTION)
+        compose.waitForText(Words.FACT_DIRECTION)
         compose.onNodeWithText(Words.directionWord("VERTICAL")).assertIsDisplayed()
         compose.onNodeWithText(Words.directionWord("VERTICAL")).performClick()
-        compose.waitUntil(10_000) { spy.direction == 1 && spy.changed == 1 }
+        compose.waitUntil(10_000) { spy.direction == 1 && server.heard.any { it.method == "PUT" } }
         assertTrue(server.heard.any { it.method == "PUT" && it.body.contains("VERTICAL") })
     }
 
     @Test fun a_webtoon_has_no_sense_of_reading_to_choose() {
         server.on("GET", "/series/s1", 200, info("webtoon"))
         show(Spy())
-        waitFor("Blacksad")
+        compose.waitForText("Blacksad")
         compose.onNodeWithText(Words.seriesDirection(Words.directionWord("RIGHT_TO_LEFT"))).assertDoesNotExist()
     }
 
@@ -113,5 +111,15 @@ class SeriesMenuTest {
         show(Spy(), open = false)
         compose.waitForIdle()
         assertTrue(server.heard.isEmpty())
+    }
+
+    @Test fun a_series_nobody_answers_for_is_said_and_asked_again_by_the_button() {
+        // The sheet stayed empty, with no word and no way to ask again (7 December 2026).
+        server.on("GET", "/series/s1", 500)
+        show(Spy())
+        compose.waitForText(Words.SERIES_UNREACHABLE)
+        server.on("GET", "/series/s1", 200, info())
+        compose.onNodeWithText(Words.RETRY).performClick()
+        compose.waitForText("Blacksad")
     }
 }

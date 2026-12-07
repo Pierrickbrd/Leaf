@@ -7,6 +7,8 @@ import org.junit.Test
 
 /** The home knows, as the series page does, whether an edition mixes volumes and chapters. */
 class HomeShapeTest {
+    @get:org.junit.Rule val french = French()
+
     private fun volume(id: String, chapter: Boolean, borrowed: Boolean = true) =
         Volume(id, chapter, 1.0, null, 40, null).copy(borrowedCover = borrowed)
 

@@ -7,7 +7,6 @@ import java.security.cert.X509Certificate
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManager
-import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 
 /**
@@ -30,6 +29,29 @@ object Pinning {
         throw java.io.IOException(e)
     } catch (e: IllegalArgumentException) {
         throw java.io.IOException(e)
+    }
+
+    /**
+     * One request to a server the link names, begun and let go of the same way whatever it asks: the pinned
+     * certificate applied, a certificate that is not the one pinned as [wrongCertificate], and no answer — an address
+     * that is none, a connection refused, a timeout — as [nobody]. `Looking` and `Linking` had each their copy of it.
+     */
+    fun <T> asked(url: String, pin: String, nobody: T, wrongCertificate: T, request: (HttpURLConnection) -> T): T {
+        val connection = try {
+            open(url)
+        } catch (_: java.io.IOException) {
+            return nobody
+        }
+        try {
+            apply(connection, pin)
+            return request(connection)
+        } catch (_: javax.net.ssl.SSLException) {
+            return if (pin.isNotEmpty()) wrongCertificate else nobody
+        } catch (_: java.io.IOException) {
+            return nobody
+        } finally {
+            connection.disconnect()
+        }
     }
 
     /** 64 lowercase hexadecimal characters: the SHA-256 of the DER form, the whole of it. */
@@ -70,13 +92,5 @@ object Pinning {
             context.socketFactory
         }
         connection.hostnameVerifier = javax.net.ssl.HostnameVerifier { _, _ -> true }
-    }
-
-    /** The system's own judgement, for tests that want the contrast. */
-    @Suppress("unused")
-    internal fun system(): X509TrustManager {
-        val factory = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
-        factory.init(null as java.security.KeyStore?)
-        return factory.trustManagers.filterIsInstance<X509TrustManager>().first()
     }
 }

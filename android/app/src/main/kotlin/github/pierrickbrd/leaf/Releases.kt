@@ -77,7 +77,10 @@ object Releases {
     suspend fun ask() {
         if (asked || !checking) return
         asked = true
-        val location = withContext(Dispatchers.IO) { latest() } ?: return
+        // Asked from a screen that may be left before the answer: a question stopped half-way was not asked.
+        val location = try {
+            withContext(Dispatchers.IO) { latest() }
+        } catch (e: kotlinx.coroutines.CancellationException) { asked = false; throw e } ?: return
         val version = Versions.of(location) ?: return
         // Switched off while the answer was on its way: it is not said.
         if (!checking || !Versions.newer(version, BuildConfig.VERSION_NAME)) return
@@ -86,16 +89,26 @@ object Releases {
     }
 
     private fun latest(): String? = try {
-        val c = Pinning.open(latestUrl)
-        try {
+        reach(latestUrl, 8_000, 8_000) { c ->
             c.instanceFollowRedirects = false
-            c.connectTimeout = 8_000
-            c.readTimeout = 8_000
-            c.setRequestProperty("User-Agent", "leaf-android/${BuildConfig.VERSION_NAME}")
             // Only a release of this project: the address is handed on to the downloader, which must never be led elsewhere.
             if (c.responseCode in 300..399) c.getHeaderField("Location")?.let { java.net.URI(latestUrl).resolve(it).toString() }?.takeIf { it.startsWith(tags) } else null
-        } finally { c.disconnect() }
+        }
     } catch (_: Exception) { null }
+
+    /**
+     * One request to GitHub, let go of when it is done whatever it did: the streams of a download were closed and
+     * the connection was not, but on an error (7 December 2026).
+     */
+    private fun <T> reach(url: String, connectMs: Int, readMs: Int, read: (HttpURLConnection) -> T): T {
+        val c = Pinning.open(url)
+        try {
+            c.connectTimeout = connectMs
+            c.readTimeout = readMs
+            c.setRequestProperty("User-Agent", "leaf-android/${BuildConfig.VERSION_NAME}")
+            return read(c)
+        } finally { c.disconnect() }
+    }
 
     /**
      * Downloads the APK of the later release, checks it against the release's sums, and hands it to the system's
@@ -118,7 +131,11 @@ object Releases {
         try {
             val apk = withContext(Dispatchers.IO) { fetch(context, version, where) }
             if (apk == null) { trouble = Words.UPDATE_UNVERIFIED; return }
-            withContext(Dispatchers.IO) { hand(context, apk) }
+            // Handed to the installer, which has its own copy once written: this one is no longer wanted in the cache.
+            withContext(Dispatchers.IO) { try { hand(context, apk) } finally { apk.delete() } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            // The settings were left while it downloaded: the work is stopped, and that is not a failure to say.
+            throw e
         } catch (e: Exception) {
             trouble = Words.updateFailed(e.message ?: e.javaClass.simpleName)
         } finally { busy = false }
@@ -131,36 +148,36 @@ object Releases {
     private fun fetch(context: Context, version: String, where: String): File? {
         val files = filesOf(where)
         val name = Versions.apk(version)
-        val sums = open(files + "SHA256SUMS").use { it.readNBytes(SUMS_LIMIT).toString(Charsets.UTF_8) }
+        val sums = open(files + "SHA256SUMS") { it.readUpTo(SUMS_LIMIT).toString(Charsets.UTF_8) }
         val expected = Versions.digestFor(sums, name) ?: return null
         val folder = File(context.cacheDir, "leaf-update").also { it.deleteRecursively(); it.mkdirs() }
         val target = File(folder, name)
         val sum = MessageDigest.getInstance("SHA-256")
-        open(files + name).use { input ->
+        val whole = open(files + name) { input ->
             target.outputStream().use { out ->
                 val buffer = ByteArray(64 * 1024)
+                var size = 0L
                 while (true) {
                     val n = input.read(buffer)
                     if (n < 0) break
-                    if (target.length() + n > APK_LIMIT) { out.close(); target.delete(); return null }
+                    size += n
+                    if (size > APK_LIMIT) return@open false
                     sum.update(buffer, 0, n)
                     out.write(buffer, 0, n)
                 }
+                true
             }
         }
+        if (!whole) { target.delete(); return null }
         val got = sum.digest().joinToString("") { "%02x".format(it) }
         if (got != expected) { target.delete(); return null }
         return target
     }
 
-    private fun open(url: String): java.io.InputStream {
-        val c = Pinning.open(url)
-        // GitHub hands a release's files out from another host: https to https is followed by the platform.
-        c.connectTimeout = 15_000
-        c.readTimeout = 30_000
-        c.setRequestProperty("User-Agent", "leaf-android/${BuildConfig.VERSION_NAME}")
-        if (c.responseCode != 200) { c.disconnect(); throw java.io.IOException("HTTP ${c.responseCode}") }
-        return c.inputStream
+    /** What a file of the release says, read by [read] from its body; GitHub hands it out from another host, https to https, which the platform follows. */
+    private fun <T> open(url: String, read: (java.io.InputStream) -> T): T = reach(url, 15_000, 30_000) { c ->
+        if (c.responseCode != 200) throw java.io.IOException("HTTP ${c.responseCode}")
+        c.inputStream.use(read)
     }
 
     private fun hand(context: Context, apk: File) {
@@ -168,13 +185,19 @@ object Releases {
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
             .apply { setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED) }
         val id = installer.createSession(params)
-        installer.openSession(id).use { session ->
-            apk.inputStream().use { input -> session.openWrite("leaf.apk", 0, apk.length()).use { out -> input.copyTo(out); session.fsync(out) } }
-            val back = PendingIntent.getBroadcast(
-                context, id, Intent(context, UpdateResult::class.java).setPackage(context.packageName),
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            )
-            session.commit(back.intentSender)
+        try {
+            installer.openSession(id).use { session ->
+                apk.inputStream().use { input -> session.openWrite("leaf.apk", 0, apk.length()).use { out -> input.copyTo(out); session.fsync(out) } }
+                val back = PendingIntent.getBroadcast(
+                    context, id, Intent(context, UpdateResult::class.java).setPackage(context.packageName),
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                )
+                session.commit(back.intentSender)
+            }
+        } catch (e: Exception) {
+            // A session begun and never committed stays open in the system until it is abandoned.
+            try { installer.abandonSession(id) } catch (_: Exception) { /* already gone */ }
+            throw e
         }
     }
 
@@ -196,4 +219,21 @@ class UpdateResult : android.content.BroadcastReceiver() {
             else -> Releases.answered(intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "?")
         }
     }
+}
+
+/**
+ * At most [limit] bytes of the stream. `readNBytes` is of API 33 and the application runs from 31: lint says it, and an
+ * Android 12 phone would have answered `NoSuchMethodError` at the first update check that reached the sums.
+ */
+private fun java.io.InputStream.readUpTo(limit: Int): ByteArray {
+    val out = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(8192)
+    var left = limit
+    while (left > 0) {
+        val n = read(buffer, 0, minOf(buffer.size, left))
+        if (n < 0) break
+        out.write(buffer, 0, n)
+        left -= n
+    }
+    return out.toByteArray()
 }

@@ -6,6 +6,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 
 /** The personal library as the phone asks for it, one request at a time, against a server of the machine's own. */
 class LibrariesNetworkTest {
@@ -62,6 +64,22 @@ class LibrariesNetworkTest {
         }
         val port = LocalServer().use { it.port }
         assertEquals(Entered.Failed(Reply.NobodyAnswers), Libraries.create(Api(FixedWire("http://127.0.0.1:$port")), "secret", "prune"))
+    }
+
+    @Test fun a_refusal_of_a_colour_or_a_key_is_not_said_to_be_a_password_too_short() {
+        // Every 400 was read as « password too short », so the colour sheet said it of a colour (7 December 2026).
+        LocalServer().use { server ->
+            val api = Api(FixedWire(server.address))
+            server.says(400)
+            assertTrue(Libraries.chooseColor(api, "nope") is Entered.Failed)
+            assertTrue(Libraries.recover(api, "not a key", "password") is Entered.Failed)
+            assertEquals(Entered.TooShort, Libraries.changePassword(api, "old", "x"))
+            assertEquals(Entered.TooShort, Libraries.unlock(api, "x") {})
+        }
+    }
+
+    @Test fun a_colour_the_server_says_is_null_is_none_and_not_the_word_null() {
+        assertNull(Libraries.parse("""{"libraries":[{"id":"personal:p1","kind":"personal","state":"open","color":null}]}""")!![0].color)
     }
 
     @Test fun the_other_routes_say_what_they_ask_and_what_they_receive() {
@@ -127,6 +145,20 @@ class LibrariesNetworkTest {
             pauses.clear()
             assertTrue(Libraries.unlock(api, "secret") { pauses += it } is Entered.Failed)
             assertEquals(200, pauses.size)
+        }
+    }
+
+    @Test fun a_sheet_closed_while_a_library_opens_stops_the_waiting() {
+        // The wait sleeps three seconds between its questions; cancelled, it must end at once and not at the tenth minute.
+        LocalServer().use { server ->
+            server.says(202)
+            val api = Api(FixedWire(server.address))
+            kotlinx.coroutines.runBlocking {
+                val waiting = launch { Libraries.blocking { Libraries.unlock(api, "secret") } }
+                while (server.heard.isEmpty()) kotlinx.coroutines.delay(10)
+                val ended = kotlinx.coroutines.withTimeoutOrNull(2_000) { waiting.cancelAndJoin(); true }
+                assertEquals(true, ended)
+            }
         }
     }
 }

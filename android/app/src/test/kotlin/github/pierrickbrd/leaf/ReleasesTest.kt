@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
 import androidx.test.core.app.ApplicationProvider
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -165,5 +167,43 @@ class ReleasesTest {
         assertEquals(Words.updateRefused("?"), Releases.trouble)
         Releases.answered(null)
         assertNull(Releases.trouble)
+    }
+
+    @Test fun leaving_while_the_file_comes_is_no_failure_to_say() = runBlocking {
+        // The settings were left during the download: the cancellation was caught with the rest and said
+        // « échec », on a screen nobody was looking at any more (7 December 2026).
+        publish()
+        Releases.ask()
+        shadowOf(context.packageManager).setCanRequestPackageInstalls(true)
+        val slow = server.answer
+        server.answer = { exchange ->
+            if (exchange.requestURI.path.endsWith(name)) Thread.sleep(1_000)
+            slow(exchange)
+        }
+        val installing = launch(kotlinx.coroutines.Dispatchers.Default) { Releases.install(context) }
+        while (server.heard.none { it.path.endsWith(name) }) kotlinx.coroutines.delay(10)
+        installing.cancelAndJoin()
+        assertNull(Releases.trouble)
+        assertFalse(Releases.busy)
+        assertEquals(0, context.packageManager.packageInstaller.allSessions.size)
+    }
+
+    @Test fun a_switch_turned_off_and_on_asks_again_in_the_same_run() = runBlocking {
+        publish()
+        Releases.ask()
+        Releases.check(false)
+        Releases.check(true)
+        Releases.ask()
+        assertEquals(2, server.heard.count { it.path == "$project/latest" })
+        assertEquals("99.0.0", Releases.newer)
+    }
+
+    @Test fun the_switch_of_the_settings_asks_at_once_when_it_is_turned_on() = runBlocking {
+        // Turned on at the launch it was off at, the answer waited for the next launch (7 December 2026).
+        publish()
+        Releases.check(false)
+        turnCheck(this, true)
+        kotlinx.coroutines.withTimeout(10_000) { while (Releases.newer == null) kotlinx.coroutines.delay(10) }
+        assertEquals("99.0.0", Releases.newer)
     }
 }

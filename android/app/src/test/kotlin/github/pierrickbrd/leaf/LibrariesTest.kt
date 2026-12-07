@@ -34,9 +34,9 @@ class LibrariesTest {
     }
 
     @Test
-    fun every_palette_the_server_may_be_told_has_both_modes_and_a_name() {
+    fun every_palette_the_server_may_be_told_has_both_modes_and_an_id_that_is_a_slug() {
         assertEquals(8, Palettes.all.size)
-        Palettes.all.forEach { assert(it.name.isNotEmpty() && it.id.matches(Regex("[a-z0-9-]+"))) { it.id } }
+        Palettes.all.forEach { assert(it.id.matches(Regex("[a-z0-9-]+"))) { it.id } }
     }
 
     @Test

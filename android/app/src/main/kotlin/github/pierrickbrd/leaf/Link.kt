@@ -27,7 +27,15 @@ data class Link(
             RegexOption.IGNORE_CASE,
         )
 
-        private fun loopback(host: String) = host == "127.0.0.1" || host == "localhost" || host == "::1"
+        /**
+         * The hosts a link may name in clear: the phone itself, which is how a tunnel is linked. The network security
+         * configuration (`res/xml/network_security.xml`) must allow exactly these and no others: a host read here as
+         * plain http and refused there answered « nobody ». `::1` is left out of both: `URL.getHost()` gives it in brackets,
+         * and nothing shows that the platform matches the bracketed form to a domain written without them.
+         */
+        internal val PLAIN_HOSTS = listOf("127.0.0.1", "localhost")
+
+        private fun loopback(host: String) = host in PLAIN_HOSTS
 
         /** The fingerprint a query carries: empty when it carries none, `null` when what it carries is not one. */
         private fun fingerprintIn(query: String): String? {

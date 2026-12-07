@@ -47,7 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -58,47 +60,42 @@ val LocalOpenSeries = compositionLocalOf<(String) -> Unit> { {} }
 private enum class SeriesTab { Volumes, Description, Also }
 
 /**
- * « Série » of the mockup: who and what it is, then its volumes as a list or a grid (with its sagas and
- * arcs between them), its description, and what else there is of it. The button at the foot leads to
- * where the reader stands — the reader itself is not built yet, so it leads nowhere for now.
+ * What the series page holds while it is open: the answer, and what the person has chosen in it. Kept in one place
+ * so that what the page does with them — asking again, writing a mark — is not a part of how it is drawn: the
+ * page was one composable of a cognitive complexity of 48, over the 45 the analyser allows (7 December 2026).
  */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-fun SeriesScreen(api: Api, id: String, profile: String?, onBack: () -> Unit, onOpen: (String) -> Unit) {
-    val openReader = LocalOpenReader.current
-    val scope = rememberCoroutineScope()
-    var detail by remember { mutableStateOf(SeriesCache.get(api.library, profile, id)) }
-    var failed by remember { mutableStateOf(false) }
-    var round by remember { mutableIntStateOf(0) }
-    var tab by remember { mutableStateOf(SeriesTab.Volumes) }
-    // Kept for this device and this profile alone: the next series opens as this one was left.
-    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("series-view", android.content.Context.MODE_PRIVATE)
-    var grid by remember { mutableStateOf(prefs.getBoolean("grid:" + (profile ?: ""), false)) }
-    var folded by remember { mutableStateOf(detail?.let { foldedAtOpening(it) }) }
-    var menu by remember { mutableStateOf(false) }
-    var aboutVolume by remember { mutableStateOf<Volume?>(null) }
-    var volumeMenu by remember { mutableStateOf<Volume?>(null) }
-    var shownVolume by remember { mutableStateOf<Volume?>(null) }
-    var shownAbout by remember { mutableStateOf<Volume?>(null) }
-    aboutVolume?.let { shownAbout = it }
+private class SeriesState(first: Detail?) {
+    var detail by mutableStateOf(first)
+    var failed by mutableStateOf(false)
+    var round by mutableIntStateOf(0)
+    var tab by mutableStateOf(SeriesTab.Volumes)
+    var folded by mutableStateOf(first?.let { foldedAtOpening(it) })
+    var menu by mutableStateOf(false)
+    var aboutVolume by mutableStateOf<Volume?>(null)
+    var volumeMenu by mutableStateOf<Volume?>(null)
+    var shownVolume by mutableStateOf<Volume?>(null)
+    var shownAbout by mutableStateOf<Volume?>(null)
 
-    // Asked again after a mark: what is on screen stays until the new answer is there.
-    LaunchedEffect(id, round, Changes.tick, Changes.reading) {
+    /** Whether a menu or a card is up, and the way back shuts it before it leaves the page. */
+    val covered: Boolean get() = menu || volumeMenu != null || aboutVolume != null
+
+    fun uncover() { menu = false; volumeMenu = null; aboutVolume = null }
+
+    /** Asked again after a mark: what is on screen stays until the new answer is there. */
+    suspend fun refresh(api: Api, profile: String?, id: String) {
         val loaded = SeriesModel.load(api, id)
-        if (loaded == null) { if (detail == null) failed = true } else {
-            failed = false
-            if (folded == null) folded = foldedAtOpening(loaded)
-            detail = loaded
-            SeriesCache.put(api.library, profile, id, loaded)
+        if (loaded == null) {
+            if (detail == null) failed = true
+            return
         }
+        failed = false
+        if (folded == null) folded = foldedAtOpening(loaded)
+        detail = loaded
+        SeriesCache.put(api.library, profile, id, loaded)
     }
 
-    // Told by whoever changed something of this series elsewhere — the reader on leaving it above all:
-    // the page is asked again at once, not when it is next opened.
-    LaunchedEffect(id) { Changes.series.collect { if (it == id) round++ } }
-
-    fun send(method: String, path: String, body: JSONObject?, shown: Detail? = null) {
-        // What the action does is drawn at once; the server's own answer comes after and replaces it.
+    /** What a write does is drawn at once, the server's own answer comes after and replaces it. */
+    fun send(scope: CoroutineScope, api: Api, id: String, method: String, path: String, body: JSONObject?, shown: Detail? = null) {
         if (shown != null) detail = shown
         volumeMenu = null
         scope.launch {
@@ -107,53 +104,98 @@ fun SeriesScreen(api: Api, id: String, profile: String?, onBack: () -> Unit, onO
             if (reply.landed) Changes.touched(id) else if (shown != null) round++
         }
     }
+}
 
-    BackHandler(menu || volumeMenu != null || aboutVolume != null) { menu = false; volumeMenu = null; aboutVolume = null }
-    BackHandler(!(menu || volumeMenu != null || aboutVolume != null), onBack)
+/**
+ * « Série » of the mockup: who and what it is, then its volumes as a list or a grid (with its sagas and
+ * arcs between them), its description, and what else there is of it. The button at the foot leads to
+ * where the reader stands — the reader itself is not built yet, so it leads nowhere for now.
+ */
+@Composable
+fun SeriesScreen(api: Api, id: String, profile: String?, onBack: () -> Unit, onOpen: (String) -> Unit) {
+    val openReader = LocalOpenReader.current
+    val scope = rememberCoroutineScope()
+    val page = remember { SeriesState(SeriesCache.get(api.library, profile, id)) }
+    // Kept for this device and this profile alone: the next series opens as this one was left.
+    val prefs = androidx.compose.ui.platform.LocalContext.current.getSharedPreferences("series-view", android.content.Context.MODE_PRIVATE)
+    var grid by remember { mutableStateOf(prefs.getBoolean("grid:" + (profile ?: ""), false)) }
+    page.aboutVolume?.let { page.shownAbout = it }
+
+    LaunchedEffect(id, page.round, Changes.tick, Changes.reading) { page.refresh(api, profile, id) }
+
+    // Told by whoever changed something of this series elsewhere — the reader on leaving it above all:
+    // the page is asked again at once, not when it is next opened.
+    LaunchedEffect(id) { Changes.series.filter { it == id }.collect { page.round++ } }
+
+    BackHandler(page.covered) { page.uncover() }
+    BackHandler(!page.covered, onBack)
 
     Box(Modifier.fillMaxSize().background(Leaf.colors.paper).clickable(interactionSource = null, indication = null) {}) {
-        val d = detail
         Column(Modifier.fillMaxSize()) {
-            SeriesBar(hasMenu = d != null, onBack = onBack, onMenu = { menu = true })
-            when {
-                d != null -> {
-                    val list = rememberLazyListState()
-                    LazyColumn(Modifier.weight(1f), list) {
-                        item { Head(api, d) }
-                        val tabs = tabsOf(d)
-                        // The tab chosen may have gone (the last volume erased, the last edition unlinked).
-                        val shown = if (tab in tabs) tab else tabs.firstOrNull() ?: tab
-                        if (tabs.isNotEmpty()) stickyHeader { Tabs(tabs, shown, d.info.noun) { tab = it } }
-                        when (shown) {
-                            SeriesTab.Volumes -> volumes(api, d, VolumeList(
-                                grid, folded.orEmpty(),
-                                onRead = { openReader(ReaderTarget(id, it.id)) },
-                                onGrid = { grid = it; prefs.edit().putBoolean("grid:" + (profile ?: ""), it).apply() },
-                                onFold = { f -> folded = f },
-                                onMenu = { volumeMenu = it; shownVolume = it },
-                            ))
-                            SeriesTab.Description -> item { Describe(d) }
-                            SeriesTab.Also -> item { Also(api, d, onOpen) }
-                        }
-                        item { Spacer(Modifier.height(110.dp)) }
-                    }
-                }
-                failed -> Unreachable { failed = false; round++ }
-                else -> Waiting { Skeleton() }
-            }
+            SeriesBar(hasMenu = page.detail != null, onBack = onBack, onMenu = { page.menu = true })
+            SeriesBody(api, id, page, grid, onOpen, onGrid = { grid = it; prefs.edit().putBoolean("grid:" + (profile ?: ""), it).apply() })
         }
-        if (d != null) Foot(d) { SeriesModel.target(d.volumes, d.marks)?.let { openReader(ReaderTarget(id, it.volume.id)) } }
+        page.detail?.let { d -> Foot(d) { SeriesModel.target(d.volumes, d.marks)?.let { openReader(ReaderTarget(id, it.volume.id)) } } }
+        SeriesSheets(api, id, page, scope)
+    }
+}
 
-        SeriesMenu(api, id, menu, onClose = { menu = false }, onInfo = { tab = SeriesTab.Description }, onChanged = {}, shown = { finished -> detail = detail?.marked(finished, null) }, onDirection = { scope.launch { kotlinx.coroutines.delay(400); round++ } })
-        LeafSheet(aboutVolume != null, onClose = { aboutVolume = null }) {
-            val v = shownAbout
-            val s = detail
-            if (v != null && s != null) VolumeInfo(api, v, s.info.name, s.marks[v.id], s.info.medium == "webtoon", onClose = { aboutVolume = null })
+/** What the page is made of once it is asked for: the page itself, or why there is none yet. */
+@Composable
+private fun ColumnScope.SeriesBody(api: Api, id: String, page: SeriesState, grid: Boolean, onOpen: (String) -> Unit, onGrid: (Boolean) -> Unit) {
+    val d = page.detail
+    when {
+        d != null -> SeriesContent(api, id, d, page, grid, onOpen, onGrid)
+        page.failed -> Unreachable { page.failed = false; page.round++ }
+        else -> Waiting { Skeleton() }
+    }
+}
+
+/** The head, the tabs the series has, and the one chosen: volumes, description, or what else there is. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ColumnScope.SeriesContent(api: Api, id: String, d: Detail, page: SeriesState, grid: Boolean, onOpen: (String) -> Unit, onGrid: (Boolean) -> Unit) {
+    val openReader = LocalOpenReader.current
+    val list = rememberLazyListState()
+    val tabs = tabsOf(d)
+    // The tab chosen may have gone (the last volume erased, the last edition unlinked).
+    val shown = if (page.tab in tabs) page.tab else tabs.firstOrNull() ?: page.tab
+    LazyColumn(Modifier.weight(1f), list) {
+        item { Head(api, d) }
+        if (tabs.isNotEmpty()) stickyHeader { Tabs(tabs, shown, d.info.noun) { page.tab = it } }
+        when (shown) {
+            SeriesTab.Volumes -> volumes(api, d, VolumeList(
+                grid, page.folded.orEmpty(),
+                onRead = { openReader(ReaderTarget(id, it.id)) },
+                onGrid = onGrid,
+                onFold = { f -> page.folded = f },
+                onMenu = { page.volumeMenu = it; page.shownVolume = it },
+            ))
+            SeriesTab.Description -> item { Describe(d) }
+            SeriesTab.Also -> item { Also(api, d, onOpen) }
         }
-        LeafSheet(volumeMenu != null, onClose = { volumeMenu = null }) {
-            val v = shownVolume
-            val s = detail
-            if (v != null && s != null) VolumeMenu(v, s, send = ::send, onAbout = { volumeMenu = null; aboutVolume = v })
+        item { Spacer(Modifier.height(110.dp)) }
+    }
+}
+
+/** The menu of the series, the card of a volume, and what a volume held down offers. */
+@Composable
+private fun BoxScope.SeriesSheets(api: Api, id: String, page: SeriesState, scope: CoroutineScope) {
+    SeriesMenu(
+        api, id, page.menu, onClose = { page.menu = false }, onInfo = { page.tab = SeriesTab.Description },
+        shown = { finished -> page.detail = page.detail?.marked(finished, null) },
+        onDirection = { scope.launch { kotlinx.coroutines.delay(400); page.round++ } },
+    )
+    LeafSheet(page.aboutVolume != null, onClose = { page.aboutVolume = null }) {
+        val v = page.shownAbout
+        val s = page.detail
+        if (v != null && s != null) VolumeInfo(api, v, s.info.name, s.marks[v.id], s.info.webtoon, onClose = { page.aboutVolume = null })
+    }
+    LeafSheet(page.volumeMenu != null, onClose = { page.volumeMenu = null }) {
+        val v = page.shownVolume
+        val s = page.detail
+        if (v != null && s != null) {
+            VolumeMenu(v, s, send = { method, path, body, shown -> page.send(scope, api, id, method, path, body, shown) }, onAbout = { page.volumeMenu = null; page.aboutVolume = v })
         }
     }
 }
@@ -175,7 +217,7 @@ private fun ColumnScope.VolumeMenu(v: Volume, s: Detail, send: (String, String, 
     val read = mark?.finished == true
     val started = !read && mark != null && mark.page > 0
     Text(volumeTitle(v), style = Leaf.type.title20, color = Leaf.colors.ink)
-    Text(listOfNotNull(volumeSub(v, s.info.medium == "webtoon"), s.info.name).joinToString(" · "), style = Leaf.type.body13, color = Leaf.colors.inkSoft)
+    Text(listOfNotNull(volumeSub(v, s.info.webtoon), s.info.name).joinToString(" · "), style = Leaf.type.body13, color = Leaf.colors.inkSoft)
     // Read: only « unread »; begun: both; never opened: only « read ».
     if (!read) MenuLine(R.drawable.ic_done_all, Words.VOLUME_MARK_READ) {
         send("PATCH", "/entries/${v.id}/progress", JSONObject().put("finished", true), s.marked(true, v))
@@ -277,7 +319,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.volumes(api: Api, d: 
         when (g) {
             is Line.Saga -> item { SagaHeader(g, list) }
             is Line.Stretch -> item { StretchHeader(g.arc) }
-            is Line.Row -> item { Column { VolumeRow(g.volume, d.marks[g.volume.id], d.info.medium == "webtoon", onClick = { list.onRead(g.volume) }) { list.onMenu(g.volume) }; Rule(16.dp, 16.dp) } }
+            is Line.Row -> item { Column { VolumeRow(g.volume, d.marks[g.volume.id], d.info.webtoon, onClick = { list.onRead(g.volume) }) { list.onMenu(g.volume) }; Rule(16.dp, 16.dp) } }
             is List<*> -> g.chunked(3).forEach { row -> item { VolumeGridRow(api, d, row.filterIsInstance<Volume>(), list) } }
         }
     }
@@ -338,9 +380,9 @@ private fun StretchHeader(arc: Arc) {
 /** Three volumes across, the last row filled up with air so that its tiles are the width of the others. */
 @Composable
 private fun VolumeGridRow(api: Api, d: Detail, row: List<Volume>, list: VolumeList) {
-    val mixed = d.volumes.any { it.chapter } && d.volumes.any { !it.chapter }
+    val mixed = HomeModel.mixesKinds(d.volumes)
     Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        row.forEach { v -> Box(Modifier.weight(1f)) { VolumeTile(api, v, d.marks[v.id], d.info.medium == "webtoon", mixed, onClick = { list.onRead(v) }) { list.onMenu(v) } } }
+        row.forEach { v -> Box(Modifier.weight(1f)) { VolumeTile(api, v, d.marks[v.id], d.info.webtoon, mixed, onClick = { list.onRead(v) }) { list.onMenu(v) } } }
         repeat(3 - row.size) { Box(Modifier.weight(1f)) }
     }
 }
@@ -364,7 +406,7 @@ private fun VolumeRow(v: Volume, mark: Mark?, webtoon: Boolean, onClick: () -> U
                 mark?.finished == true -> Text(Words.VOLUME_READ, style = Leaf.type.body12, color = Leaf.colors.inkFaint)
                 // A webtoon says « 42 % » where the others say their page, as the desktop's row does: a chapter is one strip.
                 mark != null && mark.page > 0 -> Text(
-                    if (webtoon) (if (v.pages > 0) "${(mark.page * 100 / v.pages).coerceIn(1, 99)}\u202F%" else Words.VOLUME_STARTED) else Words.pageOf(mark.page, v.pages),
+                    if (webtoon) (if (v.pages > 0) Words.shareRead(mark.page, v.pages) else Words.VOLUME_STARTED) else Words.pageOf(mark.page, v.pages),
                     style = Leaf.type.body12, color = Leaf.colors.inkFaint,
                 )
             }
@@ -605,7 +647,7 @@ internal fun VolumeInfo(api: Api, v: Volume, series: String, mark: Mark?, webtoo
     var chapters by remember(v.id) { mutableStateOf<List<ChapterMark>>(emptyList()) }
     LaunchedEffect(v.id) {
         chapters = withContext(Dispatchers.IO) {
-            (api.call("GET", "/entries/${v.id}/chapters") as? Reply.Answered)?.takeIf { it.status == 200 }?.body?.let { SeriesModel.parseChapters(it) }
+            api.found("/entries/${v.id}/chapters")?.let { SeriesModel.parseChapters(it) }
         }.orEmpty()
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -686,7 +728,7 @@ internal fun factsOf(d: Detail): List<Pair<String, String>> {
         i.publisher?.let { Words.FACT_PUBLISHER to it },
         i.language?.let { Words.FACT_LANGUAGE to ShelfModel.languageWord(it) },
         SeriesModel.years(d.volumes)?.let { Words.FACT_YEARS to it },
-        (i.chosenDirection ?: i.direction)?.takeIf { i.medium != "webtoon" }?.let { Words.FACT_DIRECTION to Words.directionWord(it) },
+        (i.chosenDirection ?: i.direction)?.takeIf { !i.webtoon }?.let { Words.FACT_DIRECTION to Words.directionWord(it) },
     )
 }
 

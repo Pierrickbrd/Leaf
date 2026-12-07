@@ -1,6 +1,7 @@
 package github.pierrickbrd.leaf
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** One volume (or chapter) the home offers: where it is, and how far the reader has got in it. */
@@ -54,7 +55,7 @@ object HomeModel {
     fun parseNext(text: String): List<Offer>? = try {
         val rows = JSONArray(text)
         (0 until rows.length()).map { offer(rows.getJSONObject(it)) }
-    } catch (_: Exception) {
+    } catch (_: JSONException) {
         null
     }
 
@@ -76,10 +77,10 @@ object HomeModel {
     /** Asked once and kept: neither changes under a reader's hand. A series that cannot be read stays unasked. */
     private fun shapeOf(api: Api, seriesId: String): Shape {
         shapes[seriesId]?.let { return it }
-        fun get(path: String) = (api.call("GET", path) as? Reply.Answered)?.takeIf { it.status == 200 }?.body
+        fun get(path: String) = api.found(path)
         val info = get("/series/$seriesId")?.let { SeriesModel.parseInfo(it) } ?: return Shape(false, false)
-        val volumes = get("/series/$seriesId/entries")?.let { SeriesModel.parseVolumes(it) } ?: return Shape(info.medium == "webtoon", false)
-        return Shape(info.medium == "webtoon", mixesKinds(volumes)).also { shapes[seriesId] = it }
+        val volumes = get("/series/$seriesId/entries")?.let { SeriesModel.parseVolumes(it) } ?: return Shape(info.webtoon, false)
+        return Shape(info.webtoon, mixesKinds(volumes)).also { shapes[seriesId] = it }
     }
 
     /** Volumes and chapters in one edition: the case where a number alone does not say which it is. */
@@ -115,7 +116,7 @@ object HomeModel {
             val row = items.getJSONObject(it)
             Added(row.getString("id"), row.getString("name"), row.optInt("entryCount", 0), Noun.of(row.optInt("entryCount", 0), row.optInt("ownedVolumes", 0), row.optString("medium").takeIf { m -> m.isNotEmpty() }), if (row.isNull("addedAt")) 0 else row.optLong("addedAt", 0))
         } to page.getInt("total")
-    } catch (_: Exception) {
+    } catch (_: JSONException) {
         null
     }
 
@@ -155,7 +156,7 @@ object HomeModel {
             page = mark?.page ?: 0, pageCount = mark?.pages?.takeIf { it > 0 } ?: v.pages,
             inProgress = target.go == Go.Resume,
             coverNumber = if (v.borrowedCover) v.shown?.let { Words.numberWord(it) } else null,
-            webtoon = s.info.medium == "webtoon",
+            webtoon = s.info.webtoon,
             chapter = v.chapter,
             coverWord = if (v.borrowedCover && mixesKinds(s.volumes)) Words.coverWord(v.chapter) else null,
         )
@@ -174,18 +175,25 @@ object HomeModel {
         return (settle(now, null) as? Home.Reading)?.copy(added = home.added)
     }
 
+    /**
+     * What the home becomes when [loaded] comes back while it shows [standing]: an answer that is only « nobody
+     * answers » does not blank a home that is drawn — the last answer stays on screen, as the screens say — and only a
+     * home with nothing to stand on takes it. A connection that dropped for a moment emptied the home of the book
+     * being read (7 December 2026).
+     */
+    fun keeping(standing: Home, loaded: Home): Home =
+        if (loaded == Home.Unreachable && standing != Home.Loading && standing != Home.Unreachable) standing else loaded
+
     /** What the screen asks the server, in one place so a test can name it. */
     fun load(api: Api): Home {
-        val listed = (api.call("GET", "/next?limit=20") as? Reply.Answered)?.takeIf { it.status == 200 }
-            ?.let { parseNext(it.body) } ?: return Home.Unreachable
+        val listed = api.found("/next?limit=20")?.let { parseNext(it) } ?: return Home.Unreachable
         val next = listed.mapIndexed { at, o ->
             if (at >= 6) o else shapeOf(api, o.seriesId).let { shape ->
                 o.copy(webtoon = o.webtoon || shape.webtoon, coverWord = if (shape.mixed && o.coverNumber != null) Words.coverWord(o.chapter) else null)
             }
         }
         // Always asked: the newest series stand under what is taken up again, as well as in its place.
-        val added = (api.call("GET", "/series?sort=added&size=$ADDED_LIMIT") as? Reply.Answered)
-            ?.takeIf { it.status == 200 }?.let { parseAdded(it.body) }
+        val added = api.found("/series?sort=added&size=$ADDED_LIMIT")?.let { parseAdded(it) }
         return settle(next, added)
     }
 }

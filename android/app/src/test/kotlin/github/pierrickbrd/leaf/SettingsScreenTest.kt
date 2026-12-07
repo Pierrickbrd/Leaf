@@ -3,6 +3,7 @@ package github.pierrickbrd.leaf
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -69,7 +70,7 @@ class SettingsScreenTest {
         control: PersonalControls = PersonalControls(null, false, {}, {}, {}, {}),
     ) {
         compose.setContent {
-            var part by mutableStateOf(first)
+            var part by remember { mutableStateOf(first) }
             LeafTheme(dark = false) {
                 SettingsScreen(
                     bond, api(), seating(who), ThemeChoice.System, { spy.theme = it }, part, { part = it }, reading,
@@ -79,31 +80,29 @@ class SettingsScreenTest {
         }
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     @Test fun the_general_tab_chooses_the_theme_and_the_ways_of_reading_from_sheets() {
         val spy = Spy()
         val reading = ReadingPrefs(context)
         show(Part.General, spy = spy, reading = reading)
         compose.onNodeWithText(Words.SETTINGS_THEME).performClick()
-        waitFor(Words.THEME_DARK)
+        compose.waitForText(Words.THEME_DARK)
         compose.onNodeWithText(Words.THEME_DARK).performClick()
         assertEquals(ThemeChoice.Dark, spy.theme)
         compose.onNodeWithText(Words.SETTINGS_DIRECTION).performClick()
-        waitFor(Words.DIRECTION_RTL)
+        compose.waitForText(Words.DIRECTION_RTL)
         compose.onNodeWithText(Words.DIRECTION_RTL).performClick()
         assertEquals(ReadingDirection.RightToLeft, reading.direction)
         compose.onNodeWithText(Words.SETTINGS_FIT).performClick()
-        waitFor(Words.FIT_WIDTH)
+        compose.waitForText(Words.FIT_WIDTH)
         compose.onNodeWithText(Words.FIT_WIDTH).performClick()
         assertEquals(PageFit.Width, reading.fit)
         compose.onNodeWithText(Words.SETTINGS_BACKDROP).performClick()
-        waitFor(Words.BACKDROP_GREY)
+        compose.waitForText(Words.BACKDROP_GREY)
         compose.onNodeWithText(Words.BACKDROP_GREY).performClick()
         assertEquals(Backdrop.Grey, reading.backdrop)
         compose.onNodeWithText(Words.SETTINGS_PAGE_CHANGE).performClick()
-        waitFor(Words.CHANGE_FADE)
+        compose.waitForText(Words.CHANGE_FADE)
         compose.onNodeWithText(Words.CHANGE_FADE).performClick()
         assertEquals(PageChange.Fade, reading.change)
         compose.onNodeWithText(Words.SETTINGS_KEEP_AWAKE).performClick()
@@ -113,7 +112,7 @@ class SettingsScreenTest {
     @Test fun the_language_is_chosen_from_a_sheet_and_kept() {
         show(Part.General)
         compose.onAllNodesWithText(Words.SETTINGS_LANGUAGE).onLast().performClick()
-        waitFor("Deutsch")
+        compose.waitForText("Deutsch")
         compose.onNodeWithText("Deutsch").performClick()
         compose.waitForIdle()
         assertEquals("de", Language.tag(context))
@@ -141,7 +140,7 @@ class SettingsScreenTest {
         compose.onNodeWithText("Zoe").assertIsDisplayed()
         compose.onNodeWithText(Words.SETTINGS_MANAGED).assertIsDisplayed()
         compose.onNodeWithText("Camille").performClick()
-        waitFor(Words.EDIT_PROFILE)
+        compose.waitForText(Words.EDIT_PROFILE)
         compose.onNodeWithText(Words.SAVE).performClick()
         compose.waitUntil(15_000) { spy.seating != null }
         compose.onAllNodesWithText(Words.SETTINGS_PROFILES)[0].assertIsDisplayed()
@@ -150,17 +149,17 @@ class SettingsScreenTest {
     @Test fun the_devices_tab_lists_the_devices_of_the_library() {
         server.on("/devices", 200, """{"devices":[{"id":"d1","name":"Liseuse","here":true},{"id":"d2","name":"Tablette"}]}""")
         show(Part.Devices)
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
     }
 
     @Test fun the_library_tab_says_what_the_server_holds_what_the_scan_found_and_follows_a_scan_asked() {
         server.on("GET", "/health", 200, health).on("GET", "/scan", 200, scan).on("POST", "/scan", 202, "{}")
         show(Part.Library)
-        waitFor(Words.SETTINGS_CONNECTED)
+        compose.waitForText(Words.SETTINGS_CONNECTED)
         compose.onNodeWithText("1.1.0").assertIsDisplayed()
         compose.onNodeWithText(Words.SETTINGS_CONTENT).assertIsDisplayed()
         compose.onNodeWithText(Words.finding("MISSING_METADATA")).performClick()
-        waitFor("h")
+        compose.waitForText("h")
         compose.onNodeWithText(Words.andOthers(2)).assertIsDisplayed()
         compose.onNodeWithText(Words.SETTINGS_SCAN).performClick()
         compose.waitUntil(20_000) { server.heard.any { it.method == "POST" && it.path == "/scan" } }
@@ -170,20 +169,20 @@ class SettingsScreenTest {
     @Test fun a_library_nobody_answers_for_is_said_unreachable() {
         server.on("/health", 500)
         show(Part.Library)
-        waitFor(Words.SETTINGS_UNREACHABLE)
+        compose.waitForText(Words.SETTINGS_UNREACHABLE)
     }
 
     @Test fun a_server_that_never_scanned_says_so() {
         server.on("GET", "/health", 200, health).on("GET", "/scan", 200, """{"state":"IDLE","finishedAt":null}""")
         show(Part.Library)
-        waitFor(Words.SETTINGS_NEVER_SCANNED)
+        compose.waitForText(Words.SETTINGS_NEVER_SCANNED)
     }
 
     @Test fun unlinking_asks_the_server_to_forget_the_device_then_forgets_it_here() {
         server.on("GET", "/health", 200, health).on("GET", "/scan", 200, scan).on("DELETE", "/device", 204)
         val spy = Spy()
         show(Part.Library, spy = spy)
-        waitFor(Words.SETTINGS_CONNECTED)
+        compose.waitForText(Words.SETTINGS_CONNECTED)
         compose.onNodeWithText(Words.SETTINGS_UNLINK).performClick()
         compose.waitUntil(15_000) { spy.unlinked == 1 }
         assertFalse(bond.linked)
@@ -194,7 +193,7 @@ class SettingsScreenTest {
         server.on("/health", 200, health).on("GET", "/scan", 200, scan)
         val control = PersonalControls(Library("personal:boss", true, LibraryState.Locked, "ocre"), false, {}, {}, {}, {})
         show(Part.Library, control = control)
-        waitFor(Words.PERSONAL_TITLE)
+        compose.waitForText(Words.PERSONAL_TITLE)
     }
 
     @Test fun the_about_tab_says_the_version_and_this_phone_and_the_check_for_a_later_release_is_a_switch() {

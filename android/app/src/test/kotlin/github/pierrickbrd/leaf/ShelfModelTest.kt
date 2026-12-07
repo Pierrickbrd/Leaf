@@ -82,7 +82,7 @@ class ShelfModelTest {
     @Test fun counts_are_said_in_the_singular_when_there_is_one() {
         assertEquals("Afficher 1 série", Words.showSeries(1))
         assertEquals("Afficher 18 séries", Words.showSeries(18))
-        assertEquals("1 page", Words.pagesCount(1))
+        assertEquals("1 page", Words.pagesOnly(1))
         assertEquals("Séries · 2", Words.searchTab("Séries", 2))
         assertEquals("Aperçu", Words.searchTab("Aperçu", null))
     }

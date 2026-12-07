@@ -1,30 +1,12 @@
 package github.pierrickbrd.leaf
 
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class QrTest {
-    private val scale = 6
-    private val margin = 4
-
-    /** A camera frame of [text] as a QR code: dark modules on white, `stride` bytes per row. */
-    private fun frame(text: String, stride: Int): Triple<ByteArray, Int, Int> {
-        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
-        val width = (matrix.width + 2 * margin) * scale
-        val height = (matrix.height + 2 * margin) * scale
-        val pixels = ByteArray(stride * height) { 0xFF.toByte() }
-        for (y in 0 until matrix.height) for (x in 0 until matrix.width) {
-            if (!matrix.get(x, y)) continue
-            for (dy in 0 until scale) for (dx in 0 until scale) {
-                pixels[((y + margin) * scale + dy) * stride + (x + margin) * scale + dx] = 0
-            }
-        }
-        return Triple(pixels, width, height)
-    }
+    private fun frame(text: String, stride: Int): Triple<ByteArray, Int, Int> = qrPicture(text, stride).let { Triple(it.pixels, it.width, it.height) }
 
     @Test fun the_link_the_desktop_shows_is_read_back_and_is_a_link() {
         val link = "leaf://192.0.2.10:8081/lier/ABCDEFGH?empreinte=" + "0123456789abcdef".repeat(4)

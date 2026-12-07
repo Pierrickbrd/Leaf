@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,7 +15,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -101,7 +99,6 @@ class ProfileFormsTest {
         nth(0).performTextInput("Nina")
         compose.onNodeWithText(Words.ROLE_RESTRICTED).performClick()
         compose.onNodeWithText(Words.FIELD_BORN).assertIsDisplayed()
-        compose.onAllNodes(hasClickAction())
         compose.onNodeWithText(Words.CREATE).performClick()
         compose.onNodeWithText(Words.MAKE_CODE).assertIsDisplayed()
         nth(1).performTextInput("1234")
@@ -158,8 +155,8 @@ class ProfileFormsTest {
         compose.waitUntil(10_000) { closed > 0 || server.heard.any { it.method == "GET" } }
         compose.waitUntil(10_000) { closed > 0 }
         assertTrue(!server.heard.first { it.method == "PATCH" }.body.contains("born"))
-        compose.onNodeWithText(Words.CANCEL).performClick()
-        assertTrue(closed >= 1)
+        // The sheet is closed once the profile is saved, and the cancel that follows is a touch on nothing.
+        assertEquals(1, closed)
     }
 
     private fun editRefused(status: Int, body: String, words: String) {

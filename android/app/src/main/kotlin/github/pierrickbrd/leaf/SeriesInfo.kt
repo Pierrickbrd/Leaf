@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -31,7 +32,14 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun BoxScope.SeriesInfo(api: Api, id: String, open: Boolean, onClose: () -> Unit) {
     var detail by remember(id) { mutableStateOf<Detail?>(null) }
-    LaunchedEffect(id, open) { if (open) detail = SeriesModel.load(api, id) }
+    var failed by remember(id) { mutableStateOf(false) }
+    var round by remember(id) { mutableIntStateOf(0) }
+    LaunchedEffect(id, open, round) {
+        if (open) {
+            detail = SeriesModel.load(api, id)
+            failed = detail == null
+        }
+    }
     LeafSheet(open, onClose = onClose) {
         val d = detail
         if (d != null) {
@@ -61,6 +69,6 @@ fun BoxScope.SeriesInfo(api: Api, id: String, open: Boolean, onClose: () -> Unit
             }
             i.summary?.let { Text(it, style = Leaf.type.body13, color = Leaf.colors.inkSoft) }
             if (i.genres.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) { i.genres.forEach { Tag(it) } }
-        }
+        } else if (failed) NotAnswered { failed = false; round++ }
     }
 }

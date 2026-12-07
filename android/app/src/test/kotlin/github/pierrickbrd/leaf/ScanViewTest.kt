@@ -8,8 +8,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -53,16 +51,7 @@ class ScanViewTest {
         override fun <T : Any> unwrapAs(type: Class<T>): T? = null
     }
 
-    private fun qr(text: String): Frame {
-        val matrix = QRCodeWriter().encode(text, BarcodeFormat.QR_CODE, 0, 0)
-        val scale = 6; val margin = 4
-        val w = (matrix.width + 2 * margin) * scale
-        val h = (matrix.height + 2 * margin) * scale
-        val pixels = ByteArray(w * h) { 0xFF.toByte() }
-        for (y in 0 until matrix.height) for (x in 0 until matrix.width) if (matrix.get(x, y))
-            for (dy in 0 until scale) for (dx in 0 until scale) pixels[((y + margin) * scale + dy) * w + (x + margin) * scale + dx] = 0
-        return Frame(pixels, w, h, w)
-    }
+    private fun qr(text: String): Frame = qrPicture(text).let { Frame(it.pixels, it.width, it.height, it.width) }
 
     @Test fun a_frame_with_a_code_says_its_text_and_is_always_given_back_to_the_camera() {
         var said: String? = null

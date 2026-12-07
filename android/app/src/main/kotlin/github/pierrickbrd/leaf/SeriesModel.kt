@@ -1,10 +1,13 @@
 package github.pierrickbrd.leaf
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** One volume (or chapter) of a series, as its page lists it. */
@@ -46,6 +49,12 @@ data class Info(
     val universeId: String? = null,
 ) {
     val noun: Noun get() = Noun.of(entries, owned, medium)
+
+    /**
+     * Read as a strip: its medium says so. The contract knows no direction of that name (`LEFT_TO_RIGHT`, `RIGHT_TO_LEFT`,
+     * `VERTICAL`), and the clause that read one was a branch nothing a server sends could reach.
+     */
+    val webtoon: Boolean get() = medium == "webtoon"
 }
 
 data class Detail(
@@ -97,7 +106,7 @@ object SeriesModel {
             direction = text(o, "readingDirection"), chosenDirection = text(o, "readingDirectionChosen"),
             entries = o.optInt("entryCount", 0), read = o.optInt("readEntries", 0), owned = o.optInt("ownedVolumes", 0),
         )
-    } catch (_: Exception) { null }
+    } catch (_: JSONException) { null }
 
     fun parseVolumes(body: String): List<Volume>? = try {
         val a = JSONArray(body)
@@ -112,7 +121,7 @@ object SeriesModel {
                 if (o.isNull("sortKey")) null else o.optDouble("sortKey"),
             )
         }
-    } catch (_: Exception) { null }
+    } catch (_: JSONException) { null }
 
     fun parseChapters(body: String): List<ChapterMark>? = try {
         val a = JSONArray(body)
@@ -121,7 +130,7 @@ object SeriesModel {
             val said = listOfNotNull(text(o, "label"), text(o, "title")).joinToString(" · ")
             ChapterMark(said.ifEmpty { o.optString("raw") }, if (o.isNull("startPage")) null else o.optInt("startPage"))
         }
-    } catch (_: Exception) { null }
+    } catch (_: JSONException) { null }
 
     fun parseArcs(body: String): List<Arc>? = try {
         val a = JSONArray(body)
@@ -132,7 +141,7 @@ object SeriesModel {
                 o.optInt("position"), text(o, "parentId"),
             )
         }
-    } catch (_: Exception) { null }
+    } catch (_: JSONException) { null }
 
     fun parseMarks(body: String): Map<String, Mark>? = try {
         val a = JSONArray(body)
@@ -140,7 +149,7 @@ object SeriesModel {
             val o = a.getJSONObject(it)
             o.getString("entryId") to Mark(o.optInt("page"), o.optInt("pageCount"), o.optBoolean("finished"))
         }
-    } catch (_: Exception) { null }
+    } catch (_: JSONException) { null }
 
     fun parseRelated(body: String, notThese: Set<String>): List<Related> = try {
         val items = JSONObject(body).getJSONArray("items")
@@ -152,7 +161,7 @@ object SeriesModel {
                 text(it, "edition") != null,
             )
         }
-    } catch (_: Exception) { emptyList() }
+    } catch (_: JSONException) { emptyList() }
 
     /**
      * The page of a series: the series, its entries and its arcs, where the reader stands, and what
@@ -161,13 +170,11 @@ object SeriesModel {
      */
     suspend fun load(api: Api, id: String): Detail? = withContext(Dispatchers.IO) {
         coroutineScope {
-            fun get(path: String) = async { (api.call("GET", path) as? Reply.Answered)?.takeIf { it.status == 200 }?.body }
-            val info = get("/series/$id")
-            val entries = get("/series/$id/entries")
+            fun get(path: String) = async { api.found(path) }
+            val asked = begin(api, id)
             val arcs = get("/series/$id/arcs")
-            val marks = get("/series/$id/progress")
-            val i = info.await()?.let { parseInfo(it) } ?: return@coroutineScope null
-            val volumes = entries.await()?.let { parseVolumes(it) }?.let { named(it, i.medium == "webtoon") } ?: return@coroutineScope null
+            val standing = asked.read() ?: return@coroutineScope null
+            val i = standing.info
             val editions = get("/series?work=${java.net.URLEncoder.encode(i.workId, "UTF-8")}&size=50")
             // Every match (`size=0`): a way missing its third step is not a shorter way, it is a wrong one.
             val universe = i.universe?.let { get("/series?universe=${java.net.URLEncoder.encode(it, "UTF-8")}&size=0") }
@@ -177,7 +184,7 @@ object SeriesModel {
             val all = universe?.await()?.let { parseRelated(it, emptySet()) }.orEmpty()
             val others = all.filter { r -> r.id != id && sameWork.none { it.id == r.id } }
             Detail(
-                i, volumes, arcs.await()?.let { parseArcs(it) }.orEmpty(), marks.await()?.let { parseMarks(it) }.orEmpty(), sameWork, others,
+                i, standing.volumes, arcs.await()?.let { parseArcs(it) }.orEmpty(), standing.marks, sameWork, others,
                 all, ways?.await()?.let { ReadingOrders.parse(it) }.orEmpty(),
             )
         }
@@ -186,17 +193,19 @@ object SeriesModel {
     /** What a series stands at: its name and where each volume is read, asked alone and in parallel. */
     data class Standing(val info: Info, val volumes: List<Volume>, val marks: Map<String, Mark>)
 
-    suspend fun standing(api: Api, id: String): Standing? = withContext(Dispatchers.IO) {
-        coroutineScope {
-            fun get(path: String) = async { (api.call("GET", path) as? Reply.Answered)?.takeIf { it.status == 200 }?.body }
-            val info = get("/series/$id")
-            val entries = get("/series/$id/entries")
-            val marks = get("/series/$id/progress")
-            val i = info.await()?.let { parseInfo(it) } ?: return@coroutineScope null
-            val volumes = entries.await()?.let { parseVolumes(it) }?.let { named(it, i.medium == "webtoon") } ?: return@coroutineScope null
-            Standing(i, volumes, marks.await()?.let { parseMarks(it) }.orEmpty())
+    /** The three requests every use of a series makes, begun together: [load] adds to them, [standing] is them. */
+    private class Asked(val info: Deferred<String?>, val entries: Deferred<String?>, val marks: Deferred<String?>) {
+        suspend fun read(): Standing? {
+            val i = info.await()?.let { parseInfo(it) } ?: return null
+            val volumes = entries.await()?.let { parseVolumes(it) }?.let { named(it, i.webtoon) } ?: return null
+            return Standing(i, volumes, marks.await()?.let { parseMarks(it) }.orEmpty())
         }
     }
+
+    private fun CoroutineScope.begin(api: Api, id: String) =
+        Asked(async { api.found("/series/$id") }, async { api.found("/series/$id/entries") }, async { api.found("/series/$id/progress") })
+
+    suspend fun standing(api: Api, id: String): Standing? = withContext(Dispatchers.IO) { coroutineScope { begin(api, id).read() } }
 
     /** What a file called by its hash (« 4ea6773cb7ddb83d ») is given as a title: nothing, it names nothing. */
     private val hashName = Regex("[0-9a-f]{16,}")

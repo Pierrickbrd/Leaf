@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** The key of the mockup: the green of the covers' accent in both themes, bars always dark on it. */
-private val FACE = Color(0xFF2FB98B)
+private val FACE = Emerald
 private val LIP = Color(0xFF1F8F6A)
 private val INK = Color(0xFF0C100E)
 
@@ -54,15 +54,13 @@ fun IsbnKey(code: Ean.Code) {
                 }.padding(14.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.weight(1f).height(79.dp)) {
-                Canvas(Modifier.fillMaxWidth().height(79.dp)) {
-                    val module = size.width / 95f
-                    code.bars.forEach { b ->
-                        drawRoundRect(
-                            INK, Offset(b.from * module, 0f), Size(b.width * module, if (b.guard) size.height else size.height - 9.dp.toPx()),
-                            CornerRadius(module * 0.4f),
-                        )
-                    }
+            Canvas(Modifier.weight(1f).height(79.dp)) {
+                val module = size.width / 95f
+                code.bars.forEach { b ->
+                    drawRoundRect(
+                        INK, Offset(b.from * module, 0f), Size(b.width * module, if (b.guard) size.height else size.height - 9.dp.toPx()),
+                        CornerRadius(module * 0.4f),
+                    )
                 }
             }
             Column(Modifier.width(112.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {

@@ -42,7 +42,7 @@ object Libraries {
             val one = all.getJSONObject(i)
             Library(
                 one.getString("id"), one.getString("kind") == "personal",
-                LibraryState.of(one.getString("state")), if (one.has("color")) one.getString("color") else null,
+                LibraryState.of(one.getString("state")), if (one.isNull("color")) null else one.getString("color"),
             )
         }
     } catch (_: JSONException) { null }
@@ -64,8 +64,11 @@ object Libraries {
         return parse(reply.body)?.firstOrNull { it.personal }
     }
 
+    /** The shortest password the server accepts, which it says by a 400 on the routes that take one. */
+    const val PASSWORD_MIN = 8
+
     fun create(api: Api, password: String, color: String): Entered =
-        answer(api.call("POST", "/libraries/personal", JSONObject().put("password", password).put("color", color)), 201)
+        answer(api.call("POST", "/libraries/personal", JSONObject().put("password", password).put("color", color)), 201, tooShortOn400 = true)
 
     /**
      * Whether the answer to the unlock says the library is still being opened: `202`, the password was
@@ -80,9 +83,16 @@ object Libraries {
     private const val OPENING_ROUNDS = 200
     private const val OPENING_PAUSE_MS = 3000L
 
+    /**
+     * Runs a call that sleeps between its questions off the main thread, and lets a cancellation reach the sleep: a sheet
+     * closed while a library took minutes to open cancelled the scope and stopped nothing, the waiting went on to its end
+     * and the phone then entered a library nobody asked for any more (7 December 2026).
+     */
+    suspend fun <T> blocking(work: () -> T): T = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { kotlinx.coroutines.runInterruptible { work() } }
+
     fun unlock(api: Api, password: String, pause: (Long) -> Unit = Thread::sleep): Entered {
         val reply = api.call("POST", "/libraries/personal/unlock", JSONObject().put("password", password))
-        if (!stillOpening(reply)) return answer(reply, 204)
+        if (!stillOpening(reply)) return answer(reply, 204, tooShortOn400 = true)
         repeat(OPENING_ROUNDS) {
             pause(OPENING_PAUSE_MS)
             val mine = personal(api)
@@ -94,7 +104,7 @@ object Libraries {
     }
 
     fun changePassword(api: Api, current: String, next: String): Entered =
-        answer(api.call("PUT", "/libraries/personal/password", JSONObject().put("current", current).put("next", next)), 204)
+        answer(api.call("PUT", "/libraries/personal/password", JSONObject().put("current", current).put("next", next)), 204, tooShortOn400 = true)
 
     /** `Done` when the colour is kept; not a secret, so the library need not be open. */
     fun chooseColor(api: Api, color: String): Entered =
@@ -112,7 +122,12 @@ object Libraries {
             200,
         )
 
-    private fun answer(reply: Reply, success: Int): Entered {
+    /**
+     * [tooShortOn400]: only the routes that take a new password say a 400 is a password too short. Every other 400 —
+     * a colour that is none of the palette's, a recovery key that is not one — was read as one too, and the colour
+     * sheet said « password too short » (7 December 2026).
+     */
+    private fun answer(reply: Reply, success: Int, tooShortOn400: Boolean = false): Entered {
         if (reply !is Reply.Answered) return Entered.Failed(reply)
         return when {
             reply.status == success -> if (reply.body.isBlank()) Entered.Done else try {
@@ -120,7 +135,7 @@ object Libraries {
             } catch (_: JSONException) { Entered.Done }
             reply.status == 401 -> Entered.WrongSecret
             reply.status == 429 -> Entered.TooMany(reply.retryAfter)
-            reply.status == 400 -> Entered.TooShort
+            reply.status == 400 && tooShortOn400 -> Entered.TooShort
             else -> Entered.Failed(reply)
         }
     }

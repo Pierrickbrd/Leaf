@@ -64,8 +64,6 @@ class DevicesSettingsTest {
         return ui
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private val others = """{"devices":[{"id":"d1","name":"Liseuse","seenAt":5,"profile":"boss","kept":true,"here":true},""" +
         """{"id":"d2","name":"Tablette","seenAt":1790000000000,"profile":"boss","kept":true},{"id":"d3","name":"Portable","seenAt":null}]}"""
@@ -74,7 +72,7 @@ class DevicesSettingsTest {
         server.on("/devices", 200, others)
         var who = 0
         show(onWho = { who++ })
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText("Portable").assertIsDisplayed()
         compose.onNodeWithText(Words.DEVICES_AT_OPENING).performClick()
         assertEquals(1, who)
@@ -83,20 +81,20 @@ class DevicesSettingsTest {
     @Test fun a_list_alone_or_unreadable_is_said_so() {
         server.on("/devices", 200, """{"devices":[{"id":"d1","name":"Liseuse","here":true}]}""")
         show()
-        waitFor(Words.DEVICES_NONE_OTHER)
+        compose.waitForText(Words.DEVICES_NONE_OTHER)
     }
 
     @Test fun an_unreadable_list_is_said_and_the_computer_is_named_as_the_place_to_manage_them() {
         server.on("/devices", 403)
         show()
-        waitFor(Words.DEVICES_UNREADABLE)
+        compose.waitForText(Words.DEVICES_UNREADABLE)
         compose.onNodeWithText(Words.DEVICES_ONLY_ON_COMPUTER).assertIsDisplayed()
     }
 
     @Test fun the_name_is_changed_in_a_sheet_and_kept_on_the_phone() {
         server.on("/devices", 200, others).on("PATCH", "/device", 200, """{"name":"Salon"}""")
         show()
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText(Words.DEVICES_NAME).performClick()
         compose.waitUntil(10_000) { compose.onAllNodesWithText(Words.DEVICES_RENAME_TITLE).fetchSemanticsNodes().isNotEmpty() }
         compose.onNode(hasSetTextAction()).performTextClearance()
@@ -108,12 +106,12 @@ class DevicesSettingsTest {
     private fun renameRefused(status: Int, body: String, words: String) {
         server.on("/devices", 200, others).on("PATCH", "/device", status, body)
         show()
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText(Words.DEVICES_NAME).performClick()
-        waitFor(Words.DEVICES_RENAME_TITLE)
+        compose.waitForText(Words.DEVICES_RENAME_TITLE)
         compose.onNode(hasSetTextAction()).performTextInput(" bis")
         compose.onNodeWithText(Words.DEVICES_RENAME).performClick()
-        waitFor(words)
+        compose.waitForText(words)
         compose.onNodeWithText(Words.CANCEL).performClick()
     }
 
@@ -130,12 +128,12 @@ class DevicesSettingsTest {
         server.on("/devices", 200, others).on("POST", "/link/codes", 201, issued())
             .on("GET", "/link/codes/c1", 200, """{"state":"waiting"}""").on("DELETE", "/link/codes/c1", 204)
         show()
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText(Words.DEVICES_LINK_ANOTHER).performClick()
-        waitFor(Words.DEVICES_LINK_INTRO)
+        compose.waitForText(Words.DEVICES_LINK_INTRO)
         compose.onNodeWithText(Words.DEVICES_LINK_SAME_NETWORK).assertIsDisplayed()
         compose.onNodeWithText(Words.DEVICES_LINK_COPY).performClick()
-        waitFor(Words.DEVICES_LINK_COPIED)
+        compose.waitForText(Words.DEVICES_LINK_COPIED)
         compose.onNodeWithText(Words.CLOSE).performClick()
         compose.waitUntil(10_000) { server.heard.any { it.method == "DELETE" } }
     }
@@ -144,11 +142,11 @@ class DevicesSettingsTest {
         server.on("/devices", 200, others).on("POST", "/link/codes", 201, issued())
             .on("GET", "/link/codes/c1", 200, """{"state":"served","name":"Tablette 2"}""")
         show()
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText(Words.DEVICES_LINK_ANOTHER).performClick()
-        waitFor(Words.devicesLinked("Tablette 2"))
+        compose.waitForText(Words.devicesLinked("Tablette 2"))
         compose.onNodeWithText(Words.DEVICES_LINK_ANOTHER_ONE).performClick()
-        waitFor(Words.devicesLinked("Tablette 2"))
+        compose.waitForText(Words.devicesLinked("Tablette 2"))
         assertTrue(server.heard.count { it.method == "POST" } >= 2)
     }
 
@@ -156,34 +154,34 @@ class DevicesSettingsTest {
         server.on("/devices", 200, others).on("POST", "/link/codes", 201, issued())
             .on("GET", "/link/codes/c1", 404)
         show()
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText(Words.DEVICES_LINK_ANOTHER).performClick()
-        waitFor(Words.DEVICES_LINK_EXPIRED)
+        compose.waitForText(Words.DEVICES_LINK_EXPIRED)
         compose.onNodeWithText(Words.DEVICES_LINK_ANOTHER_ONE).performClick()
     }
 
     @Test fun a_server_that_cannot_be_reached_from_a_phone_or_refuses_is_said() {
         server.on("/devices", 200, others).on("POST", "/link/codes", 409, """{"error":"unreachable"}""")
         show()
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText(Words.DEVICES_LINK_ANOTHER).performClick()
-        waitFor(Words.DEVICES_LINK_ONLY_HERE)
+        compose.waitForText(Words.DEVICES_LINK_ONLY_HERE)
     }
 
     @Test fun a_refused_code_and_a_failing_server_are_said() {
         server.on("/devices", 200, others).on("POST", "/link/codes", 403, "{}")
         show()
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText(Words.DEVICES_LINK_ANOTHER).performClick()
-        waitFor(Words.DEVICES_LINK_REFUSED)
+        compose.waitForText(Words.DEVICES_LINK_REFUSED)
     }
 
     @Test fun a_code_that_runs_out_is_said_expired() {
         server.on("/devices", 200, others).on("POST", "/link/codes", 201, issued(seconds = 1))
             .on("GET", "/link/codes/c1", 200, """{"state":"waiting"}""").on("DELETE", "/link/codes/c1", 204)
         show()
-        waitFor("Tablette")
+        compose.waitForText("Tablette")
         compose.onNodeWithText(Words.DEVICES_LINK_ANOTHER).performClick()
-        waitFor(Words.DEVICES_LINK_EXPIRED)
+        compose.waitForText(Words.DEVICES_LINK_EXPIRED)
     }
 }

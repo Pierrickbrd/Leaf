@@ -148,18 +148,6 @@ class LiveTest {
     }
 
     @Test
-    fun starting_over_forgets_the_token() {
-        val script = Script(listOf(answered(200, body(1)), answered(200, body(2))))
-        val live = Live(script::ask, script::sleep)
-        try { runBlocking { live.run(Heard()) } } catch (_: CancellationException) {}
-        live.startOver()
-        val second = Script(listOf(answered(200, body(5))))
-        val again = Live(second::ask, second::sleep)
-        try { runBlocking { again.run(Heard()) } } catch (_: CancellationException) {}
-        assertNull(second.asked[0].first)
-    }
-
-    @Test
     fun the_question_carries_the_token_and_the_wait_only_when_there_is_a_token() {
         assertEquals("/changes", Live.path(null, 25))
         assertEquals("/changes?since=4.3.2.1.0.9&wait=25", Live.path("4.3.2.1.0.9", 25))

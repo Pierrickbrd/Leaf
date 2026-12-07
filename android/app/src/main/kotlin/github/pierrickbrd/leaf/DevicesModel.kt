@@ -1,6 +1,5 @@
 package github.pierrickbrd.leaf
 
-import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -68,7 +67,8 @@ object Devices {
 
     fun rename(api: Api, name: String): Renamed {
         val sent = nameSent(name) ?: return Renamed.Invalid
-        val reply = api.call("PATCH", "/device", JSONObject().put("name", sent))
+        // The device's own name, not a library's: a personal library entered would have made it a refusal (501).
+        val reply = api.call("PATCH", "/device", JSONObject().put("name", sent), library = null)
         if (reply !is Reply.Answered) return Renamed.Failed(reply)
         return when (reply.status) {
             200 -> Renamed.Done(try { JSONObject(reply.body).getString("name") } catch (_: JSONException) { name.trim() })

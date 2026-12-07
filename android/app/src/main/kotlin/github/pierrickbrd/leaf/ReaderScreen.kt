@@ -102,7 +102,7 @@ val LocalOpenReader = compositionLocalOf<(ReaderTarget) -> Unit> { {} }
  * of quick turns is one write, and what is left unsent when the reader closes is written then — from
  * a scope of its own, since the screen that asked is already gone.
  */
-private object ProgressWriter {
+internal object ProgressWriter {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     // One at a time and in the order asked: what follows a write must not overtake it, or the page that
     // asks the server again on leaving the reader would read the progress from before the last page.
@@ -145,17 +145,17 @@ fun ReaderScreen(api: Api, target: ReaderTarget, reading: ReadingPrefs, onClose:
         val loaded = ReaderModel.load(api, target.series, target.entry, width)
         if (loaded == null) failed = true else book = loaded
     }
-    DisposableEffect(Unit) { onDispose { PageImages.forget() } }
 
     val view = LocalView.current
     val controlsOn = remember { mutableStateOf(false) }
     // The system bars follow the reader's own: shown with them, away at rest.
-    DisposableEffect(controlsOn.value) {
+    // Applied when the screen opens and at each change of the controls, which is all the key lets it do: the bars the system
+    // brings back by a swipe are left alone by a page turned.
+    LaunchedEffect(controlsOn.value) {
         val window = (context as? Activity)?.window
         val controller = window?.let { WindowCompat.getInsetsController(it, view) }
         controller?.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
         if (controlsOn.value) controller?.show(WindowInsetsCompat.Type.systemBars()) else controller?.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { }
     }
     DisposableEffect(Unit) {
         val window = (context as? Activity)?.window
@@ -298,7 +298,7 @@ private fun BoxScope.Reading(
  * asked for before they are needed.
  */
 @Composable
-private fun KeepTheProgress(api: Api, book: ReaderBook, target: ReaderTarget, page: Int, width: Int) {
+internal fun KeepTheProgress(api: Api, book: ReaderBook, target: ReaderTarget, page: Int, width: Int) {
     val count = book.pages.size
     var held by remember(book) { mutableIntStateOf(book.held) }
     var rewindFirst by remember(book) { mutableStateOf(book.finishedBefore) }
@@ -614,7 +614,7 @@ private fun Scrubber(at: Int, last: Int, starts: List<Int>, rtl: Boolean, onDrag
 
 /** One page: asked for at the screen's width, fitted as the reader chose, pinched and double-tapped to zoom. */
 @Composable
-private fun PageView(api: Api, entry: String, info: PageInfo, width: Int, fit: PageFit, onTouch: (Offset) -> Unit, onZoomed: (Boolean) -> Unit) {
+internal fun PageView(api: Api, entry: String, info: PageInfo, width: Int, fit: PageFit, onTouch: (Offset) -> Unit, onZoomed: (Boolean) -> Unit) {
     var tries by remember(entry, info.number) { mutableIntStateOf(0) }
     val image by produceState<Result?>(PageImages.peek(entry, info.number, width)?.let { Result.Done(it) }, entry, info.number, tries) {
         if (value is Result.Done) return@produceState
@@ -624,6 +624,10 @@ private fun PageView(api: Api, entry: String, info: PageInfo, width: Int, fit: P
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var box by remember { mutableStateOf(androidx.compose.ui.unit.IntSize.Zero) }
+    // Read at each touch: the gesture below is begun once, and a way of reading changed in the settings meanwhile —
+    // the edges that turn the page back and forth — was still the one it had been begun with (7 December 2026).
+    val touched by rememberUpdatedState(onTouch)
+    val zoomedTo by rememberUpdatedState(onZoomed)
     fun clamp(o: Offset, s: Float) = Offset(
         o.x.coerceIn(-(box.width * (s - 1) / 2), box.width * (s - 1) / 2),
         o.y.coerceIn(-(box.height * (s - 1) / 2), box.height * (s - 1) / 2),
@@ -632,10 +636,10 @@ private fun PageView(api: Api, entry: String, info: PageInfo, width: Int, fit: P
         Modifier.fillMaxSize().onSizeChanged { box = it }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { onTouch(Offset(it.x / size.width, it.y / size.height)) },
+                    onTap = { touched(Offset(it.x / size.width, it.y / size.height)) },
                     onDoubleTap = {
                         if (scale > 1.01f) { scale = 1f; offset = Offset.Zero } else { scale = 2.5f; offset = clamp(Offset((size.width / 2 - it.x) * 1.5f, (size.height / 2 - it.y) * 1.5f), 2.5f) }
-                        onZoomed(scale > 1.01f)
+                        zoomedTo(scale > 1.01f)
                     },
                 )
             }
@@ -651,7 +655,7 @@ private fun PageView(api: Api, entry: String, info: PageInfo, width: Int, fit: P
                             if (zoom != 1f || pan != Offset.Zero) {
                                 scale = (scale * zoom).coerceIn(1f, 5f)
                                 offset = clamp(offset + pan, scale)
-                                onZoomed(scale > 1.01f)
+                                zoomedTo(scale > 1.01f)
                                 event.changes.forEach { if (it.positionChanged()) it.consume() }
                             }
                         }
@@ -699,6 +703,7 @@ private fun Strip(
     onTouch: (Offset) -> Unit, onHandScroll: () -> Unit,
 ) {
     val zoom = remember { StripZoom() }
+    val touched by rememberUpdatedState(onTouch)
     PrefetchAhead(api, book, entry, width, state, zoom)
     val connection = rememberGainConnection(gain, state, onHandScroll)
     Box(
@@ -715,11 +720,11 @@ private fun Strip(
             }
             .pointerInput(Unit) {
                 detectTapGestures(
-                    onTap = { onTouch(Offset(it.x / size.width, it.y / size.height)) },
+                    onTap = { touched(Offset(it.x / size.width, it.y / size.height)) },
                     onDoubleTap = { zoom.toggle() },
                 )
             }
-            .nestedScrolling(connection),
+            .nestedScroll(connection),
     ) {
         LazyColumn(
             Modifier.fillMaxSize().graphicsLayer { scaleX = zoom.scale; scaleY = zoom.scale; translationX = zoom.shift },
@@ -829,8 +834,6 @@ private fun StripImage(api: Api, entry: String, p: PageInfo, width: Int, fit: Pa
     }
 }
 
-private fun Modifier.nestedScrolling(c: androidx.compose.ui.input.nestedscroll.NestedScrollConnection) = this.nestedScroll(c)
-
 /**
  * What is shown once the last page is passed, as the mockup's dialog: that the volume is done, the next one
  * under a header tinted by its name, the button to read it, and the ways out. The last volume says so and
@@ -918,15 +921,11 @@ private fun SettingsSheet(api: Api, book: ReaderBook, reading: ReadingPrefs, dir
     if (!book.webtoon) {
         Text(Words.READER_FOR_SERIES, style = Leaf.type.label13, color = Leaf.colors.inkFaint)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                Triple(ReadingDirection.LeftToRight, "LEFT_TO_RIGHT", Words.DIRECTION_LTR),
-                Triple(ReadingDirection.RightToLeft, "RIGHT_TO_LEFT", Words.DIRECTION_RTL),
-                Triple(ReadingDirection.Vertical, "VERTICAL", Words.DIRECTION_VERTICAL),
-            ).forEach { (value, word, label) ->
-                Chip(label, direction == value) {
+            ReadingDirection.entries.forEach { value ->
+                Chip(Words.directionWord(value.server), direction == value) {
                     onDirection(value)
                     scope.launch {
-                        val reply = withContext(Dispatchers.IO) { api.call("PUT", "/series/${book.info.id}/reading-direction", JSONObject().put("readingDirection", word)) }
+                        val reply = withContext(Dispatchers.IO) { api.call("PUT", "/series/${book.info.id}/reading-direction", JSONObject().put("readingDirection", value.server)) }
                         if (reply.landed) Changes.touched(book.info.id)
                     }
                 }

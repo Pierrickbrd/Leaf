@@ -81,7 +81,7 @@ class SheetTest {
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Contenu de la feuille").fetchSemanticsNodes().isNotEmpty() }
         pull(300f)
         compose.waitUntil(10_000) { closed > 0 }
-        assertTrue(closed >= 1)
+        assertEquals(1, closed)
     }
 
     @Test fun the_card_of_a_series_says_its_name_its_facts_and_its_summary() {
@@ -103,5 +103,17 @@ class SheetTest {
         compose.onNodeWithText("Polar").assertIsDisplayed()
         compose.onAllNodes(clickWithoutWords)[0].performClick()
         assertEquals(1, closedCard)
+    }
+
+    @Test fun the_card_of_a_series_nobody_answers_for_is_said_and_asked_again_by_the_button() {
+        server.on("GET", "/series/s1", 500)
+        compose.setContent {
+            LeafTheme(dark = false) { Box(Modifier.fillMaxSize()) { SeriesInfo(Api(FixedWire(server.address)), "s1", true) {} } }
+        }
+        compose.waitUntil(20_000) { compose.onAllNodesWithText(Words.SERIES_UNREACHABLE).fetchSemanticsNodes().isNotEmpty() }
+        server.on("GET", "/series/s1", 200, """{"id":"s1","workId":"w1","name":"Blacksad","summary":"Un détective, des chats.","entryCount":1,"readEntries":0,"ownedVolumes":1}""")
+            .on("GET", "/series/s1/entries", 200, "[]").on("GET", "/series/s1/arcs", 200, "[]").on("GET", "/series/s1/progress", 200, "[]")
+        compose.onNodeWithText(Words.RETRY).performClick()
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Un détective, des chats.").fetchSemanticsNodes().isNotEmpty() }
     }
 }

@@ -57,9 +57,10 @@ object LibraryModel {
 
     /** `null` for a server that did not answer either request. */
     fun load(api: Api): Pair<Boolean, LibraryInfo?> {
-        val health = api.call("GET", "/health") as? Reply.Answered
-        val scan = api.call("GET", "/scan") as? Reply.Answered
-        if (health == null || health.status != 200) return false to null
-        return true to if (scan != null && scan.status == 200) parse(health.body, scan.body) else null
+        val health = api.found("/health") ?: return false to null
+        // Only once the server has answered the first: the scan was asked for even when `/health` had said nobody was
+        // there, and its answer thrown away (7 December 2026).
+        val scan = api.found("/scan")
+        return true to scan?.let { parse(health, it) }
     }
 }

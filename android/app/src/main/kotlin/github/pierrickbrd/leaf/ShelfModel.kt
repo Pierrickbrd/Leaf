@@ -1,6 +1,7 @@
 package github.pierrickbrd.leaf
 
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 import java.net.URLEncoder
 
@@ -102,12 +103,12 @@ object ShelfModel {
         val page = JSONObject(text)
         val items = page.getJSONArray("items")
         SeriesPage((0 until items.length()).map { card(items.getJSONObject(it)) }, page.getInt("total"))
-    } catch (_: Exception) {
+    } catch (_: JSONException) {
         null
     }
 
     /** One series as the shelf draws it, from `GET /series/{id}`. */
-    fun parseCard(text: String): SeriesCard? = try { card(JSONObject(text)) } catch (_: Exception) { null }
+    fun parseCard(text: String): SeriesCard? = try { card(JSONObject(text)) } catch (_: JSONException) { null }
 
     /** Whether a card still belongs under the read filter chosen: a series just marked read leaves « Non lues ». */
     fun fits(card: SeriesCard, read: ReadFilter): Boolean = when (read) {
@@ -142,7 +143,7 @@ object ShelfModel {
             Axis.Medium to of("media"), Axis.Status to of("statuses"), Axis.Genre to of("genres"),
             Axis.Author to of("authors"), Axis.Publisher to of("publishers"), Axis.Language to of("languages"),
         )
-    } catch (_: Exception) {
+    } catch (_: JSONException) {
         null
     }
 
@@ -151,7 +152,7 @@ object ShelfModel {
         val items = page.getJSONArray("items")
         val hits = (0 until items.length()).map { hit(items.getJSONObject(it)) }
         SearchResult(hits, page.getInt("total"), page.optInt("fileTotal", 0))
-    } catch (_: Exception) {
+    } catch (_: JSONException) {
         null
     }
 

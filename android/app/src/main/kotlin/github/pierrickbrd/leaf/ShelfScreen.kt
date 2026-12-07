@@ -1,7 +1,6 @@
 package github.pierrickbrd.leaf
 
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -11,20 +10,17 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -71,7 +67,7 @@ private fun KeepEachCardWhereItStands(api: Api, state: ShelfState) {
             val before = state.cards ?: return@collect
             if (before.none { it.id == id }) return@collect
             val fresh = withContext(Dispatchers.IO) {
-                (api.call("GET", "/series/$id") as? Reply.Answered)?.takeIf { it.status == 200 }?.let { ShelfModel.parseCard(it.body) }
+                api.found("/series/$id")?.let { ShelfModel.parseCard(it) }
             } ?: return@collect
             val now = state.cards ?: return@collect
             val kept = now.mapNotNull { if (it.id != id) it else fresh.takeIf { c -> ShelfModel.fits(c, state.read) } }
@@ -91,13 +87,18 @@ private fun AskForTheNextPages(api: Api, state: ShelfState, grid: LazyGridState)
             val now = state.cards ?: return@collect
             if (last >= now.size - 6 && now.size < state.total && !more) {
                 more = true
-                val page = now.size / ShelfModel.PAGE
-                val next = withContext(Dispatchers.IO) {
-                    (api.call("GET", ShelfModel.seriesPath(state.read, state.narrowing, state.sorting, page)) as? Reply.Answered)
-                        ?.takeIf { it.status == 200 }?.let { ShelfModel.parseSeries(it.body) }
-                }
-                if (next != null && state.cards === now) state.cards = now + next.cards
-                more = false
+                // Released whatever happens: the effect is cancelled and begun again as the lists change, and one
+                // cancelled in the middle of its request left `more` true for good — no page was asked for again.
+                try {
+                    val page = now.size / ShelfModel.PAGE
+                    val next = withContext(Dispatchers.IO) {
+                        api.found(ShelfModel.seriesPath(state.read, state.narrowing, state.sorting, page))?.let { ShelfModel.parseSeries(it) }
+                    }
+                    // A card taken off the shelf leaves fewer than a whole number of pages: the page asked for is
+                    // then one already held in part, and its cards are not added twice — the grid is keyed by id,
+                    // and two of the same id are a crash (7 December 2026).
+                    if (next != null && state.cards === now) state.cards = now + next.cards.filter { c -> now.none { it.id == c.id } }
+                } finally { more = false }
             }
         }
     }
@@ -114,8 +115,7 @@ fun ShelfScreen(api: Api, seating: Seating, state: ShelfState, onWho: () -> Unit
     // The covers on screen stay until the new ones are there: a chip pressed must not blank the page.
     LaunchedEffect(state.read, state.narrowing, state.sorting, round, Changes.tick, Changes.reading) {
         val answer = withContext(Dispatchers.IO) {
-            (api.call("GET", ShelfModel.seriesPath(state.read, state.narrowing, state.sorting, 0)) as? Reply.Answered)
-                ?.takeIf { it.status == 200 }?.let { ShelfModel.parseSeries(it.body) }
+            api.found(ShelfModel.seriesPath(state.read, state.narrowing, state.sorting, 0))?.let { ShelfModel.parseSeries(it) }
         }
         if (answer == null) {
             state.unreachable = true
@@ -210,13 +210,14 @@ private fun FilterSheet(api: Api, state: ShelfState, onClose: () -> Unit) {
 
     LaunchedEffect(Unit) {
         facets = withContext(Dispatchers.IO) {
-            (api.call("GET", "/filters") as? Reply.Answered)?.takeIf { it.status == 200 }?.let { ShelfModel.parseFacets(it.body) }
+            api.found("/filters")?.let { ShelfModel.parseFacets(it) }
         }
     }
     LaunchedEffect(draft) {
+        // Nothing chosen differently from the shelf's own: the count is already known, and asking again would only repeat it.
+        if (draft == state.narrowing) { left = state.total; return@LaunchedEffect }
         withContext(Dispatchers.IO) {
-            (api.call("GET", ShelfModel.seriesPath(state.read, draft, state.sorting, 0, size = 1)) as? Reply.Answered)
-                ?.takeIf { it.status == 200 }?.let { ShelfModel.parseSeries(it.body) }
+            api.found(ShelfModel.seriesPath(state.read, draft, state.sorting, 0, size = 1))?.let { ShelfModel.parseSeries(it) }
         }?.let { left = it.total }
     }
 

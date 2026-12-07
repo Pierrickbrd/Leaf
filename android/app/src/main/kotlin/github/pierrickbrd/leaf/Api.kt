@@ -65,13 +65,19 @@ class Api(private val bond: Wire) {
         }
 
     /**
+     * What a GET said, when the server answered it with a 200: the body, and nothing for any other answer or for none.
+     * The same four words were written out at fifteen places.
+     */
+    fun found(path: String): String? = (call("GET", path) as? Reply.Answered)?.takeIf { it.status == 200 }?.body
+
+    /**
      * An image, which cannot be asked for by address alone: the key goes out as a header, so a
      * loader that only takes a URL would be refused. `null` for anything but an answer with a body.
      */
     fun image(path: String): ByteArray? =
         exchange(Asked("GET", path, "image/*", null, null, library), failed = { null }) { connection, status ->
             if (status == 200) connection.inputStream.use { it.readBytes() }
-            else { connection.errorStream?.use { it.copyTo(java.io.OutputStream.nullOutputStream()) }; null }
+            else { connection.errorStream?.use { drain -> val sink = ByteArray(8192); while (drain.read(sink) >= 0) { /* read to the end so the connection can be reused */ } }; null }
         }
 
     /** What one request says, before it is sent: the same six things whatever is asked for. */
@@ -94,6 +100,9 @@ class Api(private val bond: Wire) {
         try {
             Pinning.apply(connection, bond.fingerprint)
             connection.requestMethod = method
+            // The server never redirects, and a redirect that came would carry `X-Leaf-Key` to wherever it pointed: a
+            // server that has been tampered with could take the key by it. It is answered as it is, a status like another.
+            connection.instanceFollowRedirects = false
             connection.connectTimeout = 10_000
             // A password is sealed with a deliberately slow function, and on a modest server that is seconds.
             connection.readTimeout = patience ?: if (path.startsWith("/libraries/")) 90_000 else 20_000

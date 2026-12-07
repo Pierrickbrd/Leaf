@@ -141,7 +141,7 @@ internal fun tintName(name: String): String {
  * and chapters. White, or dark over a picture whose foot is pale even under the veil (`CoverTone`).
  */
 @Composable
-private fun BoxScope.CoverNumber(number: String, word: String?, bitmap: Bitmap?) {
+internal fun BoxScope.CoverNumber(number: String, word: String?, bitmap: Bitmap?) {
     val light = remember(bitmap) { bitmap?.let { lightUnderVeil(it) } ?: false }
     val ink = if (light) Color(0xFF1A1D1B) else Color.White
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.matchParentSize()) {

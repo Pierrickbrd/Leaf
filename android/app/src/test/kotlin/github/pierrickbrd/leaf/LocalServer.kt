@@ -25,7 +25,7 @@ class LocalServer : AutoCloseable {
     class Heard(val method: String, val path: String, val headers: Map<String, String>, val body: String)
 
     private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-    val heard = mutableListOf<Heard>()
+    val heard: MutableList<Heard> = java.util.concurrent.CopyOnWriteArrayList()
     var answer: (HttpExchange) -> Unit = { it.sendResponseHeaders(204, -1) }
     val address: String get() = "http://127.0.0.1:${server.address.port}"
 
@@ -39,6 +39,8 @@ class LocalServer : AutoCloseable {
             )
             answer(exchange)
         }
+        // Several at a time: a question held open must not keep the next one waiting.
+        server.executor = java.util.concurrent.Executors.newCachedThreadPool()
         server.start()
     }
 
@@ -70,6 +72,16 @@ class LocalServer : AutoCloseable {
         val bytes = body.toByteArray()
         exchange.sendResponseHeaders(status, if (bytes.isEmpty()) -1 else bytes.size.toLong())
         if (bytes.isNotEmpty()) exchange.responseBody.use { it.write(bytes) }
+        exchange.close()
+    }
+
+    /** A picture of [width] by [height], answered as a picture: what the covers and the pages of the tests are. */
+    fun sendPng(exchange: HttpExchange, width: Int = 8, height: Int = 12) {
+        val image = java.awt.image.BufferedImage(width, height, java.awt.image.BufferedImage.TYPE_INT_RGB)
+        val bytes = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(image, "png", it) }.toByteArray()
+        exchange.responseHeaders.add("Content-Type", "image/png")
+        exchange.sendResponseHeaders(200, bytes.size.toLong())
+        exchange.responseBody.use { it.write(bytes) }
         exchange.close()
     }
 

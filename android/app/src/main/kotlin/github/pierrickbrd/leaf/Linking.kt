@@ -1,9 +1,6 @@
 package github.pierrickbrd.leaf
 
 import org.json.JSONObject
-import java.io.IOException
-import java.net.HttpURLConnection
-import javax.net.ssl.SSLException
 
 /** What came of exchanging a code for a key. */
 sealed interface Linked {
@@ -29,14 +26,8 @@ sealed interface Linked {
 object Linking {
     const val KIND = "phone"
 
-    fun request(link: Link, name: String): Linked {
-        val connection = try {
-            Pinning.open(link.address + "/link")
-        } catch (_: IOException) {
-            return Linked.NobodyAnswers
-        }
-        try {
-            Pinning.apply(connection, link.fingerprint)
+    fun request(link: Link, name: String): Linked =
+        Pinning.asked(link.address + "/link", link.fingerprint, Linked.NobodyAnswers, Linked.WrongCertificate) { connection ->
             connection.requestMethod = "POST"
             connection.connectTimeout = 10_000
             connection.readTimeout = 15_000
@@ -48,15 +39,8 @@ object Linking {
             val status = connection.responseCode
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
             val text = stream?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
-            return answer(status, text, connection.getHeaderField("Retry-After"))
-        } catch (_: SSLException) {
-            return if (link.fingerprint.isNotEmpty()) Linked.WrongCertificate else Linked.NobodyAnswers
-        } catch (_: IOException) {
-            return Linked.NobodyAnswers
-        } finally {
-            connection.disconnect()
+            answer(status, text, connection.getHeaderField("Retry-After"))
         }
-    }
 
     /** What the server said, read; apart from [request] so that it is tested without a network. */
     fun answer(status: Int, text: String, retryAfter: String?): Linked = try {

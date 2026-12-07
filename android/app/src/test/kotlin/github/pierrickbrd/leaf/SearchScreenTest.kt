@@ -51,8 +51,6 @@ class SearchScreenTest {
         return state
     }
 
-    private fun waitFor(text: String) =
-        compose.waitUntil(15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
 
     private fun type(words: String) = compose.onNode(hasSetTextAction()).performTextInput(words)
 
@@ -66,8 +64,8 @@ class SearchScreenTest {
         server.on("/search", 200, found)
         val state = show()
         type("black")
-        waitFor(Words.searchTab(Words.SEARCH_PREVIEW, null))
-        waitFor("Artic Nation")
+        compose.waitForText(Words.searchTab(Words.SEARCH_PREVIEW, null))
+        compose.waitForText("Artic Nation")
         compose.onNodeWithText(Words.KIND_CHAPTER).assertIsDisplayed()
         compose.onNodeWithText(Words.searchTab(Words.SEARCH_SERIES, 1)).performClick()
         assertEquals(SearchTab.Series, state.tab)
@@ -82,7 +80,7 @@ class SearchScreenTest {
         server.on("/search", 200, guessed)
         show()
         type("blak")
-        waitFor(Words.NO_EXACT_RESULT)
+        compose.waitForText(Words.NO_EXACT_RESULT)
         compose.onNodeWithText("Black Butler").assertIsDisplayed()
     }
 
@@ -90,7 +88,7 @@ class SearchScreenTest {
         server.on("/search", 200, nothing)
         show()
         type("zzz")
-        waitFor(Words.NOTHING_MATCHES)
+        compose.waitForText(Words.NOTHING_MATCHES)
         compose.onNodeWithText(Words.nothingMatches("zzz")).assertIsDisplayed()
     }
 
@@ -98,21 +96,41 @@ class SearchScreenTest {
         server.on("/search", 200, guessed)
         val state = show()
         type("blak")
-        waitFor(Words.NO_EXACT_RESULT)
+        compose.waitForText(Words.NO_EXACT_RESULT)
         state.tab = SearchTab.Files
-        waitFor(Words.NOTHING_MATCHES)
+        compose.waitForText(Words.NOTHING_MATCHES)
     }
 
     @Test fun a_library_nobody_answers_for_is_said_and_asked_again_and_the_cross_wipes_the_field() {
         server.on("/search", 500)
         val state = show()
         type("black")
-        waitFor(Words.SEARCH_FAILED)
+        compose.waitForText(Words.SEARCH_FAILED)
         server.on("/search", 200, found)
         compose.onNodeWithText(Words.RETRY).performClick()
-        waitFor("Artic Nation")
+        compose.waitForText("Artic Nation")
         compose.onAllNodes(clickWithoutWords).onLast().performClick()
         compose.waitForIdle()
         assertEquals("", state.field.text.toString())
+    }
+
+    @Test fun an_answer_that_comes_late_for_a_shorter_word_does_not_replace_the_one_for_the_longer() {
+        // « bla » was asked, « black » typed meanwhile: the answer to the first arriving after the second would show the wrong list.
+        val held = java.util.concurrent.CountDownLatch(1)
+        server.answer = { exchange ->
+            val query = exchange.requestURI.rawQuery.orEmpty()
+            if (query.startsWith("q=bla&")) { held.await(20, java.util.concurrent.TimeUnit.SECONDS); server.send(exchange, 200, found) }
+            else server.send(exchange, 200, guessed)
+        }
+        show()
+        type("bla")
+        compose.waitUntil(20_000) { server.heard.any { it.path == "/search" } }
+        type("ck")
+        compose.waitUntil(20_000) { compose.onAllNodesWithText("Black Butler").fetchSemanticsNodes().isNotEmpty() }
+        held.countDown()
+        compose.waitForIdle()
+        Thread.sleep(300)
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Blacksad").fetchSemanticsNodes().let { assertTrue(it.isEmpty()) }
     }
 }
