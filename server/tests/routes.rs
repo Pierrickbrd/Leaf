@@ -1942,7 +1942,12 @@ fn walk_len(folder: &std::path::Path) -> u64 {
             continue;
         };
         for entry in read.flatten() {
-            let Ok(meta) = entry.metadata() else { continue };
+            // By path, not by `entry.metadata()`: on Windows the latter is the size the directory
+            // listing cached, which stays 0 for a file still open for writing — the wait below
+            // then timed out on a file that held its three bytes.
+            let Ok(meta) = std::fs::metadata(entry.path()) else {
+                continue;
+            };
             if meta.is_dir() {
                 pending.push(entry.path());
             } else {
