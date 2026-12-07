@@ -105,14 +105,15 @@ impl LocalDrop {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        if name.trim().is_empty() || name.contains("..") {
+        // Only the emptiness: `file_name` has taken every component off, so what is left holds
+        // no separator and is never `..` (which it returns as `None`). The `contains("..")`
+        // this had refused `Tome 1..cbz`, a name somebody is allowed to have, and guarded
+        // nothing; nor did a `starts_with` of the folder on the path joined from that name.
+        if name.trim().is_empty() {
             return Err(invalid(format!("invalid file name: {}", request.name)));
         }
 
         let source = here.join(&name);
-        if !source.starts_with(here) {
-            return Err(invalid(format!("file outside the drop: {}", request.name)));
-        }
         // A link is not a file of the drop: `consume` moves what it names, wherever that is.
         if !std::fs::symlink_metadata(&source).is_ok_and(|meta| meta.is_file()) {
             return Err(absent(format!("no such file in the drop: {name}")));

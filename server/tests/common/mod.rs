@@ -11,6 +11,8 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
+use leaf_server::api::bulk_import::{BulkImport, ImportResult, ReceiveError};
+use leaf_server::api::intake::{Intake, Proposal};
 use leaf_server::api::keys::Keys;
 use leaf_server::api::routes::{router, AppState};
 use leaf_server::metadata::sidecars::{self, EntryJson};
@@ -33,8 +35,9 @@ pub fn keys() -> Keys {
     .expect("keys")
 }
 
-pub fn jpeg() -> Vec<u8> {
-    let mut buffer = image::RgbImage::new(60, 90);
+/// A JPEG of this size, painted so that two sizes never give the same bytes.
+pub fn jpeg_sized(width: u32, height: u32) -> Vec<u8> {
+    let mut buffer = image::RgbImage::new(width, height);
     for (x, y, pixel) in buffer.enumerate_pixels_mut() {
         *pixel = image::Rgb([(x % 256) as u8, (y % 256) as u8, 128]);
     }
@@ -43,6 +46,10 @@ pub fn jpeg() -> Vec<u8> {
         .write_to(&mut out, image::ImageFormat::Jpeg)
         .unwrap();
     out.into_inner()
+}
+
+pub fn jpeg() -> Vec<u8> {
+    jpeg_sized(60, 90)
 }
 
 pub fn archive_bytes(entry: Option<&EntryJson>) -> Vec<u8> {
@@ -335,6 +342,86 @@ impl Server {
 /// Whether `path` is the server's alone: `0700` for a folder and `0600` for a file on Unix; on
 /// Windows, the protected access list `private` sets — the system, the administrators and the
 /// owner, nothing inherited — read as SDDL, which no language of the system translates.
+/// Waits for the runner to be done with what it was given, and says so if it never is: a loop
+/// without a way out turns a scan that hangs into a CI job that hangs.
+pub async fn until_idle(state: &AppState) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    while state.runner.status().state == "RUNNING" {
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the scan was still running after a minute"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+}
+
+/// The id of the device that was given `name` when it was linked.
+pub fn device_id(server: &Server, name: &str) -> String {
+    server
+        .db
+        .read(|cx| {
+            cx.query_one("SELECT id FROM device WHERE name = ?1", [name], |r| {
+                r.get::<_, String>(0)
+            })
+        })
+        .unwrap()
+        .expect("the device")
+}
+
+/// The edition of the work called `work`.
+pub fn series_of(server: &Server, work: &str) -> String {
+    server
+        .db
+        .read(|cx| {
+            cx.query_one(
+                "SELECT e.id FROM edition e JOIN work w ON w.id = e.work_id WHERE w.name = ?1",
+                [work],
+                |r| r.get::<_, String>(0),
+            )
+        })
+        .unwrap()
+        .unwrap_or_else(|| panic!("no series for {work}"))
+}
+
+/// The `nth` entry (0-based, in reading order) of the work called `work`.
+pub fn entry_of(server: &Server, work: &str, nth: i64) -> String {
+    let series = series_of(server, work);
+    server
+        .db
+        .read(|cx| {
+            cx.query_one(
+                "SELECT id FROM entry WHERE edition_id = ?1 ORDER BY sort_key LIMIT 1 OFFSET ?2",
+                rusqlite::params![series, nth],
+                |r| r.get::<_, String>(0),
+            )
+        })
+        .unwrap()
+        .expect("an entry")
+}
+
+/// A GET with `key`, answered as JSON.
+pub async fn get(server: &Server, uri: &str, key: &str) -> (StatusCode, serde_json::Value) {
+    server
+        .send(request("GET", uri, key).body(Body::empty()).unwrap())
+        .await
+}
+
+/// A PATCH with the import key and a JSON body.
+pub async fn patch(
+    server: &Server,
+    uri: &str,
+    body: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
+    server
+        .send(
+            request("PATCH", uri, IMPORTER)
+                .header("content-type", "application/json")
+                .body(json_body(body))
+                .unwrap(),
+        )
+        .await
+}
+
 pub fn private_to_owner(path: &std::path::Path) -> bool {
     let folder = path.is_dir();
     #[cfg(unix)]
@@ -384,4 +471,112 @@ pub fn private_to_owner(path: &std::path::Path) -> bool {
         }
         dacl == wanted
     }
+}
+
+/// Whether closing a folder closes it for this process. `root` walks through `chmod 000` as
+/// through an open door, so a test that closes a folder and expects a refusal fails there
+/// (the reproduction container) and, written the other way, passes having proved nothing. A
+/// real probe, and not `geteuid`, because the question is what the file system does.
+#[cfg(unix)]
+pub fn permissions_bind() -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    let probe = tempfile::tempdir().unwrap();
+    let closed = probe.path().join("closed");
+    std::fs::create_dir(&closed).unwrap();
+    std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let binds = std::fs::read_dir(&closed).is_err();
+    writable(&closed);
+    binds
+}
+
+#[cfg(not(unix))]
+pub fn permissions_bind() -> bool {
+    false
+}
+
+/// What the import tests do to a bulk import in one call: the whole body of a file at an offset,
+/// and a commit with nothing more to say. The routes stream a body and take a callback; these
+/// are the same steps without a transport, kept here because only tests use them.
+pub trait Receiving {
+    fn receive(
+        &self,
+        id: &str,
+        path: &str,
+        from: u64,
+        body: &[u8],
+        max_bytes: u64,
+    ) -> Result<u64, ReceiveError>;
+
+    fn commit(
+        &self,
+        id: &str,
+        replacing: &[String],
+        declaring: &[String],
+        resetting: &[String],
+        profile: &str,
+    ) -> anyhow::Result<ImportResult>;
+}
+
+impl Receiving for BulkImport {
+    fn receive(
+        &self,
+        id: &str,
+        path: &str,
+        from: u64,
+        body: &[u8],
+        max_bytes: u64,
+    ) -> Result<u64, ReceiveError> {
+        let other = |e: anyhow::Error| ReceiveError::Other(e);
+        let target = self.writing_at(id, path, from, max_bytes)?;
+        if from + body.len() as u64 > max_bytes {
+            return Err(other(leaf_server::api::bulk_import::over(max_bytes)));
+        }
+        let held = match leaf_server::store::vfs::write_at(&target, from, body) {
+            Some(arrived) => arrived.map_err(|e| other(e.into()))?,
+            None => {
+                let mut file = leaf_server::api::bulk_import::open_at(&target, from)
+                    .map_err(|e| other(e.into()))?;
+                file.write_all(body).map_err(|e| other(e.into()))?;
+                file.flush().map_err(|e| other(e.into()))?;
+                file.metadata().map_err(|e| other(e.into()))?.len()
+            }
+        };
+        self.seal_if_whole(id, path, held).map_err(other)?;
+        Ok(held)
+    }
+
+    fn commit(
+        &self,
+        id: &str,
+        replacing: &[String],
+        declaring: &[String],
+        resetting: &[String],
+        profile: &str,
+    ) -> anyhow::Result<ImportResult> {
+        self.commit_with(id, replacing, declaring, resetting, profile, &mut || Ok(()))
+    }
+}
+
+/// A file taken whole into the intake, as the tests that start from a proposal do it.
+pub trait Taking {
+    fn receive(&self, name: &str, body: &[u8], max_bytes: u64) -> anyhow::Result<Proposal>;
+}
+
+impl Taking for Intake {
+    fn receive(&self, name: &str, body: &[u8], max_bytes: u64) -> anyhow::Result<Proposal> {
+        if body.len() as u64 > max_bytes {
+            return Err(leaf_server::api::bulk_import::over(max_bytes));
+        }
+        let staged = self.staging_for(name)?;
+        leaf_server::store::vfs::write(staged.path(), body)?;
+        let proposal = self.propose_for(staged.path())?;
+        staged.keep();
+        Ok(proposal)
+    }
+}
+
+/// The number a `SELECT COUNT(*)` (or any one-integer query) answers; 0 for no row.
+pub fn count(db: &leaf_server::store::Db, sql: &str) -> i64 {
+    db.read(|cx| Ok(cx.query_one(sql, [], |r| r.get::<_, i64>(0))?.unwrap_or(0)))
+        .expect("counting")
 }

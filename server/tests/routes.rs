@@ -9,7 +9,9 @@ use axum::body::Body;
 use axum::http::StatusCode;
 
 mod common;
-use common::{a_named_edition, a_volume, archive_bytes, request, Server, IMPORTER, READ_ONLY};
+use common::{
+    a_named_edition, a_volume, archive_bytes, patch, request, Server, IMPORTER, READ_ONLY,
+};
 
 async fn get(server: &Server, uri: &str) -> (StatusCode, serde_json::Value) {
     server
@@ -509,21 +511,6 @@ async fn every_read_route_refuses_a_key_it_does_not_know() {
 
 // ------------------------------------------------------------------- the edits
 
-async fn patch(
-    server: &Server,
-    uri: &str,
-    body: serde_json::Value,
-) -> (StatusCode, serde_json::Value) {
-    server
-        .send(
-            request("PATCH", uri, IMPORTER)
-                .header("Content-Type", "application/json")
-                .body(Body::from(serde_json::to_vec(&body).unwrap()))
-                .unwrap(),
-        )
-        .await
-}
-
 #[tokio::test]
 async fn an_entry_takes_an_edit_and_answers_with_what_it_now_is() {
     let (server, _, entry) = a_library().await;
@@ -950,6 +937,114 @@ async fn a_page_already_held_is_not_modified_without_the_archive_being_read() {
     }
 }
 
+/// A proxy that recompresses a response turns its ETag into a weak one, `W/"…"`, and sends that
+/// one back. Compared whole it matched nothing, and every revalidation behind such a proxy
+/// transferred the page again.
+#[tokio::test]
+async fn a_weak_tag_held_by_a_client_behind_a_proxy_still_says_not_modified() {
+    let (server, _, entry) = a_library().await;
+    let uri = format!("/entries/{entry}/pages/0?width=300");
+    let tag = server.tagged(&uri).await.expect("an ETag");
+    let (status, _) = server
+        .send(
+            request("GET", &uri, READ_ONLY)
+                .header("If-None-Match", format!("W/{tag}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+}
+
+/// A volume finished at page nought is a contradiction, and a shelf drew it as an empty bar
+/// under the word « lu ». `PATCH /series/{id}/progress` already put the page on the last one;
+/// the entry's own route did not.
+#[tokio::test]
+async fn an_entry_marked_finished_without_a_page_is_on_its_last_page() {
+    let server = Server::new();
+    let folder = server.library().join("Bleach");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(
+        folder.join("Tome 1.cbz"),
+        common::archive_of_pages(
+            &leaf_server::metadata::sidecars::EntryJson {
+                leaf: Some(1),
+                work: Some("Bleach".into()),
+                number: Some(1.0),
+                ..Default::default()
+            },
+            3,
+        ),
+    )
+    .unwrap();
+    server.scan();
+    let entry = server.entry();
+
+    let (status, done) = server
+        .send(
+            request("PATCH", &format!("/entries/{entry}/progress"), IMPORTER)
+                .header("Content-Type", "application/json")
+                .body(Body::from(r#"{"finished":true}"#))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK, "{done}");
+    assert_eq!(done["finished"], true, "{done}");
+    assert_eq!(done["page"], 2, "{done}");
+}
+
+/// The shelf asked the search for its editions two hundred at a time, in windows by offset: a word
+/// found in more than two hundred editions was searched three times over, and a score that tied
+/// could put one edition in two windows and none in the next.
+#[tokio::test]
+async fn a_shelf_search_matching_more_than_two_hundred_editions_lists_them_all() {
+    let server = Server::new();
+    for n in 0..230 {
+        let folder = server.library().join(format!("Saga {n:03}"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Tome 1.cbz"), archive_bytes(None)).unwrap();
+    }
+    server.scan();
+
+    let (status, body) = get(&server, "/series?q=saga&size=0").await;
+
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(230, body["total"], "the total counts what was found");
+    assert_eq!(230, body["items"].as_array().unwrap().len());
+}
+
+/// Thirty editions that score the same for a word: read ten at a time, each is on one page and on
+/// only one, whatever order the planner would have chosen for the ties.
+#[tokio::test]
+async fn pages_of_a_search_with_tied_scores_neither_repeat_nor_skip_a_hit() {
+    let server = Server::new();
+    for n in 0..30 {
+        let folder = server.library().join(format!("Saga {n:02}"));
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("Tome 1.cbz"), archive_bytes(None)).unwrap();
+    }
+    server.scan();
+
+    let mut seen = Vec::new();
+    for page in 0..3 {
+        let (status, body) = get(
+            &server,
+            &format!("/search?q=saga&kind=EDITION&size=10&page={page}"),
+        )
+        .await;
+        assert_eq!(StatusCode::OK, status, "{body}");
+        assert_eq!(30, body["total"], "{body}");
+        for hit in body["items"].as_array().unwrap() {
+            seen.push(hit["id"].as_str().unwrap().to_string());
+        }
+    }
+    let mut distinct = seen.clone();
+    distinct.sort();
+    distinct.dedup();
+    assert_eq!(30, seen.len(), "{seen:?}");
+    assert_eq!(30, distinct.len(), "a hit came twice: {seen:?}");
+}
+
 // --------------------------------------------------------------- what is refused
 
 #[tokio::test]
@@ -1354,7 +1449,7 @@ async fn a_name_that_is_not_a_name_never_reaches_the_drop() {
     let mut server = server;
     server.drop = Some(folder);
 
-    for name in ["", "   ", "..", "a/..", "..evade.cbz"] {
+    for name in ["", "   ", "..", "a/.."] {
         let (status, body) = server
             .send(
                 request("POST", "/drop", IMPORTER)
@@ -1381,6 +1476,18 @@ async fn a_name_that_is_a_name_but_names_nothing_is_a_404() {
             request("POST", "/drop", IMPORTER)
                 .header("Content-Type", "application/json")
                 .body(Body::from(r#"{"name":"Tome 9.cbz"}"#))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // Two dots at the start of a name are a name, not a climb out of the folder: only a separator
+    // or a name that is nothing but dots is one.
+    let (status, _) = server
+        .send(
+            request("POST", "/drop", IMPORTER)
+                .header("Content-Type", "application/json")
+                .body(Body::from(r#"{"name":"..evade.cbz"}"#))
                 .unwrap(),
         )
         .await;
@@ -1693,6 +1800,157 @@ async fn a_chunk_offered_at_the_wrong_offset_is_told_where_to_resume() {
         .await;
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["received"], 2, "{body}");
+}
+
+/// A body that gives three bytes and then nothing, for ever: a connection that died without a word.
+fn a_body_that_stalls() -> Body {
+    use futures_util::StreamExt;
+    Body::from_stream(
+        futures_util::stream::once(async {
+            Ok::<_, std::io::Error>(axum::body::Bytes::from("abc"))
+        })
+        .chain(futures_util::stream::pending()),
+    )
+}
+
+async fn an_import_of_ten_bytes(server: &Server) -> String {
+    let (_, opened) = server
+        .send(
+            request("POST", "/import", IMPORTER)
+                .header("Content-Type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({
+                        "root": "Essai",
+                        "files": [{"path": "Tome 1.cbz", "size": 10}]
+                    })
+                    .to_string(),
+                ))
+                .unwrap(),
+        )
+        .await;
+    opened["id"].as_str().expect("an id").to_string()
+}
+
+fn put_tome<'a>(
+    server: &'a Server,
+    state: &leaf_server::api::routes::AppState,
+    id: &str,
+    body: Body,
+) -> impl std::future::Future<Output = (StatusCode, serde_json::Value)> + 'a {
+    // One state for both requests: each `send` builds its own, and a reservation is the state's.
+    server.send_to(
+        state.clone(),
+        request(
+            "PUT",
+            &format!("/import/{id}/file?path=Tome+1.cbz"),
+            IMPORTER,
+        )
+        .header("Content-Type", "application/octet-stream")
+        .body(body)
+        .unwrap(),
+    )
+}
+
+/// A request whose body stopped arriving kept the file reserved until the process was restarted,
+/// and the client that asked again was told for ever that it was being received already. The
+/// request is given up after a silence, and the file is free again. Paused time: a real minute is
+/// not a test.
+#[tokio::test(start_paused = true)]
+async fn a_body_that_stops_arriving_is_given_up_and_the_file_is_free_again() {
+    let (server, _, _) = a_library().await;
+    let id = an_import_of_ten_bytes(&server).await;
+
+    let (status, said) = put_tome(&server, &server.state(), &id, a_body_that_stalls()).await;
+    assert_eq!(StatusCode::REQUEST_TIMEOUT, status, "{said}");
+
+    // Released with the request, and what was written stays: resumed from there.
+    let (status, body) = server
+        .send(
+            request(
+                "PUT",
+                &format!("/import/{id}/file?path=Tome+1.cbz"),
+                IMPORTER,
+            )
+            .header("Content-Range", "bytes 3-5/10")
+            .body(Body::from(vec![0u8; 3]))
+            .unwrap(),
+        )
+        .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert_eq!(6, body["received"], "{body}");
+}
+
+/// The client that lost its connection and sends the file again while the first request is still
+/// being written is told how much the server holds, in the refusal itself.
+#[tokio::test]
+async fn a_file_being_received_says_how_much_of_it_the_server_holds() {
+    use futures_util::StreamExt;
+    let (server, _, _) = a_library().await;
+    let id = an_import_of_ten_bytes(&server).await;
+    let (hold, held) = futures_channel_pair();
+    let state = server.state();
+    let first = put_tome(
+        &server,
+        &state,
+        &id,
+        Body::from_stream(
+            futures_util::stream::once(async {
+                Ok::<_, std::io::Error>(axum::body::Bytes::from("abc"))
+            })
+            .chain(held),
+        ),
+    );
+    let driver = async {
+        // Until the first has written what it was given: the second asks only then.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let written = server.dir.path().join("inbox").join(&id).join("files");
+        loop {
+            let seen = walk_len(&written);
+            if seen >= 3 {
+                break;
+            }
+            assert!(std::time::Instant::now() < deadline, "nothing was written");
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        let answer = put_tome(&server, &state, &id, Body::from(vec![0u8; 3])).await;
+        drop(hold);
+        answer
+    };
+    let ((first, first_said), (second, second_said)) = tokio::join!(first, driver);
+
+    assert_eq!(StatusCode::CONFLICT, second, "{second_said}");
+    assert_eq!(3, second_said["received"], "{second_said}");
+    assert_eq!(StatusCode::OK, first, "{first_said}");
+}
+
+/// A stream that ends when its sender is dropped, and gives nothing before.
+fn futures_channel_pair() -> (
+    tokio::sync::mpsc::Sender<()>,
+    impl futures_util::Stream<Item = Result<axum::body::Bytes, std::io::Error>>,
+) {
+    let (sender, mut receiver) = tokio::sync::mpsc::channel::<()>(1);
+    let stream = futures_util::stream::poll_fn(move |cx| receiver.poll_recv(cx).map(|_| None));
+    (sender, stream)
+}
+
+/// The biggest file under `folder`: what the first request has put on the disk so far.
+fn walk_len(folder: &std::path::Path) -> u64 {
+    let mut most = 0;
+    let mut pending = vec![folder.to_path_buf()];
+    while let Some(next) = pending.pop() {
+        let Ok(read) = std::fs::read_dir(&next) else {
+            continue;
+        };
+        for entry in read.flatten() {
+            let Ok(meta) = entry.metadata() else { continue };
+            if meta.is_dir() {
+                pending.push(entry.path());
+            } else {
+                most = most.max(meta.len());
+            }
+        }
+    }
+    most
 }
 
 #[tokio::test]

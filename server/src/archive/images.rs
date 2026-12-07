@@ -16,12 +16,21 @@ pub fn media_type(head: &[u8]) -> Option<&'static str> {
         ),
         (b"GIF87a", "image/gif"),
         (b"GIF89a", "image/gif"),
-        (b"BM", "image/bmp"),
     ];
     for (signature, kind) in SIGNATURES {
         if head.starts_with(signature) {
             return Some(kind);
         }
+    }
+    // `BM` alone is two bytes of ordinary text ("BM: notes"); a BMP also carries a file size and
+    // a reserved zero pair, and its DIB header size sits at offset 14.
+    if head.len() >= 18
+        && head.starts_with(b"BM")
+        && head[6..10] == [0, 0, 0, 0]
+        && matches!(head[14], 12 | 40 | 52 | 56 | 64 | 108 | 124)
+        && head[15..18] == [0, 0, 0]
+    {
+        return Some("image/bmp");
     }
     // RIFF and ISO-BMFF put their marker at an offset, so it has to be looked for there.
     if head.len() >= 12 {

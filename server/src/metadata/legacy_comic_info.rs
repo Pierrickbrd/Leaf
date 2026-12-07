@@ -130,6 +130,12 @@ pub fn read(content: &[u8]) -> Option<LegacyRead> {
             Ok(Event::Text(e)) => {
                 current.push_str(&e.decode().unwrap_or_default());
             }
+            // A section written as CDATA arrives as an event of its own as well, and the reader
+            // used to fall through it: a `<Summary><![CDATA[…]]></Summary>` — what the tools that
+            // write summaries with markup in them produce — came out with no summary at all.
+            Ok(Event::CData(e)) => {
+                current.push_str(&e.decode().unwrap_or_default());
+            }
             // An entity arrives as an event of its own, between the two halves of the text
             // it sits in. Ignoring it silently swallowed the character: a real title in the
             // library is "Death&Strawberry", and it came through as "DeathStrawberry".
@@ -165,7 +171,10 @@ pub fn read(content: &[u8]) -> Option<LegacyRead> {
 
     Some(LegacyRead {
         entry: EntryJson {
-            number: get("Number").and_then(|n| n.replace(',', ".").parse().ok()),
+            // `parse` reads `inf` and `NaN` as numbers, and a volume cannot be numbered either.
+            number: get("Number")
+                .and_then(|n| n.replace(',', ".").parse::<f64>().ok())
+                .filter(|n| n.is_finite()),
             title: get("Title"),
             isbn: get("GTIN"),
             published_on,

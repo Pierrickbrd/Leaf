@@ -13,6 +13,7 @@
 //!    entry in an edition has moved, its chapters are not recomputed either. That is the
 //!    difference between a rescan of 419 seconds and one of 1.5.
 
+use crate::store::ticks::locked;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -83,6 +84,8 @@ struct Within<'a> {
     chapter_pattern: Option<&'a str>,
     /// What the folder remembers of its volumes' identifiers (`scan::ledger`).
     remembered: Option<&'a ledger::Ledger>,
+    /// The images lying in the folder, for the cover beside each volume.
+    images: &'a covers::Images,
 }
 
 /// The fields a work hands down to an edition that does not declare its own.
@@ -265,9 +268,60 @@ impl ReadEntry {
         self.chapters
             .iter()
             .filter_map(|c| c.number.or(c.after))
-            .min_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+            .min_by(|a, b| a.total_cmp(b))
             .or(self.volume_number)
             .unwrap_or(self.file_order as f64)
+    }
+}
+
+/// What the steps of a universe's orders asked the index, kept for the steps that follow. A step
+/// names a work and often an edition, and a long order names the same ones again and again.
+#[derive(Default)]
+struct StepLookups {
+    works: HashMap<String, Option<String>>,
+    volume_editions: HashMap<String, Vec<String>>,
+    editions: HashMap<(String, String), Option<String>>,
+}
+
+impl StepLookups {
+    /// The work at `path`, if the index has one.
+    fn work(&mut self, cx: &Cx<'_>, path: &str) -> Result<Option<String>> {
+        if let Some(known) = self.works.get(path) {
+            return Ok(known.clone());
+        }
+        let found = cx.query_one("SELECT id FROM work WHERE path = ?1", [path], |r| {
+            r.get::<_, String>(0)
+        })?;
+        self.works.insert(path.to_string(), found.clone());
+        Ok(found)
+    }
+
+    /// The editions of a work that are not one-shots.
+    fn volume_editions(&mut self, cx: &Cx<'_>, work_id: &str) -> Result<&[String]> {
+        if !self.volume_editions.contains_key(work_id) {
+            let held = cx.query(
+                "SELECT id FROM edition WHERE work_id = ?1 AND one_shot = 0",
+                [work_id],
+                |r| r.get::<_, String>(0),
+            )?;
+            self.volume_editions.insert(work_id.to_string(), held);
+        }
+        Ok(&self.volume_editions[work_id])
+    }
+
+    /// The edition of `work_id` at `path`, if the index has one.
+    fn edition(&mut self, cx: &Cx<'_>, path: &str, work_id: &str) -> Result<Option<String>> {
+        let key = (path.to_string(), work_id.to_string());
+        if let Some(known) = self.editions.get(&key) {
+            return Ok(known.clone());
+        }
+        let found = cx.query_one(
+            "SELECT id FROM edition WHERE path = ?1 AND work_id = ?2",
+            [path, work_id],
+            |r| r.get::<_, String>(0),
+        )?;
+        self.editions.insert(key, found.clone());
+        Ok(found)
     }
 }
 
@@ -295,10 +349,7 @@ impl Scanner {
     pub fn exclusive<T>(&self, f: impl FnOnce(&Held) -> T) -> T {
         // A panic in a previous holder poisons the mutex but leaves nothing inconsistent in
         // it — it guards no data, only the right to go.
-        let _lock = self
-            .exclusive
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _lock = locked(&self.exclusive);
         f(&Held(()))
     }
 
@@ -335,11 +386,26 @@ impl Scanner {
             // empty library, and pruning against it would take every series — and the progress
             // that goes with them, which a rescan cannot bring back — for a drive that is not
             // mounted at the moment.
-            if crate::store::vfs::read_dir(root).is_err() {
+            let listed = crate::store::vfs::read_dir(root);
+            if listed.is_err() {
                 tracing::warn!(root = %root.display(), "root not readable");
                 report
                     .errors
                     .push(format!("{}: not readable", name_of(root)));
+                complete = false;
+                continue;
+            }
+            // A root that lists and holds nothing is what a drive that is not mounted looks like
+            // from here: its mount point is an empty folder. Pruned against, it took every volume
+            // out of the index and every reading position with them, which a scan cannot bring
+            // back. The sweep of a library whose last file was removed on purpose leaves the
+            // index as it was, and says so, until something is in the root again.
+            if listed.is_ok_and(|found| found.is_empty()) && self.index_holds_volumes_under(root)? {
+                tracing::warn!(root = %root.display(), "root is empty");
+                report.errors.push(format!(
+                    "{}: is empty, and the index holds volumes — nothing was removed from it",
+                    name_of(root)
+                ));
                 complete = false;
                 continue;
             }
@@ -376,6 +442,27 @@ impl Scanner {
             tracing::warn!("part of the library could not be read: nothing removed from the index");
         }
         Ok(report)
+    }
+
+    /// Whether the index holds a volume filed under this root, which an empty root would
+    /// otherwise sweep away. By the path prefix and not by "any volume at all": a second root
+    /// that is empty, beside one that is full, has nothing of its own to lose. `substr` and not
+    /// `LIKE`, for a root whose name holds a `%` or an `_`.
+    fn index_holds_volumes_under(&self, root: &Path) -> Result<bool> {
+        let mut prefix = absolute(root);
+        if !prefix.ends_with(std::path::MAIN_SEPARATOR) {
+            prefix.push(std::path::MAIN_SEPARATOR);
+        }
+        let length = prefix.chars().count() as i64;
+        self.db.read(|cx| {
+            Ok(cx
+                .query_one(
+                    "SELECT 1 FROM entry WHERE substr(file, 1, ?1) = ?2 LIMIT 1",
+                    rusqlite::params![length, prefix],
+                    |r| r.get::<_, i64>(0),
+                )?
+                .is_some())
+        })
     }
 
     /// One work, aimed at rather than swept for.
@@ -602,22 +689,27 @@ impl Scanner {
         report: &mut ScanReport,
     ) -> Result<()> {
         let provisional = identity::under(universe_id, "edition");
+        let images = covers::Images::of(folder);
         let within = Within {
             edition_id: &provisional,
             chapter_pattern: None,
             remembered: None,
+            images: &images,
         };
         for (order, file) in layout::archives(folder).iter().enumerate() {
             // What reading the file said of it as a volume — no metadata, a contradiction — is
             // only true of a book. An archive that is not one is reported once, as that.
-            let before = report.clone();
+            // The lengths and the counts only, and not a copy of the whole report: cloning every
+            // list of it for every archive of a universe made the walk quadratic in what it had
+            // already found.
+            let before = report.checkpoint();
             match self.read_entry(cx, file, order, &within, seen, report) {
-                Ok(Some(album)) => {
+                Ok(album) => {
                     seen.entries.remove(&album.id);
                     if album.one_shot.is_some() {
                         self.write_one_shot(cx, album, Some(universe_id), seen, report)?;
                     } else {
-                        *report = before;
+                        report.rewind(before);
                         report.disregarded.push(format!(
                             "{}/{}: an archive sitting in a universe belongs to no work — only \
                              a book declaring itself whole with oneshot.json can sit there, so \
@@ -627,7 +719,6 @@ impl Scanner {
                         ));
                     }
                 }
-                Ok(None) => {}
                 Err(e) => {
                     report.errors.push(format!("{}: {e}", name_of(file)));
                     tracing::warn!(file = %file.display(), error = %e, "unreadable entry");
@@ -667,6 +758,7 @@ impl Scanner {
         let mut said_order_ceiling = false;
         let plan = orders::Plan::new(&meta.orders);
         let mut budget = orders::Budget::new();
+        let mut asked = StepLookups::default();
         let mut said_universe_ceiling = false;
         for (at, order) in meta.orders.iter().enumerate() {
             let declared = orders::declared_id(order, at);
@@ -751,8 +843,15 @@ impl Scanner {
             };
             let mut position = 0i64;
             for flat_step in flat {
-                let complaint =
-                    self.record_step(cx, folder, &order_id, position, flat_step.step, editions)?;
+                let complaint = self.record_step(
+                    cx,
+                    folder,
+                    &order_id,
+                    position,
+                    flat_step.step,
+                    editions,
+                    &mut asked,
+                )?;
                 match (complaint, flat_step.own) {
                     (Some(why), Some(own)) => report.disregarded.push(format!(
                         "{here}/universe.json — order \"{declared}\", step {}: {why}",
@@ -778,6 +877,11 @@ impl Scanner {
 
     /// One step, or the reason it was left out. Returning the complaint rather than pushing
     /// it here keeps the wording of "which order, which step" in one place.
+    ///
+    /// `asked` remembers what the steps before this one already asked the index — which row a
+    /// work is, which editions it has — so that a universe of sixteen thousand steps over two
+    /// hundred works asks two hundred questions of each kind and not sixteen thousand.
+    #[allow(clippy::too_many_arguments)]
     fn record_step(
         &self,
         cx: &Cx<'_>,
@@ -786,6 +890,7 @@ impl Scanner {
         position: i64,
         step: &StepJson,
         editions: &HashSet<String>,
+        asked: &mut StepLookups,
     ) -> Result<Option<String>> {
         let Some(work) = step
             .work
@@ -799,12 +904,7 @@ impl Scanner {
         // By path and not by hashing the folder name: a path that is not in the database is
         // a work this universe does not hold, which is exactly what has to be reported.
         let work_path = absolute(&folder.join(work));
-        let Some(work_id) = cx.query_one(
-            "SELECT id FROM work WHERE path = ?1",
-            [work_path.as_str()],
-            |r| r.get::<_, String>(0),
-        )?
-        else {
+        let Some(work_id) = asked.work(cx, &work_path)? else {
             return Ok(Some(format!("\"{work}\" is not a work of this universe")));
         };
 
@@ -842,14 +942,11 @@ impl Scanner {
                     // Only the editions this scan met: the row of one whose archives moved
                     // into a folder is pruned after the orders are written, and counted here it
                     // made a work with one edition look like a work with two.
-                    let mut held: Vec<String> = cx
-                        .query(
-                            "SELECT id FROM edition WHERE work_id = ?1 AND one_shot = 0",
-                            [work_id.as_str()],
-                            |r| r.get::<_, String>(0),
-                        )?
-                        .into_iter()
-                        .filter(|id| editions.contains(id))
+                    let mut held: Vec<String> = asked
+                        .volume_editions(cx, &work_id)?
+                        .iter()
+                        .filter(|id| editions.contains(*id))
+                        .cloned()
                         .collect();
                     match (held.pop(), held.pop()) {
                         (Some(only), None) => Some(only),
@@ -870,12 +967,7 @@ impl Scanner {
                 (_, None) => None,
                 (_, Some(edition)) => {
                     let path = absolute(&folder.join(work).join(edition));
-                    let found = cx.query_one(
-                        "SELECT id FROM edition WHERE path = ?1 AND work_id = ?2",
-                        rusqlite::params![path.as_str(), work_id.as_str()],
-                        |r| r.get::<_, String>(0),
-                    )?;
-                    match found {
+                    match asked.edition(cx, &path, &work_id)? {
                         Some(id) => Some(id),
                         None => {
                             return Ok(Some(format!(
@@ -1335,15 +1427,16 @@ impl Scanner {
                 ledger::FILE
             ));
         }
+        let images = covers::Images::of(folder);
         for (order, file) in sorted.iter().enumerate() {
             let within = Within {
                 edition_id: &id,
                 chapter_pattern: pattern.as_deref(),
                 remembered: Some(&remembered),
+                images: &images,
             };
             match self.read_entry(cx, file, order, &within, seen, report) {
-                Ok(Some(entry)) => entries.push(entry),
-                Ok(None) => {}
+                Ok(entry) => entries.push(entry),
                 Err(e) => {
                     report.errors.push(format!("{}: {e}", name_of(file)));
                     tracing::warn!(file = %file.display(), error = %e, "unreadable entry");
@@ -1645,19 +1738,16 @@ impl Scanner {
         within: &Within<'_>,
         seen: &mut Seen,
         report: &mut ScanReport,
-    ) -> Result<Option<ReadEntry>> {
+    ) -> Result<ReadEntry> {
         let Within {
             edition_id,
             chapter_pattern,
+            images,
             ..
         } = *within;
         let meta = crate::store::vfs::metadata(file)?;
         let size = meta.len() as i64;
-        let modified_at = meta
-            .modified()?
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
+        let modified_at = meta.modified_ms();
 
         // Asked by **file** and not by identity, which is what makes one query answer two
         // questions: whether this file changed since it was last read, and — when the row
@@ -1676,7 +1766,9 @@ impl Scanner {
                 ))
             },
         )?;
-        let held = row.clone().map(|(id, size, at, _)| (id, size, at));
+        let held = row
+            .as_ref()
+            .map(|(id, size, at, _)| (id.clone(), *size, *at));
 
         // The row that holds this file **is** this volume, whatever `under(edition, name)`
         // would say of it now: the server renames a file and moves `entry.file` in the same
@@ -1735,8 +1827,8 @@ impl Scanner {
             .as_ref()
             .is_some_and(|(held, s, m)| *held == id && *s == size && *m == modified_at);
         let stale = held
-            .clone()
-            .map(|(held, _, _)| held)
+            .as_ref()
+            .map(|(held, _, _)| held.clone())
             .filter(|held| *held != id);
 
         // Asked of the readings first: the index of a personal library is empty at every opening, so
@@ -1853,7 +1945,7 @@ impl Scanner {
             ),
         );
 
-        Ok(Some(ReadEntry {
+        Ok(ReadEntry {
             id,
             path: file.to_path_buf(),
             kind,
@@ -1872,7 +1964,7 @@ impl Scanner {
             unchanged,
             stale,
             file_order: order,
-            cover_file: covers::beside_archive(file).map(|p| p.to_string_lossy().to_string()),
+            cover_file: images.beside(file).map(|p| p.to_string_lossy().to_string()),
             cover_page,
             declared: own.or_else(|| legacy.as_ref().map(|l| l.entry.clone())),
             one_shot,
@@ -1884,13 +1976,9 @@ impl Scanner {
                 reading_direction: l.reading_direction.clone(),
                 genres: l.genres.clone(),
             }),
-        }))
+        })
     }
 
-    /// Chains anchored chapters to the last numbered one before them.
-    ///
-    /// A bonus with no number of its own is not adrift: it sits after whatever preceded it,
-    /// and that is enough to place it on the edition's single scale.
     /// The chapters this entry declares, drafted and ready to be written down.
     fn chapters_of(
         &self,
@@ -1930,6 +2018,10 @@ impl Scanner {
         )
     }
 
+    /// Chains anchored chapters to the last numbered one before them.
+    ///
+    /// A bonus with no number of its own is not adrift: it sits after whatever preceded it,
+    /// and that is enough to place it on the edition's single scale.
     fn anchor_chain(
         &self,
         source: Vec<ChapterJson>,
@@ -2199,6 +2291,29 @@ impl Scanner {
         Ok(matched)
     }
 
+    /// How many pages the index holds for each of the entries that carry no fresh reading.
+    fn pages_kept(&self, cx: &Cx<'_>, entries: &[ReadEntry]) -> Result<HashMap<String, i64>> {
+        let unread: Vec<&str> = entries
+            .iter()
+            .filter(|e| e.pages.is_none())
+            .map(|e| e.id.as_str())
+            .collect();
+        if unread.is_empty() {
+            return Ok(HashMap::new());
+        }
+        // One bound parameter however many entries, which a list of marks is not: an edition is
+        // not likely to reach SQLite's limit on them, but nothing here needs to find out.
+        Ok(cx
+            .query(
+                "SELECT entry_id, COUNT(*) FROM page
+                 WHERE entry_id IN (SELECT value FROM json_each(?1)) GROUP BY entry_id",
+                [serde_json::to_string(&unread)?],
+                |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)),
+            )?
+            .into_iter()
+            .collect())
+    }
+
     fn write_entries(
         &self,
         cx: &Cx<'_>,
@@ -2206,23 +2321,18 @@ impl Scanner {
         entries: &[ReadEntry],
         report: &mut ScanReport,
     ) -> Result<()> {
-        let arrived_at = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
+        let arrived_at = crate::store::state::now_ms();
 
         let renamed = self.renamed(cx, edition_id, entries)?;
+        // The pages of the entries that were not read again, counted in one question for the
+        // edition. Asked entry by entry, an edition of two hundred unchanged volumes cost two
+        // hundred `COUNT(*)` on every scan to rewrite numbers that had not moved.
+        let kept = self.pages_kept(cx, entries)?;
 
         for e in entries {
             let page_count = match &e.pages {
                 Some(pages) => pages.len() as i64,
-                None => cx
-                    .query_one(
-                        "SELECT COUNT(*) FROM page WHERE entry_id = ?1",
-                        [e.id.as_str()],
-                        |r| r.get(0),
-                    )?
-                    .unwrap_or(0),
+                None => kept.get(&e.id).copied().unwrap_or(0),
             };
 
             // The row that holds this file is about to be replaced by one under another
@@ -2377,14 +2487,9 @@ impl Scanner {
             // Where it sits on the edition's single scale; then, at the same spot, a
             // numbered chapter before what is anchored to it.
             scale(a)
-                .partial_cmp(&scale(b))
-                .unwrap_or(std::cmp::Ordering::Equal)
+                .total_cmp(&scale(b))
                 .then_with(|| a.1.number.is_none().cmp(&b.1.number.is_none()))
-                .then_with(|| {
-                    a.0.sort_key()
-                        .partial_cmp(&b.0.sort_key())
-                        .unwrap_or(std::cmp::Ordering::Equal)
-                })
+                .then_with(|| a.0.sort_key().total_cmp(&b.0.sort_key()))
                 .then_with(|| a.2.cmp(&b.2))
         });
 
@@ -2621,7 +2726,10 @@ impl Scanner {
             .into_iter()
             .map(|(name, (from, to))| (name, from, to))
             .collect();
-        derived.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+        // The name breaks a tie: two arcs that begin at the same volume came out of a `HashMap`
+        // in an order that changed from one scan to the next, and with it the `-arc-{i}` ids
+        // and the positions of both.
+        derived.sort_by(|a, b| a.1.total_cmp(&b.1).then_with(|| a.0.cmp(&b.0)));
 
         for (i, (name, from, to)) in derived.iter().enumerate() {
             cx.execute(
@@ -2988,7 +3096,7 @@ impl Scanner {
             .map(|t| search_key(t))
             .collect::<Vec<_>>()
             .join(" ");
-        let digest = digest_of(&name, &detail, label);
+        let digest = digest_of(&name, &detail, label, edition_id, entry_id);
 
         let existing: Option<(i64, Option<String>)> = cx.query_one(
             "SELECT row_id, digest FROM search_ref WHERE kind = ?1 AND ref = ?2",
@@ -3061,10 +3169,26 @@ fn union(lists: impl IntoIterator<Item = Vec<String>>) -> Vec<String> {
     out
 }
 
-/// Short and content-addressed: two rows written from the same text share it.
-fn digest_of(name: &str, detail: &str, label: &str) -> String {
-    let digest = Sha256::digest(format!("{name}\u{0}{detail}\u{0}{label}").as_bytes());
-    digest.iter().take(8).map(|b| format!("{b:02x}")).collect()
+/// Short and content-addressed: two rows written from the same text and filed under the same
+/// edition and entry share it. The two ids are in it because a hit is shown under them: a volume
+/// that moved to another edition with its title unchanged kept its old row, and a search found it
+/// under the series it had left.
+fn digest_of(
+    name: &str,
+    detail: &str,
+    label: &str,
+    edition_id: Option<&str>,
+    entry_id: Option<&str>,
+) -> String {
+    let digest = Sha256::digest(
+        format!(
+            "{name}\u{0}{detail}\u{0}{label}\u{0}{}\u{0}{}",
+            edition_id.unwrap_or_default(),
+            entry_id.unwrap_or_default()
+        )
+        .as_bytes(),
+    );
+    crate::crypto::hex(&digest[..8])
 }
 
 /// The identity a folder or a file has from its path alone.
@@ -3082,13 +3206,7 @@ pub fn id_of(path: &Path, suffix: &str) -> String {
 /// Sixteen hexadecimal characters of the SHA-256 of a string: the one shape an identifier
 /// has in this server, whatever it was made from.
 pub fn short(of: &str) -> String {
-    Sha256::digest(of.as_bytes())
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect::<String>()
-        .chars()
-        .take(16)
-        .collect()
+    crate::crypto::hex(&Sha256::digest(of.as_bytes())[..8])
 }
 
 fn absolute(path: &Path) -> String {

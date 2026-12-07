@@ -13,29 +13,8 @@ use leaf_server::metadata::sidecars::{self, EntryJson};
 use leaf_server::scan::scanner::Scanner;
 use leaf_server::store::Db;
 
-fn jpeg() -> Vec<u8> {
-    let mut buffer = image::RgbImage::new(60, 90);
-    for (x, y, pixel) in buffer.enumerate_pixels_mut() {
-        *pixel = image::Rgb([(x % 256) as u8, (y % 256) as u8, 128]);
-    }
-    let mut out = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgb8(buffer)
-        .write_to(&mut out, image::ImageFormat::Jpeg)
-        .unwrap();
-    out.into_inner()
-}
-
-fn archive_bytes(entry: Option<&EntryJson>) -> Vec<u8> {
-    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
-    let options = zip::write::SimpleFileOptions::default();
-    zip.start_file::<_, ()>("000.jpg", options).unwrap();
-    zip.write_all(&jpeg()).unwrap();
-    if let Some(entry) = entry {
-        zip.start_file::<_, ()>("entry.json", options).unwrap();
-        zip.write_all(&sidecars::write(entry).unwrap()).unwrap();
-    }
-    zip.finish().unwrap().into_inner()
-}
+mod common;
+use common::{archive_bytes, Taking};
 
 struct World {
     dir: tempfile::TempDir,
@@ -722,4 +701,26 @@ fn a_file_that_is_not_all_here_cannot_be_filed() {
         },
     );
     assert!(refused.is_err(), "a half-received volume was filed");
+}
+
+/// A file that names no work is offered every series of the library to be put with. They were
+/// asked one by one: the answer was right, and cost one question for each series of the shelf.
+#[test]
+fn proposing_a_place_for_a_nameless_file_costs_the_same_on_a_large_shelf_as_on_a_small_one() {
+    let cost = |series: usize| {
+        let world = World::new();
+        for n in 0..series {
+            world.volume(
+                &format!("Serie {n}"),
+                "Tome 1.cbz",
+                &format!("Serie {n}"),
+                1.0,
+            );
+        }
+        world.scan();
+        let before = world.db.statements();
+        world.offer("sans nom.cbz", None);
+        world.db.statements() - before
+    };
+    assert_eq!(cost(2), cost(12));
 }

@@ -28,6 +28,7 @@ use crate::store::Db;
 /// leaf-server device add|list|revoke|enroll …    the linked devices, see [`Device`]
 /// leaf-server profile reset-code                 replace a forgotten code
 /// leaf-server library export PROFILE FOLDER      a personal library, written out in the clear
+/// leaf-server library adopt PROFILE              a personal library's folder put back into the index
 /// ```
 ///
 /// `serve` is the default, because a server started with no argument should serve.
@@ -125,6 +126,7 @@ Usage: leaf-server [scan|serve] [roots...] [--no-dimensions] [--rebuild]
        leaf-server device enroll NAME
        leaf-server profile reset-code
        leaf-server library export PROFILE FOLDER
+       leaf-server library adopt PROFILE
        leaf-server library encrypt
        leaf-server library rotate
 
@@ -152,6 +154,8 @@ Usage: leaf-server [scan|serve] [roots...] [--no-dimensions] [--rebuild]
   library export   write a personal library out in the clear, into a folder that does not
                    exist yet: asks the password (or the recovery key), shows nothing, checks
                    every file against its digest, and changes nothing in the library
+  library adopt    take a personal library's folder, copied back from a backup, into the
+                   index: asks the password (or the recovery key) and shows nothing
   library encrypt  seal the common library, with the server stopped: shows the recovery key
                    once and asks for it back, puts every file into the sealed store and
                    reads it back, then moves the clear tree to LIBRARY.clear (never deleted).
@@ -390,13 +394,7 @@ impl Device {
     }
 }
 
-/// Whether a server bound to `host` can only be reached from the machine it runs on.
-///
-/// The three spellings and nothing else: a host this does not recognise is treated as the
-/// network, which closes a library rather than opening one.
-pub fn is_loopback(host: &str) -> bool {
-    matches!(host, "127.0.0.1" | "::1") || host.eq_ignore_ascii_case("localhost")
-}
+pub use crate::net::link::is_loopback;
 
 /// The certificate and key to serve with, or `None` to speak plain http.
 ///
@@ -427,9 +425,15 @@ pub fn tls_paths(config: &Config) -> Option<(PathBuf, PathBuf)> {
 /// stop at the end. Below 0.4 the artefacts are visible on line art; above 1.0 there is
 /// nothing left to ask for. 0.75 by default, which for a WebP is the fidelity the JPEG at
 /// 0.85 it replaced had, measured on the real library.
+///
+/// `NaN` parses as a number and every comparison with it is false, so it came out of the clamp
+/// as itself and out of the cast as 0 — a quality of zero, under the floor the clamp exists to
+/// hold. It is refused like any other word that is not a number. Rounded, not cut: 0.57 is
+/// 0.569999… as a float and came out as 56.
 pub fn image_quality(set: Option<&str>) -> u8 {
     set.and_then(|v| v.parse::<f32>().ok())
-        .map(|q| (q.clamp(0.4, 1.0) * 100.0) as u8)
+        .filter(|q| !q.is_nan())
+        .map(|q| (q.clamp(0.4, 1.0) * 100.0).round() as u8)
         .unwrap_or(75)
 }
 
@@ -449,8 +453,16 @@ pub fn retired_quality(set: Option<&str>) -> Option<String> {
 }
 
 /// The ceiling on the page cache, in bytes.
+///
+/// A number of megabytes past [`crate::config::MOST_MEGABYTES`] is a typo and not a cache with no
+/// ceiling: it falls back to the default, as one that is not a number does. (It used to wrap round
+/// to a few megabytes in a release build and panic in a debug one.)
 pub fn cache_ceiling(set: Option<&str>) -> u64 {
-    set.and_then(|v| v.parse::<u64>().ok()).unwrap_or(4096) * 1024 * 1024
+    set.and_then(|v| v.parse::<u64>().ok())
+        .filter(|mb| *mb <= crate::config::MOST_MEGABYTES)
+        .unwrap_or(4096)
+        * 1024
+        * 1024
 }
 
 /// The hosts a self-signed certificate has to name.

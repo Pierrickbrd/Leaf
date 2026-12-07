@@ -7,6 +7,9 @@ use std::sync::{Arc, Barrier};
 use std::time::Duration;
 
 use leaf_server::store::origins::{self, Origin};
+mod common;
+use common::count;
+
 use leaf_server::store::Db;
 
 fn temp() -> tempfile::TempDir {
@@ -704,11 +707,6 @@ fn every_migration_survives_being_run_twice_in_a_row() {
 }
 
 // ----------------------------------------------------------------- profiles
-
-fn count(db: &Db, sql: &str) -> i64 {
-    db.read(|cx| Ok(cx.query_one(sql, [], |r| r.get::<_, i64>(0))?.unwrap_or(0)))
-        .expect("counting")
-}
 
 /// A database as the version before profiles left it: the progress table without its
 /// owner, and none of the three tables that came with them. Built from a current one so
@@ -2530,11 +2528,11 @@ fn a_position_outlives_the_row_of_its_entry_until_it_is_forgotten_on_purpose() {
             .unwrap()
             .unwrap()
     };
-    assert_eq!(kept(&db), 1, "the row going does not take the position");
+    assert_eq!(1, kept(&db), "the row going does not take the position");
     db.write(leaf_server::store::state::erase_orphans).unwrap();
     assert_eq!(
-        kept(&db),
         0,
+        kept(&db),
         "and forgetting it is a decision, taken where it is meant"
     );
 }
@@ -2573,16 +2571,16 @@ fn what_is_set_aside_follows_its_reader_and_its_edition_out() {
     .unwrap();
     db.write(|cx| set_aside_orphans(cx, 2)).unwrap();
     assert_eq!(
-        count(&db, "progress_orphan"),
         1,
+        count(&db, "progress_orphan"),
         "none kept for a reader who is not there"
     );
-    assert_eq!(count(&db, "direction_orphan"), 0);
+    assert_eq!(0, count(&db, "direction_orphan"));
 
     db.write(erase_orphans).unwrap();
     assert_eq!(
-        count(&db, "progress_orphan"),
         0,
+        count(&db, "progress_orphan"),
         "its edition is not in the index: erased"
     );
 }
@@ -2636,9 +2634,9 @@ fn what_a_reader_keeps_is_written_down_and_put_back_with_the_time_it_was_set_asi
         })
         .unwrap();
     let kept = first.read(|cx| export(cx, "p")).unwrap();
-    assert_eq!(kept.positions.len(), 1);
-    assert_eq!(kept.set_aside_positions.len(), 1);
-    assert_eq!(kept.set_aside_positions[0].1, 1_000);
+    assert_eq!(1, kept.positions.len());
+    assert_eq!(1, kept.set_aside_positions.len());
+    assert_eq!(1_000, kept.set_aside_positions[0].1);
 
     // The next opening: another index, the same identifiers, the state put back.
     let second = Db::open(&dir.path().join("b.sqlite")).expect("opening");
@@ -2649,4 +2647,40 @@ fn what_a_reader_keeps_is_written_down_and_put_back_with_the_time_it_was_set_asi
         kept,
         "nothing moved, nothing renewed"
     );
+}
+
+/// One `read` is one snapshot: two questions asked inside it see the same library, even when a
+/// scan commits between them. Each statement used to open its own read transaction, so a page's
+/// rows and its total could come from two different states.
+#[test]
+fn a_read_sees_one_state_of_the_library_even_when_a_write_lands_inside_it() {
+    let dir = temp();
+    let db = Arc::new(Db::open(&dir.path().join("index.sqlite")).expect("opening"));
+    let writer = Arc::clone(&db);
+    let seen = db
+        .read(|cx| {
+            let before = cx
+                .query_one("SELECT COUNT(*) FROM universe", [], |r| r.get::<_, i64>(0))?
+                .unwrap_or(0);
+            std::thread::spawn(move || {
+                writer
+                    .write(|cx| {
+                        cx.execute(
+                            "INSERT INTO universe (id, name, path) VALUES ('u', 'U', '/u')",
+                            [],
+                        )?;
+                        Ok(())
+                    })
+                    .expect("writing");
+            })
+            .join()
+            .unwrap();
+            let after = cx
+                .query_one("SELECT COUNT(*) FROM universe", [], |r| r.get::<_, i64>(0))?
+                .unwrap_or(0);
+            Ok((before, after))
+        })
+        .expect("reading");
+    assert_eq!((0, 0), seen);
+    assert_eq!(1, universes(&db), "and the next read sees what was written");
 }

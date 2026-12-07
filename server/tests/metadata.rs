@@ -190,3 +190,11 @@ fn penciller_is_read_as_the_artist() {
     assert_eq!(vec!["Tarquin".to_string()], read.artist);
     assert_eq!(vec!["Arleston".to_string()], read.author);
 }
+
+#[test]
+fn a_summary_written_as_cdata_is_read() {
+    let xml =
+        "<ComicInfo><Title>T</Title><Summary><![CDATA[Un <résumé> & plus]]></Summary></ComicInfo>";
+    let read = comic_info::read(xml.as_bytes()).unwrap();
+    assert_eq!(Some("Un <résumé> & plus".to_string()), read.entry.summary);
+}

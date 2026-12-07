@@ -223,7 +223,7 @@ async fn a_device_key_opens_every_route_including_import_and_delete() {
             request("POST", "/scan", &key).body(Body::empty()).unwrap(),
         )
         .await;
-    assert_ne!(StatusCode::FORBIDDEN, status, "{body}");
+    assert_eq!(StatusCode::ACCEPTED, status, "{body}");
 
     // Behind `Eraser`: a series that is not there is a 404, which is past the door.
     let (status, body) = server
@@ -596,6 +596,26 @@ async fn an_open_library_cannot_issue_codes() {
         .send_to(keyless(&server), empty("POST", "/link/codes", ""))
         .await;
     assert_eq!(StatusCode::FORBIDDEN, status);
+}
+
+/// Ten codes waiting from one device is a form left open, and an eleventh is a 429 the client can tell
+/// the user about, not the 500 that any error of the index is answered with.
+#[tokio::test]
+async fn an_eleventh_waiting_code_is_a_429_and_not_a_500() {
+    let server = Server::new();
+    let key = server.linked_device("PC du salon");
+    let state = through_a_tunnel(server.state());
+
+    for n in 0..leaf_server::store::devices::MOST_LIVE_CODES_PER_CREATOR {
+        let (status, body) = server
+            .send_to(state.clone(), empty("POST", "/link/codes", &key))
+            .await;
+        assert_eq!(StatusCode::CREATED, status, "code {n}: {body}");
+    }
+    let (status, body) = server
+        .send_to(state.clone(), empty("POST", "/link/codes", &key))
+        .await;
+    assert_eq!(StatusCode::TOO_MANY_REQUESTS, status, "{body}");
 }
 
 #[tokio::test]
@@ -1226,6 +1246,37 @@ async fn a_phone_on_the_principal_links_another_device_and_follows_the_code() {
     assert_eq!(StatusCode::NO_CONTENT, status, "{body}");
 }
 
+/// The kind is said by whoever types the code. A code a phone made linked a "desktop" with every
+/// right of the principal's profile to whoever found the phone, which is the one thing the
+/// phone's narrower rights were there to prevent.
+#[tokio::test]
+async fn a_code_made_on_a_phone_links_a_phone_whatever_the_new_device_says() {
+    let server = Server::new();
+    let (key, _) = linked_as(&server, Some("phone")).await;
+    let state = through_a_tunnel(server.state());
+    let (status, made) = server
+        .send_to(state.clone(), empty("POST", "/link/codes", &key))
+        .await;
+    assert_eq!(StatusCode::CREATED, status, "{made}");
+    let code = made["code"].as_str().expect("the code").to_string();
+
+    let (status, linked) = server
+        .send_to(
+            state,
+            Request::builder()
+                .method("POST")
+                .uri("/link")
+                .header("content-type", "application/json")
+                .body(json_body(
+                    serde_json::json!({"code": code, "name": "Second", "kind": "desktop"}),
+                ))
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(StatusCode::CREATED, status, "{linked}");
+    assert_eq!("phone", linked["device"]["kind"], "{linked}");
+}
+
 #[tokio::test]
 async fn a_phone_renames_itself_and_leaves_without_a_computer() {
     let server = Server::new();
@@ -1269,7 +1320,7 @@ async fn a_phone_cannot_take_a_whole_volume_out_of_the_library() {
         .await;
     assert_eq!(StatusCode::FORBIDDEN, status, "{body}");
     let (status, _) = server.send_to(state, empty("GET", &uri, &desktop)).await;
-    assert_ne!(StatusCode::FORBIDDEN, status, "a desktop may");
+    assert_eq!(StatusCode::OK, status, "a desktop may");
 }
 
 #[tokio::test]
@@ -1328,7 +1379,7 @@ async fn a_device_linked_before_the_kind_existed_says_it_with_its_next_request_a
     let (status, body) = server
         .send_to(state.clone(), empty("POST", "/import", &key))
         .await;
-    assert_ne!(StatusCode::FORBIDDEN, status, "{body}");
+    assert_eq!(StatusCode::UNSUPPORTED_MEDIA_TYPE, status, "{body}");
     assert_eq!(None, kind_kept(&server));
 
     // The updated client says what it is, and the server keeps it.
@@ -1339,14 +1390,15 @@ async fn a_device_linked_before_the_kind_existed_says_it_with_its_next_request_a
     assert_eq!(Some("desktop".to_string()), kind_kept(&server));
 
     // Kept once: a later word, true or not, does not rewrite it.
-    let (_, _) = server
+    let (status, body) = server
         .send_to(state.clone(), declaring("phone", "GET", "/series", &key))
         .await;
+    assert_eq!(StatusCode::OK, status, "{body}");
     assert_eq!(Some("desktop".to_string()), kind_kept(&server));
     let (status, body) = server
         .send_to(state, declaring("phone", "POST", "/import", &key))
         .await;
-    assert_ne!(StatusCode::FORBIDDEN, status, "{body}");
+    assert_eq!(StatusCode::UNSUPPORTED_MEDIA_TYPE, status, "{body}");
 }
 
 #[tokio::test]

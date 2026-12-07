@@ -162,6 +162,8 @@ tempfile = "3"
 zip = { version = "6", default-features = false, features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
 tower = { version = "0.5", features = ["util"] }
+# Paused time, for the test of a body that never arrives: a real minute is not a test.
+tokio = { version = "1", features = ["test-util"] }
 
 # Line tables instead of full DWARF. A backtrace still names the file and the line, which
 # is all a panic here is ever read for, and the debug tree drops from 2.9 GB to a third of

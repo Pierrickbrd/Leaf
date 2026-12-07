@@ -38,6 +38,7 @@ use super::profile::read_without_echo;
 use super::seal::{digest_of, free_bytes, resume_key};
 use super::{become_owner, Settings};
 use crate::config::Config;
+use crate::crypto::hex;
 use crate::crypto::keys::{Envelope, Kind, MasterKey, RecoveryKey, Secret, DEFAULT_ARGON};
 use crate::crypto::objects::Store;
 use crate::store::personal::{Libraries, Phase, COMMON};
@@ -87,14 +88,6 @@ fn sync_parent(path: &Path) {
             let _ = dir.sync_all();
         }
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
 }
 
 /// The two stores a sealed library is: its files, and its drop box inside.

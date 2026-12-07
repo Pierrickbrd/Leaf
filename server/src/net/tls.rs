@@ -20,6 +20,8 @@ use anyhow::{Context, Result};
 use axum_server::tls_rustls::RustlsConfig;
 use sha2::{Digest, Sha256};
 
+use crate::crypto::hex;
+
 pub struct Tls {
     pub config: RustlsConfig,
     /// SHA-256 over the certificate, colon-separated — the form the log has always printed,
@@ -117,8 +119,15 @@ fn generate(certificate: &Path, key: &Path, hosts: &[String]) -> Result<()> {
     if let Some(parent) = key.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(certificate, signed.pem())?;
+    // The key first, and the certificate last and in one move: the certificate is what says a
+    // pair exists (`made_if_absent` asks for it alone), so a start cut between the two writes used
+    // to leave a certificate with no key and a server that could never start again. Cut now, it
+    // leaves a key and no certificate, which the next start makes a new pair over.
     write_private(key, pair.serialize_pem().as_bytes())?;
+    let part = certificate.with_extension("crt.part");
+    std::fs::write(&part, signed.pem())?;
+    std::fs::rename(&part, certificate)
+        .with_context(|| format!("putting {} in place", certificate.display()))?;
     Ok(())
 }
 
@@ -230,10 +239,6 @@ fn colon_separated(digest: &[u8]) -> String {
         .join(":")
 }
 
-fn hex(digest: &[u8]) -> String {
-    digest.iter().map(|b| format!("{b:02x}")).collect()
-}
-
 /// What an address answers with when asked for a certificate.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Presented {
@@ -321,13 +326,28 @@ fn handshake(
     let unreachable = |e: &dyn std::fmt::Display| Shake::Unreachable(format!("{host}:{port}: {e}"));
     let name =
         rustls::pki_types::ServerName::try_from(host.to_string()).map_err(|e| unreachable(&e))?;
-    let address = (host, port)
+    // Every address the name resolves to, in the order it gave them: a name with an IPv6 address
+    // first on a network that has none was unreachable here while the server answered on the
+    // IPv4 one behind it, which is where a browser, trying them in turn, got through.
+    let mut tried = None;
+    let mut socket = None;
+    for address in (host, port)
         .to_socket_addrs()
         .map_err(|e| unreachable(&e))?
-        .next()
-        .ok_or_else(|| unreachable(&"the name resolves to no address"))?;
-    let mut socket =
-        std::net::TcpStream::connect_timeout(&address, PATIENCE).map_err(|e| unreachable(&e))?;
+    {
+        match std::net::TcpStream::connect_timeout(&address, PATIENCE) {
+            Ok(connected) => {
+                socket = Some(connected);
+                break;
+            }
+            Err(e) => tried = Some(e),
+        }
+    }
+    let mut socket = match (socket, tried) {
+        (Some(socket), _) => socket,
+        (None, Some(e)) => return Err(unreachable(&e)),
+        (None, None) => return Err(unreachable(&"the name resolves to no address")),
+    };
     socket
         .set_read_timeout(Some(PATIENCE))
         .and_then(|_| socket.set_write_timeout(Some(PATIENCE)))

@@ -170,7 +170,7 @@ fn a_zip_is_read_through_a_sealed_file_as_through_a_file() {
     }
     let plain = zip.finish().unwrap().into_inner();
     let mut archive = zip::ZipArchive::new(open(seal(&plain)).unwrap()).unwrap();
-    assert_eq!(archive.len(), 30);
+    assert_eq!(30, archive.len());
     let mut page = Vec::new();
     archive
         .by_name("017.jpg")
@@ -230,7 +230,7 @@ fn the_master_key_is_not_in_its_envelope() {
     )
     .unwrap();
     assert!(!envelope.wrapped.windows(32).any(|w| w == master.as_bytes()));
-    assert_eq!(envelope.wrapped.len(), 48);
+    assert_eq!(48, envelope.wrapped.len());
 }
 
 #[test]
@@ -266,8 +266,8 @@ fn a_password_opens_with_the_cost_written_beside_it_and_not_with_a_wrong_one() {
         CHEAP,
     )
     .unwrap();
-    assert_eq!(envelope.params, "m=64,t=1,p=1");
-    assert_eq!(envelope.salt.len(), 16);
+    assert_eq!("m=64,t=1,p=1", envelope.params);
+    assert_eq!(16, envelope.salt.len());
     assert_eq!(
         envelope
             .open(&Secret::Password("correct horse battery"))
@@ -314,7 +314,7 @@ fn a_recovery_key_is_shown_in_thirteen_groups_and_read_back_whatever_the_typing(
     let key = RecoveryKey::generate().unwrap();
     let shown = key.show();
     assert_eq!(shown.len(), 52 + 12);
-    assert_eq!(shown.split('-').count(), 13);
+    assert_eq!(13, shown.split('-').count());
     assert!(shown.split('-').all(|g| g.len() == 4));
     assert!(!shown.contains(['U', 'I', 'L', 'O']));
     // Opens what the same key sealed, however it comes back.
@@ -376,8 +376,8 @@ fn the_argon_cost_is_written_and_read_back() {
             p: 1
         })
     );
-    assert_eq!(Argon::parse("m=1,t=2"), None);
-    assert_eq!(Argon::parse("x=1,m=1,t=1,p=1"), None);
+    assert_eq!(None, Argon::parse("m=1,t=2"));
+    assert_eq!(None, Argon::parse("x=1,m=1,t=1,p=1"));
 }
 
 #[test]
@@ -390,10 +390,97 @@ fn an_argon_cost_beyond_what_a_server_could_pay_is_not_an_envelope() {
         "m=65536,t=3,p=9",
         "m=4294967295,t=4294967295,p=4294967295",
     ] {
-        assert_eq!(Argon::parse(text), None, "{text}");
+        assert_eq!(None, Argon::parse(text), "{text}");
     }
     assert!(
         Argon::parse("m=1048576,t=10,p=8").is_some(),
         "the ceiling itself"
     );
+}
+
+#[test]
+fn a_recovery_key_pasted_with_tabs_or_line_breaks_is_read() {
+    let key = RecoveryKey::generate().unwrap();
+    let shown = key.show();
+    for typed in [
+        shown.replace('-', "\t"),
+        shown.replace('-', "\n"),
+        format!(" {shown}\r\n"),
+    ] {
+        let again = RecoveryKey::parse(&typed).expect(&typed);
+        assert_eq!(again.show(), shown);
+    }
+}
+
+/// What an envelope is bound to is checked by opening it, field by field: the sealed key, the
+/// nonce, the library and the holder named in it, and — for a password — the salt and the cost.
+#[test]
+fn an_envelope_altered_in_any_field_does_not_open() {
+    let master = MasterKey::generate().unwrap();
+    let secret = Secret::Password("a long enough password");
+    let sealed = Envelope::seal("common", Kind::Password, "", &master, &secret, CHEAP).unwrap();
+    assert!(sealed.open(&secret).is_ok());
+
+    let mut cases: Vec<(&str, Envelope)> = Vec::new();
+    let mut e = sealed.clone();
+    e.wrapped[0] ^= 1;
+    cases.push(("wrapped", e));
+    let mut e = sealed.clone();
+    e.wrapped.pop();
+    cases.push(("wrapped, cut", e));
+    let mut e = sealed.clone();
+    e.nonce[0] ^= 1;
+    cases.push(("nonce", e));
+    let mut e = sealed.clone();
+    e.salt[0] ^= 1;
+    cases.push(("salt", e));
+    let mut e = sealed.clone();
+    e.library = "personal".into();
+    cases.push(("library", e));
+    let mut e = sealed.clone();
+    e.holder = "someone".into();
+    cases.push(("holder", e));
+    let mut e = sealed.clone();
+    e.params = Argon {
+        m: CHEAP.m + 8,
+        ..CHEAP
+    }
+    .text();
+    cases.push(("params", e));
+    for (field, altered) in cases {
+        assert!(altered.open(&secret).is_err(), "{field}");
+    }
+}
+
+#[test]
+fn a_file_cut_inside_a_block_does_not_open_whole() {
+    let sealed = seal(&bytes(3 * BLOCK + 10));
+    for cut in [
+        HEADER_LEN + 7,
+        HEADER_LEN + BLOCK + TAG_LEN + 100,
+        sealed.len() - 3,
+    ] {
+        let truncated = sealed[..cut].to_vec();
+        let outcome = open(truncated).and_then(|mut o| {
+            let mut back = Vec::new();
+            o.read_to_end(&mut back)
+        });
+        assert!(outcome.is_err(), "cut at {cut}");
+    }
+}
+
+#[test]
+fn two_valid_blocks_swapped_are_refused() {
+    let plain = bytes(3 * BLOCK);
+    let mut sealed = seal(&plain);
+    let whole = BLOCK + TAG_LEN;
+    let first = HEADER_LEN..HEADER_LEN + whole;
+    let second = HEADER_LEN + whole..HEADER_LEN + 2 * whole;
+    let a = sealed[first.clone()].to_vec();
+    let b = sealed[second.clone()].to_vec();
+    sealed[first].copy_from_slice(&b);
+    sealed[second].copy_from_slice(&a);
+    let mut back = Vec::new();
+    let outcome = open(sealed).and_then(|mut o| o.read_to_end(&mut back));
+    assert!(outcome.is_err());
 }

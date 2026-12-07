@@ -43,12 +43,10 @@ pub fn for_series(db: &Db, edition_id: &str, patch: &SeriesPatch) -> Result<Opti
     let mut wanted = Overrides::default();
     // A cleared title hands the name back to the folder, whose name is already the one on
     // the disk: nothing to move.
-    if let Some(Some(title)) = patch
-        .title
-        .as_ref()
-        .filter(|t| t.as_ref().is_some_and(|t| !t.trim().is_empty()))
-    {
-        wanted.work_name = Some(title.clone());
+    if let Some(Some(title)) = &patch.title {
+        if !title.trim().is_empty() {
+            wanted.work_name = Some(title.clone());
+        }
     }
     if let Some(name) = &patch.name {
         wanted
@@ -104,14 +102,6 @@ fn planned(db: &Db, work: &str, wanted: &Overrides) -> Result<Option<Plan>> {
     }
 }
 
-/// Does what a plan says, when there is one.
-pub fn apply(scanner: &Scanner, db: &Db, plan: Option<Plan>) -> Result<()> {
-    match plan {
-        Some(plan) => renaming::execute(scanner, db, &plan),
-        None => Ok(()),
-    }
-}
-
 /// What filing a series into a universe, or out of one, does to the names of its volumes:
 /// the universe enters them, or leaves them. Worked out **before** the folder moves, against
 /// the folder where it is, so that a name in the way refuses the move rather than being
@@ -144,6 +134,7 @@ pub fn apply_held(
         None => Ok(()),
     }
 }
+
 /// Names the volumes an import has just put over others as the library names a volume.
 ///
 /// The replacement lands on the file it replaces, so that the row — and with it every
@@ -174,13 +165,30 @@ pub fn after_replacement(
             .normalise
             .insert(entry.to_string());
     }
+    // Every work is tried: the first one that failed used to end the loop, and the works after
+    // it kept the names they had for a failure that was not theirs. The first error is still
+    // the one handed back.
+    let mut first_error = None;
     for (work, wanted) in by_work {
-        match db.read(|cx| renaming::plan_work(cx, &work, &wanted))? {
-            Ok(plan) => apply(scanner, db, Some(plan))?,
-            Err(why) => tracing::warn!(?why, work, "a replaced volume keeps the name it had"),
+        // Planned and carried out under one hold of the scanners' lock: a scan between the two
+        // renamed against a plan of files that were no longer where it said.
+        let named =
+            scanner.exclusive(
+                |held| match db.read(|cx| renaming::plan_work(cx, &work, &wanted)) {
+                    Ok(Ok(plan)) => apply_held(scanner, held, db, Some(&plan)),
+                    Ok(Err(why)) => {
+                        tracing::warn!(?why, work, "a replaced volume keeps the name it had");
+                        Ok(())
+                    }
+                    Err(e) => Err(e),
+                },
+            );
+        if let Err(e) = named {
+            tracing::warn!(error = %e, work, "a replaced volume keeps the name it had");
+            first_error.get_or_insert(e);
         }
     }
-    Ok(())
+    first_error.map_or(Ok(()), Err)
 }
 
 /// Commits an import. One that adds editions to a series that declares none first gives the

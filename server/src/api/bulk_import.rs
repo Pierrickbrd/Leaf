@@ -18,7 +18,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsStr;
-use std::io::{Read, Seek, SeekFrom, Write};
+use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -38,6 +38,7 @@ use crate::store::held::{self, Aim, EditionFolder, Held, Place, Titled};
 use crate::store::origins::Origin;
 use crate::store::replaced::{self, Positions, Replaced};
 use crate::store::repository::Ceiling;
+use crate::store::state::now_ms;
 use crate::store::vfs;
 use crate::store::Db;
 
@@ -494,13 +495,6 @@ enum Settled {
 /// Where the old file of a landing waits, relative to the inbox.
 fn kept_at_for(landing: &Landing<'_>) -> String {
     format!("{REPLACED}/{}/{}", landing.id, landing.at)
-}
-
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 /// What a file found to be one of these does: nothing, and it is never sent. An identical
@@ -1186,6 +1180,18 @@ pub struct CleanupRequest {
     pub files: Vec<String>,
 }
 
+/// What a replacement records of the volume it replaces: its entry, its old pages and its new ones.
+type Recorded = Option<(String, i64, u32)>;
+
+/// Another request is writing this file already: a `409` that says how much of it the server holds, as
+/// the one for a bad offset does, because it is the same question the client is about to ask.
+#[derive(Debug, thiserror::Error)]
+#[error("{path} is being received already: wait for that request to end")]
+pub struct BeingReceived {
+    pub path: String,
+    pub received: u64,
+}
+
 /// The offset a client asked to write at is past what the server holds.
 #[derive(Debug)]
 pub struct BadOffset {
@@ -1226,6 +1232,24 @@ pub struct BulkImport {
     /// Held by an opening from the count of the open imports to the manifest that makes the
     /// new one count: two openings at once both saw room for the last place and both took it.
     openings: std::sync::Mutex<()>,
+    /// The files of a session being written to, by session and path: see
+    /// [`BulkImport::claim_writing`].
+    writing: std::sync::Arc<std::sync::Mutex<HashSet<(String, String)>>>,
+}
+
+/// The right to write to one file of a session, held until dropped.
+pub struct Writing {
+    held: std::sync::Arc<std::sync::Mutex<HashSet<(String, String)>>>,
+    key: (String, String),
+}
+
+impl Drop for Writing {
+    fn drop(&mut self) {
+        self.held
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .remove(&self.key);
+    }
 }
 
 /// A point where a test stops a commit, as a crash or a full disk would, to see what it
@@ -1256,7 +1280,44 @@ impl BulkImport {
             cut: None,
             commits: std::sync::Mutex::new(()),
             openings: std::sync::Mutex::new(()),
+            writing: Default::default(),
         }
+    }
+
+    /// The one writer a file of a session may have at a time, until the guard is dropped.
+    ///
+    /// A client that lost its connection and sent the file again while the first request was
+    /// still being written had two writers on one file: the second, at offset 0, truncated it
+    /// under the first, and with no checksum announced and the size coinciding, a volume made
+    /// of both was installed. The second is refused with a conflict instead, and the commit
+    /// leaves a file being written where it is, since the install links it by name and a late
+    /// `PUT` at offset 0 would then truncate the volume in the library through the same inode.
+    pub fn claim_writing(&self, id: &str, path: &str) -> Result<Writing> {
+        let key = (id.to_string(), path.to_string());
+        let mut held = self
+            .writing
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !held.insert(key.clone()) {
+            drop(held);
+            // What the server holds of it so far, so that the client which lost its connection
+            // and asks again knows where to resume without a request of its own to find out.
+            let received = self
+                .session(id)
+                .ok()
+                .flatten()
+                .and_then(|session| under(&session.join(RECEIVED), path).ok())
+                .and_then(|target| vfs::metadata(&target).ok())
+                .map_or(0, |m| m.len());
+            return Err(anyhow::Error::new(BeingReceived {
+                path: path.to_string(),
+                received,
+            }));
+        }
+        Ok(Writing {
+            held: std::sync::Arc::clone(&self.writing),
+            key,
+        })
     }
 
     #[doc(hidden)]
@@ -1314,6 +1375,7 @@ impl BulkImport {
             .openings
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
+        self.sweep_unfinished();
         let id = format!("imp_{}", token());
         let session = self.inbox.join(&id);
         let opened = self.open_in(request, profile, ceiling, id, &session);
@@ -1323,6 +1385,19 @@ impl BulkImport {
             let _ = vfs::remove_dir_all(&session);
         }
         opened
+    }
+
+    /// Removes the folders an opening was cut short in: the session's folder is made before its
+    /// manifest is written, and a stop between the two — a crash, a power cut, a killed process —
+    /// left an `imp_*` folder that `waiting` does not list, nobody can abandon and nothing ever
+    /// removed. Called under the lock openings are serialised by, so none is being made now.
+    fn sweep_unfinished(&self) {
+        for folder in vfs::read_dir(&self.inbox).into_iter().flatten() {
+            if named(&folder).starts_with("imp_") && !vfs::is_file(folder.join(MANIFEST)) {
+                tracing::warn!(folder = %folder.display(), "an import cut short is removed");
+                let _ = vfs::remove_dir_all(&folder);
+            }
+        }
     }
 
     fn open_in(
@@ -1720,37 +1795,8 @@ impl BulkImport {
         // A work declared under an identity the library files elsewhere, on a folder not
         // there yet: a move, whatever the target.
         adopt_identities(identified(&sidecars), &works, &mut known);
-        let resembles: Vec<Resemblance> = fresh
-            .iter()
-            .filter(|(folder, _)| !known.contains_key(folder))
-            .flat_map(|(folder, title)| {
-                let wanted = folded(title);
-                works
-                    .iter()
-                    .filter(move |w| folded(w.title.as_deref().unwrap_or(&w.name)) == wanted)
-                    .map(move |w| Resemblance {
-                        at: folder.clone(),
-                        series_id: w.series_id.clone(),
-                        name: w.title.clone().unwrap_or_else(|| w.name.clone()),
-                        from: w.path.to_string_lossy().into_owned(),
-                    })
-            })
-            .collect();
-        let absent_series: Vec<AbsentSeries> = universe
-            .map(|place| {
-                works
-                    .iter()
-                    .filter(|w| w.universe_id == place.universe_id)
-                    .filter(|w| !brought.contains(&w.work_id))
-                    .map(|w| AbsentSeries {
-                        work_id: w.work_id.clone(),
-                        series_id: w.series_id.clone(),
-                        name: w.title.clone().unwrap_or_else(|| w.name.clone()),
-                        volumes: w.volumes,
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
+        let resembles = resemblances(&fresh, &known, &works);
+        let absent_series = absent_series_of(universe, &works, &brought);
 
         let mut editions: Vec<String> = compared
             .iter()
@@ -1787,64 +1833,21 @@ impl BulkImport {
                 TargetKind::Entry => place.entry_id.clone(),
                 _ => None,
             });
-        let mut volumes: Vec<(usize, VolumeMatch)> = Vec::new();
-        for edition in &editions {
-            let members: Vec<usize> = (0..request.files.len())
-                .filter(|&i| compared[i].as_ref().is_some_and(|(e, _)| e == edition))
-                .collect();
-            let Some(folder) = members
-                .first()
-                .and_then(|&i| compared[i].as_ref().map(|(_, folder)| folder.clone()))
-            else {
-                continue;
-            };
-            let holding: Vec<Held> = held
-                .iter()
-                .filter(|h| &h.edition_id == edition)
-                .cloned()
-                .collect();
-            let identical: Vec<Option<String>> = members
-                .iter()
-                .map(|&i| {
-                    let landing = files[i].as_ref().map(|at| normalise(&base.join(at)));
-                    identical_to(
-                        &request.files[i],
-                        landing.as_deref(),
-                        &holding,
-                        &self.library,
-                        &origins,
-                    )
-                })
-                .collect();
-            let incoming: Vec<Incoming> = members
-                .iter()
-                .zip(&identical)
-                .map(|(&i, same)| Incoming {
-                    path: &request.files[i].path,
-                    found: request.files[i].found.as_ref(),
-                    identical_to: same.as_deref(),
-                })
-                .collect();
-            let names: Vec<&str> = names_of
-                .get(edition)
-                .map(|names| names.iter().map(String::as_str).collect())
-                .unwrap_or_default();
-            let answers = match_volumes(&holding, &incoming, &folder, aimed.as_deref(), &names)?;
-            let inside = normalise(&folder)
-                .strip_prefix(normalise(&base))
-                .map(Path::to_path_buf)
-                .map_err(|_| invalid(format!("{} is not under {root}", folder.display())))?;
-            for (&i, answer) in members.iter().zip(answers) {
-                files[i] = answer
-                    .lands
-                    .as_ref()
-                    .map(|lands| slashed(&inside.join(lands)));
-                outcomes[i] = Some(answer.outcome);
-                volumes.push((i, answer));
-            }
-        }
-        volumes.sort_by_key(|(i, _)| *i);
-        let volumes: Vec<VolumeMatch> = volumes.into_iter().map(|(_, v)| v).collect();
+        let volumes = self.matched_volumes(
+            request,
+            &Matching {
+                editions: &editions,
+                compared: &compared,
+                names_of: &names_of,
+                held: &held,
+                origins: &origins,
+                aimed: aimed.as_deref(),
+                base: &base,
+                root: &root,
+            },
+            &mut files,
+            &mut outcomes,
+        )?;
 
         // Each compared edition's folder, which a held file is named relative to.
         let mut folders: HashMap<&str, &Path> = compared
@@ -1868,31 +1871,7 @@ impl BulkImport {
             Some((target, place)) => absent_from(&held, &touched, target.kind, place, &folders),
         };
 
-        let target = place.as_ref().map(|(target, place)| TargetPlace {
-            kind: target.kind,
-            id: target.id.clone(),
-            name: place
-                .trail
-                .last()
-                .map(|step| step.name.clone())
-                .unwrap_or_default(),
-            trail: place
-                .trail
-                .iter()
-                .map(|step| TrailStep {
-                    kind: step.kind.to_string(),
-                    id: step.id.clone(),
-                    name: step.name.clone(),
-                    count: step.count,
-                })
-                .collect(),
-        });
-        let work_folder = place.as_ref().and_then(|(_, place)| {
-            place
-                .work_folder
-                .as_ref()
-                .and_then(|w| origin_key_of(&self.library, w))
-        });
+        let (target, work_folder) = target_view(place.as_ref(), &self.library);
         // Names given last, to what is new: every key above was worked out from the paths as
         // announced, and the folders renamed here are renamed in them too.
         let series_known = match &place {
@@ -1921,26 +1900,7 @@ impl BulkImport {
                 ..r
             })
             .collect();
-        let lands_as: Vec<FiledAs> = request
-            .files
-            .iter()
-            .zip(&files)
-            .filter_map(|(f, at)| {
-                let at = at.as_deref()?;
-                let (folder, file) = at.rsplit_once('/').unwrap_or(("", at));
-                let (_, was_called) = f.path.rsplit_once('/').unwrap_or(("", &f.path));
-                let readable = std::iter::once(root.as_str())
-                    .chain(folder.split('/').filter(|part| !part.is_empty()))
-                    .collect::<Vec<_>>()
-                    .join(" › ");
-                Some(FiledAs {
-                    path: f.path.clone(),
-                    folder: readable,
-                    file: file.to_string(),
-                    was_called: was_called.to_string(),
-                })
-            })
-            .collect();
+        let lands_as = filed_as(request, &root, &files);
         let collisions: Vec<Collided> = named
             .collisions
             .iter()
@@ -1985,6 +1945,85 @@ impl BulkImport {
             splice,
             cuts,
         })
+    }
+
+    /// Which of the volumes of each compared edition an arriving file is, one answer per file in
+    /// the order announced. Rewrites where each lands and what happens to it.
+    fn matched_volumes(
+        &self,
+        request: &ImportRequest,
+        with: &Matching<'_>,
+        files: &mut [Option<String>],
+        outcomes: &mut [Option<Outcome>],
+    ) -> Result<Vec<VolumeMatch>> {
+        let Matching {
+            editions,
+            compared,
+            names_of,
+            held,
+            origins,
+            aimed,
+            base,
+            root,
+        } = *with;
+        let mut volumes: Vec<(usize, VolumeMatch)> = Vec::new();
+        for edition in editions {
+            let members: Vec<usize> = (0..request.files.len())
+                .filter(|&i| compared[i].as_ref().is_some_and(|(e, _)| e == edition))
+                .collect();
+            let Some(folder) = members
+                .first()
+                .and_then(|&i| compared[i].as_ref().map(|(_, folder)| folder.clone()))
+            else {
+                continue;
+            };
+            let holding: Vec<Held> = held
+                .iter()
+                .filter(|h| &h.edition_id == edition)
+                .cloned()
+                .collect();
+            let identical: Vec<Option<String>> = members
+                .iter()
+                .map(|&i| {
+                    let landing = files[i].as_ref().map(|at| normalise(&base.join(at)));
+                    identical_to(
+                        &request.files[i],
+                        landing.as_deref(),
+                        &holding,
+                        &self.library,
+                        origins,
+                    )
+                })
+                .collect();
+            let incoming: Vec<Incoming> = members
+                .iter()
+                .zip(&identical)
+                .map(|(&i, same)| Incoming {
+                    path: &request.files[i].path,
+                    found: request.files[i].found.as_ref(),
+                    identical_to: same.as_deref(),
+                })
+                .collect();
+            let names: Vec<&str> = names_of
+                .get(edition)
+                .map(|names| names.iter().map(String::as_str).collect())
+                .unwrap_or_default();
+            let answers = match_volumes(&holding, &incoming, &folder, aimed, &names)?;
+            let inside = normalise(&folder)
+                .strip_prefix(normalise(base))
+                .map(Path::to_path_buf)
+                .map_err(|_| invalid(format!("{} is not under {root}", folder.display())))?;
+            for (&i, answer) in members.iter().zip(answers) {
+                files[i] = answer
+                    .lands
+                    .as_ref()
+                    .map(|lands| slashed(&inside.join(lands)));
+                outcomes[i] = Some(answer.outcome);
+                volumes.push((i, answer));
+            }
+        }
+        volumes.sort_by_key(|(i, _)| *i);
+        Ok(volumes.into_iter().map(|(_, v)| v).collect())
     }
 
     /// The place the request's target names, with the target; none without a target.
@@ -2275,6 +2314,21 @@ impl BulkImport {
         out
     }
 
+    /// Whether a commit of this import would be refused for a name, before anything has been
+    /// touched. The route that files works under the folder being installed moves them
+    /// *before* the commit, and a commit refused afterwards for an edition with no name left
+    /// those series moved for an import that installed nothing: asking first costs one read of
+    /// the manifest and leaves the library as it was when the answer is no.
+    pub fn refuse_if_blocked(&self, id: &str) -> Result<()> {
+        let session = self
+            .session(id)?
+            .ok_or_else(|| absent(format!("unknown import: {id}")))?;
+        let manifest = self
+            .manifest(&session)?
+            .ok_or_else(|| absent(format!("unknown import: {id}")))?;
+        refuse_blocked(&self.landings(&session, &manifest)?)
+    }
+
     /// Where this import's manifest puts a work it did not bring the files of.
     ///
     /// The whole destination, name included: a folder can be declared under a name it does
@@ -2452,40 +2506,6 @@ impl BulkImport {
             .map(|f| f.size)
     }
 
-    /// Writing at a given offset: a break at 95 % of a 130 MB volume resumes at the byte,
-    /// not at zero. The client asks for the state first to know where to pick up.
-    pub fn receive(
-        &self,
-        id: &str,
-        path: &str,
-        from: u64,
-        body: &[u8],
-        max_bytes: u64,
-    ) -> std::result::Result<u64, ReceiveError> {
-        let target = self.writing_at(id, path, from, max_bytes)?;
-        if from + body.len() as u64 > max_bytes {
-            return Err(ReceiveError::Other(over(max_bytes)));
-        }
-        // Into a sealed library a file arrives in memory and is sealed when it is whole; on a
-        // disk it is written where it lands, as it always was.
-        if let Some(arrived) = vfs::write_at(&target, from, body) {
-            let held = arrived.map_err(|e| ReceiveError::Other(e.into()))?;
-            if self.announced_size(id, path) == Some(held) {
-                vfs::finish_partial(&target)
-                    .unwrap_or(Ok(()))
-                    .map_err(|e| ReceiveError::Other(e.into()))?;
-            }
-            return Ok(held);
-        }
-        let mut file = open_at(&target, from).map_err(|e| ReceiveError::Other(e.into()))?;
-        file.write_all(body)
-            .map_err(|e| ReceiveError::Other(e.into()))?;
-        file.flush().map_err(|e| ReceiveError::Other(e.into()))?;
-        file.metadata()
-            .map(|m| m.len())
-            .map_err(|e| ReceiveError::Other(e.into()))
-    }
-
     /// What an import that adds editions to a series says of the series' current edition:
     /// the series, the name its current edition takes, and the name of the first new one.
     /// `None` for any other import.
@@ -2546,31 +2566,13 @@ impl BulkImport {
         &self.library
     }
 
-    /// Where a manifest root lands, resolved exactly as [`BulkImport::commit`] resolves it.
+    /// Where a manifest root lands, resolved exactly as [`BulkImport::commit_with`] resolves it.
     pub fn target_of(&self, root: &str) -> PathBuf {
         self.library.join(root)
     }
 
-    /// Installs what arrived, and lands on an existing file only where `replacing` names it.
-    ///
-    /// `replacing` and `declaring` are to `replaces` and `declarations` what a commit's
-    /// `move` list is to `moves`: the decisions
-    /// a reader made in front of the announcement. A file that arrived whole, would land on
-    /// something, and is not named here is left in the inbox and reported in `pending` — the
-    /// same as one that never finished arriving. Refused is not the same as missing, but
-    /// both are things still sitting there, and neither is silently skipped.
-    pub fn commit(
-        &self,
-        id: &str,
-        replacing: &[String],
-        declaring: &[String],
-        resetting: &[String],
-        profile: &str,
-    ) -> Result<ImportResult> {
-        self.commit_with(id, replacing, declaring, resetting, profile, &mut || Ok(()))
-    }
-
-    /// [`BulkImport::commit`], with something to do once the commit knows it is about to
+    /// Installs what arrived, and lands on an existing file only where `replacing` names it, with
+    /// something to do once the commit knows it is about to
     /// install a first file and not before: under the same lock, after every check that
     /// could refuse it, and once per import — a commit resumed after a cut finds the mark
     /// the first one left and does not do it again. The move of a series' current edition
@@ -2596,109 +2598,44 @@ impl BulkImport {
             .manifest(&session)?
             .ok_or_else(|| absent(format!("unknown import: {id}")))?;
         let landings = self.landings(&session, &manifest)?;
-        if !landings.blocked.is_empty() {
-            return Err(invalid(format!(
-                "an edition has no name or one already taken, so nothing was installed: {}",
-                landings.blocked.join(", ")
-            )));
-        }
+        refuse_blocked(&landings)?;
         let target = self.library.join(&landings.root);
         // Read once, like `open` does, rather than once per file: a converted volume met
         // again is done, and that is only known from here.
         let origins = self.origins_landed(&manifest, &landings)?;
 
-        let mut installed = 0usize;
-        let mut began = false;
-        let mut pending = Vec::new();
-        let mut corrupt = Vec::new();
         // What a commit cut short had put in place and not yet recorded: this one says it.
-        let (mut replaced, finished, conflicted) = split_settled(self.reconcile(id, &session)?);
+        let (replaced, finished, conflicted) = split_settled(self.reconcile(id, &session)?);
+        let mut pass = Pass {
+            bulk: self,
+            id,
+            session: &session,
+            manifest: &manifest,
+            landings: &landings,
+            target: &target,
+            origins: &origins,
+            replacing,
+            resetting,
+            profile,
+            finished: &finished,
+            conflicted: &conflicted,
+            before_first,
+            installed: 0,
+            began: false,
+            pending: Vec::new(),
+            corrupt: Vec::new(),
+            replaced,
+        };
         for f in &manifest.files {
-            // Done by a commit cut short and finished above: whatever is at the volume now
-            // came after, and is not this session's to replace again.
-            if finished.contains(&f.path) {
-                remove_received(&session, &f.path);
-                continue;
-            }
-            // Another file took the volume between a cut and now: it is not this session's
-            // to replace, and what it set aside stays.
-            if conflicted.contains(&f.path) {
-                pending.push(f.path.clone());
-                continue;
-            }
-            let outcome = landings.outcome(&f.path);
-            // Identical to what is there: nothing is installed, renamed or set aside for
-            // it, whatever its landing says.
-            if outcome == Some(Outcome::Same) {
-                continue;
-            }
-            // Waiting for a number, or for the volume it is to be said: it stays.
-            let Some(at) = landings.at_landing(f).filter(|_| !stays_out(outcome)) else {
-                pending.push(f.path.clone());
-                continue;
-            };
-            // A commit that installed part of a manifest keeps the session for the rest, so
-            // a second one meets files that are already home. They are done, not missing.
-            let key = origin_key(&landings.root, &at.path);
-            // Never for a splice: the volume it lands on is the one it rewrites.
-            if f.splice.is_none() && already_home(&target, &at, &key, &origins) {
-                continue;
-            }
-            let source = under(&session.join(RECEIVED), &f.path)?;
-            if let Err(aside) = received_whole(f, &source) {
-                aside.put(&f.path, &mut pending, &mut corrupt);
-                continue;
-            }
-            let destination = under(&target, &at.path)?;
-            if waits_for_a_word(&destination, outcome, replacing, &f.path) {
-                pending.push(f.path.clone());
-                continue;
-            }
-            // Checked here, with the file arrived, and refused before anything is touched: a
-            // range the announcement could only take the client's word for.
-            let spliced = match self.spliced(f, &landings, &source, &destination)? {
-                Ok(spliced) => spliced,
-                Err(aside) => {
-                    aside.put(&f.path, &mut pending, &mut corrupt);
-                    continue;
-                }
-            };
-            if !began {
-                self.begin(&session, &manifest, &landings, &target, before_first)?;
-                began = true;
-            }
-            parent_created(&destination)?;
-            let landing = Landing {
-                id,
-                session: &session,
-                root: &landings.root,
-                at: &at.path,
-                reset: resetting
-                    .iter()
-                    .any(|named| named == &f.path)
-                    .then_some(profile),
-                profile,
-                splice: spliced.as_ref(),
-            };
-            match self.install(f, &source, &destination, &landing, key)? {
-                Installed::Added => {}
-                Installed::Replaced { entry_id, kept_at } => replaced.push(ReplacedFile {
-                    path: f.path.clone(),
-                    entry_id,
-                    kept_at,
-                }),
-                Installed::Unreadable => {
-                    corrupt.push(f.path.clone());
-                    continue;
-                }
-                // Its name was free at the announcement and is not any more.
-                Installed::Taken | Installed::Unheld | Installed::Conflict => {
-                    pending.push(f.path.clone());
-                    continue;
-                }
-            }
-            installed += 1;
+            pass.file(f)?;
         }
+        let Pass {
+            installed,
+            mut pending,
+            corrupt,
+            replaced,
+            ..
+        } = pass;
 
         // The declarations, which are not in `files` and never were: they arrived in the
         // announcement, a few hundred bytes each, and they are what says what all this is.
@@ -2905,7 +2842,13 @@ impl BulkImport {
             }
             if !vfs::is_file(destination) {
                 return match vfs::link(&staged, destination) {
-                    Ok(()) => Ok(Installed::Added),
+                    // The folder written down before the source is removed, as the branch
+                    // below does for a rename: a cut between the two left the source gone
+                    // and the volume in no folder.
+                    Ok(()) => match destination.parent() {
+                        Some(folder) => sync_folder(folder).map(|()| Installed::Added),
+                        None => Ok(Installed::Added),
+                    },
                     // A file took the name: a decision nobody made, so it waits. Anything
                     // else there — a folder — is a disk to fix, not a name to choose.
                     Err(e)
@@ -3013,22 +2956,20 @@ impl BulkImport {
         }
     }
 
-    /// Step 2 of [`BulkImport::install`]: the new version read, the old file linked aside
-    /// and what the replacement will record written in the session. `Err` carries a
-    /// refusal, decided before anything is linked: an archive that does not open, or a
-    /// volume the index does not hold. `Ok(None)` for a file that is no volume — a cover,
-    /// a page — set aside all the same, with no entry to record it against.
-    #[allow(clippy::type_complexity)]
-    fn set_aside(
+    /// What a replacement of an archive says of the two files — the entry the old one is and its
+    /// pages, the pages of the new one — or why it cannot go on: not an archive that can be
+    /// read, or a volume the index does not hold.
+    fn replacement_recorded(
         &self,
         f: &ManifestFile,
         old: &Path,
         new: &Path,
         landing: &Landing<'_>,
-    ) -> Result<std::result::Result<Option<(PathBuf, Settling)>, Installed>> {
-        let archive = is_archive_name(landing.at);
-        let mut recorded = None;
-        if archive {
+    ) -> Result<std::result::Result<Recorded, Installed>> {
+        if !is_archive_name(landing.at) {
+            return Ok(Ok(None));
+        }
+        {
             let pages = match crate::archive::cbz::read(new, false) {
                 Ok(content) => u32::try_from(content.pages.len())?,
                 Err(e) if crate::archive::cbz_writer::unreadable(&e) => {
@@ -3046,8 +2987,27 @@ impl BulkImport {
             let Some((entry_id, old_pages)) = self.entry_at(old)? else {
                 return Ok(Err(Installed::Unheld));
             };
-            recorded = Some((entry_id, old_pages, pages));
+            Ok(Ok(Some((entry_id, old_pages, pages))))
         }
+    }
+
+    /// Step 2 of [`BulkImport::install`]: the new version read, the old file linked aside
+    /// and what the replacement will record written in the session. `Err` carries a
+    /// refusal, decided before anything is linked: an archive that does not open, or a
+    /// volume the index does not hold. `Ok(None)` for a file that is no volume — a cover,
+    /// a page — set aside all the same, with no entry to record it against.
+    #[allow(clippy::type_complexity)]
+    fn set_aside(
+        &self,
+        f: &ManifestFile,
+        old: &Path,
+        new: &Path,
+        landing: &Landing<'_>,
+    ) -> Result<std::result::Result<Option<(PathBuf, Settling)>, Installed>> {
+        let recorded = match self.replacement_recorded(f, old, new, landing)? {
+            Ok(recorded) => recorded,
+            Err(refused) => return Ok(Err(refused)),
+        };
         let kept_at = kept_at_for(landing);
         let kept = under(&self.inbox.join(REPLACED).join(landing.id), landing.at)?;
         if vfs::is_file(&kept) {
@@ -3071,19 +3031,7 @@ impl BulkImport {
             return Ok(Ok(None));
         };
         let last = pages.saturating_sub(1);
-        let positions = match (landing.reset, landing.splice) {
-            (Some(profile), _) => Positions::Reset {
-                profile: profile.to_string(),
-                last,
-            },
-            (None, Some(splice)) => Positions::Spliced {
-                from: splice.cut.0,
-                old_to: splice.cut.1,
-                new_to: splice.new_to(),
-                last,
-            },
-            (None, None) => Positions::Kept { last },
-        };
+        let positions = positions_for(landing, last);
         let settling = Settling {
             announced: f.path.clone(),
             replaced: Replaced {
@@ -3476,7 +3424,7 @@ impl BulkImport {
     }
 
     fn session(&self, id: &str) -> Result<Option<PathBuf>> {
-        if !id.starts_with("imp_") || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        if !id.starts_with("imp_") || !crate::api::is_plain_id(id) {
             return Err(invalid("invalid id"));
         }
         let folder = self.inbox.join(id);
@@ -3698,9 +3646,8 @@ fn already_home(
     if present.len() == file.size {
         return match &file.checksum {
             None => true,
-            Some(announced) => {
-                checksum(&path).is_ok_and(|found| found.eq_ignore_ascii_case(announced))
-            }
+            Some(announced) => checksum_of_held(&path, &present)
+                .is_ok_and(|found| found.eq_ignore_ascii_case(announced)),
         };
     }
     origins.get(key).is_some_and(|o| {
@@ -3713,6 +3660,41 @@ fn already_home(
                 (Some(_), None) => false,
             }
     })
+}
+
+/// The checksum of a file the library holds, read once for as long as the file is as it was.
+///
+/// [`already_home`] is asked for every file of a session by `GET /import` — the state, and the
+/// list of what is waiting — and with a checksum announced it read each volume that was home
+/// to its end every time: a partial session of a hundred volumes already installed read about
+/// thirteen gigabytes for each of the two. Keyed on what a change shows — the path, the length
+/// and the date of the last write — so a volume retouched in place is read again.
+fn checksum_of_held(path: &Path, present: &vfs::Meta) -> Result<String> {
+    type Key = (PathBuf, u64, i64);
+    static KNOWN: std::sync::Mutex<Option<HashMap<Key, String>>> = std::sync::Mutex::new(None);
+    /// Enough for any library's volumes in one session, and bounded: a process lives for months.
+    const MOST: usize = 4096;
+
+    let key: Key = (path.to_path_buf(), present.len(), present.modified_ms());
+    let lookup =
+        |known: &Option<HashMap<Key, String>>| known.as_ref().and_then(|m| m.get(&key).cloned());
+    if let Some(found) = lookup(
+        &KNOWN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner),
+    ) {
+        return Ok(found);
+    }
+    let found = checksum(path)?;
+    let mut known = KNOWN
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let known = known.get_or_insert_with(HashMap::new);
+    if known.len() >= MOST {
+        known.clear();
+    }
+    known.insert(key, found.clone());
+    Ok(found)
 }
 
 /// How an origin is keyed: where the file lands, relative to the library.
@@ -3880,10 +3862,155 @@ fn identical_to(
     }
 }
 
+/// Where the pages of the volume that was there go once the new one is in: back to the first page
+/// for a profile that asked, moved with a chapter that was spliced, or kept where they were.
+fn positions_for(landing: &Landing<'_>, last: u32) -> Positions {
+    match (landing.reset, landing.splice) {
+        (Some(profile), _) => Positions::Reset {
+            profile: profile.to_string(),
+            last,
+        },
+        (None, Some(splice)) => Positions::Spliced {
+            from: splice.cut.0,
+            old_to: splice.cut.1,
+            new_to: splice.new_to(),
+            last,
+        },
+        (None, None) => Positions::Kept { last },
+    }
+}
+
 /// Why a file of a commit is left aside: waiting for something, or not what was sent.
 enum Aside {
     Pending,
     Corrupt,
+}
+
+/// One commit walking the files of a manifest: what it reads, and what it has done so far.
+struct Pass<'a> {
+    bulk: &'a BulkImport,
+    id: &'a str,
+    session: &'a Path,
+    manifest: &'a ImportRequest,
+    landings: &'a Landings,
+    target: &'a Path,
+    origins: &'a HashMap<String, Origin>,
+    replacing: &'a [String],
+    resetting: &'a [String],
+    profile: &'a str,
+    finished: &'a HashSet<String>,
+    conflicted: &'a HashSet<String>,
+    before_first: &'a mut dyn FnMut() -> Result<()>,
+    installed: usize,
+    began: bool,
+    pending: Vec<String>,
+    corrupt: Vec<String>,
+    replaced: Vec<ReplacedFile>,
+}
+
+impl Pass<'_> {
+    /// One file: installed, or left where it is and said so in `pending` or `corrupt`, or
+    /// nothing at all when it is already home.
+    fn file(&mut self, f: &ManifestFile) -> Result<()> {
+        // Done by a commit cut short and finished above: whatever is at the volume now
+        // came after, and is not this session's to replace again.
+        if self.finished.contains(&f.path) {
+            remove_received(self.session, &f.path);
+            return Ok(());
+        }
+        // Another file took the volume between a cut and now: it is not this session's
+        // to replace, and what it set aside stays.
+        if self.conflicted.contains(&f.path) {
+            self.pending.push(f.path.clone());
+            return Ok(());
+        }
+        let outcome = self.landings.outcome(&f.path);
+        // Identical to what is there: nothing is installed, renamed or set aside for
+        // it, whatever its landing says.
+        if outcome == Some(Outcome::Same) {
+            return Ok(());
+        }
+        // Waiting for a number, or for the volume it is to be said: it stays.
+        let Some(at) = self.landings.at_landing(f).filter(|_| !stays_out(outcome)) else {
+            self.pending.push(f.path.clone());
+            return Ok(());
+        };
+        // A commit that installed part of a manifest keeps the session for the rest, so
+        // a second one meets files that are already home. They are done, not missing.
+        let key = origin_key(&self.landings.root, &at.path);
+        // Never for a splice: the volume it lands on is the one it rewrites.
+        if f.splice.is_none() && already_home(self.target, &at, &key, self.origins) {
+            return Ok(());
+        }
+        // Still being written: it is not whole, whatever its length says now, and a commit
+        // that linked it would give the installed volume to the writer's next byte.
+        let Ok(_writing) = self.bulk.claim_writing(self.id, &f.path) else {
+            self.pending.push(f.path.clone());
+            return Ok(());
+        };
+        let source = under(&self.session.join(RECEIVED), &f.path)?;
+        if let Err(aside) = received_whole(f, &source) {
+            aside.put(&f.path, &mut self.pending, &mut self.corrupt);
+            return Ok(());
+        }
+        let destination = under(self.target, &at.path)?;
+        if waits_for_a_word(&destination, outcome, self.replacing, &f.path) {
+            self.pending.push(f.path.clone());
+            return Ok(());
+        }
+        // Checked here, with the file arrived, and refused before anything is touched: a
+        // range the announcement could only take the client's word for.
+        let spliced = match self.bulk.spliced(f, self.landings, &source, &destination)? {
+            Ok(spliced) => spliced,
+            Err(aside) => {
+                aside.put(&f.path, &mut self.pending, &mut self.corrupt);
+                return Ok(());
+            }
+        };
+        if !self.began {
+            self.bulk.begin(
+                self.session,
+                self.manifest,
+                self.landings,
+                self.target,
+                self.before_first,
+            )?;
+            self.began = true;
+        }
+        parent_created(&destination)?;
+        let landing = Landing {
+            id: self.id,
+            session: self.session,
+            root: &self.landings.root,
+            at: &at.path,
+            reset: self
+                .resetting
+                .iter()
+                .any(|named| named == &f.path)
+                .then_some(self.profile),
+            profile: self.profile,
+            splice: spliced.as_ref(),
+        };
+        match self.bulk.install(f, &source, &destination, &landing, key)? {
+            Installed::Added => {}
+            Installed::Replaced { entry_id, kept_at } => self.replaced.push(ReplacedFile {
+                path: f.path.clone(),
+                entry_id,
+                kept_at,
+            }),
+            Installed::Unreadable => {
+                self.corrupt.push(f.path.clone());
+                return Ok(());
+            }
+            // Its name was free at the announcement and is not any more.
+            Installed::Taken | Installed::Unheld | Installed::Conflict => {
+                self.pending.push(f.path.clone());
+                return Ok(());
+            }
+        }
+        self.installed += 1;
+        Ok(())
+    }
 }
 
 impl Aside {
@@ -4310,6 +4437,126 @@ fn refuse_shared_landings(
     Ok(())
 }
 
+/// The series of the drop that no folder of the library is, and that a work already held answers
+/// to by name: « DBGT » beside « Dragon Ball GT », the question a reader is asked.
+fn resemblances(
+    fresh: &[(String, String)],
+    known: &HashMap<String, Known>,
+    works: &[Titled],
+) -> Vec<Resemblance> {
+    fresh
+        .iter()
+        .filter(|(folder, _)| !known.contains_key(folder))
+        .flat_map(|(folder, title)| {
+            let wanted = folded(title);
+            works
+                .iter()
+                .filter(move |w| folded(w.title.as_deref().unwrap_or(&w.name)) == wanted)
+                .map(move |w| Resemblance {
+                    at: folder.clone(),
+                    series_id: w.series_id.clone(),
+                    name: w.title.clone().unwrap_or_else(|| w.name.clone()),
+                    from: w.path.to_string_lossy().into_owned(),
+                })
+        })
+        .collect()
+}
+
+/// The series a universe holds that the drop does not bring: what is absent when a whole
+/// universe is laid again.
+fn absent_series_of(
+    universe: Option<&Place>,
+    works: &[Titled],
+    brought: &HashSet<String>,
+) -> Vec<AbsentSeries> {
+    universe
+        .map(|place| {
+            works
+                .iter()
+                .filter(|w| w.universe_id == place.universe_id)
+                .filter(|w| !brought.contains(&w.work_id))
+                .map(|w| AbsentSeries {
+                    work_id: w.work_id.clone(),
+                    series_id: w.series_id.clone(),
+                    name: w.title.clone().unwrap_or_else(|| w.name.clone()),
+                    volumes: w.volumes,
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Where each file lands, said as a reader reads a path: the folders joined by « › ».
+fn filed_as(request: &ImportRequest, root: &str, files: &[Option<String>]) -> Vec<FiledAs> {
+    request
+        .files
+        .iter()
+        .zip(files)
+        .filter_map(|(f, at)| {
+            let at = at.as_deref()?;
+            let (folder, file) = at.rsplit_once('/').unwrap_or(("", at));
+            let (_, was_called) = f.path.rsplit_once('/').unwrap_or(("", &f.path));
+            let readable = std::iter::once(root)
+                .chain(folder.split('/').filter(|part| !part.is_empty()))
+                .collect::<Vec<_>>()
+                .join(" › ");
+            Some(FiledAs {
+                path: f.path.clone(),
+                folder: readable,
+                file: file.to_string(),
+                was_called: was_called.to_string(),
+            })
+        })
+        .collect()
+}
+
+/// What the answer says of the target: its place in the library, and its work's folder as an
+/// origin key.
+fn target_view(
+    place: Option<&(&ImportTarget, Place)>,
+    library: &Path,
+) -> (Option<TargetPlace>, Option<String>) {
+    let target = place.map(|(target, place)| TargetPlace {
+        kind: target.kind,
+        id: target.id.clone(),
+        name: place
+            .trail
+            .last()
+            .map(|step| step.name.clone())
+            .unwrap_or_default(),
+        trail: place
+            .trail
+            .iter()
+            .map(|step| TrailStep {
+                kind: step.kind.to_string(),
+                id: step.id.clone(),
+                name: step.name.clone(),
+                count: step.count,
+            })
+            .collect(),
+    });
+    let work_folder = place.and_then(|(_, place)| {
+        place
+            .work_folder
+            .as_ref()
+            .and_then(|w| origin_key_of(library, w))
+    });
+    (target, work_folder)
+}
+
+/// What the matching of volumes reads, which is everything about the held library and nothing
+/// of how the answer is assembled.
+struct Matching<'a> {
+    editions: &'a [String],
+    compared: &'a [Option<(String, PathBuf)>],
+    names_of: &'a HashMap<String, Vec<String>>,
+    held: &'a [Held],
+    origins: &'a HashMap<String, Origin>,
+    aimed: Option<&'a str>,
+    base: &'a Path,
+    root: &'a str,
+}
+
 /// Each folder declaring the identity of a work the library holds, and not known yet, is
 /// known as that work.
 fn adopt_identities(
@@ -4419,6 +4666,17 @@ fn target_names(place: &Place) -> Vec<String> {
             .map(|step| step.name.clone()),
     );
     names
+}
+
+/// The refusal of a commit whose landings leave an edition with no name, or one already taken.
+fn refuse_blocked(landings: &Landings) -> Result<()> {
+    if landings.blocked.is_empty() {
+        return Ok(());
+    }
+    Err(invalid(format!(
+        "an edition has no name or one already taken, so nothing was installed: {}",
+        landings.blocked.join(", ")
+    )))
 }
 
 /// The folders right under the folder announced that hold something, each once — the series

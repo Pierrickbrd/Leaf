@@ -52,8 +52,8 @@ fn a_mounted_library_answers_as_folders_and_files_and_the_disk_as_it_always_did(
     assert!(!vfs::exists(root.join("Série/absent.cbz")));
     assert!(!vfs::is_dir(root.join("Série/Tome 1.cbz")));
     assert_eq!(
-        vfs::metadata(root.join("Série/Tome 1.cbz")).unwrap().len(),
-        9
+        9,
+        vfs::metadata(root.join("Série/Tome 1.cbz")).unwrap().len()
     );
     assert_eq!(vfs::read(root.join("Série/work.json")).unwrap(), b"{}");
     assert!(vfs::read_dir(root.join("Rien")).is_err());
@@ -63,7 +63,7 @@ fn a_mounted_library_answers_as_folders_and_files_and_the_disk_as_it_always_did(
     file.seek(SeekFrom::Start(3)).unwrap();
     let mut rest = String::new();
     file.read_to_string(&mut rest).unwrap();
-    assert_eq!(rest, "volume");
+    assert_eq!("volume", rest);
 
     // A path that is on the disk is still read from it.
     std::fs::write(dir.path().join("clair.txt"), b"clair").unwrap();
@@ -116,16 +116,16 @@ fn a_file_arriving_in_chunks_is_not_a_file_until_it_is_whole_and_is_never_on_a_d
     let mount = vfs::mount(sealed(&dir.path().join("sealed"))).unwrap();
     let target = mount.root().join("inbox/s1/received/Tome 2.cbz");
 
-    assert_eq!(vfs::write_at(&target, 0, b"un vol").unwrap().unwrap(), 6);
+    assert_eq!(6, vfs::write_at(&target, 0, b"un vol").unwrap().unwrap());
     // What has arrived is what the receiver is told to resume from; it is not yet a listed file.
-    assert_eq!(vfs::metadata(&target).unwrap().len(), 6);
+    assert_eq!(6, vfs::metadata(&target).unwrap().len());
     assert!(vfs::finish_partial(mount.root().join("rien"))
         .unwrap()
         .is_err());
     // Past the end of what has arrived is refused: the client asked where to resume and was told.
     assert!(vfs::write_at(&target, 9, b"x").unwrap().is_err());
     // A resumed chunk lands where it says, and a repeated one does not double.
-    assert_eq!(vfs::write_at(&target, 3, b"volume").unwrap().unwrap(), 9);
+    assert_eq!(9, vfs::write_at(&target, 3, b"volume").unwrap().unwrap());
     vfs::finish_partial(&target).unwrap().unwrap();
     assert_eq!(vfs::read(&target).unwrap(), b"un volume");
 

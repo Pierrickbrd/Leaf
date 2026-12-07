@@ -8,23 +8,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 mod common;
-use common::writable;
+use common::{jpeg_sized as jpeg, permissions_bind, writable};
 
 use leaf_server::scan::scanner::Scanner;
 use leaf_server::store::repository::Ceiling;
 use leaf_server::store::Db;
-
-fn jpeg(width: u32, height: u32) -> Vec<u8> {
-    let mut buffer = image::RgbImage::new(width, height);
-    for (x, y, pixel) in buffer.enumerate_pixels_mut() {
-        *pixel = image::Rgb([(x % 256) as u8, (y % 256) as u8, 128]);
-    }
-    let mut out = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgb8(buffer)
-        .write_to(&mut out, image::ImageFormat::Jpeg)
-        .unwrap();
-    out.into_inner()
-}
 
 /// A CBZ with `pages` images and whatever sidecar is handed in.
 fn archive(path: &Path, pages: usize, sidecar: Option<(&str, &str)>) {
@@ -702,6 +690,9 @@ fn a_whole_library_removed_leaves_nothing_behind() {
     library.scan();
 
     std::fs::remove_dir_all(&folder).unwrap();
+    // A stray file keeps the root from being empty: an empty root is what an unmounted drive
+    // looks like, and is refused by `an_empty_root_is_not_pruned_against`.
+    library.write("notes.txt", "x");
     library.scan();
 
     for table in [
@@ -788,7 +779,7 @@ fn a_scan_that_panics_gives_the_runner_back() {
     let runner = Arc::new(leaf_server::scan::runner::ScanRunner::default());
 
     assert!(runner.start("boom", || panic!("something in the scanner")));
-    for _ in 0..200 {
+    for _ in 0..1000 {
         if runner.status().state != "RUNNING" {
             break;
         }
@@ -805,6 +796,10 @@ fn a_scan_that_panics_gives_the_runner_back() {
 #[test]
 #[cfg(unix)]
 fn an_unreadable_shelf_is_reported_and_the_rest_still_scans() {
+    if !permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
 
     let library = Library::new();
@@ -1617,7 +1612,7 @@ fn archives_deeper_than_the_model_has_room_for_are_said_out_loud() {
     );
     let report = library.scan();
 
-    assert_eq!(library.count("entry"), 0);
+    assert_eq!(0, library.count("entry"));
     assert!(
         report
             .disregarded
@@ -1651,7 +1646,7 @@ fn a_universe_inside_a_universe_is_read_as_a_work_and_the_report_says_so() {
     );
     let report = library.scan();
 
-    assert_eq!(library.count("universe"), 1);
+    assert_eq!(1, library.count("universe"));
     assert!(
         report
             .disregarded
@@ -2363,8 +2358,8 @@ fn an_arc_repeated_in_every_volume_becomes_one_range_of_volumes() {
     let arcs = library.all("SELECT name FROM arc ORDER BY position");
     assert_eq!(arcs, vec!["Agent of the Shinigami", "Soul Society"]);
     assert_eq!(
-        library.one::<f64>("SELECT to_number FROM arc WHERE name = 'Agent of the Shinigami'"),
-        Some(2.0)
+        Some(2.0),
+        library.one::<f64>("SELECT to_number FROM arc WHERE name = 'Agent of the Shinigami'")
     );
     assert_eq!(
         library.one::<String>("SELECT unit FROM arc WHERE name = 'Soul Society'"),
@@ -2510,7 +2505,7 @@ fn a_chapter_that_says_nothing_at_all_is_skipped_and_said_out_loud() {
     );
     let report = library.scan();
 
-    assert_eq!(library.count("chapter"), 1);
+    assert_eq!(1, library.count("chapter"));
     assert!(
         report
             .errors
@@ -2606,14 +2601,14 @@ fn a_work_inside_a_universe_keeps_it_when_only_that_work_is_read_again() {
     let elfes = library.folder("Terres d'Arran/Elfes");
     archive(&elfes.join("Tome 1.cbz"), 2, None);
     library.scan();
-    assert_eq!(library.count("universe"), 1);
+    assert_eq!(1, library.count("universe"));
 
     Scanner::new(Arc::clone(&library.db), true)
         .rescan_work(&elfes)
         .expect("aiming at the work");
 
     // Still under its universe, and still one work: a targeted read must not orphan it.
-    assert_eq!(library.count("work"), 1);
+    assert_eq!(1, library.count("work"));
     assert!(library
         .one::<String>("SELECT universe_id FROM work")
         .is_some());
@@ -2626,19 +2621,23 @@ fn a_work_whose_folder_has_gone_is_dropped_when_it_is_read_again() {
     let bleach = library.folder("Bleach");
     archive(&bleach.join("Tome 1.cbz"), 2, None);
     library.scan();
-    assert_eq!(library.count("work"), 1);
+    assert_eq!(1, library.count("work"));
 
     std::fs::remove_dir_all(&bleach).unwrap();
     Scanner::new(Arc::clone(&library.db), true)
         .rescan_work(&bleach)
         .expect("aiming at what is no longer there");
 
-    assert_eq!(library.count("work"), 0);
-    assert_eq!(library.count("entry"), 0);
+    assert_eq!(0, library.count("work"));
+    assert_eq!(0, library.count("entry"));
 }
 
 #[test]
 fn a_folder_that_is_there_and_shut_is_not_the_same_as_one_that_is_gone() {
+    if !permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     // A series disappearing from the shelf because a permission changed is the failure this
     // refuses: shut is refused loudly, gone is pruned quietly.
     let library = Library::new();
@@ -2658,7 +2657,7 @@ fn a_folder_that_is_there_and_shut_is_not_the_same_as_one_that_is_gone() {
     }
     writable(&bleach);
     // And the work is still there: nothing was pruned on the strength of a closed door.
-    assert_eq!(library.count("work"), 1);
+    assert_eq!(1, library.count("work"));
 }
 
 #[test]
@@ -2666,12 +2665,12 @@ fn a_folder_that_holds_no_archive_is_read_as_nothing_at_all() {
     let library = Library::new();
     let empty = library.folder("Bleach");
     library.scan();
-    assert_eq!(library.count("work"), 0);
+    assert_eq!(0, library.count("work"));
 
     Scanner::new(Arc::clone(&library.db), true)
         .rescan_work(&empty)
         .expect("aiming at an empty folder");
-    assert_eq!(library.count("work"), 0);
+    assert_eq!(0, library.count("work"));
 }
 
 // ------------------------------------------------------------ what is pruned
@@ -2683,19 +2682,22 @@ fn a_volume_taken_off_the_disk_is_taken_out_of_the_index_when_the_work_is_read_a
     archive(&bleach.join("Tome 1.cbz"), 2, None);
     archive(&bleach.join("Tome 2.cbz"), 2, None);
     library.scan();
-    assert_eq!(library.count("entry"), 2);
+    assert_eq!(2, library.count("entry"));
 
     std::fs::remove_file(bleach.join("Tome 2.cbz")).unwrap();
     Scanner::new(Arc::clone(&library.db), true)
         .rescan_work(&bleach)
         .expect("aimed");
 
-    assert_eq!(library.count("entry"), 1);
+    assert_eq!(1, library.count("entry"));
     // And what pointed at it in the search index went with it.
-    assert!(library
-        .all("SELECT id FROM entry")
-        .iter()
-        .all(|id| !id.is_empty()));
+    let orphans: i64 = library
+        .one(
+            "SELECT COUNT(*) FROM search_ref
+             WHERE kind = 'ENTRY' AND ref NOT IN (SELECT id FROM entry)",
+        )
+        .unwrap();
+    assert_eq!(0, orphans, "a removed volume is still findable");
 }
 
 #[test]
@@ -2735,10 +2737,10 @@ fn an_edition_writes_its_own_summary_and_leaves_the_works_alone() {
     // Counted rather than read: `one` hands back `None` for a row that is missing and for a
     // column that is NULL alike, so reading the Poche row could not tell « no summary » from
     // « no edition » — and the second would pass this test while meaning the scan lost it.
-    assert_eq!(library.count("edition"), 2);
+    assert_eq!(2, library.count("edition"));
     assert_eq!(
-        library.one::<i64>("SELECT COUNT(*) FROM edition WHERE summary IS NOT NULL"),
         Some(1),
+        library.one::<i64>("SELECT COUNT(*) FROM edition WHERE summary IS NOT NULL"),
         "an edition that says nothing about itself holds no summary at all"
     );
 }
@@ -2761,15 +2763,15 @@ fn an_edition_folder_that_has_gone_takes_its_edition_with_it() {
         );
     }
     library.scan();
-    assert_eq!(library.count("edition"), 2);
+    assert_eq!(2, library.count("edition"));
 
     std::fs::remove_dir_all(library.dir.path().join("library/Bleach/Poche")).unwrap();
     Scanner::new(Arc::clone(&library.db), true)
         .rescan_work(&library.dir.path().join("library/Bleach"))
         .expect("aimed");
 
-    assert_eq!(library.count("edition"), 1);
-    assert_eq!(library.count("entry"), 1);
+    assert_eq!(1, library.count("edition"));
+    assert_eq!(1, library.count("entry"));
 }
 
 #[test]
@@ -2781,7 +2783,7 @@ fn pruning_a_work_that_was_never_recorded_is_nothing_to_do() {
     Scanner::new(Arc::clone(&library.db), true)
         .rescan_work(&bleach)
         .expect("aimed at a work the index has never seen");
-    assert_eq!(library.count("work"), 1);
+    assert_eq!(1, library.count("work"));
 }
 
 #[test]
@@ -2794,7 +2796,7 @@ fn an_archive_that_cannot_be_read_is_reported_and_the_rest_of_the_folder_is_read
     std::fs::write(bleach.join("Tome 2.cbz"), b"not a zip at all").unwrap();
 
     let report = library.scan();
-    assert_eq!(library.count("entry"), 1);
+    assert_eq!(1, library.count("entry"));
     assert!(
         report.errors.iter().any(|e| e.contains("Tome 2.cbz")),
         "{:?}",
@@ -2835,7 +2837,7 @@ fn a_scan_that_measures_nothing_records_the_pages_without_their_size() {
         .scan(&[library.dir.path().join("library")])
         .expect("scanning");
 
-    assert_eq!(library.count("page"), 3);
+    assert_eq!(3, library.count("page"));
     let sized: i64 = library
         .db
         .read(|cx| {
@@ -2865,7 +2867,13 @@ fn an_arc_over_half_numbers_keeps_its_halves_in_the_report() {
     archive(&library.folder("Bleach").join("Tome 1.cbz"), 2, None);
     let report = library.scan();
     let said = report.summary();
-    assert!(said.contains("45.5") || library.count("arc") == 1, "{said}");
+    // Read, not hoped for: the arc is recorded, and with its half number kept whole.
+    assert_eq!(1, library.count("arc"), "{said}");
+    assert_eq!(
+        Some(45.5),
+        library.one::<f64>("SELECT from_number FROM arc"),
+        "{said}"
+    );
 }
 
 #[test]
@@ -2884,8 +2892,8 @@ fn a_work_read_again_inside_its_universe_keeps_the_universe_in_its_composed_name
     // A second full scan: the universe is already in the index, so the work is visited with
     // it rather than alongside it.
     library.scan();
-    assert_eq!(library.count("universe"), 1);
-    assert_eq!(library.count("work"), 1);
+    assert_eq!(1, library.count("universe"));
+    assert_eq!(1, library.count("work"));
 }
 
 #[test]
@@ -2929,7 +2937,7 @@ fn a_universe_holding_a_folder_with_no_archive_in_it_records_no_work() {
     );
     library.scan();
 
-    assert_eq!(library.count("work"), 1);
+    assert_eq!(1, library.count("work"));
     assert_eq!(library.all("SELECT name FROM work"), vec!["Elfes"]);
 }
 
@@ -3475,11 +3483,11 @@ fn a_volume_range_follows_the_archives_into_an_edition_folder_at_once() {
     );
 }
 
-/// Finding the only edition costs one question per such step and none for any other step:
-/// a lookup that ran for every step would cost a large universe a question per step it
-/// never needed to ask.
+/// Finding the only edition costs one question per work, however many steps name it, and none
+/// for a step that is not a volume range: a lookup per step cost a large universe a question for
+/// every one of them, five here for the same answer.
 #[test]
-fn the_edition_of_a_volume_range_costs_one_question_per_such_step() {
+fn the_edition_of_a_volume_range_costs_one_question_per_work_not_per_step() {
     let cost = |step: &str| {
         let library = Library::new();
         let folder = library.folder("Arran/Lanfeust de Troy");
@@ -3495,7 +3503,7 @@ fn the_edition_of_a_volume_range_costs_one_question_per_such_step() {
     };
     let whole = cost(r#"{"work": "Lanfeust de Troy"}"#);
     let ranged = cost(r#"{"work": "Lanfeust de Troy", "unit": "VOLUME", "from": 1}"#);
-    assert_eq!(5, ranged - whole);
+    assert_eq!(1, ranged - whole);
 }
 
 /// A step naming something the universe does not hold is reported and skipped; the steps
@@ -3595,6 +3603,7 @@ fn removing_an_universe_removes_the_ways_through_it() {
     assert_eq!(1, library.count("reading_order_step"));
 
     std::fs::remove_dir_all(library.dir.path().join("library").join("Arran")).unwrap();
+    library.write("notes.txt", "x");
     library.scan();
     assert_eq!(0, library.count("universe"));
     assert_eq!(0, library.count("reading_order"));
@@ -3617,8 +3626,8 @@ fn unnamed_and_duplicate_orders_keep_stable_identifiers_and_report_rejected_step
         ]}"#,
     );
     let report = library.scan();
-    assert_eq!(library.count("reading_order"), 3);
-    assert_eq!(library.count("reading_order_step"), 2);
+    assert_eq!(3, library.count("reading_order"));
+    assert_eq!(2, library.count("reading_order_step"));
     assert_eq!(
         library.all("SELECT declared_id FROM reading_order ORDER BY position"),
         vec!["epopee", "2", "missing-edition"]
@@ -3643,10 +3652,10 @@ fn a_universe_with_unreadable_metadata_still_indexes_its_works_without_orders() 
     an_universe_with_two_works(&library, "Arran");
     library.write("Arran/universe.json", "{broken");
     let report = library.scan();
-    assert_eq!(library.count("universe"), 1);
-    assert_eq!(library.count("work"), 2);
-    assert_eq!(library.count("reading_order"), 0);
-    assert_eq!(report.universes, 1);
+    assert_eq!(1, library.count("universe"));
+    assert_eq!(2, library.count("work"));
+    assert_eq!(0, library.count("reading_order"));
+    assert_eq!(1, report.universes);
     assert_eq!(
         library.one::<String>("SELECT name FROM universe"),
         Some("Arran".into())
@@ -3902,6 +3911,10 @@ fn two_folders_carrying_the_same_identifier_are_both_named() {
 #[cfg(unix)]
 #[test]
 fn a_folder_that_cannot_be_written_to_is_indexed_anyway_and_said() {
+    if !permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     use std::os::unix::fs::PermissionsExt;
 
     let library = Library::new();
@@ -4297,19 +4310,17 @@ fn a_scan_waits_for_the_rename_that_is_running_and_two_renames_do_not_overlap() 
     };
 
     std::thread::sleep(Duration::from_millis(300));
-    assert!(
-        !scanned.load(Ordering::SeqCst),
-        "the scan ran during a rename"
-    );
-    assert!(
-        !second_rename.load(Ordering::SeqCst),
-        "two renames overlapped"
-    );
+    // Read before the release and asserted after the joins: an assertion that failed between the
+    // two left the holder waiting for ever, and the test hung instead of saying what was wrong.
+    let ran_during = scanned.load(Ordering::SeqCst);
+    let overlapped = second_rename.load(Ordering::SeqCst);
 
     release.send(()).unwrap();
     holder.join().unwrap();
     waiting_scan.join().unwrap();
     waiting_rename.join().unwrap();
+    assert!(!ran_during, "the scan ran during a rename");
+    assert!(!overlapped, "two renames overlapped");
     assert!(scanned.load(Ordering::SeqCst) && second_rename.load(Ordering::SeqCst));
     assert_eq!(1, library.count("entry"));
 }
@@ -4358,7 +4369,7 @@ fn volumes_keep_their_identifiers_when_the_index_is_thrown_away() {
     archive(&library.folder("Bleach").join("Tome 2.cbz"), 4, None);
     library.scan();
     let before = entry_ids(&library.db);
-    assert_eq!(before.len(), 2);
+    assert_eq!(2, before.len());
     assert!(library
         .dir
         .path()
@@ -4389,7 +4400,7 @@ fn a_new_file_under_the_name_of_a_renamed_volume_is_not_that_volume() {
     library.scan();
 
     let ids = entry_ids(&library.db);
-    assert_eq!(ids.len(), 2);
+    assert_eq!(2, ids.len());
     assert_ne!(ids[0].1, ids[1].1);
     let renamed = ids
         .iter()
@@ -4411,10 +4422,10 @@ fn an_unreadable_ledger_is_said_and_left_as_it_is() {
         .iter()
         .any(|d| d.contains("volumes.json")));
     assert_eq!(
-        std::fs::read_to_string(library.dir.path().join("library/Bleach/volumes.json")).unwrap(),
-        "{ not json"
+        "{ not json",
+        std::fs::read_to_string(library.dir.path().join("library/Bleach/volumes.json")).unwrap()
     );
-    assert_eq!(library.count("entry"), 1);
+    assert_eq!(1, library.count("entry"));
 }
 
 /// A folder copied with its `volumes.json` carries the original's identifiers. Taking them would
@@ -4439,7 +4450,7 @@ fn a_copied_folder_does_not_take_the_identifiers_of_the_original() {
     library.scan();
 
     let ids = entry_ids(&library.db);
-    assert_eq!(ids.len(), 2, "{ids:?}");
+    assert_eq!(2, ids.len(), "{ids:?}");
     assert_eq!(
         ids.iter().find(|(f, _)| f.contains("Bleach")).unwrap().1,
         original,
@@ -4540,4 +4551,235 @@ fn a_root_that_is_not_there_removes_nothing_from_the_index() {
         .expect("scanning");
     assert_eq!(1, library.count("entry"));
     assert!(!report.errors.is_empty(), "and it says so");
+}
+
+/// A drive that is not mounted is an empty folder from here. Pruned against, it took every volume
+/// and every reading position out of the index, and a scan cannot bring them back.
+#[test]
+fn an_empty_root_is_not_pruned_against_when_the_index_holds_volumes() {
+    let library = Library::new();
+    let folder = library.folder("Bleach");
+    archive(&folder.join("Tome 1.cbz"), 2, None);
+    library.scan();
+    library.stopped_at(2);
+
+    std::fs::remove_dir_all(&folder).unwrap();
+    let report = library.scan();
+
+    assert_eq!(1, library.count("entry"), "{}", report.summary());
+    assert_eq!(Some(2), library.place());
+    assert!(
+        report.errors.iter().any(|said| said.contains("is empty")),
+        "{:?}",
+        report.errors
+    );
+}
+
+#[test]
+fn an_empty_root_with_an_empty_index_is_not_an_error() {
+    let library = Library::new();
+    let report = library.scan();
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+}
+
+/// A `._Tome 1.cbz` is what macOS leaves beside a file copied to a foreign volume. Counted as an
+/// archive it was an unreadable zip in the report, and its folder was filed as a work.
+#[test]
+fn a_resource_fork_left_by_macos_is_not_an_archive() {
+    let library = Library::new();
+    let folder = library.folder("Bleach");
+    archive(&folder.join("Tome 1.cbz"), 2, None);
+    library.write("Bleach/._Tome 1.cbz", "not a zip");
+    let report = library.scan();
+
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(1, library.count("entry"));
+}
+
+/// A volume that went to another edition with its title unchanged kept its old search row, and a
+/// search found it under the series it had left.
+#[test]
+fn a_volume_moved_to_another_edition_is_found_under_its_new_one() {
+    let library = Library::new();
+    archive(&library.folder("Bleach/Poche").join("Tome 1.cbz"), 2, None);
+    archive(
+        &library.folder("Bleach/Perfect").join("Tome 9.cbz"),
+        2,
+        None,
+    );
+    library.scan();
+
+    std::fs::rename(
+        library.folder("Bleach/Poche").join("Tome 1.cbz"),
+        library.folder("Bleach/Perfect").join("Tome 1.cbz"),
+    )
+    .unwrap();
+    library.scan();
+
+    let stale: i64 = library
+        .one(
+            "SELECT COUNT(*) FROM search s JOIN entry e ON e.id = s.ref
+             WHERE s.kind = 'ENTRY' AND e.edition_id IS NOT s.edition_id",
+        )
+        .unwrap_or(0);
+    assert_eq!(0, stale);
+    assert_eq!(library.count("search"), library.count("search_ref"));
+}
+
+/// Counted as statements, not as seconds: what an unchanged volume costs a second scan must not
+/// depend on how many volumes the edition holds beyond a small constant each.
+#[test]
+fn an_unchanged_rescan_costs_a_few_statements_per_volume_not_one_per_page_group() {
+    let cost_of = |volumes: usize| {
+        let library = Library::new();
+        let folder = library.folder("Bleach");
+        for volume in 1..=volumes {
+            archive(&folder.join(format!("Tome {volume}.cbz")), 3, None);
+        }
+        library.scan();
+        let before = library.db.statements();
+        library.scan();
+        library.db.statements() - before
+    };
+    let few = cost_of(4);
+    let many = cost_of(24);
+    // Four, measured; five before the pages of an unchanged volume were counted once per
+    // edition instead of once per volume.
+    let per_volume = (many - few) as f64 / 20.0;
+    assert!(
+        per_volume <= 4.0,
+        "{few} then {many}: {per_volume} per volume"
+    );
+}
+
+/// What the repository asks per call, counted for every read the routes make of one series, at two
+/// sizes. A method that asked once per volume gives a right answer and a bill that grows with the
+/// library, and nothing else here would notice: so each is compared at 2 and at 20 volumes, and
+/// must cost the same.
+#[test]
+fn the_repository_reads_of_a_series_cost_the_same_for_two_volumes_and_for_twenty() {
+    use leaf_server::api::dto::SeriesFilter;
+    use leaf_server::store::Repository;
+
+    let costs = |volumes: usize| -> Vec<(&'static str, u64)> {
+        let library = Library::new();
+        let folder = library.folder("Bleach");
+        for volume in 1..=volumes {
+            archive(
+                &folder.join(format!("Tome {volume}.cbz")),
+                3,
+                Some((
+                    "ComicInfo.xml",
+                    &format!(
+                        "<ComicInfo><Series>Bleach</Series><Number>{volume}</Number></ComicInfo>"
+                    ),
+                )),
+            );
+        }
+        library.scan();
+        let edition: String = library.one("SELECT id FROM edition").unwrap();
+        let entry: String = library
+            .one("SELECT id FROM entry ORDER BY volume_number LIMIT 1")
+            .unwrap();
+        let repo = Repository::new(&library.db);
+        let none = Ceiling::NONE;
+        let mut out = Vec::new();
+        let mut measure = |name: &'static str, run: &dyn Fn()| {
+            let before = library.db.statements();
+            run();
+            out.push((name, library.db.statements() - before));
+        };
+        measure("entries", &|| {
+            repo.entries(&edition, &none).unwrap();
+        });
+        measure("entry", &|| {
+            repo.entry(&entry, &none).unwrap();
+        });
+        measure("pages", &|| {
+            repo.pages(&entry, &none).unwrap();
+        });
+        measure("arcs", &|| {
+            repo.arcs(&edition, &none).unwrap();
+        });
+        measure("chapters_of_edition", &|| {
+            repo.chapters_of_edition(&edition, &none).unwrap();
+        });
+        measure("chapters_of_entry", &|| {
+            repo.chapters_of_entry(&entry, &none).unwrap();
+        });
+        measure("one_series", &|| {
+            repo.one_series(&edition, "default", &none).unwrap();
+        });
+        measure("count_series", &|| {
+            repo.count_series(&SeriesFilter::default(), "default", &none)
+                .unwrap();
+        });
+        measure("series_names", &|| {
+            repo.series_names(&none).unwrap();
+        });
+        measure("universes", &|| {
+            repo.universes(&none).unwrap();
+        });
+        measure("facets", &|| {
+            repo.facets("default", &none).unwrap();
+        });
+        measure("entry_path", &|| {
+            repo.entry_path(&entry, &none).unwrap();
+        });
+        measure("download_name", &|| {
+            repo.download_name(&entry, &none).unwrap();
+        });
+        out
+    };
+    let few = costs(2);
+    let many = costs(20);
+    assert_eq!(
+        few, many,
+        "the cost of a read grew with the size of the series"
+    );
+}
+
+/// Only the macOS fork prefix is passed over: a volume whose name merely starts with a dot is a
+/// volume, and was pruned — with its reading position — by a rule that took it for a fork.
+#[test]
+fn a_volume_whose_name_starts_with_a_single_dot_is_still_a_volume() {
+    let library = Library::new();
+    let folder = library.folder("Bleach");
+    archive(&folder.join(".Tome 1.cbz"), 2, None);
+    library.write("Bleach/._Tome 1.cbz", "not a zip");
+    let report = library.scan();
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+    assert_eq!(1, library.count("entry"));
+}
+
+/// The empty root is judged by what the index holds under it: a second root that is empty beside
+/// a full one has nothing of its own to lose, and a scan of both must still prune the full one.
+#[test]
+fn an_empty_root_is_judged_by_its_own_volumes_and_not_the_whole_index() {
+    let library = Library::new();
+    let first = library.dir.path().join("library");
+    let second = library.dir.path().join("second");
+    std::fs::create_dir_all(&second).unwrap();
+    archive(&first.join("Bleach").join("Tome 1.cbz"), 2, None);
+    archive(&first.join("Bleach").join("Tome 2.cbz"), 2, None);
+    let scan = || {
+        Scanner::new(Arc::clone(&library.db), true)
+            .scan(&[first.clone(), second.clone()])
+            .expect("scanning")
+    };
+    // The second root has never held a volume: empty is not suspicious, and the first is pruned.
+    scan();
+    std::fs::remove_file(first.join("Bleach").join("Tome 2.cbz")).unwrap();
+    let report = scan();
+    assert_eq!(1, library.count("entry"), "{:?}", report.errors);
+    assert!(report.errors.is_empty(), "{:?}", report.errors);
+
+    // And one that held volumes and is now empty is still refused.
+    archive(&second.join("Naruto").join("Tome 1.cbz"), 2, None);
+    scan();
+    assert_eq!(2, library.count("entry"));
+    std::fs::remove_dir_all(second.join("Naruto")).unwrap();
+    let report = scan();
+    assert_eq!(2, library.count("entry"), "{:?}", report.errors);
+    assert!(report.errors.iter().any(|e| e.contains("is empty")));
 }

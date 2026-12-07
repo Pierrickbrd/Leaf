@@ -117,17 +117,17 @@ fn an_index_thrown_away_comes_back_with_the_same_identifiers_positions_and_dates
     assert_eq!(before.len(), SERIES * VOLUMES);
 
     index::forget(&db).unwrap();
-    assert_eq!(count(&db, "entry"), 0, "the index is empty");
-    assert_eq!(count(&db, "work"), 0);
-    assert_eq!(count(&db, "search"), 0);
+    assert_eq!(0, count(&db, "entry"), "the index is empty");
+    assert_eq!(0, count(&db, "work"));
+    assert_eq!(0, count(&db, "search"));
     assert_eq!(
-        count(&db, "progress"),
         25,
+        count(&db, "progress"),
         "what a reader keeps is not the index"
     );
     assert_eq!(
-        count(&db, "replaced_file"),
         1,
+        count(&db, "replaced_file"),
         "a journal of the files is not the index"
     );
 
@@ -138,13 +138,13 @@ fn an_index_thrown_away_comes_back_with_the_same_identifiers_positions_and_dates
         "the same identifiers, editions and dates of arrival"
     );
     assert_eq!(
-        count(&db, "progress"),
         25,
+        count(&db, "progress"),
         "no position was set aside, none was lost"
     );
-    assert_eq!(count(&db, "progress_orphan"), 0);
-    assert_eq!(count(&db, "profile_reading_choice"), 1);
-    assert_eq!(count(&db, "direction_orphan"), 0);
+    assert_eq!(0, count(&db, "progress_orphan"));
+    assert_eq!(1, count(&db, "profile_reading_choice"));
+    assert_eq!(0, count(&db, "direction_orphan"));
 }
 
 #[test]
@@ -174,7 +174,7 @@ fn a_volume_that_arrives_after_the_index_was_thrown_away_is_new() {
         .keys()
         .filter(|id| !before.contains_key(*id))
         .collect();
-    assert_eq!(newcomers.len(), 1);
+    assert_eq!(1, newcomers.len());
     let oldest = before.values().map(|(_, at)| *at).max().unwrap();
     assert!(
         after[newcomers[0]].1 >= oldest,

@@ -522,7 +522,8 @@ enum Need {
     /// codes it makes, follows and withdraws. The principal profile's, like the routes above,
     /// but a phone's too: a phone that cannot unlink itself would have to be unlinked from a
     /// computer it may not have at hand, and one that cannot link another would be no use to
-    /// someone with a phone and no computer within reach.
+    /// someone with a phone and no computer within reach. What a phone's code links is a phone
+    /// (`Devices::exchange_as`), so linking never hands out more than the phone had.
     Itself,
     /// The whole file of a volume: any profile but a restricted one, whose limit and code a
     /// file outside Leaf would escape.
@@ -945,13 +946,15 @@ async fn health(
     }))
 }
 
-/// The shelf, filtered, sorted and paged.
-/// The level a grid can draw, and the ceiling on how many of them a search may reduce it to.
-/// Five hundred is `MAX_PAGE`: past the point where a page could show them, the number stops
-/// being the shelf's problem and starts being the search's.
+/// The level a grid can draw.
 const EDITIONS: &str = "EDITION";
+
+/// The ceiling on how many editions a search may reduce the shelf to. Five hundred is
+/// `MAX_PAGE`: past the point where a page could show them, the number stops being the
+/// shelf's problem and starts being the search's.
 const SEARCH_CEILING: i64 = MAX_PAGE;
 
+/// The shelf, filtered, sorted and paged.
 async fn list_series(
     Caller(who): Caller,
     Scoped(state): Scoped,
@@ -987,15 +990,23 @@ async fn list_series(
             // `/search`. The chips go in with it, so the search happens inside what is
             // showing rather than beside it, and the ids it finds become the filter the
             // shelf already knows how to apply — which is why there is no second query here.
-            let found = repository.search(
-                &wanted,
-                SEARCH_CEILING,
-                &[EDITIONS.to_string()],
-                &filter,
-                who.profile(),
-                &ceiling,
-            )?;
-            let ids: Vec<String> = found.into_iter().map(|hit| hit.id).collect();
+            // One window of the size the search itself allows (`MOST_SEARCH_PAGE`, the ceiling):
+            // it went through windows of 200 — up to three complete searches per call — and
+            // windows by OFFSET of a score that tied could repeat an edition and skip another.
+            let ids: Vec<String> = repository
+                .search_page(
+                    &wanted,
+                    SEARCH_CEILING,
+                    0,
+                    &[EDITIONS.to_string()],
+                    &filter,
+                    who.profile(),
+                    &ceiling,
+                )?
+                .items
+                .into_iter()
+                .map(|hit| hit.id)
+                .collect();
             if ids.is_empty() {
                 // An empty shelf, and not the whole one. `ids` empty means "no restriction"
                 // to the query builder, so nothing matching has to be answered here or a
@@ -1217,7 +1228,7 @@ async fn list_entry_pages(
             // Only for an entry this caller may open: warming one it may not would be work
             // done for a reader who is about to be told it is not there.
             if pages.is_some() {
-                state.pages.warm_opening(&id, width);
+                state.pages.warm_opening(who.profile(), &id, width);
             }
             Ok(pages)
         })
@@ -1414,7 +1425,6 @@ async fn series_cover(
     Ok(image_response(served))
 }
 
-/// The original file: this is how a volume comes back down to be retouched.
 /// The folders a series sits in, each with its sidecar: what an export needs besides the
 /// volumes. Behind the same guard as the volumes' own download, since it is the other half
 /// of the same copy.
@@ -1463,6 +1473,7 @@ async fn download_series_file(
     }
 }
 
+/// The original file: this is how a volume comes back down to be retouched.
 async fn download_entry_file(
     Exporter(who): Exporter,
     State(state): State<AppState>,
@@ -1667,11 +1678,21 @@ fn attachment(name: &str) -> String {
 ///
 /// Read before the work rather than after it: the tag of an answer is known from the index
 /// alone, so a client that already holds it is told so before the archive is opened.
+///
+/// A weak validator (`W/"tag"`) is the same tag: a proxy in front of the server that
+/// recompresses a response turns the strong tag it was given into one, and the client then
+/// sends it back with the prefix; kept, it matched nothing and every revalidation through
+/// such a proxy downloaded the image again.
 fn held_tag(headers: &axum::http::HeaderMap) -> Option<String> {
     headers
         .get(axum::http::header::IF_NONE_MATCH)
         .and_then(|v| v.to_str().ok())
-        .map(|v| v.trim_matches('"').to_string())
+        .map(|v| {
+            v.trim()
+                .trim_start_matches("W/")
+                .trim_matches('"')
+                .to_string()
+        })
 }
 
 /// The tag carries the file's modification time, so a cached page can be trusted for as
@@ -1727,67 +1748,43 @@ async fn search(
     let direction = SortDirection::of(query.direction.as_deref(), sort);
     let order = explicitly_sorted.then_some((sort, direction));
 
-    if paged {
-        let found = blocking(move || {
-            let ceiling = who.ceiling();
-            Repository::new(&state.db).search_page_ordered(
+    // One question to the store whichever of the three shapes was asked for: the envelope, the
+    // bare array of an ordered search, and the bare array older clients read.
+    let answer = blocking(move || {
+        let ceiling = who.ceiling();
+        let repository = Repository::new(&state.db);
+        if paged || order.is_some() {
+            let found = repository.search_page_ordered(
                 &wanted,
                 size,
-                page,
+                if paged { page } else { 0 },
                 &kinds,
                 &filter,
                 order,
                 who.profile(),
                 &ceiling,
-            )
-        })
-        .await?;
-        Ok(Json(found).into_response())
-    } else if order.is_some() {
-        let found = blocking(move || {
-            let ceiling = who.ceiling();
-            Repository::new(&state.db)
-                .search_page_ordered(
-                    &wanted,
-                    size,
-                    0,
-                    &kinds,
-                    &filter,
-                    order,
-                    who.profile(),
-                    &ceiling,
-                )
-                .map(|page| page.items)
-        })
-        .await?;
-        Ok(Json(found).into_response())
-    } else {
-        let found = blocking(move || {
-            let ceiling = who.ceiling();
-            Repository::new(&state.db).search(
-                &wanted,
-                size,
-                &kinds,
-                &filter,
-                who.profile(),
-                &ceiling,
-            )
-        })
-        .await?;
-        Ok(Json(found).into_response())
-    }
+            )?;
+            Ok(if paged {
+                Json(found).into_response()
+            } else {
+                Json(found.items).into_response()
+            })
+        } else {
+            let found =
+                repository.search(&wanted, size, &kinds, &filter, who.profile(), &ceiling)?;
+            Ok(Json(found).into_response())
+        }
+    })
+    .await?;
+    Ok(answer)
 }
 
 // ----------------------------------------------------------------- progress
 
-/// The clock the recording handlers and the door stamp with. Written once because two
-/// copies of the same expression drift the day one of them is fixed.
-pub(super) fn now_in_millis() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
+/// The clock the recording handlers and the door stamp with: the store's own, under the name
+/// the handlers know it by. Written once because copies of the same expression drift the day
+/// one of them is fixed.
+pub(super) use crate::store::state::now_ms as now_in_millis;
 
 /// Where the reader stands in one entry.
 ///
@@ -1823,13 +1820,11 @@ async fn record_progress(
 ) -> Result<Response, Failure> {
     let now = now_in_millis();
     let profile = who.profile().to_owned();
-    let after = state.clone();
-    let recorded = blocking(move || {
+    let recorded = recording(state, move |state| {
         let ceiling = who.ceiling();
         Progress::new(&state.db).record(&profile, &id, &patch, now, &ceiling)
     })
     .await?;
-    keep_place(after).await?;
     or_missing(recorded, "unknown entry")
 }
 
@@ -1839,9 +1834,10 @@ async fn forget_progress(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Failure> {
     let profile = who.profile().to_owned();
-    let after = state.clone();
-    blocking(move || Progress::new(&state.db).forget(&profile, &id)).await?;
-    keep_place(after).await?;
+    recording(state, move |state| {
+        Progress::new(&state.db).forget(&profile, &id)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1871,13 +1867,11 @@ async fn record_series_progress(
 ) -> Result<Response, Failure> {
     let now = now_in_millis();
     let profile = who.profile().to_owned();
-    let after = state.clone();
-    let recorded = blocking(move || {
+    let recorded = recording(state, move |state| {
         let ceiling = who.ceiling();
         Progress::new(&state.db).record_series(&profile, &id, patch.finished, now, &ceiling)
     })
     .await?;
-    keep_place(after).await?;
     or_missing(recorded, "unknown series")
 }
 
@@ -1887,9 +1881,10 @@ async fn forget_series_progress(
     Path(id): Path<String>,
 ) -> Result<StatusCode, Failure> {
     let profile = who.profile().to_owned();
-    let after = state.clone();
-    blocking(move || Progress::new(&state.db).forget_series(&profile, &id)).await?;
-    keep_place(after).await?;
+    recording(state, move |state| {
+        Progress::new(&state.db).forget_series(&profile, &id)
+    })
+    .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -1905,8 +1900,7 @@ async fn choose_reading_direction(
     Path(id): Path<String>,
     Json(body): Json<ReadingChoice>,
 ) -> Result<Response, Failure> {
-    let after = state.clone();
-    let series = blocking(move || {
+    let series = recording(state, move |state| {
         let said = body.reading_direction.ok_or_else(|| {
             crate::api::invalid(
                 "readingDirection is required — null goes back to what the files declare",
@@ -1944,8 +1938,21 @@ async fn choose_reading_direction(
         repository.one_series(&id, who.profile(), &ceiling)
     })
     .await?;
-    keep_place(after).await?;
     or_missing(series, "unknown series")
+}
+
+/// Runs what changes a reader's own state off the runtime, then writes it down: five handlers
+/// ended with the same clone of the state and the same call, and one forgetting it would have
+/// lost a place only in a personal library, where nothing else would have said so.
+async fn recording<T, F>(state: AppState, work: F) -> Result<T, Failure>
+where
+    F: FnOnce(&AppState) -> anyhow::Result<T> + Send + 'static,
+    T: Send + 'static,
+{
+    let after = state.clone();
+    let done = blocking(move || work(&state)).await?;
+    keep_place(after).await?;
+    Ok(done)
 }
 
 /// Where a reader stands, written down when the library is a personal one: its index is in
@@ -2043,19 +2050,24 @@ async fn patch_series(
     let series = blocking(move || {
         // Planned before the sidecar is written: a refusal — a name taken, a disk that will
         // not take a rename — leaves the title where it was, and the sidecar with it.
-        let renames = super::renames::for_series(&state.db, &id, &patch)?;
-        if !Records::new(&state.db).patch_series(&id, &patch)? {
+        // Planned under the scanners' lock, with the rename that carries it out: a scan that ran
+        // between the plan and the rename moved files the plan had not seen.
+        let patched = state.scanner.exclusive(|held| -> anyhow::Result<bool> {
+            let renames = super::renames::for_series(&state.db, &id, &patch)?;
+            if !Records::new(&state.db).patch_series(&id, &patch)? {
+                return Ok(false);
+            }
+            super::renames::apply_held(&state.scanner, held, &state.db, renames.as_ref())?;
+            Ok(true)
+        })?;
+        if !patched {
             return Ok(None);
         }
-        super::renames::apply(&state.scanner, &state.db, renames)?;
         // After the sidecar is written, so a refused patch leaves the image where it was.
         if matches!(patch.cover_volume, Some(Some(_))) {
             CoverChoice::new(&state.db).yield_to_volume(&id)?;
         }
-        rescan_around(
-            &state,
-            Repository::new(&state.db).work_folder_of_series(&id)?,
-        );
+        rescan_around_series(&state, &id)?;
         // Read back as whoever edited: their own read status, under their own ceiling. A
         // restricted profile has no right to edit and never gets this far, but an answer
         // read as the principal is the principal's answer whoever it is handed to.
@@ -2077,10 +2089,7 @@ async fn patch_arcs(
         if !Records::new(&state.db).set_arcs(&id, arcs)? {
             return Ok(None);
         }
-        rescan_around(
-            &state,
-            Repository::new(&state.db).work_folder_of_series(&id)?,
-        );
+        rescan_around_series(&state, &id)?;
         Repository::new(&state.db).arcs(&id, &who.ceiling())
     })
     .await?;
@@ -2094,18 +2103,21 @@ async fn patch_entry(
     Json(patch): Json<EntryPatch>,
 ) -> Result<Response, Failure> {
     let entry = blocking(move || {
-        let renames = super::renames::for_entry(&state.db, &id, &patch)?;
-        if !Records::new(&state.db)
-            .in_library(state.bulk.library())
-            .patch_entry(&id, &patch)?
-        {
+        let patched = state.scanner.exclusive(|held| -> anyhow::Result<bool> {
+            let renames = super::renames::for_entry(&state.db, &id, &patch)?;
+            if !Records::new(&state.db)
+                .in_library(state.bulk.library())
+                .patch_entry(&id, &patch)?
+            {
+                return Ok(false);
+            }
+            super::renames::apply_held(&state.scanner, held, &state.db, renames.as_ref())?;
+            Ok(true)
+        })?;
+        if !patched {
             return Ok(None);
         }
-        super::renames::apply(&state.scanner, &state.db, renames)?;
-        rescan_around(
-            &state,
-            Repository::new(&state.db).work_folder_of_entry(&id)?,
-        );
+        rescan_around_entry(&state, &id)?;
         Repository::new(&state.db).entry(&id, &who.ceiling())
     })
     .await?;
@@ -2138,10 +2150,7 @@ async fn put_series_cover(
         if !CoverChoice::new(&state.db).set_series(&id, &body)? {
             return Ok(false);
         }
-        rescan_around(
-            &state,
-            Repository::new(&state.db).work_folder_of_series(&id)?,
-        );
+        rescan_around_series(&state, &id)?;
         Ok(true)
     })
     .await?;
@@ -2158,10 +2167,7 @@ async fn delete_series_cover(
         if !CoverChoice::new(&state.db).clear_series(&id)? {
             return Ok(false);
         }
-        rescan_around(
-            &state,
-            Repository::new(&state.db).work_folder_of_series(&id)?,
-        );
+        rescan_around_series(&state, &id)?;
         Ok(true)
     })
     .await?;
@@ -2181,10 +2187,7 @@ async fn put_entry_cover(
         {
             return Ok(false);
         }
-        rescan_around(
-            &state,
-            Repository::new(&state.db).work_folder_of_entry(&id)?,
-        );
+        rescan_around_entry(&state, &id)?;
         Ok(true)
     })
     .await?;
@@ -2203,10 +2206,7 @@ async fn delete_entry_cover(
         {
             return Ok(false);
         }
-        rescan_around(
-            &state,
-            Repository::new(&state.db).work_folder_of_entry(&id)?,
-        );
+        rescan_around_entry(&state, &id)?;
         Ok(true)
     })
     .await?;
@@ -2232,6 +2232,7 @@ async fn move_work(
     Path(id): Path<String>,
     Json(request): Json<MoveRequest>,
 ) -> Result<Response, Failure> {
+    let state_after = state.clone();
     let moved = blocking(move || {
         // The whole of it under the scanners' lock: the names, the folder, and the index
         // told where it went. A scan between the folder moving and the index following saw
@@ -2276,28 +2277,47 @@ async fn move_work(
                             tracing::warn!(?why, work = %id, "names could not be given back");
                         }
                     }
-                    return other;
+                    return other.map(|_| None);
                 }
             };
             // Only what moved is read again. A work asked to go where it already is has
             // changed nothing on the disk, and rescanning it would be a second answer to a
             // first one.
+            let mut sweep = false;
             if moved.moved {
                 // The index is told where the folder went before anything reads it: the
                 // volumes are found by their files.
-                crate::store::renaming::follow_moved_folder(
+                //
+                // Neither step may turn the answer into an error: the folder has moved and
+                // the names have been written, and a 500 told the client the move failed,
+                // so it offered the same move again from a place the work had left. What
+                // could not be read now is read by a sweep behind the request.
+                let indexed = crate::store::renaming::follow_moved_folder(
                     &state.db,
                     &moved.from,
                     std::path::Path::new(&moved.path),
-                )?;
-                state
-                    .scanner
-                    .rescan_work_held(held, std::path::Path::new(&moved.path))?;
+                )
+                .and_then(|()| {
+                    state
+                        .scanner
+                        .rescan_work_held(held, std::path::Path::new(&moved.path))
+                        .map(|_| ())
+                });
+                if let Err(why) = indexed {
+                    tracing::warn!(?why, work = %id, "the index could not follow a moved work");
+                    sweep = true;
+                }
             }
-            Ok(Some(moved))
+            Ok(Some((moved, sweep)))
         })
     })
     .await?;
+    let moved = moved.map(|(moved, sweep)| {
+        if sweep {
+            background_scan(&state_after, "Scan after a move");
+        }
+        moved
+    });
     or_missing(moved, "unknown work")
 }
 
@@ -2379,30 +2399,14 @@ async fn receive_staged_file(
     headers: axum::http::HeaderMap,
     body: Body,
 ) -> Result<Response, Failure> {
-    let from = headers
-        .get(axum::http::header::CONTENT_RANGE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(range_start)
-        .unwrap_or(0);
+    let from = resume_from(&headers);
 
     let target = {
         let state = state.clone();
         let id = id.clone();
         match blocking(move || Ok(state.intake.writing_at(&id, from))).await? {
             Ok((path, _)) => path,
-            Err(ReceiveError::BadOffset(offset)) => {
-                return Ok((
-                    StatusCode::CONFLICT,
-                    Json(serde_json::json!({
-                        "error": format!(
-                            "impossible offset, the server holds {} byte(s)",
-                            offset.received
-                        ),
-                        "received": offset.received,
-                    })),
-                )
-                    .into_response())
-            }
+            Err(ReceiveError::BadOffset(offset)) => return Ok(impossible_offset(&offset)),
             Err(ReceiveError::Unknown(what)) => {
                 return Err(Failure::Unhandled(crate::api::absent(what)))
             }
@@ -2482,21 +2486,26 @@ async fn file_entry(
 ) -> Result<Response, Failure> {
     let filed = blocking(move || {
         let mut filed = state.intake.file(&id, &request)?;
+        // The volume is in the library and its folder in the inbox is gone: nothing below
+        // may answer an error for it. A 500 here made the client file the same intake again
+        // and be told it was unknown, for a file it had already sent.
         // Only the series that received it can have changed.
-        rescan_around(
-            &state,
-            Repository::new(&state.db).work_folder_of_series(&request.series_id)?,
-        );
+        if let Err(why) = rescan_around_series(&state, &request.series_id) {
+            tracing::warn!(?why, "the series could not be read again after a file");
+        }
         // A new volume is given its identity by the scan, once, and the answer names that
         // one: the id the file would have had before the scan drew it is held by nothing.
-        if let Some(held) = state.db.read(|cx| {
+        let held = state.db.read(|cx| {
             cx.query_one(
                 "SELECT id FROM entry WHERE file = ?1",
                 [filed.path.as_str()],
                 |r| r.get::<_, String>(0),
             )
-        })? {
-            filed.entry_id = held;
+        });
+        match held {
+            Ok(Some(held)) => filed.entry_id = held,
+            Ok(None) => {}
+            Err(why) => tracing::warn!(?why, "the entry of a filed volume was not looked up"),
         }
         Ok(filed)
     })
@@ -2578,12 +2587,14 @@ async fn receive_import_file(
             "query parameter \"path\" expected",
         )));
     };
-    let from = headers
-        .get(axum::http::header::CONTENT_RANGE)
-        .and_then(|v| v.to_str().ok())
-        .and_then(range_start)
-        .unwrap_or(0);
+    let from = resume_from(&headers);
 
+    // Before anything is opened for writing, and held until the body has been written and
+    // sealed: a second request for the same file is told to wait.
+    let _writing = state
+        .bulk
+        .claim_writing(&id, &path)
+        .map_err(Failure::Unhandled)?;
     let ceiling = {
         let (state, id, path) = (state.clone(), id.clone(), path.clone());
         let most = state.max_upload_bytes;
@@ -2595,19 +2606,7 @@ async fn receive_import_file(
         match blocking(move || Ok(state.bulk.writing_at(&id, &path, from, ceiling))).await? {
             Ok(target) => target,
             // 409 carrying what the server holds: the client knows exactly where to resume.
-            Err(ReceiveError::BadOffset(offset)) => {
-                return Ok((
-                    StatusCode::CONFLICT,
-                    Json(serde_json::json!({
-                        "error": format!(
-                            "impossible offset, the server holds {} byte(s)",
-                            offset.received
-                        ),
-                        "received": offset.received,
-                    })),
-                )
-                    .into_response())
-            }
+            Err(ReceiveError::BadOffset(offset)) => return Ok(impossible_offset(&offset)),
             Err(ReceiveError::Unknown(id)) => {
                 return Err(Failure::Unhandled(crate::api::absent(format!(
                     "unknown import: {id}"
@@ -2653,17 +2652,60 @@ async fn commit_import(
         // Only what the request named. Moving what nobody asked to move rearranges a
         // library that was fine, and it is the one thing this route must never decide by
         // itself.
-        let relocate = Relocate::new(&state.db, &state.roots);
         let mut filed = Vec::new();
-        for work_id in &wanted {
-            let Some(to) = state.bulk.place_for(&id, work_id)? else {
-                continue;
-            };
-            if let Some(moved) = relocate.work(work_id, &to)? {
-                if moved.moved {
-                    filed.push(work_id.clone());
+        if !wanted.is_empty() {
+            // Asked before the first folder moves: a commit that is going to be refused for
+            // a name left every series it had been told to file moved already, for an import
+            // that installed nothing.
+            state.bulk.refuse_if_blocked(&id)?;
+            // As `move_work` does it, and for the same reason: the folder and the index told
+            // where it went are one step under the scanners' lock. A sweep between the two saw
+            // a work that had vanished and another that had appeared, and the places of the
+            // first were lost with it. The names of the volumes are not worked out here:
+            // the announcement names a folder, not a universe, so there is nothing to enter
+            // into them.
+            let (moved, sweep, failed) = state.scanner.exclusive(|held| {
+                let relocate = Relocate::new(&state.db, &state.roots);
+                let mut moved = Vec::new();
+                let mut sweep = false;
+                for work_id in &wanted {
+                    let to = match state.bulk.place_for(&id, work_id) {
+                        Ok(Some(to)) => to,
+                        Ok(None) => continue,
+                        Err(why) => return (moved, sweep, Some(why)),
+                    };
+                    match relocate.work(work_id, &to) {
+                        Ok(Some(done)) if done.moved => {
+                            let indexed = crate::store::renaming::follow_moved_folder(
+                                &state.db,
+                                &done.from,
+                                std::path::Path::new(&done.path),
+                            )
+                            .and_then(|()| {
+                                state
+                                    .scanner
+                                    .rescan_work_held(held, std::path::Path::new(&done.path))
+                                    .map(|_| ())
+                            });
+                            if let Err(why) = indexed {
+                                tracing::warn!(?why, work = %work_id, "the index could not follow a moved work");
+                                sweep = true;
+                            }
+                            moved.push(work_id.clone());
+                        }
+                        Ok(_) => {}
+                        Err(why) => return (moved, sweep, Some(why)),
+                    }
                 }
+                (moved, sweep, None)
+            });
+            if sweep || (failed.is_some() && !moved.is_empty()) {
+                background_scan(&state, "Scan after a move");
             }
+            if let Some(why) = failed {
+                return Err(why);
+            }
+            filed = moved;
         }
 
         let mut result =
@@ -2679,8 +2721,17 @@ async fn commit_import(
         // the request held the connection open for all of it, to index one folder.
         let target = state.bulk.target_of(&result.root);
         if let Some(aimed) = aimed_after_import(&target, &result) {
-            state.scanner.rescan_work(&aimed)?;
-            state.pages.warm_covers();
+            // The volumes are installed and the session is gone whatever this says: an
+            // error here answered 500 for a commit that had happened, and the client, told
+            // it failed, asked for a session that no longer existed. The sweep behind the
+            // request reads the same folder.
+            match state.scanner.rescan_work(&aimed) {
+                Ok(_) => state.pages.warm_covers(),
+                Err(why) => {
+                    tracing::warn!(?why, "the work could not be read again after an import");
+                    background_scan(&state, "Scan after import");
+                }
+            }
         } else {
             // A whole shelf at once is too broad to aim: it goes behind, like any scan.
             background_scan(&state, "Scan after import");
@@ -2797,6 +2848,18 @@ fn rescan_around(state: &AppState, work_folder: Option<String>) {
     }
 }
 
+/// [`rescan_around`] the work a series belongs to.
+fn rescan_around_series(state: &AppState, id: &str) -> anyhow::Result<()> {
+    rescan_around(state, Repository::new(&state.db).work_folder_of_series(id)?);
+    Ok(())
+}
+
+/// [`rescan_around`] the work an entry belongs to.
+fn rescan_around_entry(state: &AppState, id: &str) -> anyhow::Result<()> {
+    rescan_around(state, Repository::new(&state.db).work_folder_of_entry(id)?);
+    Ok(())
+}
+
 /// A full sweep, behind the request, with the covers of whatever it found prepared after —
 /// so the library is browsable first and the tiles catch up.
 fn background_scan(state: &AppState, label: &'static str) {
@@ -2849,6 +2912,33 @@ pub fn can_be_aimed_at(target: &std::path::Path) -> bool {
     layout::kind(target).0 == layout::Kind::Work
 }
 
+/// How long a body may go without a byte before the request is given up. A connection that died
+/// without a word — a phone out of range, a tunnel that dropped — left its request waiting for ever
+/// on a body that would never come, with the file reserved: the same file could not be sent again
+/// until the process was restarted.
+const BODY_IDLE: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// The body stopped arriving; the reservation of the file ends with the request.
+#[derive(Debug, thiserror::Error)]
+#[error("no data arrived for {} seconds: send the rest again from what the server holds", BODY_IDLE.as_secs())]
+struct Stalled;
+
+/// The next bytes of a body, or [`Stalled`] when none come in [`BODY_IDLE`]. `None` at its end.
+async fn next_chunk(body: &mut Body) -> Result<Option<axum::body::Bytes>, Failure> {
+    loop {
+        match tokio::time::timeout(BODY_IDLE, body.frame()).await {
+            Ok(Some(Ok(frame))) => {
+                if let Ok(data) = frame.into_data() {
+                    return Ok(Some(data));
+                }
+            }
+            Ok(Some(Err(e))) => return Err(Failure::Unhandled(anyhow::anyhow!("{e}"))),
+            Ok(None) => return Ok(None),
+            Err(_) => return Err(Failure::Unhandled(anyhow::Error::new(Stalled))),
+        }
+    }
+}
+
 /// Streams a request body to a file, under a ceiling, without ever holding it whole.
 ///
 /// The ceiling is checked as the bytes arrive rather than from a declared length: a body
@@ -2866,16 +2956,19 @@ async fn stream_to(
     if crate::store::vfs::is_mounted(&target) {
         let mut written = from;
         let mut body = body;
-        while let Some(frame) = body.frame().await {
-            let frame = frame.map_err(|e| Failure::Unhandled(anyhow::anyhow!("{e}")))?;
-            let Some(chunk) = frame.data_ref() else {
-                continue;
-            };
+        while let Some(chunk) = next_chunk(&mut body).await? {
             if written + chunk.len() as u64 > max_bytes {
                 return Err(Failure::Unhandled(super::bulk_import::over(max_bytes)));
             }
-            written = crate::store::vfs::write_at(&target, written, chunk)
-                .unwrap_or(Ok(written))
+            // Not `unwrap_or(Ok(written))`: `None` is a library that was locked while its
+            // file was arriving, and carrying on as if the chunk had been written ended in a
+            // file cut short that the client was told was whole.
+            written = crate::store::vfs::write_at(&target, written, &chunk)
+                .ok_or_else(|| {
+                    Failure::Unhandled(anyhow::anyhow!(
+                        "the library was closed while a file was being received"
+                    ))
+                })?
                 .map_err(|e| Failure::Unhandled(e.into()))?;
         }
         return Ok(written);
@@ -2889,16 +2982,12 @@ async fn stream_to(
 
     let mut written = from;
     let mut body = body;
-    while let Some(frame) = body.frame().await {
-        let frame = frame.map_err(|e| Failure::Unhandled(anyhow::anyhow!("{e}")))?;
-        let Some(chunk) = frame.data_ref() else {
-            continue;
-        };
+    while let Some(chunk) = next_chunk(&mut body).await? {
         written += chunk.len() as u64;
         if written > max_bytes {
             return Err(Failure::Unhandled(super::bulk_import::over(max_bytes)));
         }
-        file.write_all(chunk)
+        file.write_all(&chunk)
             .await
             .map_err(|e| Failure::Unhandled(e.into()))?;
     }
@@ -2906,6 +2995,30 @@ async fn stream_to(
         .await
         .map_err(|e| Failure::Unhandled(e.into()))?;
     Ok(written)
+}
+
+/// Where a body resumes, from its `Content-Range`; zero for the whole file.
+fn resume_from(headers: &axum::http::HeaderMap) -> u64 {
+    headers
+        .get(axum::http::header::CONTENT_RANGE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(range_start)
+        .unwrap_or(0)
+}
+
+/// The 409 carrying what the server holds: the client knows exactly where to resume.
+fn impossible_offset(offset: &super::bulk_import::BadOffset) -> Response {
+    (
+        StatusCode::CONFLICT,
+        Json(serde_json::json!({
+            "error": format!(
+                "impossible offset, the server holds {} byte(s)",
+                offset.received
+            ),
+            "received": offset.received,
+        })),
+    )
+        .into_response()
 }
 
 /// `bytes 104857600-134217727/134217728` → 104857600
@@ -2954,8 +3067,8 @@ pub struct ListQuery {
 impl ListQuery {
     pub fn parse(query: Option<&str>) -> Self {
         let mut out = ListQuery::default();
-        for (key, value) in form_urlencoded::parse(query.unwrap_or_default().as_bytes()) {
-            let value = value.trim().to_string();
+        for (key, raw) in form_urlencoded::parse(query.unwrap_or_default().as_bytes()) {
+            let value = raw.trim().to_string();
             match key.as_ref() {
                 "sort" => out.sort = Some(value),
                 "direction" => out.direction = Some(value),
@@ -2965,22 +3078,14 @@ impl ListQuery {
                 "limit" => out.limit = value.parse().ok(),
                 "width" => out.width = value.parse().ok(),
                 "q" => out.q = Some(value),
-                "path" if !value.is_empty() => out.path = Some(value),
+                // Not trimmed: it is the spelling of a file the manifest announced, and a
+                // name that begins or ends with a blank is not the one without it.
+                "path" if !value.is_empty() => out.path = Some(raw.into_owned()),
                 "kind" if !value.is_empty() => out.kind.push(value),
                 _ if value.is_empty() => {}
-                "read" => out.filter.read_statuses.push(value),
-                "work" => out.filter.works.push(value),
-                "universe" => out.filter.universes.push(value),
-                "author" => out.filter.authors.push(value),
-                "artist" => out.filter.artists.push(value),
-                "genre" => out.filter.genres.push(value),
-                "medium" => out.filter.media.push(value),
-                "status" => out.filter.statuses.push(value),
-                "language" => out.filter.languages.push(value),
-                "publisher" => out.filter.publishers.push(value),
                 // An unknown parameter is not an error: a client from a later version may
                 // send one this server has never heard of, and a shelf is the right answer.
-                _ => {}
+                other => out.filter.add(other, value),
             }
         }
         out
@@ -3052,6 +3157,23 @@ impl IntoResponse for Failure {
                 // in the request: it is a thing that is not there.
                 if let Some(gone) = e.downcast_ref::<crate::api::Absent>() {
                     return (StatusCode::NOT_FOUND, Json(ErrorDto::new(gone.to_string())))
+                        .into_response();
+                }
+                if let Some(busy) = e.downcast_ref::<super::bulk_import::BeingReceived>() {
+                    return (
+                        StatusCode::CONFLICT,
+                        Json(serde_json::json!({
+                            "error": busy.to_string(),
+                            "received": busy.received,
+                        })),
+                    )
+                        .into_response();
+                }
+                if let Some(stalled) = e.downcast_ref::<Stalled>() {
+                    return (
+                        StatusCode::REQUEST_TIMEOUT,
+                        Json(ErrorDto::new(stalled.to_string())),
+                    )
                         .into_response();
                 }
                 if let Some(blocked) = e.downcast_ref::<crate::api::Conflict>() {

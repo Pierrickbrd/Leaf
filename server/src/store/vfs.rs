@@ -120,15 +120,9 @@ impl Mount {
 
 impl Drop for Mount {
     fn drop(&mut self) {
-        mounts()
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .remove(&self.root);
+        write_lock(mounts()).remove(&self.root);
         // What was still arriving into it goes with it.
-        partials()
-            .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .retain(|path, _| !path.starts_with(&self.root));
+        write_lock(partials()).retain(|path, _| !path.starts_with(&self.root));
     }
 }
 
@@ -139,9 +133,7 @@ impl Drop for Mount {
 /// the library opens. Until something is mounted at it, every call below answers as for a path
 /// that does not exist.
 pub fn reserve() -> io::Result<PathBuf> {
-    let mut random = [0u8; 8];
-    getrandom::fill(&mut random).map_err(|e| io::Error::other(e.to_string()))?;
-    let name: String = random.iter().map(|b| format!("{b:02x}")).collect();
+    let name = crate::crypto::random_hex(8)?;
     Ok(PathBuf::from(format!("/\u{1}sealed-{name}")))
 }
 
@@ -150,20 +142,28 @@ pub fn mount(store: Arc<Store>) -> io::Result<Mount> {
     Ok(mount_at(reserve()?, store))
 }
 
+/// A poisoned lock means a thread died holding it; what these maps hold (mounts, partial
+/// files) is still sound, and refusing every later path because of one panic would turn a
+/// single failure into a library nobody can open.
+fn read_lock<T>(lock: &std::sync::RwLock<T>) -> std::sync::RwLockReadGuard<'_, T> {
+    lock.read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+fn write_lock<T>(lock: &std::sync::RwLock<T>) -> std::sync::RwLockWriteGuard<'_, T> {
+    lock.write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
 /// Mounts `store` at `root`, a path from [`reserve`].
 pub fn mount_at(root: PathBuf, store: Arc<Store>) -> Mount {
-    mounts()
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(root.clone(), store);
+    write_lock(mounts()).insert(root.clone(), store);
     Mount { root }
 }
 
 /// The path a mounted library is at, for a path inside it.
 fn mount_root(path: &Path) -> Option<PathBuf> {
-    mounts()
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    read_lock(mounts())
         .keys()
         .find(|root| path.starts_with(root))
         .cloned()
@@ -182,9 +182,7 @@ fn resolve(path: &Path) -> Option<(Arc<Store>, String)> {
     if !sentinel(path) {
         return None;
     }
-    let mounts = mounts()
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mounts = read_lock(mounts());
     for (root, store) in mounts.iter() {
         if let Ok(rest) = path.strip_prefix(root) {
             let logical = rest
@@ -240,11 +238,7 @@ pub fn metadata(path: impl AsRef<Path>) -> io::Result<Meta> {
             ino,
         });
     };
-    if let Some(bytes) = partials()
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .get(path)
-    {
+    if let Some(bytes) = read_lock(partials()).get(path) {
         return Ok(Meta {
             len: bytes.len() as u64,
             modified: SystemTime::now(),
@@ -320,23 +314,16 @@ pub fn open(path: impl AsRef<Path>) -> io::Result<Box<dyn ReadSeek>> {
 /// caller writes it to the disk as it always did. Sealed and listed, or not written at all.
 pub fn write_mounted(path: &Path, bytes: &[u8]) -> Option<io::Result<()>> {
     let (store, logical) = resolve(path)?;
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0);
     Some(
         store
-            .put(&logical, &mut io::Cursor::new(bytes), now)
+            .put(
+                &logical,
+                &mut io::Cursor::new(bytes),
+                super::state::now_ms(),
+            )
             .map(|_| ())
             .map_err(|e| io::Error::other(e.to_string())),
     )
-}
-
-fn now_ms() -> i64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 /// A file being made: on a disk, the file itself; in a sealed library, its bytes in memory until
@@ -410,7 +397,7 @@ impl Created {
                 .put(
                     &logical,
                     &mut io::Cursor::new(buffer.into_inner()),
-                    now_ms(),
+                    super::state::now_ms(),
                 )
                 .map(|_| ())
                 .map_err(|e| io::Error::other(e.to_string())),
@@ -486,7 +473,7 @@ pub fn copy(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<u64> {
         (_, Some((store, target))) => {
             let mut source = open(from)?;
             let item = store
-                .put(&target, &mut source, now_ms())
+                .put(&target, &mut source, super::state::now_ms())
                 .map_err(|e| io::Error::other(e.to_string()))?;
             Ok(item.size)
         }
@@ -510,11 +497,7 @@ pub fn remove_file(path: impl AsRef<Path>) -> io::Result<()> {
     let Some((store, logical)) = resolve(path) else {
         return std::fs::remove_file(path);
     };
-    let had_partial = partials()
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .remove(path)
-        .is_some();
+    let had_partial = write_lock(partials()).remove(path).is_some();
     let removed = store
         .remove(&logical)
         .map_err(|e| io::Error::other(e.to_string()))?;
@@ -532,19 +515,11 @@ pub fn remove_dir_all(path: impl AsRef<Path>) -> io::Result<()> {
     let Some((store, logical)) = resolve(path) else {
         return std::fs::remove_dir_all(path);
     };
-    let under = format!("{logical}/");
-    partials()
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .retain(|held, _| !held.starts_with(path));
-    for (name, _) in store.list() {
-        if logical.is_empty() || name.starts_with(&under) {
-            store
-                .remove(&name)
-                .map_err(|e| io::Error::other(e.to_string()))?;
-        }
-    }
-    Ok(())
+    write_lock(partials()).retain(|held, _| !held.starts_with(path));
+    store
+        .remove_folder(&logical)
+        .map(|_| ())
+        .map_err(|e| io::Error::other(e.to_string()))
 }
 
 /// Moves a file inside one sealed library. Across a mount boundary, or from a mount to a disk,
@@ -618,7 +593,7 @@ pub fn link(from: impl AsRef<Path>, to: impl AsRef<Path>) -> io::Result<()> {
     }
     let mut source = open(from)?;
     store
-        .put(&target, &mut source, now_ms())
+        .put(&target, &mut source, super::state::now_ms())
         .map(|_| ())
         .map_err(|e| io::Error::other(e.to_string()))
 }
@@ -642,9 +617,7 @@ pub fn write_at_within(
     let path = path.as_ref();
     resolve(path)?;
     let mount = mount_root(path)?;
-    let mut held = partials()
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut held = write_lock(partials());
     // What waits in memory is bounded, whoever sends it: files arriving into sealed libraries
     // are held until they are whole, and a client that starts many and finishes none must not
     // be able to fill the server's memory — nor the budget of a library that is not its own.
@@ -682,16 +655,16 @@ pub fn write_at_within(
 pub fn finish_partial(path: impl AsRef<Path>) -> Option<io::Result<()>> {
     let path = path.as_ref();
     let (store, logical) = resolve(path)?;
-    let Some(bytes) = partials()
-        .write()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .remove(path)
-    else {
+    let Some(bytes) = write_lock(partials()).remove(path) else {
         return Some(Err(not_found()));
     };
     Some(
         store
-            .put(&logical, &mut io::Cursor::new(bytes), now_ms())
+            .put(
+                &logical,
+                &mut io::Cursor::new(bytes),
+                super::state::now_ms(),
+            )
             .map(|_| ())
             .map_err(|e| io::Error::other(e.to_string())),
     )

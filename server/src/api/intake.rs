@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 
-use crate::api::bulk_import::{BadOffset, ReceiveError};
+use crate::api::bulk_import::{checksum, BadOffset, ReceiveError};
 use crate::api::records::{read_entry_json, Records};
 use crate::api::reimport::free_name_among;
 use crate::api::{absent, invalid};
@@ -268,6 +268,19 @@ fn announced_size(folder: &Path) -> Option<u64> {
         .ok()
 }
 
+/// How many reserved places may wait at once: the number of imports that may be open, for the
+/// same reason — each is one a person can see in `GET /intake` and abandon.
+pub const MAX_RESERVED: usize = 100;
+
+/// Where a confirmed file lands.
+struct Chosen {
+    target: PathBuf,
+    /// Writes over a file that was there, however it was decided.
+    replacement: bool,
+    /// Takes another name because its own was taken.
+    renamed: bool,
+}
+
 pub struct Intake {
     received: PathBuf,
     db: std::sync::Arc<Db>,
@@ -297,19 +310,18 @@ impl Intake {
         }
     }
 
-    /// Where a file being taken in should be written.
+    /// Staging for a file that arrived over the wire.
+    pub fn staging_for(&self, name: &str) -> Result<Staging> {
+        self.staging_from(name, Origin::Upload)
+    }
+
+    /// Where a file being taken in should be written, and how it got here.
     ///
     /// Public so the local drop can put a file there by renaming rather than by sending its
     /// bytes through the loopback.
     ///
     /// The folder is cleared when the returned value is dropped, unless [`Staging::keep`]
     /// says otherwise. See [`Staging`] for why that is a destructor and not an `if`.
-    /// Staging for a file that arrived over the wire.
-    pub fn staging_for(&self, name: &str) -> Result<Staging> {
-        self.staging_from(name, Origin::Upload)
-    }
-
-    /// Staging, saying how the file got here.
     pub fn staging_from(&self, name: &str, origin: Origin) -> Result<Staging> {
         let plain = Path::new(name)
             .file_name()
@@ -344,6 +356,31 @@ impl Intake {
     /// No `concerns` here. They need the page count, which needs the file, and the file is
     /// exactly what has not arrived. They are filled when it does.
     pub fn reserve(&self, name: &str, size: u64, sidecar: Option<&[u8]>) -> Result<Reserved> {
+        // Places are made by anyone who may import, announce nothing to anyone and are never
+        // swept: with no count they were as many as the caller cared to ask for, each one an
+        // empty folder in the library's own filesystem, and with no look at the room left a
+        // file larger than the disk was reserved, received for hours and refused at the end.
+        let held = crate::store::vfs::read_dir(&self.received)
+            .into_iter()
+            .flatten()
+            .filter(|folder| {
+                folder
+                    .file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with(Origin::Upload.prefix()))
+            })
+            .count();
+        if held >= MAX_RESERVED {
+            return Err(invalid(format!(
+                "{held} files are already waiting for a decision: file or abandon some before sending another"
+            )));
+        }
+        if !crate::store::vfs::is_mounted(&self.received)
+            && crate::private::free_bytes(&self.received).is_ok_and(|room| size > room)
+        {
+            return Err(invalid(format!(
+                "there is not enough room for {name} ({size} bytes) on the library's disk"
+            )));
+        }
         let staging = self.staging_for(name)?;
         let folder = staging
             .path()
@@ -452,21 +489,6 @@ impl Intake {
             return Err(ReceiveError::BadOffset(BadOffset { received: held }));
         }
         Ok((file, held))
-    }
-
-    /// Streams a file to disk under a ceiling, then proposes where it belongs.
-    ///
-    /// Nothing is streamed to disk without one: an unbounded upload is a way to fill the
-    /// disk that needs no bug at all, only patience.
-    pub fn receive(&self, name: &str, body: &[u8], max_bytes: u64) -> Result<Proposal> {
-        if body.len() as u64 > max_bytes {
-            return Err(crate::api::bulk_import::over(max_bytes));
-        }
-        let staged = self.staging_for(name)?;
-        crate::store::vfs::write(staged.path(), body)?;
-        let proposal = self.propose_for(staged.path())?;
-        staged.keep();
-        Ok(proposal)
     }
 
     /// Reads what a staged file says about itself and proposes where it belongs.
@@ -659,8 +681,72 @@ impl Intake {
             }
         }
 
-        let series = self
-            .db
+        let series = self.series_of(&request.series_id)?;
+
+        let Chosen {
+            target,
+            replacement,
+            renamed,
+        } = self.chosen_target(request, &series, &source)?;
+
+        if let Some(parent) = target.parent() {
+            crate::store::vfs::create_dir_all(parent)?;
+        }
+        move_or_copy(&source, &target)?;
+        let _ = crate::store::vfs::remove_dir_all(&folder);
+
+        // The same derivation the scan uses, and not the hash of the path it used to be:
+        // a file stamped with one identity and indexed under another is a stamp that names
+        // nothing. « This file, in this edition » — see `scan::identity`.
+        let entry_id = crate::scan::identity::under(
+            &request.series_id,
+            &target.file_name().unwrap_or_default().to_string_lossy(),
+        );
+        let read = read_entry_json(&target);
+        let number = read.as_ref().and_then(|r| r.number);
+        if let Err(e) = self.records().stamp(
+            &target,
+            &entry_id,
+            &series.work_name,
+            series.edition_name.as_deref(),
+            number,
+            read.as_ref().map(|r| r.kind.as_str()).unwrap_or("VOLUME"),
+        ) {
+            tracing::warn!(file = %target.display(), error = %e, "could not stamp on arrival");
+        }
+
+        // The volume is filed and the staging gone: a count that could not be raised is a
+        // courtesy lost, not a reason to answer 500 for a file that is in the library — the
+        // retry was told "unknown intake" for a folder that no longer existed.
+        let mut note = self
+            .adjust_count(&request.series_id, &series, number)
+            .unwrap_or_else(|why| {
+                tracing::warn!(?why, series = %request.series_id, "the declared count was not raised");
+                None
+            });
+        if renamed {
+            let said = format!(
+                "a file of that name was already there — filed as \"{}\"",
+                target.file_name().unwrap_or_default().to_string_lossy()
+            );
+            note = Some(match note {
+                Some(existing) => format!("{said}; {existing}"),
+                None => said,
+            });
+        }
+        tracing::info!(file = %target.display(), replacement, "filed");
+        Ok(Filed {
+            entry_id,
+            path: target.to_string_lossy().to_string(),
+            replacement,
+            renamed,
+            note,
+        })
+    }
+
+    /// What the library says of an edition and of the work it belongs to, for naming a file.
+    fn series_of(&self, series_id: &str) -> Result<Series> {
+        self.db
             .read(|cx| {
                 cx.query_one(
                     "SELECT e.path, e.status, e.volume_count, e.name AS edition_name,
@@ -669,7 +755,7 @@ impl Intake {
                             COALESCE(NULLIF(TRIM(w.title), ''), w.name), u.name
                      FROM edition e JOIN work w ON w.id = e.work_id
                      LEFT JOIN universe u ON u.id = w.universe_id WHERE e.id = ?1",
-                    [request.series_id.as_str()],
+                    [series_id],
                     |r| {
                         Ok(Series {
                             path: PathBuf::from(r.get::<_, String>(0)?),
@@ -684,8 +770,17 @@ impl Intake {
                     },
                 )
             })?
-            .ok_or_else(|| absent(format!("unknown series: {}", request.series_id)))?;
+            .ok_or_else(|| absent(format!("unknown series: {series_id}")))
+    }
 
+    /// Where a confirmed file goes, and whether that writes over a file that was there or
+    /// finds it another name. Refused with both files described when nobody said which wins.
+    fn chosen_target(
+        &self,
+        request: &FileRequest,
+        series: &Series,
+        source: &Path,
+    ) -> Result<Chosen> {
         // The entry named must belong to the series named. Otherwise a request pairing
         // series A with an entry of series B writes over B's file and stamps it as A's —
         // the same destruction the naming rule below prevents, arriving by another door.
@@ -713,13 +808,13 @@ impl Intake {
         let target = match previous {
             Some(path) => path,
             None => {
-                let wanted = canonical_target(&series, &source);
+                let wanted = canonical_target(series, source);
                 let mut occupied = series.path.join(&wanted);
                 // A volume is not only a name: the same number in the same edition is the
                 // same place, however the file holding it was called when it was filed. A
                 // library imported before names were canonical is full of such files.
                 if !crate::store::vfs::exists(&occupied) {
-                    let read = read_entry_json(&source);
+                    let read = read_entry_json(source);
                     let chapter = read
                         .as_ref()
                         .is_some_and(|r| r.kind.eq_ignore_ascii_case("chapter"));
@@ -756,7 +851,7 @@ impl Intake {
                     (true, None) => {
                         return Err(anyhow::Error::new(self.collision(
                             &occupied,
-                            &source,
+                            source,
                             &series.path,
                             &wanted,
                         )?))
@@ -764,51 +859,10 @@ impl Intake {
                 }
             }
         };
-
-        if let Some(parent) = target.parent() {
-            crate::store::vfs::create_dir_all(parent)?;
-        }
-        move_or_copy(&source, &target)?;
-        let _ = crate::store::vfs::remove_dir_all(&folder);
-
-        // The same derivation the scan uses, and not the hash of the path it used to be:
-        // a file stamped with one identity and indexed under another is a stamp that names
-        // nothing. « This file, in this edition » — see `scan::identity`.
-        let entry_id = crate::scan::identity::under(
-            &request.series_id,
-            &target.file_name().unwrap_or_default().to_string_lossy(),
-        );
-        let read = read_entry_json(&target);
-        let number = read.as_ref().and_then(|r| r.number);
-        if let Err(e) = self.records().stamp(
-            &target,
-            &entry_id,
-            &series.work_name,
-            series.edition_name.as_deref(),
-            number,
-            read.as_ref().map(|r| r.kind.as_str()).unwrap_or("VOLUME"),
-        ) {
-            tracing::warn!(file = %target.display(), error = %e, "could not stamp on arrival");
-        }
-
-        let mut note = self.adjust_count(&request.series_id, &series, number)?;
-        if renamed {
-            let said = format!(
-                "a file of that name was already there — filed as \"{}\"",
-                target.file_name().unwrap_or_default().to_string_lossy()
-            );
-            note = Some(match note {
-                Some(existing) => format!("{said}; {existing}"),
-                None => said,
-            });
-        }
-        tracing::info!(file = %target.display(), replacement, "filed");
-        Ok(Filed {
-            entry_id,
-            path: target.to_string_lossy().to_string(),
+        Ok(Chosen {
+            target,
             replacement,
             renamed,
-            note,
         })
     }
 
@@ -908,7 +962,12 @@ impl Intake {
             let Some(file) = staged_file(&folder) else {
                 continue;
             };
-            let meta = crate::store::vfs::metadata(&file)?;
+            // A folder abandoned between the listing and this read is gone, not a reason for
+            // the whole list to fail: one `DELETE /intake/{id}` at the wrong moment answered
+            // every other waiting file with a 500.
+            let Ok(meta) = crate::store::vfs::metadata(&file) else {
+                continue;
+            };
             out.push(Waiting {
                 id,
                 name: file
@@ -941,20 +1000,7 @@ impl Intake {
                  FROM edition e JOIN work w ON w.id = e.work_id
                  LEFT JOIN universe u ON u.id = w.universe_id WHERE e.id = ?1",
                 [series_id],
-                |r| {
-                    let parts: Vec<String> = [
-                        r.get::<_, Option<String>>(3)?,
-                        Some(r.get::<_, String>(1)?),
-                        r.get::<_, Option<String>>(2)?,
-                    ]
-                    .into_iter()
-                    .flatten()
-                    .collect();
-                    Ok(SeriesCandidate {
-                        series_id: r.get(0)?,
-                        name: parts.join(" · "),
-                    })
-                },
+                candidate_of,
             )
         })?;
         Ok(found.unwrap_or_else(|| SeriesCandidate {
@@ -963,11 +1009,19 @@ impl Intake {
         }))
     }
 
+    /// Every edition as a candidate, named as [`Intake::candidate`] names one, in one query:
+    /// asked per edition it was one question for each series of the library, at the moment a
+    /// file with no work named was being proposed a place.
     fn all_series(&self) -> Result<Vec<SeriesCandidate>> {
-        let ids: Vec<String> = self
-            .db
-            .read(|cx| cx.query("SELECT id FROM edition", [], |r| r.get::<_, String>(0)))?;
-        ids.iter().map(|id| self.candidate(id)).collect()
+        self.db.read(|cx| {
+            cx.query(
+                "SELECT e.id, w.name, e.name, u.name
+                 FROM edition e JOIN work w ON w.id = e.work_id
+                 LEFT JOIN universe u ON u.id = w.universe_id",
+                [],
+                candidate_of,
+            )
+        })
     }
 
     fn entry_at_number(&self, edition_id: &str, number: f64) -> Result<Option<String>> {
@@ -994,7 +1048,7 @@ impl Intake {
     }
 
     fn received_folder(&self, id: &str) -> Result<Option<PathBuf>> {
-        if Origin::of(id).is_none() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') {
+        if Origin::of(id).is_none() || !crate::api::is_plain_id(id) {
             return Err(invalid("invalid id"));
         }
         let folder = self.received.join(id);
@@ -1128,6 +1182,22 @@ fn agreements(a: Option<&EntryJson>, b: Option<&EntryJson>) -> Vec<String> {
     out
 }
 
+/// A candidate from a row of `id, work, edition, universe`.
+fn candidate_of(r: &rusqlite::Row<'_>) -> rusqlite::Result<SeriesCandidate> {
+    let parts: Vec<String> = [
+        r.get::<_, Option<String>>(3)?,
+        Some(r.get::<_, String>(1)?),
+        r.get::<_, Option<String>>(2)?,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    Ok(SeriesCandidate {
+        series_id: r.get(0)?,
+        name: parts.join(" · "),
+    })
+}
+
 /// Whether the two files hold the same bytes.
 ///
 /// The size first, which settles almost every case for nothing; the contents only when the
@@ -1138,26 +1208,12 @@ fn identical(a: &Path, b: &Path) -> bool {
     if size(a) != size(b) || size(a).is_none() {
         return false;
     }
-    match (digest(a), digest(b)) {
+    // The import's own checksum: one way of reading a file to its end, not two that could
+    // come to disagree about what the same bytes hash to.
+    match (checksum(a), checksum(b)) {
         (Ok(one), Ok(other)) => one == other,
         _ => false,
     }
-}
-
-fn digest(file: &Path) -> std::io::Result<[u8; 32]> {
-    use sha2::{Digest, Sha256};
-    use std::io::Read;
-    let mut hasher = Sha256::new();
-    let mut source = crate::store::vfs::open(file)?;
-    let mut buffer = vec![0u8; 1 << 16];
-    loop {
-        let read = source.read(&mut buffer)?;
-        if read == 0 {
-            break;
-        }
-        hasher.update(&buffer[..read]);
-    }
-    Ok(hasher.finalize().into())
 }
 
 /// A path in `folder` that no file occupies, starting from `wanted` — the one naming rule a
@@ -1171,23 +1227,47 @@ fn free_name(folder: &Path, wanted: &str) -> PathBuf {
 ///
 /// The copy is the price of getting the inbox wrong, and it is worth saying so: nine
 /// gigabytes moved instantly, or nine gigabytes written twice.
+///
+/// A copy onto a disk is made beside the target and renamed over it, once whole and written
+/// out: a full disk stopped a copy made straight onto the target half way, and left a volume
+/// cut short under the name of the one it was to replace.
 pub fn move_or_copy(source: &Path, target: &Path) -> Result<()> {
-    if crate::store::vfs::rename(source, target).is_ok() {
+    use crate::store::vfs;
+    if vfs::rename(source, target).is_ok() {
         return Ok(());
     }
     tracing::warn!("the inbox is not on the library's filesystem — copying instead of renaming");
-    crate::store::vfs::copy(source, target)?;
-    let _ = crate::store::vfs::remove_file(source);
+    // A sealed library puts a file in whole or not at all.
+    if vfs::is_mounted(target) {
+        vfs::copy(source, target)?;
+    } else {
+        let name = target
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        let part = target.with_file_name(format!("{name}.leaf-copy"));
+        let _ = vfs::remove_file(&part);
+        let copied = vfs::copy(source, &part)
+            .and_then(|_| std::fs::File::open(&part)?.sync_all())
+            .and_then(|()| vfs::rename(&part, target));
+        if let Err(e) = copied {
+            let _ = vfs::remove_file(&part);
+            return Err(anyhow::Error::new(e).context(format!(
+                "copying {} to {}",
+                source.display(),
+                target.display()
+            )));
+        }
+        // Best effort: the file is in place and whole, and an error here would answer « not
+        // done » for a file that is done — and leave the source behind, to be filed a second time.
+        if let Some(folder) = target.parent() {
+            if let Err(e) = vfs::sync_folder(folder) {
+                tracing::warn!(folder = %folder.display(), error = %e, "the folder could not be synced");
+            }
+        }
+    }
+    let _ = vfs::remove_file(source);
     Ok(())
-}
-
-/// A file's modification time, in milliseconds.
-pub fn modified_at(meta: &std::fs::Metadata) -> i64 {
-    meta.modified()
-        .ok()
-        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }
 
 pub fn token() -> String {

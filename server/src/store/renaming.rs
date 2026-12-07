@@ -18,6 +18,7 @@ use anyhow::{Context, Result};
 
 use super::db::Cx;
 use super::naming::{file_name, folder_name, Parts};
+use super::state::now_ms;
 use crate::metadata::sidecars::{Document, FORMAT_VERSION};
 use crate::scan::{identity, layout};
 
@@ -417,10 +418,17 @@ fn sequence(wanted: Vec<(String, PathBuf, PathBuf)>) -> Vec<Move> {
         if next >= items.len() {
             return out;
         }
-        let aside = items[next]
-            .from
-            .with_file_name(format!(".leaf-rename-{temporary}"));
-        temporary += 1;
+        // A name nothing holds: a `.leaf-rename-0` left by a cut run is a file like another, and
+        // sending a volume onto it made the step find a state it did not expect.
+        let aside = loop {
+            let candidate = items[next]
+                .from
+                .with_file_name(format!(".leaf-rename-{temporary}"));
+            temporary += 1;
+            if !super::vfs::exists(&candidate) {
+                break candidate;
+            }
+        };
         out.push(Move::File {
             entry_id: items[next].entry_id.clone(),
             from: items[next].from.clone(),
@@ -824,13 +832,6 @@ fn kind_word(kind: FolderKind) -> &'static str {
     }
 }
 
-fn now_ms() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
-}
-
 fn text(path: &Path) -> String {
     path.to_string_lossy().to_string()
 }
@@ -944,85 +945,92 @@ fn cross_off(cx: &super::db::Cx<'_>, plan: i64, seq: i64) -> Result<()> {
 /// only the destination is; anything else touches nothing.
 fn apply(db: &super::db::Db, plan: i64, step: &Step) -> Result<Outcome> {
     match step.kind.as_str() {
-        "REWRITE" => {
-            let mut content = step.content.clone().unwrap_or_default();
-            // A stamp is merged into what is there now. Only a sidecar that is missing or
-            // cannot be read is written whole: there is nothing in it to lose.
-            if let Some(id) = &step.subject {
-                if let Some(mut now) = super::vfs::read(&step.from)
-                    .ok()
-                    .and_then(|bytes| Document::parse(&bytes).ok())
-                {
-                    now.set(identity::FIELD, serde_json::Value::String(id.clone()));
-                    if !now.has("leaf") {
-                        now.set("leaf", serde_json::Value::from(FORMAT_VERSION));
-                    }
-                    content = now.bytes()?;
-                }
-            }
-            // A stamp is for a folder that is there. Made where it is not, it would write
-            // into the mount point of a disk that is not mounted.
-            if step.subject.is_some() && !step.from.parent().is_some_and(Path::is_dir) {
-                return Ok(Outcome::Unexpected(format!(
-                    "{} has no folder to say its identity in",
-                    step.from.display()
-                )));
-            }
-            if super::vfs::read(&step.from).ok().as_deref() != Some(content.as_slice()) {
-                if let Some(parent) = step.from.parent() {
-                    super::vfs::create_dir_all(parent)?;
-                }
-                super::files::write_whole(&step.from, &content)
-                    .with_context(|| format!("writing {}", step.from.display()))?;
-            }
-            db.write(|cx| cross_off(cx, plan, step.seq))?;
-            Ok(Outcome::Done)
-        }
-        "FOLDER" | "FILE" => {
-            let to = step.to.as_deref().context("a move without a destination")?;
-            let (from_here, to_here) = (super::vfs::exists(&step.from), super::vfs::exists(to));
-            // `Bleach` to `BLEACH` on a disk that ignores case: the one folder, renamed.
-            let to_here = to_here && !(from_here && super::vfs::same_place(&step.from, to));
-            match (from_here, to_here) {
-                (true, false) => {
-                    if let Some(parent) = to.parent() {
-                        super::vfs::create_dir_all(parent)?;
-                    }
-                    super::vfs::rename(&step.from, to).with_context(|| {
-                        format!("moving {} to {}", step.from.display(), to.display())
-                    })?;
-                }
-                (false, true) => {}
-                (true, true) => {
-                    return Ok(Outcome::Unexpected(format!(
-                        "{} and {} are both there — nothing is written over",
-                        step.from.display(),
-                        to.display()
-                    )))
-                }
-                (false, false) => {
-                    return Ok(Outcome::Unexpected(format!(
-                        "neither {} nor {} is there",
-                        step.from.display(),
-                        to.display()
-                    )))
-                }
-            }
-            db.write(|cx| {
-                if step.kind == "FOLDER" {
-                    follow_folder(cx, &step.from, to)?;
-                } else if let Some(entry) = &step.subject {
-                    cx.execute(
-                        "UPDATE entry SET file = ?2 WHERE id = ?1",
-                        rusqlite::params![entry, text(to)],
-                    )?;
-                }
-                cross_off(cx, plan, step.seq)
-            })?;
-            Ok(Outcome::Done)
-        }
+        "REWRITE" => rewrite(db, plan, step),
+        "FOLDER" | "FILE" => move_it(db, plan, step),
         other => anyhow::bail!("a step of kind {other}"),
     }
+}
+
+/// A sidecar written, or found already written.
+fn rewrite(db: &super::db::Db, plan: i64, step: &Step) -> Result<Outcome> {
+    let mut content = step.content.clone().unwrap_or_default();
+    // A stamp is merged into what is there now. Only a sidecar that is missing or
+    // cannot be read is written whole: there is nothing in it to lose.
+    if let Some(id) = &step.subject {
+        if let Some(mut now) = super::vfs::read(&step.from)
+            .ok()
+            .and_then(|bytes| Document::parse(&bytes).ok())
+        {
+            now.set(identity::FIELD, serde_json::Value::String(id.clone()));
+            if !now.has("leaf") {
+                now.set("leaf", serde_json::Value::from(FORMAT_VERSION));
+            }
+            content = now.bytes()?;
+        }
+    }
+    // A stamp is for a folder that is there. Made where it is not, it would write
+    // into the mount point of a disk that is not mounted. Asked of `vfs` and not of the disk:
+    // in a sealed library the folder is in the store, never on the disk, and the plan stopped
+    // at « no folder » for ever and stayed in the journal.
+    if step.subject.is_some() && !step.from.parent().is_some_and(super::vfs::is_dir) {
+        return Ok(Outcome::Unexpected(format!(
+            "{} has no folder to say its identity in",
+            step.from.display()
+        )));
+    }
+    if super::vfs::read(&step.from).ok().as_deref() != Some(content.as_slice()) {
+        if let Some(parent) = step.from.parent() {
+            super::vfs::create_dir_all(parent)?;
+        }
+        super::files::write_whole(&step.from, &content)
+            .with_context(|| format!("writing {}", step.from.display()))?;
+    }
+    db.write(|cx| cross_off(cx, plan, step.seq))?;
+    Ok(Outcome::Done)
+}
+
+/// A folder or a file moved, or found already moved.
+fn move_it(db: &super::db::Db, plan: i64, step: &Step) -> Result<Outcome> {
+    let to = step.to.as_deref().context("a move without a destination")?;
+    let (from_here, to_here) = (super::vfs::exists(&step.from), super::vfs::exists(to));
+    // `Bleach` to `BLEACH` on a disk that ignores case: the one folder, renamed.
+    let to_here = to_here && !(from_here && super::vfs::same_place(&step.from, to));
+    match (from_here, to_here) {
+        (true, false) => {
+            if let Some(parent) = to.parent() {
+                super::vfs::create_dir_all(parent)?;
+            }
+            super::vfs::rename(&step.from, to)
+                .with_context(|| format!("moving {} to {}", step.from.display(), to.display()))?;
+        }
+        (false, true) => {}
+        (true, true) => {
+            return Ok(Outcome::Unexpected(format!(
+                "{} and {} are both there — nothing is written over",
+                step.from.display(),
+                to.display()
+            )))
+        }
+        (false, false) => {
+            return Ok(Outcome::Unexpected(format!(
+                "neither {} nor {} is there",
+                step.from.display(),
+                to.display()
+            )))
+        }
+    }
+    db.write(|cx| {
+        if step.kind == "FOLDER" {
+            follow_folder(cx, &step.from, to)?;
+        } else if let Some(entry) = &step.subject {
+            cx.execute(
+                "UPDATE entry SET file = ?2 WHERE id = ?1",
+                rusqlite::params![entry, text(to)],
+            )?;
+        }
+        cross_off(cx, plan, step.seq)
+    })?;
+    Ok(Outcome::Done)
 }
 
 /// Goes through what is left of a plan. `stop_after` is for a test that needs a cut.

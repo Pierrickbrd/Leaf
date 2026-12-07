@@ -618,6 +618,64 @@ fn the_series_read_last_is_offered_first_whether_a_volume_is_open_in_it_or_not()
     assert_eq!(vec![("x1", "IN_PROGRESS"), ("v2", "NEXT_UP")], lines);
 }
 
+/// Two half-read volumes of two series come back the most recently touched first, and two series whose
+/// finished volumes were touched at the very same moment come back in the order of their ids: without
+/// one, they swapped places from one answer to the next.
+#[test]
+fn up_next_is_ordered_by_what_was_touched_last_and_then_by_id() {
+    let f = Fixture::new();
+    let progress = Progress::new(&f.db);
+    let touch = |entry: &str, patch: ProgressPatch, at: i64| {
+        progress
+            .record("default", entry, &patch, at, &Ceiling::NONE)
+            .expect("recording")
+            .expect("the entry");
+    };
+    let half = |page| ProgressPatch {
+        page: Some(page),
+        ..Default::default()
+    };
+    touch("x1", half(3), 4);
+    touch("v1", half(3), 8);
+    let offered: Vec<String> = progress
+        .up_next(20, "default", &Ceiling::NONE)
+        .expect("up next")
+        .iter()
+        .map(|n| n.entry.id.clone())
+        .collect();
+    assert_eq!(vec!["v1", "x1"], offered, "the one read last leads");
+
+    // Both finished at the same instant: the volume after each is offered, series `e` before `e2`.
+    f.db.write(|cx| {
+        cx.execute(
+            "INSERT INTO entry (id, edition_id, type, file, size, modified_at, added_at,
+                                volume_number, sort_key, page_count)
+             VALUES ('x2', 'e2', 'VOLUME', '/x2.cbz', 1, 1, 1, 2.0, 2.0, 195)",
+            (),
+        )
+    })
+    .expect("a second volume");
+    let finished = || ProgressPatch {
+        finished: Some(true),
+        ..Default::default()
+    };
+    touch("x1", finished(), 20);
+    touch("v1", finished(), 20);
+    let offered: Vec<(String, String)> = progress
+        .up_next(20, "default", &Ceiling::NONE)
+        .expect("up next")
+        .iter()
+        .map(|n| (n.entry.id.clone(), n.reason.clone()))
+        .collect();
+    assert_eq!(
+        vec![
+            ("v2".to_string(), "NEXT_UP".to_string()),
+            ("x2".to_string(), "NEXT_UP".to_string())
+        ],
+        offered
+    );
+}
+
 /// A client draws a webtoon without pages, and the band has no series to ask: the offer says what the
 /// series is, and says nothing when the series declares nothing.
 #[test]
@@ -1764,6 +1822,9 @@ async fn a_choice_goes_with_the_edition_it_was_made_for() {
     assert_eq!(1, rows(&server));
 
     std::fs::remove_dir_all(server.library().join("Bleach")).unwrap();
+    // A root that lists and holds nothing is what an unmounted drive looks like, and the scan
+    // prunes nothing against it: something else stays in the library, as it would on a real shelf.
+    std::fs::write(server.library().join("Notes.txt"), b"to read later").unwrap();
     server.scan();
 
     assert_eq!(0, rows(&server), "the edition is gone, so is its choice");
@@ -1862,4 +1923,70 @@ fn choosing_a_direction_costs_two_statements_and_an_unknown_edition_costs_one() 
     assert_eq!(2, cost("e", Some("VERTICAL")), "choosing");
     assert_eq!(2, cost("e", None), "choosing nothing");
     assert_eq!(1, cost("nope", Some("VERTICAL")), "an unknown edition");
+}
+
+/// A filtered search handed the matching editions to SQLite as one `?` each, and SQLite refuses
+/// a statement past 32 766 of them: a library of that many editions answered every filtered
+/// search with an error.
+#[test]
+fn a_filtered_search_over_more_editions_than_sqlite_has_variables_still_answers() {
+    let f = Fixture::new();
+    f.db.write(|cx| {
+        cx.execute(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 33000)
+             INSERT INTO edition (id, work_id, path, implicit, status)
+             SELECT 'bulk' || i, 'w', '/w/bulk' || i, 0, 'ONGOING' FROM n",
+            [],
+        )?;
+        cx.execute(
+            "INSERT INTO search (name, detail, kind, ref, edition_id, entry_id, label)
+             VALUES (?1, '', 'EDITION', 'bulk1', 'bulk1', NULL, 'Zebulon')",
+            [search_key("Zebulon")],
+        )?;
+        Ok(())
+    })
+    .expect("seeding");
+    let filter = SeriesFilter {
+        statuses: vec!["ONGOING".into()],
+        ..SeriesFilter::default()
+    };
+    let hits = f.search("Zebulon", &[], &filter);
+    assert_eq!(1, hits.len());
+    // And so does the typo-tolerant path.
+    let near = f.search("Zebulin", &[], &filter);
+    assert_eq!(1, near.len());
+}
+
+#[test]
+fn a_search_page_may_hold_as_many_hits_as_any_other_page() {
+    let f = Fixture::new();
+    f.db.write(|cx| {
+        for i in 0..600 {
+            cx.execute(
+                "INSERT INTO search (name, detail, kind, ref, edition_id, entry_id, label)
+                 VALUES (?1, '', 'EDITION', ?3, 'e', NULL, ?2)",
+                (
+                    search_key("Tome commun"),
+                    format!("Tome commun {i}"),
+                    format!("x{i}"),
+                ),
+            )?;
+        }
+        Ok(())
+    })
+    .expect("seeding");
+    let page = Repository::new(&f.db)
+        .search_page_ordered(
+            "commun",
+            500,
+            0,
+            &[],
+            &SeriesFilter::default(),
+            None,
+            "default",
+            &Ceiling::NONE,
+        )
+        .expect("searching");
+    assert_eq!(500, page.size);
+    assert_eq!(500, page.items.len());
 }

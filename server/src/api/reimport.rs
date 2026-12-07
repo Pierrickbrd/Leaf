@@ -97,7 +97,7 @@ pub struct Splice {
 /// The longest range of pages a splice takes. Far past any printed volume — the thickest
 /// manga omnibus runs to about 1 500 — and a bound on everything the announcement works out
 /// from a number the client chose, before a file has arrived to say how many pages it has.
-pub const MAX_SPLICE: u32 = 10_000;
+const MAX_SPLICE: u32 = 10_000;
 
 /// What becomes of one chapter of the volume a splice rewrites.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -586,7 +586,7 @@ pub fn match_volumes(
 
 /// The name a file of the drop lands under when it is added: its own. `None` for a path
 /// that has none — empty, or ending in `..`.
-pub fn landing_name(path: &str) -> Option<String> {
+fn landing_name(path: &str) -> Option<String> {
     Path::new(path)
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
@@ -765,7 +765,7 @@ impl Occupied {
     }
 }
 
-fn name_key(name: &str) -> String {
+pub(super) fn name_key(name: &str) -> String {
     name.nfc().collect::<String>().to_lowercase()
 }
 

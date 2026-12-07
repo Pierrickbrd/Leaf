@@ -11,6 +11,7 @@
 //! the library, which is *suspended* — locked and untouched — until the right comes back or
 //! the principal deletes it, which is a separate, confirmed gesture.
 
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 
 use anyhow::Result;
@@ -112,6 +113,15 @@ pub struct Libraries {
 struct Held {
     libraries: Libraries,
     id: String,
+    /// The highest generation not yet written to the index, and whether a thread is on it.
+    pending: Arc<Pending>,
+}
+
+#[derive(Default)]
+struct Pending {
+    /// Nought when there is nothing to write: a generation starts at one.
+    generation: AtomicU64,
+    running: AtomicBool,
 }
 
 impl Anchor for Held {
@@ -123,11 +133,39 @@ impl Anchor for Held {
     /// transaction included, and the index has one writer. Waiting for it there would wait for
     /// the very transaction that is writing. The value only goes up, so the order the threads
     /// finish in does not matter.
+    ///
+    /// **One thread at a time, and the highest generation it was given.** A thread for each
+    /// generation made sealing a library of sixty thousand files start sixty thousand of them, each
+    /// to wait for the writer in turn to raise a number the last of them raised past anyway.
     fn keep(&self, generation: u64) {
-        let (libraries, id) = (self.libraries.clone(), self.id.clone());
-        std::thread::spawn(move || {
-            if let Err(error) = libraries.raise_generation(&id, generation) {
-                tracing::warn!("the generation of a sealed library could not be kept: {error:#}");
+        self.pending
+            .generation
+            .fetch_max(generation, Ordering::AcqRel);
+        if self.pending.running.swap(true, Ordering::AcqRel) {
+            return;
+        }
+        let (libraries, id, pending) = (
+            self.libraries.clone(),
+            self.id.clone(),
+            Arc::clone(&self.pending),
+        );
+        std::thread::spawn(move || loop {
+            let next = pending.generation.swap(0, Ordering::AcqRel);
+            if next != 0 {
+                if let Err(error) = libraries.raise_generation(&id, next) {
+                    tracing::warn!(
+                        "the generation of a sealed library could not be kept: {error:#}"
+                    );
+                }
+                continue;
+            }
+            pending.running.store(false, Ordering::Release);
+            // A generation given between the swap above and this release saw the thread running
+            // and left: take it back up unless another thread already has.
+            if pending.generation.load(Ordering::Acquire) == 0
+                || pending.running.swap(true, Ordering::AcqRel)
+            {
+                break;
             }
         });
     }
@@ -243,6 +281,7 @@ impl Libraries {
     /// What the sealed directory of library `id` is compared with when its folder is opened.
     pub fn anchor(&self, id: &str) -> Arc<dyn Anchor> {
         Arc::new(Held {
+            pending: Arc::default(),
             libraries: self.clone(),
             id: id.to_string(),
         })

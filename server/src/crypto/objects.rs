@@ -40,6 +40,7 @@
 //! What a disk still says is how many objects there are and how large each is. That is the cost
 //! of reading a page without opening the volume, and it is stated here and not hidden.
 
+use crate::store::ticks::locked;
 use std::collections::{BTreeMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -54,6 +55,7 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 use super::container::{Opener, Sealer};
+use super::hex;
 use super::keys::MasterKey;
 use crate::store::files::write_whole;
 
@@ -171,14 +173,6 @@ fn lock_folder(root: &Path, patience: Duration) -> Result<File> {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
-    use std::fmt::Write as _;
-    bytes.iter().fold(String::new(), |mut out, b| {
-        let _ = write!(out, "{b:02x}");
-        out
-    })
-}
-
 impl Store {
     /// Opens the store at `root`, which is made if it is not there. Fails if the directory is
     /// not sealed under this key, or is missing while objects are not.
@@ -249,9 +243,7 @@ impl Store {
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Directory> {
-        self.directory
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        locked(&self.directory)
     }
 
     fn read_directory(&self) -> Result<Option<Directory>> {
@@ -288,6 +280,11 @@ impl Store {
         sealer.write_all(&plain)?;
         let sealed = sealer.finish()?;
         write_whole(&self.root.join(MANIFEST), &sealed).context("writing the directory")?;
+        // The rename that put the directory in place is in the folder, not in the file: only once
+        // the folder is written down is a cut sure to find the new directory, and the object it
+        // replaces is removed straight after this returns. Cut between the two, the old directory
+        // came back listing an object that was gone.
+        crate::store::vfs::sync_folder(&self.root).context("writing the directory's folder")?;
         directory.generation = generation;
         if let Some(anchor) = &self.anchor {
             anchor.keep(generation);
@@ -296,9 +293,11 @@ impl Store {
     }
 
     fn object_path(&self, object: &str) -> PathBuf {
+        // `get`, not a slice: a name that is shorter than two characters or cut inside one has no
+        // folder of its own to be found in, and a slice would panic on it.
         self.root
             .join(OBJECTS)
-            .join(&object[..2])
+            .join(object.get(..2).unwrap_or("__"))
             .join(format!("{object}.leaf"))
     }
 
@@ -400,7 +399,12 @@ impl Store {
                 .expand(&info, &mut out)
                 .expect("16 bytes is a valid output length");
             let name = hex(&out);
-            if !taken.values().any(|i| i.object == name) {
+            // Free when this path's own object is not it and no file holds it: a stat, and not a walk
+            // of every name the directory lists. That walk, made for each file a library is sealed
+            // with, took a sealing of sixty thousand files to the square of sixty thousand. A listed
+            // object is a file on the disk, so what the walk would have found, the stat finds.
+            let this_paths_own = taken.get(path).is_some_and(|i| i.object == name);
+            if !this_paths_own && !self.object_path(&name).exists() {
                 return name;
             }
         }
@@ -412,10 +416,7 @@ impl Store {
     /// written, never overwritten before: a cut between the two leaves the old file readable.
     pub fn put(&self, path: &str, source: &mut impl Read, modified: i64) -> Result<Item> {
         check_path(path)?;
-        let _writer = self
-            .writing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _writer = locked(&self.writing);
         // Always a name nobody holds, a replaced file's own included: the old object stays what
         // the directory on disk says until that directory is replaced, and the new one is only
         // ever beside it.
@@ -456,10 +457,13 @@ impl Store {
         };
 
         let target = self.object_path(&object);
-        std::fs::create_dir_all(target.parent().expect("an object has a folder"))?;
+        let folder = target.parent().expect("an object has a folder");
+        std::fs::create_dir_all(folder)?;
         std::fs::rename(&beside, &target).inspect_err(|_| {
             let _ = std::fs::remove_file(&beside);
         })?;
+        // The object is in its folder before the directory names it, for the reason `persist` gives.
+        crate::store::vfs::sync_folder(folder)?;
 
         let item = Item {
             object,
@@ -508,10 +512,7 @@ impl Store {
     /// Removes a file. The directory forgets it first: a crash between the two leaves an object
     /// nobody lists, never a line with no object.
     pub fn remove(&self, path: &str) -> Result<bool> {
-        let _writer = self
-            .writing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _writer = locked(&self.writing);
         let mut directory = self.lock();
         let Some(old) = directory.items.remove(path) else {
             return Ok(false);
@@ -525,15 +526,44 @@ impl Store {
         Ok(true)
     }
 
+    /// Every file under a logical folder (`""` is the root), taken out in one write of the
+    /// directory. Returns how many went. Removing them one by one wrote the directory once for each,
+    /// which for a series of two hundred volumes was two hundred sealings of a directory the size of
+    /// the library.
+    pub fn remove_folder(&self, folder: &str) -> Result<usize> {
+        let _writer = locked(&self.writing);
+        let mut directory = self.lock();
+        let under = format!("{folder}/");
+        let going: Vec<String> = directory
+            .items
+            .keys()
+            .filter(|name| folder.is_empty() || name.starts_with(&under))
+            .cloned()
+            .collect();
+        let removed: Vec<(String, Item)> = going
+            .into_iter()
+            .filter_map(|name| directory.items.remove(&name).map(|item| (name, item)))
+            .collect();
+        if removed.is_empty() {
+            return Ok(0);
+        }
+        if let Err(e) = self.persist(&mut directory) {
+            directory.items.extend(removed);
+            return Err(e);
+        }
+        drop(directory);
+        for (_, item) in &removed {
+            let _ = std::fs::remove_file(self.object_path(&item.object));
+        }
+        Ok(removed.len())
+    }
+
     /// A file under another path, taking the place of whatever file is there: what `rename`
     /// does on a disk, and the way a file is rewritten — made beside, then moved over. One write
     /// of the directory, so a cut leaves the old file or the new one, never neither.
     pub fn replace(&self, from: &str, to: &str) -> Result<Result<(), RenameRefusal>> {
         check_path(to)?;
-        let _writer = self
-            .writing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _writer = locked(&self.writing);
         let mut directory = self.lock();
         let Some(item) = directory.items.remove(from) else {
             return Ok(Err(RenameRefusal::NoSuchFile));
@@ -560,10 +590,7 @@ impl Store {
     /// be one that holds something.
     pub fn rename_folder(&self, from: &str, to: &str) -> Result<Result<(), RenameRefusal>> {
         check_path(to)?;
-        let _writer = self
-            .writing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _writer = locked(&self.writing);
         let mut directory = self.lock();
         let under = |folder: &str| format!("{folder}/");
         let (source, target) = (under(from), under(to));
@@ -599,10 +626,7 @@ impl Store {
     /// A file under another logical path: a line of the directory, the object stays where it is.
     pub fn rename(&self, from: &str, to: &str) -> Result<Result<(), RenameRefusal>> {
         check_path(to)?;
-        let _writer = self
-            .writing
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _writer = locked(&self.writing);
         let mut directory = self.lock();
         if directory.items.contains_key(to) {
             return Ok(Err(RenameRefusal::TargetExists));

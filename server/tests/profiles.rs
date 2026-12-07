@@ -100,10 +100,10 @@ impl Fixture {
 fn the_migration_calls_the_first_profile_principal() {
     let fx = Fixture::new();
     let all = fx.profiles.list().expect("listing");
-    assert_eq!(all.len(), 1);
-    assert_eq!(all[0].id, "default");
-    assert_eq!(all[0].name, "Principal");
-    assert_eq!(all[0].color, "emeraude");
+    assert_eq!(1, all.len());
+    assert_eq!("default", all[0].id);
+    assert_eq!("Principal", all[0].name);
+    assert_eq!("emeraude", all[0].color);
     assert_eq!(all[0].kind, Kind::Principal);
     assert_eq!(
         all[0].rights,
@@ -129,7 +129,7 @@ fn a_database_that_called_the_default_profile_par_defaut_is_renamed_on_the_way_i
         .unwrap();
     }
     let profiles = Profiles::new(Arc::new(Db::open(&file).unwrap()));
-    assert_eq!(profiles.list().unwrap()[0].name, "Principal");
+    assert_eq!("Principal", profiles.list().unwrap()[0].name);
 }
 
 #[test]
@@ -161,7 +161,7 @@ fn a_database_at_the_twenty_ninth_migration_gains_the_columns_and_the_household(
         (principal.name.as_str(), principal.color.as_str()),
         ("Principal", "emeraude")
     );
-    assert_eq!(profiles.code().unwrap(), None);
+    assert_eq!(None, profiles.code().unwrap());
     assert_eq!(profiles.reading("default").unwrap(), serde_json::json!({}));
 }
 
@@ -179,7 +179,7 @@ fn a_default_profile_already_named_by_its_owner_keeps_its_name() {
         .unwrap();
     }
     let profiles = Profiles::new(Arc::new(Db::open(&file).unwrap()));
-    assert_eq!(profiles.list().unwrap()[0].name, "Maison");
+    assert_eq!("Maison", profiles.list().unwrap()[0].name);
 }
 
 #[test]
@@ -206,9 +206,9 @@ fn a_colour_belongs_to_one_profile() {
         fx.reader("Léo", "emeraude"),
         Err(ProfileRefusal::ColorTaken)
     );
-    assert_eq!(COLORS.len(), 16);
-    assert_eq!(COLORS[0], "emeraude");
-    assert_eq!(COLORS[15], "terre");
+    assert_eq!(16, COLORS.len());
+    assert_eq!("emeraude", COLORS[0]);
+    assert_eq!("terre", COLORS[15]);
 }
 
 #[test]
@@ -225,7 +225,7 @@ fn a_profile_may_keep_its_own_name_and_colour_when_updated() {
         .update(&ines.id, patch)
         .unwrap()
         .expect("updated");
-    assert_eq!(updated.name, "INÈS");
+    assert_eq!("INÈS", updated.name);
 }
 
 #[test]
@@ -249,7 +249,7 @@ fn a_restricted_profile_needs_the_code_first() {
             delete: false
         }
     );
-    assert_eq!(leo.max_age, Some(10));
+    assert_eq!(Some(10), leo.max_age);
     assert_eq!(fx.profiles.get(&leo.id).unwrap().unwrap(), leo);
 }
 
@@ -312,7 +312,7 @@ fn a_reader_made_restricted_loses_its_rights_and_regains_none_when_released() {
         .unwrap()
         .unwrap();
     assert_eq!(released.kind, Kind::Reader);
-    assert_eq!(released.max_age, None);
+    assert_eq!(None, released.max_age);
     assert_eq!(
         released.rights,
         Rights {
@@ -382,7 +382,7 @@ fn the_principal_can_be_neither_deleted_nor_restricted() {
         )
         .unwrap()
         .unwrap();
-    assert_eq!(renamed.name, "Papa");
+    assert_eq!("Papa", renamed.name);
 }
 
 #[test]
@@ -399,7 +399,7 @@ fn the_code_stays_while_a_profile_is_restricted() {
     );
     fx.profiles.delete(&leo.id).unwrap().expect("deleted");
     fx.profiles.clear_code().unwrap().expect("cleared");
-    assert_eq!(fx.profiles.code().unwrap(), None);
+    assert_eq!(None, fx.profiles.code().unwrap());
 }
 
 #[test]
@@ -415,7 +415,7 @@ fn a_code_is_four_to_eight_characters() {
             .unwrap(),
         Err(ProfileRefusal::BadCode)
     );
-    assert_eq!(fx.profiles.code().unwrap(), None);
+    assert_eq!(None, fx.profiles.code().unwrap());
     // Characters, not bytes: this is four of them and eight bytes.
     fx.profiles
         .set_code("é€ab", CodeScope::Everything)
@@ -484,7 +484,7 @@ fn deleting_a_profile_takes_its_progress_with_it() {
         .read(|cx| cx.query("SELECT profile_id FROM progress", [], |r| r.get(0)))
         .unwrap();
     assert_eq!(left, vec!["default".to_string()]);
-    assert_eq!(fx.profiles.get(&ines.id).unwrap(), None);
+    assert_eq!(None, fx.profiles.get(&ines.id).unwrap());
 }
 
 #[test]
@@ -509,7 +509,7 @@ fn a_device_on_a_deleted_profile_falls_back_to_the_principal() {
                 .unwrap())
         })
         .unwrap();
-    assert_eq!(on, "default");
+    assert_eq!("default", on);
 }
 
 #[test]
@@ -546,8 +546,8 @@ fn listing_the_profiles_asks_one_question() {
     fx.reader("Léo", "rose").unwrap();
     let before = fx.db.statements();
     let all = fx.profiles.list().unwrap();
-    assert_eq!(all.len(), 3);
-    assert_eq!(fx.db.statements() - before, 1);
+    assert_eq!(3, all.len());
+    assert_eq!(1, fx.db.statements() - before);
 }
 
 #[test]
@@ -623,8 +623,8 @@ fn cost<T>(fx: &Fixture, f: impl FnOnce(&Profiles) -> T) -> u64 {
 #[test]
 fn reading_one_profile_asks_one_question() {
     let fx = Fixture::new();
-    assert_eq!(cost(&fx, |p| p.get("default")), 1);
-    assert_eq!(cost(&fx, |p| p.reading("default")), 1);
+    assert_eq!(1, cost(&fx, |p| p.get("default")));
+    assert_eq!(1, cost(&fx, |p| p.reading("default")));
 }
 
 #[test]
@@ -634,7 +634,7 @@ fn checking_the_code_asks_one_question() {
         .set_code("2468", CodeScope::Restricted)
         .unwrap()
         .unwrap();
-    assert_eq!(cost(&fx, |p| p.check_code("2468")), 1);
+    assert_eq!(1, cost(&fx, |p| p.check_code("2468")));
 }
 
 #[test]
@@ -667,7 +667,7 @@ fn creating_a_profile_costs_a_fixed_handful_of_statements() {
             NOW,
         )
     });
-    assert_eq!(a, 4);
+    assert_eq!(4, a);
     assert_eq!(a, b, "it does not grow with the number of profiles");
 }
 
@@ -680,7 +680,7 @@ fn updating_a_profile_costs_five_statements() {
         ..Default::default()
     };
     // Find, name, colour, update, read back.
-    assert_eq!(cost(&fx, |x| x.update(&p.id, patch)), 5);
+    assert_eq!(5, cost(&fx, |x| x.update(&p.id, patch)));
 }
 
 #[test]
@@ -689,16 +689,16 @@ fn deleting_a_profile_costs_seven_statements() {
     let p = fx.reader("A", "bleu").unwrap();
     // Find, devices, progress, what was set aside of its positions and of its directions, its
     // personal library, the profile itself.
-    assert_eq!(cost(&fx, |x| x.delete(&p.id)), 7);
+    assert_eq!(7, cost(&fx, |x| x.delete(&p.id)));
 }
 
 #[test]
 fn setting_the_code_and_a_reading_each_cost_one_statement() {
     let fx = Fixture::new();
-    assert_eq!(cost(&fx, |p| p.set_code("2468", CodeScope::Restricted)), 1);
+    assert_eq!(1, cost(&fx, |p| p.set_code("2468", CodeScope::Restricted)));
     assert_eq!(
-        cost(&fx, |p| p.set_reading("default", &serde_json::json!({}))),
-        1
+        1,
+        cost(&fx, |p| p.set_reading("default", &serde_json::json!({})))
     );
 }
 
@@ -963,16 +963,16 @@ fn seating_costs_a_fixed_handful_of_statements() {
     let leo = fx.restricted("Léo", "bleu", Some(10)).unwrap();
     let ines = fx.reader("Inès", "rose").unwrap();
     fx.device_on("d", "default");
-    assert_eq!(cost(&fx, |p| p.seat("d")), 1);
+    assert_eq!(1, cost(&fx, |p| p.seat("d")));
     // Free switch: the facts read twice (device, target, current profile, household), and the update.
-    assert_eq!(cost(&fx, |p| p.switch("d", &ines.id, None, false)), 9);
+    assert_eq!(9, cost(&fx, |p| p.switch("d", &ines.id, None, false)));
     // Leaving a restricted profile adds the one statement that reads the stored code.
     fx.profiles.place("d", &leo.id, false).unwrap().unwrap();
     assert_eq!(
-        cost(&fx, |p| p.switch("d", &ines.id, Some("2468"), false)),
-        10
+        10,
+        cost(&fx, |p| p.switch("d", &ines.id, Some("2468"), false))
     );
-    assert_eq!(cost(&fx, |p| p.place("d", "default", false)), 2);
+    assert_eq!(2, cost(&fx, |p| p.place("d", "default", false)));
 }
 
 #[test]
@@ -1015,7 +1015,7 @@ fn a_switch_says_whether_it_checked_the_code() {
         .unwrap()
         .unwrap();
     assert!(checked);
-    assert_eq!(seat.profile_id, "default");
+    assert_eq!("default", seat.profile_id);
 }
 
 #[test]
@@ -1082,20 +1082,51 @@ fn creating_a_restricted_profile_with_its_code_costs_six_statements() {
     let fx = Fixture::new();
     // The household's code, name, colour, the code written, the insert, the read back.
     assert_eq!(
+        6,
         cost(&fx, |p| p.create_with_code(
             restricted_one("Léo", "rose"),
             Some("2468"),
             NOW
-        )),
-        6
+        ))
     );
     // With the code already there, it is not written again.
     assert_eq!(
+        5,
         cost(&fx, |p| p.create_with_code(
             restricted_one("Mia", "bleu"),
             Some("2468"),
             NOW
-        )),
-        5
+        ))
     );
+}
+
+#[test]
+fn an_update_to_a_name_or_colour_another_profile_holds_is_refused() {
+    let fx = Fixture::new();
+    let ines = fx.reader("Inès", "bleu").unwrap();
+    let leo = fx.reader("Léo", "corail").unwrap();
+    let to_name = ProfilePatch {
+        name: Some("inès".into()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        fx.profiles.update(&leo.id, to_name).unwrap(),
+        Err(ProfileRefusal::NameTaken)
+    ));
+    let to_colour = ProfilePatch {
+        color: Some("bleu".into()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        fx.profiles.update(&leo.id, to_colour).unwrap(),
+        Err(ProfileRefusal::ColorTaken)
+    ));
+    let to_unknown = ProfilePatch {
+        color: Some("pas-une-couleur".into()),
+        ..Default::default()
+    };
+    assert!(matches!(
+        fx.profiles.update(&ines.id, to_unknown).unwrap(),
+        Err(ProfileRefusal::UnknownColor)
+    ));
 }

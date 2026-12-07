@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 mod common;
-use common::writable;
+use common::{jpeg, writable, Receiving, Taking};
 
 use leaf_server::api::bulk_import::{
     BulkImport, CleanupRequest, ImportRequest, ManifestFile, ManifestSidecar, ReceiveError, Scope,
@@ -22,18 +22,6 @@ use leaf_server::scan::scanner::Scanner;
 use leaf_server::store::repository::Ceiling;
 use leaf_server::store::schema::DEFAULT_PROFILE;
 use leaf_server::store::Db;
-
-fn jpeg() -> Vec<u8> {
-    let mut buffer = image::RgbImage::new(60, 90);
-    for (x, y, pixel) in buffer.enumerate_pixels_mut() {
-        *pixel = image::Rgb([(x % 256) as u8, (y % 256) as u8, 128]);
-    }
-    let mut out = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgb8(buffer)
-        .write_to(&mut out, image::ImageFormat::Jpeg)
-        .unwrap();
-    out.into_inner()
-}
 
 fn archive(path: &Path, sidecar: Option<&EntryJson>) {
     std::fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -675,6 +663,41 @@ fn a_drop_that_is_not_configured_says_so_rather_than_pretending() {
         .is_err());
 }
 
+/// A place is held for a file before a byte of it moves; one announced larger than the disk has
+/// room for is refused then, and not at the last byte of a transfer that could never end.
+#[test]
+fn a_file_announced_larger_than_the_disk_holds_is_refused_before_a_place_is_made() {
+    let world = World::new();
+    let intake = Arc::new(Intake::new(&world.inbox(), Arc::clone(&world.db)));
+    let refused = intake.reserve("Enorme.cbz", u64::MAX, None);
+    assert!(refused.is_err());
+    let held = std::fs::read_dir(world.inbox())
+        .unwrap()
+        .flatten()
+        .filter(|e| e.file_name().to_string_lossy().starts_with("rcv_"))
+        .count();
+    assert_eq!(0, held, "no place was made");
+}
+
+/// `Tome 1..cbz` is a name somebody typed with one dot too many: it holds no path, and the check
+/// that looked for two dots in a row refused it as an escape.
+#[test]
+fn a_drop_name_with_two_dots_in_a_row_is_a_name_and_not_an_escape() {
+    let world = World::new();
+    world.with_bleach();
+    let folder = world.dir.path().join("drop");
+    std::fs::create_dir_all(&folder).unwrap();
+    archive(&folder.join("Tome 1..cbz"), None);
+
+    let intake = Arc::new(Intake::new(&world.inbox(), Arc::clone(&world.db)));
+    let drop = LocalDrop::new(Some(folder.clone()), intake);
+    drop.receive(&DropRequest {
+        name: "Tome 1..cbz".into(),
+        consume: false,
+    })
+    .expect("a file whose name holds two dots");
+}
+
 #[test]
 fn a_drop_name_that_climbs_out_of_the_folder_is_refused() {
     let world = World::new();
@@ -953,6 +976,83 @@ fn a_declaration_landing_somewhere_new_arrives_as_it_came() {
         serde_json::from_slice(&std::fs::read(&landed).unwrap()).unwrap();
     assert_eq!("Elfes", after["title"]);
     assert!(after["id"].is_null());
+}
+
+/// Two `PUT`s of the same file raced: both opened it for writing, and a commit that landed
+/// between them linked the volume into the library while a late write at offset 0 still held the
+/// same inode and truncated it.
+#[test]
+fn a_file_being_received_cannot_be_received_a_second_time_until_the_first_ends() {
+    let (_dir, bulk) = a_bulk();
+    let first = bulk
+        .claim_writing("imp_a", "Tome 1.cbz")
+        .expect("the first");
+    let second = bulk.claim_writing("imp_a", "Tome 1.cbz");
+    assert!(second.is_err(), "a second writer of the same file");
+    assert!(
+        bulk.claim_writing("imp_a", "Tome 2.cbz").is_ok(),
+        "another file of the same import is free"
+    );
+    drop(first);
+    assert!(
+        bulk.claim_writing("imp_a", "Tome 1.cbz").is_ok(),
+        "released once the writer is done"
+    );
+}
+
+/// The client that lost its connection and asks again is told what the server holds of the file, in
+/// the refusal itself: it resumes from there without a request of its own to find out.
+#[test]
+fn a_second_writer_is_told_how_much_of_the_file_the_server_holds() {
+    use leaf_server::api::bulk_import::BeingReceived;
+    use leaf_server::api::bulk_import::{ImportRequest, ManifestFile, Scope};
+
+    let (_dir, bulk) = a_bulk();
+    let opened = bulk
+        .open(
+            &ImportRequest {
+                root: "Bleach".into(),
+                scope: Scope::Addition,
+                files: vec![ManifestFile {
+                    path: "Tome 1.cbz".into(),
+                    size: 10,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            DEFAULT_PROFILE,
+            &Ceiling::NONE,
+        )
+        .expect("opened");
+    let _first = bulk.claim_writing(&opened.id, "Tome 1.cbz").expect("first");
+    let target = bulk
+        .writing_at(&opened.id, "Tome 1.cbz", 0, 1_000_000)
+        .expect("a target");
+    std::fs::write(&target, b"abcd").unwrap();
+
+    let refused = bulk
+        .claim_writing(&opened.id, "Tome 1.cbz")
+        .err()
+        .expect("a second writer");
+
+    let busy = refused.downcast_ref::<BeingReceived>().expect("typed");
+    assert_eq!(4, busy.received);
+}
+
+/// The folder of a session is made before its manifest is written. A stop between the two left an
+/// `imp_` folder that nothing lists, nobody can abandon and nothing removed.
+#[test]
+fn an_import_cut_short_before_its_manifest_is_swept_at_the_next_opening() {
+    let (dir, bulk) = a_bulk();
+    let orphan = dir.path().join("inbox/imp_cutshortbeforethemanifest");
+    std::fs::create_dir_all(orphan.join("files")).unwrap();
+    bulk.open(
+        &manifest(&[], Scope::Addition),
+        DEFAULT_PROFILE,
+        &Ceiling::NONE,
+    )
+    .expect("an import");
+    assert!(!orphan.exists(), "the folder with no manifest is gone");
 }
 
 #[test]
@@ -2075,6 +2175,72 @@ fn a_file_already_home_is_done_rather_than_missing() {
     assert!(result.pending.is_empty(), "{result:?}");
 }
 
+/// `GET /import` asks every file of a session whether it is home, and with a checksum announced each
+/// answer read the volume to its end: a hundred volumes already installed were thirteen gigabytes read
+/// for each of the two questions. The answer is kept for as long as the file shows no change — and a
+/// volume retouched in place, same length, later date, is read again and is no longer home.
+#[test]
+fn a_checksum_is_read_again_only_for_a_file_that_shows_a_change() {
+    use leaf_server::api::bulk_import::{checksum, ImportRequest, ManifestFile, Scope};
+    use std::time::{Duration, SystemTime};
+
+    let (dir, bulk) = a_bulk();
+    let library = dir.path().join("library/Bleach");
+    std::fs::create_dir_all(&library).unwrap();
+    let volume = library.join("Tome 1.cbz");
+    std::fs::write(&volume, b"AAAA").unwrap();
+    let then = SystemTime::now() - Duration::from_secs(3600);
+    let touch = |at: SystemTime| {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&volume)
+            .unwrap()
+            .set_modified(at)
+            .unwrap();
+    };
+    touch(then);
+    let announced = checksum(&volume).unwrap();
+    let ask = || {
+        let opened = bulk
+            .open(
+                &ImportRequest {
+                    root: "Bleach".into(),
+                    scope: Scope::Addition,
+                    files: vec![ManifestFile {
+                        path: "Tome 1.cbz".into(),
+                        size: 4,
+                        checksum: Some(announced.clone()),
+                        ..Default::default()
+                    }],
+                    ..Default::default()
+                },
+                DEFAULT_PROFILE,
+                &Ceiling::NONE,
+            )
+            .expect("opened");
+        bulk.state(&opened.id)
+            .unwrap()
+            .expect("a state")
+            .missing
+            .len()
+    };
+    assert_eq!(0, ask(), "the volume is home");
+
+    // Same length, same date, other bytes: nothing shows it, so the kept answer stands. This is the
+    // price of not reading thirteen gigabytes per question, and it is the memo being used.
+    std::fs::write(&volume, b"BBBB").unwrap();
+    touch(then);
+    assert_eq!(0, ask(), "nothing showed a change, so nothing was read");
+
+    // The same retouch with a later date is a change, and the volume is read again.
+    touch(then + Duration::from_secs(60));
+    assert_eq!(
+        1,
+        ask(),
+        "a retouched volume is no longer the announced one"
+    );
+}
+
 #[test]
 fn a_manifest_that_covers_the_whole_series_reports_what_it_does_not_mention() {
     use leaf_server::api::bulk_import::{ImportRequest, ManifestFile, Scope};
@@ -2161,6 +2327,10 @@ fn a_tree_deeper_than_the_sweep_follows_stops_rather_than_walking_for_ever() {
 #[cfg(unix)]
 #[test]
 fn a_target_that_cannot_be_read_sweeps_to_nothing_rather_than_failing() {
+    if !common::permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     use leaf_server::api::bulk_import::{ImportRequest, Scope};
 
     let (dir, bulk) = a_bulk();
@@ -2207,6 +2377,10 @@ fn what_is_waiting_in_an_inbox_that_is_not_there_is_nothing() {
 
 #[test]
 fn a_file_that_cannot_be_read_to_check_its_checksum_is_dropped_like_a_wrong_one() {
+    if !common::permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     use leaf_server::api::bulk_import::{ImportRequest, ManifestFile, Scope};
 
     // A checksum that is sent and never compared is worse than none, because it reads like
@@ -3023,6 +3197,10 @@ fn a_failure_between_the_rewrite_and_the_move_leaves_the_inbox_copy_as_it_was_an
 )]
 #[test]
 fn a_disk_that_refuses_the_rewrite_is_an_error_and_not_a_corrupt_archive() {
+    if !common::permissions_bind() {
+        // `root` walks through a closed folder: nothing here could be refused.
+        return;
+    }
     let world = World::new();
     let bytes = a_comicinfo_volume();
     let (bulk, id) = received_for_conversion(&world, &bytes);
@@ -4504,6 +4682,90 @@ fn committing_new_editions_moves_the_current_edition_into_its_folder() {
     assert_eq!(2, world.one::<i64>("SELECT COUNT(*) FROM edition").unwrap());
 }
 
+/// A scan between the move of the first edition into its folder and the arrival of the new files
+/// saw a series whose volumes had vanished and another that had appeared: the places of the first
+/// were lost with it. The commit holds the scanners' lock for the whole transition, so a scan running
+/// all the while sees the library before it or after it, never between.
+#[test]
+fn a_scan_running_all_through_a_commit_never_sees_it_half_done() {
+    let world = World::new();
+    let series = world.with_bleach();
+    world
+        .db
+        .write(|cx| {
+            cx.execute(
+                "INSERT INTO progress (entry_id, edition_id, page, finished, updated_at)
+                 SELECT id, edition_id, 42, 0, 1 FROM entry",
+                [],
+            )?;
+            Ok(())
+        })
+        .unwrap();
+    let request = new_editions(
+        &world,
+        &series,
+        vec![numbered("Deluxe/DB 01.cbz", 1.0)],
+        vec![declaration("Deluxe/edition.json", r#"{"name":"Deluxe"}"#)],
+        Some("Originale"),
+    );
+    let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
+    let opened = bulk
+        .open(&request, DEFAULT_PROFILE, &Ceiling::NONE)
+        .expect("opening");
+    bulk.receive(
+        &opened.id,
+        "Deluxe/DB 01.cbz",
+        0,
+        &common::archive_bytes(None),
+        1 << 30,
+    )
+    .expect("receiving");
+    let scanner = Arc::new(Scanner::new(Arc::clone(&world.db), true));
+    let library = world.library();
+    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let scanning = {
+        let (scanner, done, library) = (Arc::clone(&scanner), Arc::clone(&done), library.clone());
+        std::thread::spawn(move || {
+            let mut scans = 0;
+            while !done.load(std::sync::atomic::Ordering::SeqCst) {
+                scanner
+                    .scan(std::slice::from_ref(&library))
+                    .expect("a scan");
+                scans += 1;
+            }
+            scans
+        })
+    };
+
+    let committed =
+        leaf_server::api::renames::commit_import(&scanner, &world.db, &bulk, &opened.id, |first| {
+            bulk.commit_with(&opened.id, &[], &[], &[], DEFAULT_PROFILE, first)
+        });
+    done.store(true, std::sync::atomic::Ordering::SeqCst);
+    let scans = scanning.join().expect("the scanning thread");
+    committed.expect("committing");
+    scanner
+        .scan(std::slice::from_ref(&library))
+        .expect("scanning after");
+
+    assert!(scans > 0, "a scan was running");
+    for n in 1..=2 {
+        assert!(library
+            .join(format!("Bleach/Originale/bleach_originale_tome_00{n}.cbz"))
+            .exists());
+    }
+    assert!(library
+        .join("Bleach/Deluxe/bleach_deluxe_tome_001.cbz")
+        .exists());
+    assert_eq!(
+        2,
+        world
+            .one::<i64>("SELECT COUNT(*) FROM progress WHERE page = 42")
+            .unwrap(),
+        "nobody's place is lost to a scan that came in the middle"
+    );
+}
+
 #[test]
 fn a_commit_that_adds_two_editions_makes_one_transition() {
     let world = World::new();
@@ -4674,6 +4936,37 @@ fn a_folder_taken_since_the_announcement_refuses_the_commit() {
 
     assert!(refused.is_err());
     assert!(!world.library().join("Bleach/Originale").exists());
+}
+
+/// The route files the series an import was told to move before it installs anything, so it asks
+/// first whether the install is going to be refused: a commit refused for a name left every
+/// series it had moved already moved, for an import that installed nothing.
+#[test]
+fn a_commit_that_will_be_refused_says_so_before_anything_is_moved() {
+    let world = World::new();
+    let series = world.with_bleach();
+    let request = new_editions(
+        &world,
+        &series,
+        vec![numbered("Deluxe/DB 01.cbz", 1.0)],
+        vec![declaration("Deluxe/edition.json", r#"{"name":"Deluxe"}"#)],
+        Some("Originale"),
+    );
+    let bulk = BulkImport::new(&world.inbox(), &world.library(), Arc::clone(&world.db));
+    let free = bulk
+        .open(&request, DEFAULT_PROFILE, &Ceiling::NONE)
+        .expect("opening");
+    bulk.refuse_if_blocked(&free.id)
+        .expect("nothing is in the way yet");
+
+    // the name is judged when the import opens, against what the library holds then
+    std::fs::create_dir_all(world.library().join("Bleach/Deluxe")).unwrap();
+    let taken = bulk
+        .open(&request, DEFAULT_PROFILE, &Ceiling::NONE)
+        .expect("opening");
+
+    assert!(bulk.refuse_if_blocked(&taken.id).is_err());
+    assert!(world.library().join("Bleach/Tome 1.cbz").exists());
 }
 
 /// A work or a universe is not an edition: a series dropped into a series would be a

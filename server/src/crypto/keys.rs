@@ -334,7 +334,7 @@ impl RecoveryKey {
         let mut bytes = Zeroizing::new([0u8; 32]);
         let (mut buffer, mut bits, mut at) = (0u32, 0, 0);
         let mut count = 0;
-        for c in typed.chars().filter(|c| !matches!(c, '-' | ' ')) {
+        for c in typed.chars().filter(|c| *c != '-' && !c.is_whitespace()) {
             let c = match c.to_ascii_uppercase() {
                 'O' => '0',
                 'I' | 'L' => '1',

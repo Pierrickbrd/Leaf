@@ -54,7 +54,7 @@ fn a_file_put_in_comes_out_the_same_and_the_directory_says_what_it_is() {
     let item = store
         .put("Bleach/Tome 01.cbz", &mut Cursor::new(&body), NOW)
         .unwrap();
-    assert_eq!(item.size, 200_000);
+    assert_eq!(200_000, item.size);
     assert_eq!(item.digest, format!("{:x}", Sha256::digest(&body)));
     assert_eq!(store.get("Bleach/Tome 01.cbz"), Some(item));
 
@@ -109,7 +109,9 @@ fn a_disk_holds_no_title_no_tree_and_none_of_the_content() {
             !bytes.windows(marker.len()).any(|w| w == marker),
             "{name} holds the content in the clear"
         );
-        for word in clear {
+        // Five bytes at least: a four-byte word turns up by chance in ~210 KB of random ciphertext
+        // about once in three thousand runs, and a test that fails at random teaches nobody.
+        for word in clear.iter().filter(|word| word.len() >= 5) {
             assert!(
                 !bytes.windows(word.len()).any(|w| w == word.as_bytes()),
                 "{name} spells {word}"
@@ -119,7 +121,7 @@ fn a_disk_holds_no_title_no_tree_and_none_of_the_content() {
     // Nor does the shape: the objects are flat, two levels under one folder.
     for file in every_file(&dir.path().join("objects")) {
         let relative = file.strip_prefix(dir.path().join("objects")).unwrap();
-        assert_eq!(relative.components().count(), 2, "{relative:?}");
+        assert_eq!(2, relative.components().count(), "{relative:?}");
     }
 }
 
@@ -151,7 +153,7 @@ fn a_crash_between_the_object_and_the_directory_leaves_nothing_behind() {
     store
         .put("a.cbz", &mut Cursor::new(noise(100, 1)), NOW)
         .unwrap();
-    assert_eq!(objects(dir.path()), 1);
+    assert_eq!(1, objects(dir.path()));
     drop(store);
     // What a process that died would have left: an object written and never listed, and a file
     // half written.
@@ -166,8 +168,8 @@ fn a_crash_between_the_object_and_the_directory_leaves_nothing_behind() {
 
     let reopened = Store::open(dir.path(), &master(1)).unwrap();
     assert_eq!(
-        objects(dir.path()),
         1,
+        objects(dir.path()),
         "the orphan is gone, the file is not"
     );
     assert!(!dir.path().join("tmp/0123.part").exists());
@@ -191,8 +193,8 @@ fn a_lost_directory_is_a_refusal_and_not_an_empty_library_swept_clean() {
     std::fs::remove_file(dir.path().join("manifest.leaf")).unwrap();
     assert!(Store::open(dir.path(), &master(1)).is_err());
     assert_eq!(
-        objects(dir.path()),
         1,
+        objects(dir.path()),
         "and nothing was deleted to find out"
     );
 }
@@ -211,7 +213,7 @@ fn a_file_put_again_replaces_it_under_a_new_name_and_leaves_one_object() {
         first.object, second.object,
         "the old object is never written over"
     );
-    assert_eq!(objects(dir.path()), 1);
+    assert_eq!(1, objects(dir.path()));
     let mut out = Vec::new();
     store
         .open_read("a.cbz")
@@ -247,7 +249,7 @@ fn a_replacement_the_directory_could_not_record_leaves_the_old_file_readable() {
         .read_to_end(&mut out)
         .unwrap();
     assert_eq!(out, noise(100, 1), "the old file is the one still there");
-    assert_eq!(objects(dir.path()), 1, "and the new object was taken back");
+    assert_eq!(1, objects(dir.path()), "and the new object was taken back");
     drop(store);
     assert!(Store::open(dir.path(), &master(1)).is_ok());
 }
@@ -266,7 +268,7 @@ fn a_folder_open_in_one_store_is_refused_to_a_second_and_nothing_is_swept() {
     let refused = Store::open(dir.path(), &master(1)).err().expect("refused");
     assert!(refused.is::<Busy>(), "{refused:#}");
     assert!(in_progress.exists(), "the first store's work is untouched");
-    assert_eq!(objects(dir.path()), 1);
+    assert_eq!(1, objects(dir.path()));
 
     drop(store);
     assert!(Store::open(dir.path(), &master(1)).is_ok());
@@ -322,8 +324,8 @@ fn a_folder_put_back_from_an_older_copy_is_refused_where_an_anchor_has_seen_furt
         "{refused:#}"
     );
     assert_eq!(
-        objects(dir.path()),
         1,
+        objects(dir.path()),
         "and nothing was removed to find out"
     );
 
@@ -366,7 +368,7 @@ fn a_rename_is_a_line_of_the_directory_and_the_old_name_can_be_used_again() {
         .put("a.cbz", &mut Cursor::new(noise(10, 2)), NOW)
         .unwrap();
     assert_ne!(again.object, a.object);
-    assert_eq!(objects(dir.path()), 2);
+    assert_eq!(2, objects(dir.path()));
     assert_eq!(
         store.rename("a.cbz", "b.cbz").unwrap(),
         Err(RenameRefusal::TargetExists)
@@ -385,7 +387,7 @@ fn removing_a_file_takes_its_object_and_a_second_removal_says_so() {
         .put("a.cbz", &mut Cursor::new(noise(10, 1)), NOW)
         .unwrap();
     assert!(store.remove("a.cbz").unwrap());
-    assert_eq!(objects(dir.path()), 0);
+    assert_eq!(0, objects(dir.path()));
     assert!(!store.remove("a.cbz").unwrap());
     assert!(store.open_read("a.cbz").is_err());
 }
@@ -409,7 +411,7 @@ fn a_path_that_leaves_the_library_or_means_something_to_a_disk_is_refused() {
             "{bad:?} was accepted"
         );
     }
-    assert_eq!(objects(dir.path()), 0);
+    assert_eq!(0, objects(dir.path()));
 }
 
 #[test]
@@ -448,7 +450,7 @@ fn a_volume_is_read_through_it_by_the_zip_reader_without_being_opened_whole() {
         .put("Série/Tome 01.cbz", &mut Cursor::new(&archive), NOW)
         .unwrap();
     let mut volume = zip::ZipArchive::new(store.open_read("Série/Tome 01.cbz").unwrap()).unwrap();
-    assert_eq!(volume.len(), 3);
+    assert_eq!(3, volume.len());
     let mut page = Vec::new();
     volume
         .by_name("002.jpg")
@@ -505,4 +507,108 @@ fn an_object_moved_under_another_name_or_put_back_from_an_older_copy_does_not_op
         store.open_read("a.cbz").is_err(),
         "the replaced version is not the listed one"
     );
+}
+
+/// A series of two hundred volumes was two hundred sealings of a directory the size of the
+/// library: one folder, one write.
+#[test]
+fn a_folder_is_removed_in_one_write_of_the_directory() {
+    let dir = tempfile::tempdir().unwrap();
+    let anchor = Arc::new(Remembered::default());
+    let store = Store::open_anchored(dir.path(), &master(1), Some(anchor.clone())).unwrap();
+    for i in 0..5 {
+        store
+            .put(
+                &format!("Bleach/Tome {i}.cbz"),
+                &mut Cursor::new(noise(50, i)),
+                NOW,
+            )
+            .unwrap();
+    }
+    store
+        .put("Naruto/Tome 1.cbz", &mut Cursor::new(noise(50, 9)), NOW)
+        .unwrap();
+    let before = anchor.seen().unwrap();
+
+    assert_eq!(5, store.remove_folder("Bleach").unwrap());
+
+    assert_eq!(before + 1, anchor.seen().unwrap());
+    assert_eq!(1, store.list().len());
+    assert_eq!(
+        1,
+        objects(dir.path()),
+        "and the removed objects left the disk"
+    );
+    assert_eq!(0, store.remove_folder("Bleach").unwrap());
+    assert_eq!(
+        before + 1,
+        anchor.seen().unwrap(),
+        "nothing to remove writes nothing"
+    );
+}
+
+#[test]
+fn a_path_that_leaves_the_library_or_names_nothing_is_refused_by_put() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path(), &master(1)).unwrap();
+    for path in [
+        "a/", ".", "..", "a/../b", "./a", "a//b", "/a", "a\\b", "", "a\0b",
+    ] {
+        assert!(
+            store
+                .put(path, &mut Cursor::new(noise(10, 1)), NOW)
+                .is_err(),
+            "{path:?}"
+        );
+    }
+    assert_eq!(0, store.list().len());
+}
+
+/// An object cut short or padded is not the file that was put: opened and read to its end, it
+/// says so rather than handing back a shorter volume.
+#[test]
+fn an_object_cut_short_or_padded_is_refused_when_it_is_read() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path(), &master(1)).unwrap();
+    store
+        .put("a.cbz", &mut Cursor::new(noise(300_000, 4)), NOW)
+        .unwrap();
+    let file = every_file(&dir.path().join("objects")).remove(0);
+    let sealed = std::fs::read(&file).unwrap();
+
+    let read_all = |store: &Store| -> anyhow::Result<Vec<u8>> {
+        let mut out = Vec::new();
+        store.open_read("a.cbz")?.read_to_end(&mut out)?;
+        Ok(out)
+    };
+    assert!(read_all(&store).is_ok());
+
+    std::fs::write(&file, &sealed[..sealed.len() - 5]).unwrap();
+    assert!(read_all(&store).is_err(), "cut");
+
+    let mut padded = sealed.clone();
+    padded.extend_from_slice(&[0u8; 7]);
+    std::fs::write(&file, &padded).unwrap();
+    assert!(read_all(&store).is_err(), "padded");
+}
+
+#[test]
+fn two_puts_of_one_path_at_once_leave_one_file_and_no_stray_object() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Arc::new(Store::open(dir.path(), &master(1)).unwrap());
+    let threads: Vec<_> = (0..4u8)
+        .map(|seed| {
+            let store = Arc::clone(&store);
+            std::thread::spawn(move || {
+                store
+                    .put("a.cbz", &mut Cursor::new(noise(50_000, seed)), NOW)
+                    .unwrap();
+            })
+        })
+        .collect();
+    for thread in threads {
+        thread.join().unwrap();
+    }
+    assert_eq!(1, store.list().len());
+    assert_eq!(1, objects(dir.path()), "the replaced objects were removed");
 }

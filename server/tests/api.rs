@@ -102,6 +102,35 @@ fn a_malformed_key_is_reported_rather_than_sliced_mid_character() {
     assert!(keys.recognise(Some("1111111111111111")).is_some());
 }
 
+/// A secret from a password manager is full of colons. Cut at the second one whatever came
+/// after, `phone:abcd:efgh:ijkl:read` was a key whose secret was `abcd`.
+#[test]
+fn a_secret_that_holds_colons_is_kept_whole_and_its_rights_read_from_the_end() {
+    let keys = Keys::parse(Some(
+        "phone:abcdefgh:ijklmnop:qrstuvwx:read  desk:abcdefgh:ijklmnop:read,import  \
+         bare:aaaaaaaa:bbbbbbbb:cccccccc",
+    ))
+    .expect("keys");
+    let phone = keys
+        .recognise(Some("abcdefgh:ijklmnop:qrstuvwx"))
+        .expect("the whole secret");
+    assert_eq!(1, phone.permissions.len());
+    let desk = keys.recognise(Some("abcdefgh:ijklmnop")).expect("the desk");
+    assert_eq!(2, desk.permissions.len());
+    // No word of rights at the end: it is all secret, and the right is the one every key has.
+    assert!(keys.recognise(Some("aaaaaaaa:bbbbbbbb:cccccccc")).is_some());
+    assert!(keys.recognise(Some("abcdefgh")).is_none());
+}
+
+/// A line that starts with its separator has a secret and no name: `device list`, a log line and
+/// the name of the device that made a code could not tell it from another.
+#[test]
+fn a_key_with_no_name_is_ignored_and_the_others_stand() {
+    let keys = Keys::parse(Some(":1111111111111111:read  desk:2222222222222222:read")).unwrap();
+    assert!(keys.recognise(Some("1111111111111111")).is_none());
+    assert!(keys.recognise(Some("2222222222222222")).is_some());
+}
+
 /// The record of an address must not outlive the reason for keeping it.
 #[test]
 fn the_throttle_forgets_the_addresses_it_no_longer_has_anything_against() {

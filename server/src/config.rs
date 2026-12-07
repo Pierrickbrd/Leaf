@@ -48,6 +48,10 @@ pub struct Config {
     /// Where to ask, once a day, whether a newer release exists (`net::updates`); `None` when
     /// `LEAF_UPDATE_CHECK` turns the check off.
     pub update_url: Option<String>,
+    /// What was set and could not be used, one sentence each, for the log at start: a setting
+    /// that falls back in silence is one nobody learns was wrong (a port typed `80 80` served
+    /// on 8081 and the unit file looked right).
+    pub ignored: Vec<String>,
 }
 
 impl Config {
@@ -64,12 +68,22 @@ impl Config {
         let get = |name: &str| get(name).filter(|v| !v.is_empty());
         let path = |name: &str| get(name).map(PathBuf::from);
         let library = path("LEAF_LIBRARY").unwrap_or_else(|| PathBuf::from("library"));
+        let mut ignored = Vec::new();
         let beside = |name: &str| {
             library
                 .parent()
                 .unwrap_or_else(|| std::path::Path::new("."))
                 .join(name)
         };
+        // A key with no certificate is read by nothing: the pair is served only when both are named,
+        // and the server went on to make a self-signed one of its own beside the index.
+        if get("LEAF_TLS_KEY").is_some() && get("LEAF_TLS_CERT").is_none() {
+            ignored.push(
+                "LEAF_TLS_KEY is ignored without LEAF_TLS_CERT: name the certificate too, or the \
+                 server makes a self-signed pair of its own"
+                    .to_string(),
+            );
+        }
         Config {
             inbox: path("LEAF_INBOX").unwrap_or_else(|| beside("inbox")),
             cache: path("LEAF_CACHE").unwrap_or_else(|| beside("cache")),
@@ -91,9 +105,11 @@ impl Config {
                     .as_str(),
                 "1" | "true" | "yes"
             ),
-            max_upload_bytes: get("LEAF_MAX_UPLOAD_MB")
-                .and_then(|v| v.parse::<u64>().ok())
-                .unwrap_or(2048)
+            // A typo is not a licence: `LEAF_MAX_UPLOAD_MB=99999999999999` wrapped round to a few
+            // megabytes in a release build and stopped a debug one with a panic, and saturated it
+            // became a ceiling of no size at all. Past [`MOST_MEGABYTES`] the value is ignored like
+            // any other that cannot be read, and the startup log says so.
+            max_upload_bytes: megabytes(&get, "LEAF_MAX_UPLOAD_MB", 2048, &mut ignored)
                 * 1024
                 * 1024,
             tls_certificate: path("LEAF_TLS_CERT"),
@@ -114,14 +130,52 @@ impl Config {
             // being reachable from the rest of the house, and a warning is not a
             // protection. Binding wider is a thing the unit file says out loud.
             host: get("LEAF_HOST").unwrap_or_else(|| "127.0.0.1".into()),
-            port: get("LEAF_PORT")
-                .and_then(|v| v.parse().ok())
-                .unwrap_or(8081),
+            port: number(&get, "LEAF_PORT", 8081, &mut ignored),
             public_url: get("LEAF_PUBLIC_URL"),
             update_url: crate::net::updates::wanted(get("LEAF_UPDATE_CHECK").as_deref()).then(
                 || get("LEAF_UPDATE_URL").unwrap_or_else(|| crate::net::updates::RELEASES.into()),
             ),
             library,
+            ignored,
         }
+    }
+}
+
+/// A numeric setting, or `default` when it is absent — and, said in `ignored`, when it is there
+/// and is not a number of the kind the field holds.
+/// The largest ceiling, in megabytes, that a setting may name: one tebibyte. Far past any file or
+/// cache this server will meet, and small enough that the product in bytes cannot overflow.
+pub const MOST_MEGABYTES: u64 = 1 << 20;
+
+fn megabytes(
+    get: &impl Fn(&str) -> Option<String>,
+    name: &str,
+    default: u64,
+    ignored: &mut Vec<String>,
+) -> u64 {
+    let read = number(get, name, default, ignored);
+    if read > MOST_MEGABYTES {
+        ignored.push(format!(
+            "{name}={read} is past the {MOST_MEGABYTES} megabytes a ceiling may name, so {default} is used"
+        ));
+        return default;
+    }
+    read
+}
+
+fn number<T: std::str::FromStr + std::fmt::Display>(
+    get: &impl Fn(&str) -> Option<String>,
+    name: &str,
+    default: T,
+    ignored: &mut Vec<String>,
+) -> T {
+    match get(name) {
+        None => default,
+        Some(typed) => typed.parse().unwrap_or_else(|_| {
+            ignored.push(format!(
+                "{name}={typed} is not a number this setting can hold, so {default} is used"
+            ));
+            default
+        }),
     }
 }

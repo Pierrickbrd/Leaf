@@ -1,6 +1,6 @@
 //! `leaf-server library export PROFILE FOLDER`: a personal library, written out in the clear.
 //!
-//! A library that only Leaf can open is a library its owner can lose with the program. This is
+//! A library that only Leaf can open is a library its reader can lose with the program. This is
 //! the way out that needs nothing but the password (or the recovery key) and the sealed files:
 //! every file is read back, checked against the digest its directory line carries, and written
 //! under its own name into a folder that did not exist. Nothing is deleted from the library, and
@@ -39,7 +39,7 @@ pub struct Exported {
 /// into the index again from the `keys.leaf` it carries. For a restored backup or a moved
 /// server, where the folder is there and the database does not know it. Nothing is opened: the
 /// envelopes are written as they were sealed, and the password or the recovery key still open
-/// them. The colour is the profile's own, until its owner chooses one.
+/// them. The colour is the profile's own, until its reader chooses one.
 pub fn adopt_personal(db: &Arc<Db>, personal_root: &Path, profile: &str, now: i64) -> Result<()> {
     let known = Profiles::new(Arc::clone(db)).list()?;
     let profile = known
@@ -105,7 +105,7 @@ pub fn export_personal(
             dest.display()
         );
     }
-    // By name, as the owner knows it, or by id.
+    // By name, as the reader knows it, or by id.
     let known = Profiles::new(Arc::clone(db)).list()?;
     let profile = known
         .iter()
@@ -216,11 +216,7 @@ fn write_all(store: &Store, folder: &Path) -> Result<Exported> {
             size += n as u64;
         }
         out.sync_all()?;
-        let found: String = digest
-            .finalize()
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect();
+        let found = crate::crypto::hex(&digest.finalize());
         if found != item.digest || size != item.size {
             return Err(io::Error::other(format!(
                 "{logical} does not match its fingerprint: the export is abandoned."
@@ -239,11 +235,12 @@ pub fn adopt(profile: &str, console: &mut Console) -> Result<ExitCode> {
     let config = Config::read(|name| settings.get(name));
     become_owner(&config.db)?;
     let db = Arc::new(Db::open(&config.db).context("opening the index")?);
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0);
-    adopt_personal(&db, &config.personal, profile, now)?;
+    adopt_personal(
+        &db,
+        &config.personal,
+        profile,
+        crate::store::state::now_ms(),
+    )?;
     writeln!(
         console.out,
         "The personal library is attached. Its password, or its recovery key, opens it as before."

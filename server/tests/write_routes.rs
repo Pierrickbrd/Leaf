@@ -12,7 +12,10 @@ use leaf_server::api::routes::{can_be_aimed_at, AppState};
 use leaf_server::metadata::sidecars::{self, ChapterJson, EntryJson};
 
 mod common;
-use common::{a_volume, archive_bytes, json_body, request, Server, ERASER, IMPORTER, READ_ONLY};
+use common::{
+    a_volume, archive_bytes, json_body, patch, request, until_idle, Server, ERASER, IMPORTER,
+    READ_ONLY,
+};
 
 // ------------------------------------------------------------------- erasing
 
@@ -383,14 +386,6 @@ async fn a_read_only_key_cannot_reach_a_write_route() {
 }
 
 // ------------------------------------------------------------------- rescanning
-
-/// Waits for the runner to be done with what it was given: a rescan answers at once and
-/// reads behind, so what it found is only there afterwards.
-async fn until_idle(state: &AppState) {
-    while state.runner.status().state == "RUNNING" {
-        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
-    }
-}
 
 /// A file changed under the server is read back by asking for that one work, and the answer
 /// is the scan that began rather than the series: it reads behind, as `POST /scan` does.
@@ -1197,6 +1192,28 @@ async fn a_file_is_announced_then_sent_in_pieces_and_says_how_much_arrived() {
 /// the only answer it can act on is the number. Writing at the offset it asked for would
 /// leave a gap of zeroes inside a volume that looks complete afterwards — a corruption
 /// nothing downstream would call one.
+/// Places are made by anyone who may import, announce nothing and are never swept: without a
+/// ceiling a loop of announcements filled the inbox's folder with empty places.
+#[tokio::test]
+async fn a_hundred_places_waiting_refuse_the_next_announcement() {
+    let server = Server::new();
+    a_volume(&server);
+    let announce = |n: usize| {
+        request("POST", "/preflight", IMPORTER)
+            .header("content-type", "application/json")
+            .body(json_body(
+                serde_json::json!({"name": format!("Tome {n}.cbz"), "size": 10}),
+            ))
+            .unwrap()
+    };
+    for n in 0..leaf_server::api::intake::MAX_RESERVED {
+        let (status, body) = server.send(announce(n + 10)).await;
+        assert_eq!(StatusCode::OK, status, "{n}: {body}");
+    }
+    let (status, body) = server.send(announce(1000)).await;
+    assert_eq!(StatusCode::BAD_REQUEST, status, "{body}");
+}
+
 #[tokio::test]
 async fn a_resume_past_what_arrived_says_where_to_start_again() {
     let server = Server::new();
@@ -2810,10 +2827,7 @@ async fn an_image_larger_than_the_ceiling_is_refused() {
         huge,
     )
     .await;
-    assert!(
-        sent == StatusCode::PAYLOAD_TOO_LARGE || sent == StatusCode::BAD_REQUEST,
-        "{sent}"
-    );
+    assert_eq!(StatusCode::PAYLOAD_TOO_LARGE, sent);
 }
 
 #[tokio::test]
@@ -3363,21 +3377,6 @@ fn stopped_at(server: &Server, page: i64) {
             Ok(())
         })
         .unwrap();
-}
-
-async fn patch(
-    server: &Server,
-    uri: &str,
-    body: serde_json::Value,
-) -> (StatusCode, serde_json::Value) {
-    server
-        .send(
-            request("PATCH", uri, IMPORTER)
-                .header("content-type", "application/json")
-                .body(json_body(body))
-                .unwrap(),
-        )
-        .await
 }
 
 /// A series retitled is a series whose folder and files carry the old title. They are

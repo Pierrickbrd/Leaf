@@ -335,3 +335,68 @@ async fn an_index_past_the_end_of_the_list_is_a_404() {
     let (status, _, _) = file_of(&server, "nothing-like-it", 0).await;
     assert_eq!(StatusCode::NOT_FOUND, status);
 }
+
+/// A sidecar saved in another encoding is bytes the folder listing cannot read as text: it was
+/// an error, and the listing of the whole series answered 500 for one file somebody wrote by hand.
+#[tokio::test]
+async fn a_sidecar_that_is_not_text_is_left_out_of_the_listing_and_does_not_fail_it() {
+    let server = Server::new();
+    a_volume(&server);
+    std::fs::write(
+        server.library().join("Bleach/work.json"),
+        [0x7b, 0xe9, 0xff, 0x7d],
+    )
+    .unwrap();
+
+    let (status, body) = folders_of(&server, &server.series()).await;
+
+    assert_eq!(StatusCode::OK, status, "{body}");
+    assert!(
+        body["files"].as_array().is_some_and(|f| !f.is_empty()),
+        "{body}"
+    );
+}
+
+/// `GET .../files/{index}` answers with the number the listing gave, whichever file it is: the
+/// listing stops at the file asked for, and must stop there rather than one early or late.
+#[tokio::test]
+async fn each_file_of_the_listing_is_served_at_the_number_it_was_listed_under() {
+    let server = Server::new();
+    a_volume(&server);
+    for n in 2..=3 {
+        std::fs::write(
+            server.library().join(format!("Bleach/Tome {n}.cbz")),
+            archive_bytes(Some(&EntryJson {
+                leaf: Some(1),
+                work: Some("Bleach".into()),
+                number: Some(f64::from(n)),
+                ..Default::default()
+            })),
+        )
+        .unwrap();
+    }
+    server.scan();
+    let series = server.series();
+
+    let (_, listing) = folders_of(&server, &series).await;
+    let files = listing["files"].as_array().expect("files").len();
+    assert!(files >= 3, "{listing}");
+    for index in 0..files {
+        let (status, _) = server
+            .send(
+                request("GET", &format!("/series/{series}/files/{index}"), READ_ONLY)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await;
+        assert_eq!(StatusCode::OK, status, "file {index}");
+    }
+    let (status, _) = server
+        .send(
+            request("GET", &format!("/series/{series}/files/{files}"), READ_ONLY)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+    assert_eq!(StatusCode::NOT_FOUND, status);
+}

@@ -5,20 +5,10 @@
 //! moved would lock every client out — and that the key is not readable by the machine at
 //! large.
 
-use leaf_server::net::tls::{observe, Presented, Tls};
+mod common;
+use common::logging;
 
-/// The server's own logging, on: without a subscriber every `tracing!` short-circuits
-/// before it evaluates its arguments, so the line that announces a generated certificate
-/// never runs.
-fn logging() {
-    static ONCE: std::sync::Once = std::sync::Once::new();
-    ONCE.call_once(|| {
-        let _ = tracing_subscriber::fmt()
-            .with_test_writer()
-            .with_max_level(tracing::Level::DEBUG)
-            .try_init();
-    });
-}
+use leaf_server::net::tls::{observe, Presented, Tls};
 
 #[tokio::test]
 async fn a_pair_is_generated_once_and_then_kept() {
@@ -275,4 +265,18 @@ fn observing_a_closed_port_says_it_is_unreachable() {
         Presented::Unreachable(why) => assert!(!why.is_empty()),
         other => panic!("a closed port presents nothing, got {other:?}"),
     }
+}
+
+#[tokio::test]
+async fn a_key_that_cannot_be_written_leaves_no_certificate_behind() {
+    logging();
+    let dir = tempfile::tempdir().unwrap();
+    let certificate = dir.path().join("leaf.crt");
+    // The key's path is a folder: writing it fails, and the certificate — which is what says
+    // a pair exists — must not be there to claim otherwise.
+    let key = dir.path().join("key-is-a-folder");
+    std::fs::create_dir(&key).unwrap();
+    let hosts = vec!["leaf.local".to_string()];
+    assert!(Tls::of(&certificate, &key, &hosts).await.is_err());
+    assert!(!certificate.exists());
 }

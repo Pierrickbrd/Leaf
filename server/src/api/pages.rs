@@ -19,7 +19,7 @@
 
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, SyncSender};
 use std::sync::Arc;
 use std::sync::{Condvar, Mutex, OnceLock};
@@ -146,7 +146,7 @@ pub enum Served {
 
 impl Served {
     /// The image, or nothing when the answer was that the client already has it.
-    pub fn into_image(self) -> Option<ServedImage> {
+    fn into_image(self) -> Option<ServedImage> {
         match self {
             Served::Image(image) => Some(image),
             Served::Unchanged(_) => None,
@@ -164,6 +164,9 @@ pub struct Pages {
     quality: u8,
     max_cache_bytes: u64,
     written_since_check: AtomicU64,
+    /// Set by the write that went past `check_every`, taken by the first request that has
+    /// finished making what it was making: see [`Pages::trim_if_due`].
+    trim_due: AtomicBool,
     check_every: u64,
     /// The cover widths a client has asked for, most recent first, kept to a handful.
     ///
@@ -248,6 +251,7 @@ impl Pages {
             quality,
             max_cache_bytes,
             written_since_check: AtomicU64::new(0),
+            trim_due: AtomicBool::new(false),
             check_every,
             seen_widths: Mutex::new(Vec::new()),
             sweep: Mutex::new(Sweep::default()),
@@ -272,6 +276,7 @@ impl Pages {
         let done = super::cache_budget::purge(&self.cache_root);
         // The sweep counts what was written since it last looked; what was written is gone.
         self.written_since_check.store(0, Ordering::Relaxed);
+        self.trim_due.store(false, Ordering::Relaxed);
         tracing::info!(
             files = done.files,
             bytes = done.bytes,
@@ -535,20 +540,56 @@ impl Pages {
         requested: u32,
         held: Option<&str>,
     ) -> Result<Option<Served>> {
+        let served = self.serve_file_in_flight(path, requested, held);
+        self.trim_if_due();
+        served
+    }
+
+    /// Said once for each file: a cover dropped in a folder that is larger than a cover may be
+    /// vanished from the shelf without a word, and a person looking for why had nothing to read. Once,
+    /// because the shelf asks for every cover at every opening.
+    fn say_too_large(path: &Path, length: u64) {
+        static SAID: std::sync::Mutex<Option<HashSet<PathBuf>>> = std::sync::Mutex::new(None);
+        let mut said = SAID
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let said = said.get_or_insert_with(HashSet::new);
+        if said.len() >= 1024 {
+            said.clear();
+        }
+        if said.insert(path.to_path_buf()) {
+            tracing::warn!(
+                file = %path.display(),
+                bytes = length,
+                ceiling = super::cover_choice::MAX_BYTES,
+                "a cover larger than the ceiling is not used"
+            );
+        }
+    }
+
+    /// [`Pages::serve_file`] up to the point where the tile it made is no longer in flight.
+    fn serve_file_in_flight(
+        &self,
+        path: &Path,
+        requested: u32,
+        held: Option<&str>,
+    ) -> Result<Option<Served>> {
         let requested = stepped(requested);
         let Ok(meta) = crate::store::vfs::metadata(path) else {
             return Ok(None);
         };
+        // A cover placed by hand is read whole to be resized: the ceiling a cover sent through
+        // the API has, so a `cover.jpg` that is something else — a scan of a poster, a
+        // video renamed — is no cover instead of a file read into memory on every shelf.
         if !meta.is_file() {
             return Ok(None);
         }
+        if meta.len() > super::cover_choice::MAX_BYTES as u64 {
+            Self::say_too_large(path, meta.len());
+            return Ok(None);
+        }
         let key = path.to_string_lossy().to_string();
-        let modified = meta
-            .modified()
-            .ok()
-            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-            .map(|d| d.as_millis() as i64)
-            .unwrap_or(0);
+        let modified = meta.modified_ms();
         let original = self.tag(&key, modified, None);
         // WebP, decided before the file is read: its dimensions are not in the index, and the
         // tag has to be known before anything is read. A cover too tall for a WebP at a tile's
@@ -629,6 +670,20 @@ impl Pages {
     /// away. The tag never needed any of that: it is the key, the file's modification time and
     /// the width.
     fn serve(
+        &self,
+        source: &Source,
+        requested: Option<u32>,
+        key: &str,
+        held: Option<&str>,
+        warming: bool,
+    ) -> Result<Option<Served>> {
+        let served = self.serve_in_flight(source, requested, key, held, warming);
+        self.trim_if_due();
+        served
+    }
+
+    /// [`Pages::serve`] up to the point where the page it made is no longer in flight.
+    fn serve_in_flight(
         &self,
         source: &Source,
         requested: Option<u32>,
@@ -895,7 +950,19 @@ impl Pages {
         let cost = len.max(super::cache_budget::FLOOR);
         let so_far = self.written_since_check.fetch_add(cost, Ordering::Relaxed) + cost;
         if so_far > self.check_every {
-            self.written_since_check.store(0, Ordering::Relaxed);
+            self.written_since_check.swap(0, Ordering::Relaxed);
+            self.trim_due.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// Trims the cache if a write said it was time, once what the caller was making is made.
+    ///
+    /// Not from `wrote`, which runs while the page is still in flight: the trim is a `stat`
+    /// of every file of the cache, and everyone waiting for that page — up to the five
+    /// seconds of `PATIENCE` — waited for it too, then made the page again themselves. One
+    /// thread takes the flag, so two writes past the line trim once.
+    fn trim_if_due(&self) {
+        if self.trim_due.swap(false, Ordering::Relaxed) {
             super::cache_budget::enforce(&self.cache_root, self.max_cache_bytes);
         }
     }
@@ -1037,12 +1104,12 @@ impl Pages {
     /// volume resumed at page 57 nothing it would show at all. Measured on the real server,
     /// the list asked at 1200 and six seconds left to warm: page 0 still took 300 ms, pages 1
     /// to 4 took 8 to 15, and page 5 took 770 — every opening waited on its first page.
-    pub fn warm_opening(&self, entry_id: &str, width: Option<u32>) {
+    pub fn warm_opening(&self, profile: &str, entry_id: &str, width: Option<u32>) {
         let Some(width) = width else { return };
         if width == 0 || self.warm.get().is_none() {
             return;
         }
-        let landing = self.landing(entry_id);
+        let landing = self.landing(profile, entry_id);
         self.warm_pages(entry_id, landing..=landing + AHEAD, width);
     }
 
@@ -1050,15 +1117,17 @@ impl Pages {
     /// first page when it has none or was finished.
     ///
     /// Finished is the start, because that is what the client does with it: a finished volume
-    /// opened again is a volume read again, and it opens on the cover. Progress is the
-    /// library's, not a key's — keys are not people here — so the stored one is the only one
-    /// there is. One query, and none at all without a warming queue to feed.
-    fn landing(&self, entry_id: &str) -> i64 {
+    /// opened again is a volume read again, and it opens on the cover. The progress is the
+    /// profile's own: this read the row of whichever profile the table happened to give first,
+    /// so with two readers on a volume the pages warmed were the other one's. One query, and
+    /// none at all without a warming queue to feed.
+    fn landing(&self, profile: &str, entry_id: &str) -> i64 {
         self.db
             .read(|cx| {
                 cx.query_one(
-                    "SELECT page FROM progress WHERE entry_id = ?1 AND finished = 0",
-                    [entry_id],
+                    "SELECT page FROM progress
+                     WHERE profile_id = ?1 AND entry_id = ?2 AND finished = 0",
+                    [profile, entry_id],
                     |r| r.get::<_, i64>(0),
                 )
             })

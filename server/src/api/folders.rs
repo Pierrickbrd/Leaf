@@ -71,7 +71,7 @@ impl<'a> Folders<'a> {
     /// answers too.
     pub fn of(&self, edition_id: &str, ceiling: &Ceiling) -> Result<Option<Manifest>> {
         Ok(self
-            .listed(edition_id, ceiling)?
+            .listed(edition_id, ceiling, None)?
             .map(|(folders, files)| Manifest {
                 folders,
                 files: files.into_iter().map(|l| l.file).collect(),
@@ -86,8 +86,11 @@ impl<'a> Folders<'a> {
         index: usize,
         ceiling: &Ceiling,
     ) -> Result<Option<Located>> {
+        // Stopped at the file asked for: a client copying an edition one `GET .../files/{i}` at
+        // a time listed all of it, and looked at every file's size, for each one — n listings
+        // of n files.
         Ok(self
-            .listed(edition_id, ceiling)?
+            .listed(edition_id, ceiling, Some(index))?
             .and_then(|(_, files)| files.into_iter().nth(index)))
     }
 
@@ -98,10 +101,14 @@ impl<'a> Folders<'a> {
     /// level of the chain. A one-shot is neither a work folder nor an edition folder: both
     /// of its paths are the archive itself, and reading `<Album.cbz>/work.json` answered 500
     /// for every book of a universe. Its chain is its universe, if any.
+    ///
+    /// `upto` is the index of the last file wanted, when only one is: the listing stops once
+    /// it has been reached, and what follows is not looked at.
     fn listed(
         &self,
         edition_id: &str,
         ceiling: &Ceiling,
+        upto: Option<usize>,
     ) -> Result<Option<(Vec<FolderDto>, Vec<Located>)>> {
         let sql = format!(
             "SELECT u.path, w.path, ed.path, ed.implicit, ed.one_shot
@@ -212,13 +219,16 @@ impl<'a> Folders<'a> {
         };
         let mut files = Vec::new();
         for (id, file) in &archives {
+            if upto.is_some_and(|last| files.len() > last) {
+                break;
+            }
             let file = PathBuf::from(file);
             listed("VOLUME", file.clone(), Some(id), &mut files);
             for image in covers::all_beside_archive(&file) {
                 listed("IMAGE", image, Some(id), &mut files);
             }
         }
-        if let Some(folder) = own_folder {
+        if let Some(folder) = own_folder.filter(|_| upto.is_none_or(|last| files.len() <= last)) {
             for image in covers::all_in_folder(&folder) {
                 listed("IMAGE", image, None, &mut files);
             }
@@ -229,10 +239,17 @@ impl<'a> Folders<'a> {
 
 /// The text of a sidecar, `None` when there is none. Anything else going wrong is an error:
 /// a sidecar the disk refuses to give is not a sidecar that is not there.
+///
+/// A sidecar that is not text — a binary file named `work.json`, a Latin-1 export — is said
+/// and left out, and the listing goes on: it answered 500 for the whole edition, and with it
+/// every volume a copy of it could have taken.
 fn read(file: &Path) -> Result<Option<String>> {
     match crate::store::vfs::read(file).map(String::from_utf8) {
         Ok(Ok(text)) => Ok(Some(text)),
-        Ok(Err(e)) => Err(e.into()),
+        Ok(Err(e)) => {
+            tracing::warn!(file = %file.display(), error = %e, "a sidecar that is not text is left out of the listing");
+            Ok(None)
+        }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
         Err(e) => Err(e.into()),
     }

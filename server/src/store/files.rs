@@ -41,6 +41,10 @@ pub fn write_whole(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
     std::fs::rename(&beside, path).inspect_err(|_| {
         let _ = std::fs::remove_file(&beside);
     })
+    // No fsync of the folder here: this runs once per sidecar of a scan, under the lock that holds
+    // every route, and a sidecar is rewritten from the library on the next scan. The one write that
+    // must be in the folder before an old file is removed — the sealed directory — syncs it itself
+    // (`Store::persist`), once.
 }
 
 /// A name for a file being written beside `path`, in the same directory as it.

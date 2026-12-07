@@ -60,6 +60,8 @@ pub async fn serve<F>(
 where
     F: std::future::Future<Output = ()> + Send + 'static,
 {
+    // The connect info is what the throttle counts against: without it every caller looks like
+    // the same one, and one misconfigured device would lock out the household.
     let app = bounded(app, limits).into_make_service_with_connect_info::<SocketAddr>();
     let handle = axum_server::Handle::new();
     let asked_to_stop = handle.clone();

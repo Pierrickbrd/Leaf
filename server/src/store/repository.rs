@@ -11,12 +11,12 @@ use rusqlite::types::Value;
 use rusqlite::Row;
 use std::collections::HashMap;
 
-use crate::api::dto::{
+use crate::store::naming::{file_name, Parts};
+use crate::store::shapes::{
     ArcDto, ChapterDto, EntryDto, ExportedEntryDto, ExportedSeriesDto, FacetDto, FacetsDto,
     PageDto, ReadingExportDto, ReadingOrderDto, ReadingStepDto, SearchHitDto, SearchPageDto,
-    SeriesDto, SeriesFilter, SeriesSort, SortDirection, UniverseDto, UNREAD,
+    SeriesDto, SeriesFilter, SeriesSort, SortDirection, UniverseDto,
 };
-use crate::store::naming::{file_name, Parts};
 use crate::store::text::{composed_name, gaps, nearest, search_key, tolerance};
 use crate::store::{Cx, Db};
 
@@ -1453,8 +1453,10 @@ pub fn marks(count: usize) -> String {
         .join(",")
 }
 
-/// Kept so a reader of `read_status` can compare against something named.
-pub const UNREAD_STATUS: &str = UNREAD;
+/// The most hits one page of a search holds. The routes allow as many as a page of anything else
+/// (500); this stopped at 200, and a request for more was answered with 200 and a `size` that
+/// said so, a page short of what it had been told it would get.
+pub const MOST_SEARCH_PAGE: i64 = 500;
 
 /// The three things a search can answer with. A universe and a work are not among them.
 const KINDS: [&str; 3] = ["EDITION", "ENTRY", "CHAPTER"];
@@ -1573,7 +1575,7 @@ impl Repository<'_> {
         profile: &str,
         ceiling: &Ceiling,
     ) -> Result<SearchPageDto> {
-        let size = size.clamp(1, 200);
+        let size = size.clamp(1, MOST_SEARCH_PAGE);
         let page = page.max(0);
         let offset = page.checked_mul(size).unwrap_or(i64::MAX);
         let terms = search_terms(query);
@@ -1625,8 +1627,8 @@ impl Repository<'_> {
         let only_editions = match &within {
             None => String::new(),
             Some(ids) => {
-                args.extend(ids.iter().map(|i| Value::Text(i.clone())));
-                format!("AND search.edition_id IN ({})", marks(ids.len()))
+                args.push(Value::Text(serde_json::to_string(ids)?));
+                "AND search.edition_id IN (SELECT value FROM json_each(?))".to_string()
             }
         };
         // Even inside `within`: that list is empty when no filter was given, and the ceiling
@@ -1639,11 +1641,14 @@ impl Repository<'_> {
              FROM search
              WHERE search MATCH ? {only_kinds} {only_editions}{only_visible}"
         );
+        // Ties are broken by kind and reference, as every other order here: with equal scores the
+        // planner chose, and two windows of one search (`LIMIT .. OFFSET ..`) could each take the
+        // same hit and skip another.
         let order_by = order
             .map(|(sort, direction)| search_order(sort, direction, profile))
             .unwrap_or_else(|| {
                 "bm25(search, 10.0, 1.0) * CASE search.kind WHEN 'EDITION' THEN 3.0 \
-                 WHEN 'ENTRY' THEN 1.5 ELSE 1.0 END"
+                 WHEN 'ENTRY' THEN 1.5 ELSE 1.0 END, search.kind ASC, search.ref ASC"
                     .to_owned()
             });
         let sql = format!(
@@ -1767,8 +1772,8 @@ impl Repository<'_> {
         let only_editions = match within {
             None => String::new(),
             Some(ids) => {
-                args.extend(ids.iter().map(|i| Value::Text(i.clone())));
-                format!("AND edition_id IN ({})", marks(ids.len()))
+                args.push(Value::Text(serde_json::to_string(ids)?));
+                "AND edition_id IN (SELECT value FROM json_each(?))".to_string()
             }
         };
         let only_visible = ceiling.and_edition("search.edition_id");

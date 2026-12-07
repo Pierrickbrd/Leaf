@@ -1,4 +1,4 @@
-//! The schema, deliberately hand-written in plain SQL: fourteen tables justify neither code
+//! The schema, deliberately hand-written in plain SQL: the tables justify neither code
 //! generation nor a query builder.
 //!
 //! Nothing here requires chapters to exist: a series may be flat volumes. Chapter markers

@@ -101,7 +101,7 @@ pub const UNSEEN: &[&str] = &["rename_plan", "rename_step", "sqlite_sequence"];
 /// The counters of one library, as a client reads them.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Counts {
-    pub domains: [u64; 6],
+    pub domains: [u64; Domain::ALL.len()],
     /// Moves when a write could not say whose reading it touched: every profile reloads.
     pub everybody: u64,
     /// Moves when a profile's own reading did.
@@ -120,7 +120,7 @@ impl Counts {
             .duration_since(std::time::UNIX_EPOCH)
             .map_or(0, |since| since.as_secs());
         Counts {
-            domains: [seed; 6],
+            domains: [seed; Domain::ALL.len()],
             everybody: seed,
             profiles: HashMap::new(),
         }
@@ -161,9 +161,14 @@ impl Default for Ticks {
     }
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    // A panic while noting a table leaves nothing half-done that the next transaction would
-    // read: `discard` runs at the start of each.
+/// A mutex's contents, whether or not a thread panicked holding it.
+///
+/// What each lock in this server guards is left whole by a panic — a counter, a map, a pool —
+/// and refusing the next caller because of one turned a single panic into a server that could
+/// never touch that state again. The line this replaces stood, with its comment, in forty-nine
+/// places. A panic while noting a table leaves nothing half-done that the next transaction would
+/// read: `discard` runs at the start of each.
+pub fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 

@@ -26,7 +26,7 @@ use super::dto::{
 use super::keys::{Key, Permission};
 use super::routes::{blocking, caller, now_in_millis, AppState, Failure, Itself, Refused, Who};
 use crate::net::link::Relay;
-use crate::store::devices::{Creator, Device, DeviceKind, Refusal};
+use crate::store::devices::{Creator, Device, DeviceKind, Refusal, TooManyCodes};
 
 /// What the old-key callers are told when a route is about a device and they are not one.
 const FROM_LEAF_KEYS: &str = "this key comes from LEAF_KEYS: rename or remove it in server.env";
@@ -230,7 +230,16 @@ pub async fn issue_code(
         };
         devices.issue(creator, now)
     })
-    .await?;
+    .await
+    .map_err(|failure| match failure {
+        // A limit of the household, not a fault: twenty codes waiting is a form left open, and
+        // the answer it needs is « wait or cancel one », not a 500 that sends nobody anywhere.
+        Failure::Unhandled(why) if why.downcast_ref::<TooManyCodes>().is_some() => say(
+            StatusCode::TOO_MANY_REQUESTS,
+            "too many link codes are waiting to be used: cancel one or wait for one to expire",
+        ),
+        other => Answer::from(other),
+    })?;
     let link = target.link(&issued.code).to_string();
     Ok((
         StatusCode::CREATED,

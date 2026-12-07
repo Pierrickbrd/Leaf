@@ -7,19 +7,10 @@
 use std::io::Write;
 use std::path::Path;
 
-use leaf_server::archive::{cbz, cbz_writer};
+mod common;
+use common::jpeg_sized as jpeg;
 
-fn jpeg(width: u32, height: u32) -> Vec<u8> {
-    let mut buffer = image::RgbImage::new(width, height);
-    for (x, y, pixel) in buffer.enumerate_pixels_mut() {
-        *pixel = image::Rgb([(x % 256) as u8, (y % 256) as u8, 128]);
-    }
-    let mut out = std::io::Cursor::new(Vec::new());
-    image::DynamicImage::ImageRgb8(buffer)
-        .write_to(&mut out, image::ImageFormat::Jpeg)
-        .unwrap();
-    out.into_inner()
-}
+use leaf_server::archive::{cbz, cbz_writer};
 
 /// An archive holding exactly the members it is given, stored rather than deflated so a
 /// member's declared size is the size the reader will meet.
@@ -55,7 +46,7 @@ fn a_sidecar_bigger_than_the_head_is_read_a_second_time_and_read_whole() {
     );
 
     let content = cbz::read(&path, true).unwrap();
-    assert_eq!(content.pages.len(), 1);
+    assert_eq!(1, content.pages.len());
     assert_eq!(
         content.sidecar("ComicInfo.xml").map(<[u8]>::len),
         Some(long.len())
@@ -77,7 +68,7 @@ fn something_that_is_neither_a_page_nor_a_small_sidecar_is_left_alone() {
     );
 
     let content = cbz::read(&path, true).unwrap();
-    assert_eq!(content.pages.len(), 1);
+    assert_eq!(1, content.pages.len());
     assert!(content.sidecar("bonus.bin").is_none());
 }
 
@@ -96,7 +87,7 @@ fn the_sidecars_of_one_archive_are_kept_up_to_a_total_and_no_further() {
     archive(&path, &members);
 
     let content = cbz::read(&path, true).unwrap();
-    assert_eq!(content.pages.len(), 1);
+    assert_eq!(1, content.pages.len());
     let kept: usize = content.sidecars.iter().map(|(_, bytes)| bytes.len()).sum();
     assert!(
         kept <= 16 * 1024 * 1024,
@@ -121,7 +112,7 @@ fn a_folder_entry_is_not_a_member() {
     zip.finish().unwrap();
 
     let content = cbz::read(&path, true).unwrap();
-    assert_eq!(content.pages.len(), 1);
+    assert_eq!(1, content.pages.len());
 }
 
 #[test]
@@ -140,10 +131,10 @@ fn pages_of_the_same_short_name_under_two_folders_are_named() {
     );
 
     let content = cbz::read(&path, true).unwrap();
-    assert_eq!(content.pages.len(), 3);
+    assert_eq!(3, content.pages.len());
     assert_eq!(content.duplicate_names, vec!["001.jpg"]);
     // Ordered on the short name, folders ignored: 001, 001, then 002.
-    assert_eq!(content.pages[2].short_name(), "002.jpg");
+    assert_eq!("002.jpg", content.pages[2].short_name());
 }
 
 #[test]
@@ -157,7 +148,7 @@ fn the_dimensions_are_left_unmeasured_when_they_are_not_asked_for() {
         cbz::read(&path, true).unwrap().pages[0].dimension,
         Some((60, 90))
     );
-    assert_eq!(cbz::read(&path, false).unwrap().pages[0].dimension, None);
+    assert_eq!(None, cbz::read(&path, false).unwrap().pages[0].dimension);
 }
 
 #[test]
@@ -230,7 +221,7 @@ fn a_page_the_head_could_not_measure_is_read_again_and_measured() {
     archive(&path, &[("000.jpg", fat), ("001.jpg", jpeg(60, 90))]);
 
     let content = cbz::read(&path, true).unwrap();
-    assert_eq!(content.pages.len(), 2);
+    assert_eq!(2, content.pages.len());
     assert_eq!(content.pages[0].dimension, Some((600, 900)));
     assert_eq!(content.pages[1].dimension, Some((60, 90)));
 }
@@ -245,7 +236,7 @@ fn a_page_nobody_asked_to_measure_is_not_read_a_second_time() {
     // Nothing to go back for: the second look only ever happens to measure a page, and
     // nobody asked. The count itself is not asserted here — `OPENED` is global to the
     // process and these tests run beside each other, so a delta measures the schedule.
-    assert_eq!(content.pages[0].dimension, None);
+    assert_eq!(None, content.pages[0].dimension);
     assert_eq!(
         cbz::read(&path, true).unwrap().pages[0].dimension,
         Some((600, 900))
@@ -257,7 +248,10 @@ fn a_page_nobody_asked_to_measure_is_not_read_a_second_time() {
 fn volume(path: &Path, extra: &[(&str, &[u8])]) {
     let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
     let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+        .compression_method(zip::CompressionMethod::Deflated)
+        // Not the default level: a rewrite at the default level of a page that was written at
+        // it gives the same bytes back, and a test that says "changed" could not tell.
+        .compression_level(Some(1));
     let page = "0123456789".repeat(500);
     for (name, bytes) in [
         ("1.jpg", page.as_bytes()),
@@ -335,8 +329,8 @@ fn an_entry_json_already_there_is_replaced_not_doubled() {
     cbz_writer::rewrite(&path, &[("entry.json", b"{\"new\":2}")], &[]).unwrap();
 
     assert_eq!(
-        names(&path).iter().filter(|n| *n == "entry.json").count(),
-        1
+        1,
+        names(&path).iter().filter(|n| *n == "entry.json").count()
     );
     assert_eq!(
         cbz::extract(&path, "entry.json").unwrap().as_deref(),
@@ -405,7 +399,10 @@ fn adding_the_same_name_twice_is_refused_and_leaves_the_archive_as_it_was() {
 fn pages(path: &Path, count: u32, width: u32, extra: &[(&str, &[u8])]) {
     let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
     let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+        .compression_method(zip::CompressionMethod::Deflated)
+        // Not the default level: a rewrite at the default level of a page that was written at
+        // it gives the same bytes back, and a test that says "changed" could not tell.
+        .compression_level(Some(1));
     for n in 1..=count {
         zip.start_file::<_, ()>(format!("{n:03}.jpg"), options)
             .unwrap();
@@ -527,8 +524,8 @@ fn a_member_bearing_a_page_new_name_does_not_fail_the_splice() {
     let read = cbz::read(&destination, false).unwrap();
     assert_eq!(12, read.pages.len());
     assert_eq!(
-        names(&destination).len(),
         13,
+        names(&destination).len(),
         "twelve pages and the entry.json"
     );
 }

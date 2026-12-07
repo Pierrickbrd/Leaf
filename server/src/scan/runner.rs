@@ -9,13 +9,14 @@
 //! rather than queued — for `/scan`, whose caller can ask again. A scan that follows an
 //! import is different: see `start_or_again`.
 
-use crate::scan::report::Findings;
+use crate::store::ticks::locked;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
 
-use crate::scan::report::ScanReport;
+use crate::scan::report::{Findings, ScanReport};
+use crate::store::state::now_ms as now;
 use crate::store::ticks::{Domain, Ticks};
 
 #[derive(Debug, Clone, Serialize)]
@@ -114,10 +115,7 @@ impl ScanRunner {
                 None => return,
                 Some(back) => job = back,
             }
-            let mut again = self
-                .again
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let mut again = locked(&self.again);
             if self.running.load(Ordering::Acquire) {
                 *again = Some(job);
                 return;
@@ -187,10 +185,7 @@ impl ScanRunner {
                             }
                         }
                     };
-                    let mut again = runner
-                        .again
-                        .lock()
-                        .unwrap_or_else(std::sync::PoisonError::into_inner);
+                    let mut again = locked(&runner.again);
                     if let Some((next_label, next)) = again.take() {
                         // Still RUNNING for whoever polls: DONE here would end their wait
                         // before the pass that matters.
@@ -288,11 +283,4 @@ impl Drop for Release<'_> {
             }
         }
     }
-}
-
-fn now() -> i64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as i64)
-        .unwrap_or(0)
 }

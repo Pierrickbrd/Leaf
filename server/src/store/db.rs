@@ -21,6 +21,7 @@
 //! compiler enforces rather than one arrived at after an edit landing during a scan was
 //! silently rolled back, and a scan was visible half-done.
 
+use super::ticks::locked;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -64,7 +65,7 @@ impl<'a> Cx<'a> {
         self.counter.fetch_add(1, Ordering::Relaxed);
         let mut statement = self
             .conn
-            .prepare(sql)
+            .prepare_cached(sql)
             .with_context(|| format!("preparing: {}", first_line(sql)))?;
         let mapped = statement.query_map(params, |r| row(r))?;
         let mut out = Vec::new();
@@ -209,18 +210,23 @@ impl Db {
              PRAGMA busy_timeout = 5000;",
         )?;
 
+        let db = Db::around(path.to_path_buf(), false, writer);
+        db.prepare()?;
+        Ok(db)
+    }
+
+    /// A database over its writer, with nothing counted and no one waiting yet.
+    fn around(path: PathBuf, in_memory: bool, writer: Connection) -> Db {
         let ticks = listening(&writer);
-        let db = Db {
-            path: path.to_path_buf(),
-            in_memory: false,
+        Db {
+            path,
+            in_memory,
             writer: Mutex::new(writer),
             readers: Mutex::new(Vec::new()),
             statements: AtomicU64::new(0),
             ticks,
             journal_sink: OnceLock::new(),
-        };
-        db.prepare()?;
-        Ok(db)
+        }
     }
 
     /// What has changed in this index, and the way to be told when it does.
@@ -250,16 +256,7 @@ impl Db {
         // A sort or a temporary table too large for the page cache would otherwise spill into a
         // file in the temporary folder, and what a personal library sorts is its titles.
         writer.execute_batch("PRAGMA foreign_keys = ON; PRAGMA temp_store = MEMORY;")?;
-        let ticks = listening(&writer);
-        let db = Db {
-            path: PathBuf::from(":memory:"),
-            in_memory: true,
-            writer: Mutex::new(writer),
-            readers: Mutex::new(Vec::new()),
-            statements: AtomicU64::new(0),
-            ticks,
-            journal_sink: OnceLock::new(),
-        };
+        let db = Db::around(PathBuf::from(":memory:"), true, writer);
         db.prepare()?;
         Ok(db)
     }
@@ -301,16 +298,7 @@ impl Db {
         for statement in SEARCH_SCHEMA {
             writer.execute_batch(statement)?;
         }
-        let ticks = listening(&writer);
-        Ok(Db {
-            path: PathBuf::from(":memory:"),
-            in_memory: true,
-            writer: Mutex::new(writer),
-            readers: Mutex::new(Vec::new()),
-            statements: AtomicU64::new(0),
-            ticks,
-            journal_sink: OnceLock::new(),
-        })
+        Ok(Db::around(PathBuf::from(":memory:"), true, writer))
     }
 
     /// Empties the tables of the index that this file holds, and rewrites the file so that what
@@ -320,10 +308,7 @@ impl Db {
         // Before the deletes and not after: it is what makes a deleted row overwritten with zeros
         // instead of left in a free page, and it only applies to what is deleted from here on.
         {
-            let guard = self
-                .writer
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let guard = locked(&self.writer);
             guard.execute_batch("PRAGMA secure_delete = ON;")?;
         }
         self.write(|cx| {
@@ -333,10 +318,7 @@ impl Db {
             }
             Ok(())
         })?;
-        let guard = self
-            .writer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let guard = locked(&self.writer);
         // The file is rewritten, then the log is emptied into it and truncated. The checkpoint
         // is *asked* whether it finished: it reports a reader that held it back rather than
         // failing, and a log still holding the old pages is the titles still on the disk.
@@ -448,10 +430,7 @@ impl Db {
         F: FnOnce(&Cx<'_>) -> Result<T>,
     {
         if self.in_memory {
-            let guard = self
-                .writer
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let guard = locked(&self.writer);
             return f(&Cx {
                 conn: &guard,
                 counter: &self.statements,
@@ -459,12 +438,23 @@ impl Db {
             });
         }
         let conn = self.checkout()?;
+        // One transaction for the whole closure, which is what "a snapshot the writer cannot
+        // disturb" has to mean: without it every statement is its own snapshot, and two questions
+        // asked one after the other — a count and the rows it counts — could be answered either
+        // side of a commit and disagree. The in-memory path above holds the writer's lock for the
+        // length of the closure and needs none.
+        conn.execute_batch("BEGIN")
+            .context("starting a read transaction")?;
         let result = f(&Cx {
             conn: &conn,
             counter: &self.statements,
             ticks: None,
         });
-        self.give_back(conn);
+        // A connection that could not end its transaction is let go of, not pooled: the next
+        // reader would have begun inside it.
+        if conn.execute_batch("ROLLBACK").is_ok() {
+            self.give_back(conn);
+        }
         result
     }
 
@@ -482,10 +472,7 @@ impl Db {
         // the `Transaction` below, and a transaction rolls back when it is dropped — so the
         // connection is in a known state and the only thing poisoning would achieve is
         // turning one panic into a server that can never write again.
-        let mut guard = self
-            .writer
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut guard = locked(&self.writer);
         // What a transaction that panicked, or a migration, left noted is not this one's.
         self.ticks.discard();
         let tx: Transaction<'_> = guard.transaction()?;

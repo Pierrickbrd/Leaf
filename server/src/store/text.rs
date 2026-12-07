@@ -295,7 +295,9 @@ fn name_contains(whole: &str, part: &str) -> bool {
         .any(|w| w.join(" ") == needle)
 }
 
-/// The closest indexed word to a term, or nothing when none is close enough.
+/// How far the closest indexed word is from a term, in edits, or nothing when none is close
+/// enough. Not the word, nor its place in `candidates`: the distance, which is what ranks a
+/// correction against another.
 ///
 /// A prefix costs nothing: matching the beginning of a word is what the ordinary search
 /// already does, so it is not a miss to be forgiven but a hit to be preferred.

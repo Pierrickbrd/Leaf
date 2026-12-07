@@ -105,7 +105,7 @@ fn a_scan_into_a_sealed_index_leaves_no_title_in_the_state_file() {
                 .unwrap())
         })
         .unwrap();
-    assert_eq!(found, 1, "the scan fills the index in memory");
+    assert_eq!(1, found, "the scan fills the index in memory");
     drop(db);
     let mut bytes = std::fs::read(&file).unwrap();
     for sibling in ["state.sqlite-wal", "state.sqlite-shm"] {
@@ -160,7 +160,7 @@ fn a_reading_position_survives_the_index_it_was_made_in() {
                     .unwrap())
             })
             .unwrap();
-        assert_eq!(joined, 1, "progress joins entry across the two files");
+        assert_eq!(1, joined, "progress joins entry across the two files");
         entry
     };
 
@@ -173,7 +173,7 @@ fn a_reading_position_survives_the_index_it_was_made_in() {
                 .unwrap())
         })
         .unwrap();
-    assert_eq!(before, 1, "the position is in the file, not in the index");
+    assert_eq!(1, before, "the position is in the file, not in the index");
     Scanner::new(Arc::clone(&db), true)
         .scan(&[server.library()])
         .unwrap();
@@ -188,7 +188,7 @@ fn a_reading_position_survives_the_index_it_was_made_in() {
                 .expect("the position is still there"))
         })
         .unwrap();
-    assert_eq!(page, 7);
+    assert_eq!(7, page);
 }
 
 #[test]

@@ -36,7 +36,7 @@ fn refused(args: &[&str]) -> String {
 #[test]
 fn a_server_started_with_no_argument_serves() {
     let it = asked(&[]);
-    assert_eq!(it.command, "serve");
+    assert_eq!("serve", it.command);
     assert!(!it.is_scan());
     assert!(it.requested.is_empty());
     assert!(it.all_dimensions);
@@ -211,25 +211,25 @@ fn a_named_certificate_wins_over_the_default() {
 
 #[test]
 fn the_image_quality_is_a_dial_that_stops_at_its_ends() {
-    assert_eq!(image_quality(None), 75);
-    assert_eq!(image_quality(Some("0.75")), 75);
-    assert_eq!(image_quality(Some("1.0")), 100);
+    assert_eq!(75, image_quality(None));
+    assert_eq!(75, image_quality(Some("0.75")));
+    assert_eq!(100, image_quality(Some("1.0")));
     // Past either end, it stops at the end rather than refusing.
-    assert_eq!(image_quality(Some("0.1")), 40);
-    assert_eq!(image_quality(Some("9")), 100);
+    assert_eq!(40, image_quality(Some("0.1")));
+    assert_eq!(100, image_quality(Some("9")));
 }
 
 #[test]
 fn a_quality_that_is_not_a_number_falls_back() {
-    assert_eq!(image_quality(Some("haute")), 75);
-    assert_eq!(image_quality(Some("")), 75);
+    assert_eq!(75, image_quality(Some("haute")));
+    assert_eq!(75, image_quality(Some("")));
 }
 
 /// A configuration file written for the JPEG still holds the old dial, and a dial that
 /// silently stops working is one nobody knows to turn again.
 #[test]
 fn the_jpeg_quality_left_in_a_configuration_is_said_to_be_ignored() {
-    assert_eq!(retired_quality(None), None);
+    assert_eq!(None, retired_quality(None));
     let said = retired_quality(Some("0.85")).expect("a warning");
     assert!(said.contains("LEAF_JPEG_QUALITY=0.85"), "{said}");
     assert!(said.contains("ignored"), "{said}");
@@ -240,7 +240,7 @@ fn the_jpeg_quality_left_in_a_configuration_is_said_to_be_ignored() {
 fn the_cache_ceiling_is_read_in_megabytes() {
     assert_eq!(cache_ceiling(None), 4096 * 1024 * 1024);
     assert_eq!(cache_ceiling(Some("1")), 1024 * 1024);
-    assert_eq!(cache_ceiling(Some("0")), 0);
+    assert_eq!(0, cache_ceiling(Some("0")));
     assert_eq!(cache_ceiling(Some("beaucoup")), 4096 * 1024 * 1024);
 }
 
@@ -259,6 +259,16 @@ fn two_folders_on_one_filesystem_are_not_split() {
     std::fs::create_dir_all(&library).unwrap();
     std::fs::create_dir_all(&inbox).unwrap();
     assert!(!split_volumes(&library, &inbox));
+}
+
+/// The three assertions around it all expect `false`: a function that always answered `false`
+/// passed them. Two folders on two devices is the one case that must say `true`.
+#[cfg(target_os = "linux")]
+#[test]
+fn two_folders_on_two_filesystems_are_split() {
+    let dir = tempfile::tempdir().unwrap();
+    // `/proc` is never on the device a temporary directory is on.
+    assert!(split_volumes(dir.path(), Path::new("/proc")));
 }
 
 #[test]
@@ -459,4 +469,35 @@ fn library_rotate_takes_nothing_and_is_named_in_what_the_command_does() {
     assert!(format!("{refused}").contains("takes nothing"), "{refused}");
     let unknown = Invocation::of(["library", "seal"]).expect_err("refused");
     assert!(format!("{unknown}").contains("rotate"), "{unknown}");
+}
+
+#[test]
+fn a_quality_of_nan_falls_back_and_a_fraction_of_a_percent_rounds() {
+    // `"NaN".parse::<f64>()` succeeds; clamped, it stayed NaN and cast to 0 — a dial at the
+    // bottom for a value nobody typed as a number.
+    assert_eq!(75, image_quality(Some("NaN")));
+    assert_eq!(100, image_quality(Some("inf")));
+    // 0.855 is 85.5: rounded, not cut to 85.
+    assert_eq!(86, image_quality(Some("0.856")));
+}
+
+#[test]
+fn a_cache_ceiling_too_large_to_be_meant_falls_back_instead_of_wrapping_or_unlimiting() {
+    assert_eq!(cache_ceiling(Some("99999999999999999")), 4096 * 1024 * 1024);
+    assert_eq!(cache_ceiling(Some("1048576")), 1_048_576 * 1024 * 1024);
+}
+
+#[test]
+fn the_usage_lists_every_library_command() {
+    match Invocation::of(["--help".to_string()]).unwrap() {
+        Outcome::Usage(usage) => {
+            for word in ["adopt", "export", "encrypt", "rotate"] {
+                assert!(
+                    usage.contains(&format!("library {word}")),
+                    "{word}: {usage}"
+                );
+            }
+        }
+        _ => panic!("expected the usage"),
+    }
 }
