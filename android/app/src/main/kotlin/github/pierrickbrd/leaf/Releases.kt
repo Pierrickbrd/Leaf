@@ -78,10 +78,11 @@ object Releases {
         if (asked || !checking) return
         asked = true
         // Asked from a screen that may be left before the answer: a question stopped half-way was not asked.
-        val location = try {
+        val location: String? = try {
             withContext(Dispatchers.IO) { latest() }
         } catch (e: kotlinx.coroutines.CancellationException) { asked = false; throw e }
-        val version = location?.let { Versions.of(it) } ?: return
+        if (location == null) return
+        val version = Versions.of(location) ?: return
         // Switched off while the answer was on its way: it is not said.
         if (!checking || !Versions.newer(version, BuildConfig.VERSION_NAME)) return
         newer = version
