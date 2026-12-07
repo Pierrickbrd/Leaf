@@ -75,23 +75,27 @@ fun androidx.compose.foundation.layout.BoxScope.SeriesMenu(api: Api, id: String,
     }
     LeafSheet(open, onClose = { if (directing) directing = false else onClose() }) {
         val i = info
-        if (i != null && !directing) {
-            Text(i.name, style = Leaf.type.title20, color = Leaf.colors.ink)
-            Text(Words.KIND_SERIES + " · " + Words.seriesCount(i.entries, i.read, i.noun), style = Leaf.type.body13, color = Leaf.colors.inkSoft)
-            MenuLine(R.drawable.ic_done_all, Words.SERIES_MARK_READ) { shown(true); send("PATCH", "/series/$id/progress", JSONObject().put("finished", true)) }
-            MenuLine(R.drawable.ic_close, Words.SERIES_MARK_UNREAD) { shown(false); send("DELETE", "/series/$id/progress", null) }
-            // A webtoon has no sense of reading: it scrolls.
-            if (!i.webtoon) MenuLine(R.drawable.ic_swap_horiz, Words.seriesDirection(Words.directionWord(i.chosenDirection ?: i.direction))) { directing = true }
-            MenuLine(R.drawable.ic_menu_book, Words.MENU_INFO) { onClose(); onInfo() }
-        } else if (i != null) {
-            Text(Words.FACT_DIRECTION, style = Leaf.type.title20, color = Leaf.colors.ink)
-            (listOf<String?>(null) + ReadingDirection.entries.map { it.server }).forEach { value ->
-                val chosen = i.chosenDirection == value
-                MenuLine(if (chosen) R.drawable.ic_check else R.drawable.ic_swap_horiz, Words.directionWord(value)) {
-                    send("PUT", "/series/$id/reading-direction", JSONObject().put("readingDirection", value ?: JSONObject.NULL))
-                    onDirection()
+        when {
+            i != null && !directing -> {
+                Text(i.name, style = Leaf.type.title20, color = Leaf.colors.ink)
+                Text(Words.KIND_SERIES + " · " + Words.seriesCount(i.entries, i.read, i.noun), style = Leaf.type.body13, color = Leaf.colors.inkSoft)
+                MenuLine(R.drawable.ic_done_all, Words.SERIES_MARK_READ) { shown(true); send("PATCH", "/series/$id/progress", JSONObject().put("finished", true)) }
+                MenuLine(R.drawable.ic_close, Words.SERIES_MARK_UNREAD) { shown(false); send("DELETE", "/series/$id/progress", null) }
+                // A webtoon has no sense of reading: it scrolls.
+                if (!i.webtoon) MenuLine(R.drawable.ic_swap_horiz, Words.seriesDirection(Words.directionWord(i.chosenDirection ?: i.direction))) { directing = true }
+                MenuLine(R.drawable.ic_menu_book, Words.MENU_INFO) { onClose(); onInfo() }
+            }
+            i != null -> {
+                Text(Words.FACT_DIRECTION, style = Leaf.type.title20, color = Leaf.colors.ink)
+                (listOf<String?>(null) + ReadingDirection.entries.map { it.server }).forEach { value ->
+                    val chosen = i.chosenDirection == value
+                    MenuLine(if (chosen) R.drawable.ic_check else R.drawable.ic_swap_horiz, Words.directionWord(value)) {
+                        send("PUT", "/series/$id/reading-direction", JSONObject().put("readingDirection", value ?: JSONObject.NULL))
+                        onDirection()
+                    }
                 }
             }
-        } else if (failed) NotAnswered { failed = false; round++ }
+            failed -> NotAnswered { failed = false; round++ }
+        }
     }
 }
