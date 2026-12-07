@@ -25,30 +25,41 @@ def masked(source: str) -> str:
     out = list(source)
     i, size = 0, len(source)
     while i < size:
-        here = source[i]
-        if here == "/" and source[i:i + 2] == "//":
-            end = source.find("\n", i)
-            end = size if end == -1 else end
-            i = _blank(out, i, end)
-        elif here == "/" and source[i:i + 2] == "/*":
-            end = source.find("*/", i + 2)
-            end = size if end == -1 else end + 2
-            i = _blank(out, i, end)
-        elif here in "\"'`":
-            j = i + 1
-            while j < size and source[j] != here:
-                # An escaped quote does not end it; a newline ends a string that was never
-                # closed, so that one stray quote cannot blank the rest of the file.
-                if source[j] == "\\":
-                    j += 1
-                elif source[j] == "\n" and here != "`":
-                    break
-                j += 1
-            _blank(out, i + 1, min(j, size))
-            i = j + 1
+        two = source[i:i + 2]
+        if two in ("//", "/*"):
+            i = _blank(out, i, _comment_end(source, i, two))
+        elif source[i] in "\"'`":
+            end = _string_end(source, i)
+            _blank(out, i + 1, min(end, size))
+            i = end + 1
         else:
             i += 1
     return "".join(out)
+
+
+def _comment_end(source: str, start: int, opening: str) -> int:
+    """Where the comment begun at `start` stops: the end of the line, or past its `*/`."""
+    size = len(source)
+    if opening == "//":
+        end = source.find("\n", start)
+        return size if end == -1 else end
+    end = source.find("*/", start + 2)
+    return size if end == -1 else end + 2
+
+
+def _string_end(source: str, start: int) -> int:
+    """The index of the quote closing the string opened at `start`, or of the newline that ends a
+    string never closed, so that one stray quote cannot blank the rest of the file."""
+    quote, size = source[start], len(source)
+    j = start + 1
+    while j < size and source[j] != quote:
+        # An escaped quote does not end it.
+        if source[j] == "\\":
+            j += 1
+        elif source[j] == "\n" and quote != "`":
+            break
+        j += 1
+    return j
 
 
 def _blank(out: list[str], start: int, end: int) -> int:

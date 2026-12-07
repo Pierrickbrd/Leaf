@@ -296,7 +296,7 @@ class StaysInsideTheLibrary(unittest.TestCase):
             # Anywhere under the temporary folder, and not in its parent: `../../escaped.cbz` out of
             # an edition lands in the library or beside it, and the parent of the folder was a
             # place the file could never have reached, so the assertion held whatever the code did.
-            self.assertEqual([], list(root.rglob("escaped.cbz")))
+            self.assertEqual(list(root.rglob("escaped.cbz")), [])
             self.assertFalse((root.parent / "escaped.cbz").exists())
 
 

@@ -44,6 +44,16 @@ import yaml
 from jsonschema import Draft202012Validator
 
 DEFAULT_BASE = "http://127.0.0.1:8477"
+
+# The templates the contract names, written once: each is the second half of a `check` that says
+# which operation a call was, and a typo in one of two copies is a call that matches nothing.
+SERIES_COVER = "/series/{id}/cover"
+ENTRY_COVER = "/entries/{id}/cover"
+ENTRY_PAGE = "/entries/{id}/pages/{number}"
+SCAN = "/scan"
+DROP = "/drop"
+LINK_CODE = "/link/codes/{id}"
+DEVICE = "/device"
 # Beside this file and not beside the shell: the tests of `tools/` run from the root in CI and from
 # `tools/` by hand, and the same path was found by the first only.
 CONTRACT = str(Path(__file__).resolve().parent.parent / "contract" / "openapi.yaml")
@@ -292,11 +302,11 @@ def reading(run):
     run.check("unknown entry", "/entries/nope", ONE_ENTRY)
     # What is not JSON: the contract declares these answers by their status and their kind of
     # body, and a route nobody calls is a status nobody compares.
-    run.check("series cover", f"/series/{series}/cover", "/series/{id}/cover")
-    run.check("entry cover", f"/entries/{entry}/cover", "/entries/{id}/cover")
-    run.check("one page", f"/entries/{entry}/pages/1", "/entries/{id}/pages/{number}")
-    run.check("page zero", f"/entries/{entry}/pages/0", "/entries/{id}/pages/{number}")
-    run.check("page of nothing", "/entries/nope/pages/1", "/entries/{id}/pages/{number}")
+    run.check("series cover", f"/series/{series}/cover", SERIES_COVER)
+    run.check("entry cover", f"/entries/{entry}/cover", ENTRY_COVER)
+    run.check("one page", f"/entries/{entry}/pages/1", ENTRY_PAGE)
+    run.check("page zero", f"/entries/{entry}/pages/0", ENTRY_PAGE)
+    run.check("page of nothing", "/entries/nope/pages/1", ENTRY_PAGE)
     run.check("the volume's file", f"/entries/{entry}/file", "/entries/{id}/file")
     run.check("a file of the series", f"/series/{series}/files/0", "/series/{id}/files/{index}")
     run.check("export what is read", "/profile/export", "/profile/export")
@@ -307,7 +317,7 @@ def reading(run):
     # waits the twenty-five seconds a real client would.
     run.check("changes", CHANGES, CHANGES)
     run.check("changes with a token of another time", f"{CHANGES}?since=old&wait=1", CHANGES)
-    run.check("scan status", "/scan", "/scan")
+    run.check("scan status", SCAN, SCAN)
     return series, entry
 
 
@@ -413,19 +423,19 @@ def refusals(run):
     print("— writes with nothing to write to —")
     run.check("erase an unknown series", f"/series/{NOWHERE}", ONE_SERIES, "DELETE")
     run.check("erase an unknown entry", f"/entries/{NOWHERE}", ONE_ENTRY, "DELETE")
-    run.check("cover of an unknown series", f"/series/{NOWHERE}/cover", "/series/{id}/cover", "PUT",
+    run.check("cover of an unknown series", f"/series/{NOWHERE}/cover", SERIES_COVER, "PUT",
               JUNK, {"Content-Type": "image/png"})
-    run.check("clear the cover of nothing", f"/series/{NOWHERE}/cover", "/series/{id}/cover", "DELETE")
-    run.check("cover of an unknown entry", f"/entries/{NOWHERE}/cover", "/entries/{id}/cover", "PUT",
+    run.check("clear the cover of nothing", f"/series/{NOWHERE}/cover", SERIES_COVER, "DELETE")
+    run.check("cover of an unknown entry", f"/entries/{NOWHERE}/cover", ENTRY_COVER, "PUT",
               JUNK, {"Content-Type": "image/png"})
-    run.check("clear the cover of no entry", f"/entries/{NOWHERE}/cover", "/entries/{id}/cover", "DELETE")
+    run.check("clear the cover of no entry", f"/entries/{NOWHERE}/cover", ENTRY_COVER, "DELETE")
     run.check("rescan an unknown series", f"/series/{NOWHERE}/rescan", "/series/{id}/rescan", "POST")
     run.check("rescan an unknown entry", f"/entries/{NOWHERE}/rescan", "/entries/{id}/rescan", "POST")
     run.check("move an unknown work", f"/works/{NOWHERE}/move", "/works/{id}/move", "POST",
               {"universeId": None})
     run.check("a file that is no volume", "/entries", "/entries", "POST", JUNK,
               {"X-Leaf-Name": "Nothing.txt"})
-    run.check("a drop of nothing", "/drop", "/drop", "POST", {"name": "nothing.cbz"})
+    run.check("a drop of nothing", DROP, DROP, "POST", {"name": "nothing.cbz"})
     run.check("send to an unknown import", f"/import/{NO_IMPORT}/file?path=a.cbz", "/import/{id}/file",
               "PUT", ONE_BYTE, {"Content-Range": "bytes 0-0/1"})
     run.check("commit an unknown import", f"/import/{NO_IMPORT}/commit", "/import/{id}/commit", "POST",
@@ -440,16 +450,16 @@ def linking(run):
     print("— linking —")
     run.check("link with a code nobody issued", "/link", "/link", "POST",
               {"code": "NOTACODE", "name": "Conformance"})
-    run.check("an unknown code", f"/link/codes/{NOWHERE}", "/link/codes/{id}")
-    run.check("withdraw an unknown code", f"/link/codes/{NOWHERE}", "/link/codes/{id}", "DELETE")
+    run.check("an unknown code", f"/link/codes/{NOWHERE}", LINK_CODE)
+    run.check("withdraw an unknown code", f"/link/codes/{NOWHERE}", LINK_CODE, "DELETE")
     # A key of `LEAF_KEYS` is no linked device: it has no name to change and no place to leave.
-    run.check("rename the device of no device", "/device", "/device", "PATCH", {"name": "Conformance"})
-    run.check("remove the device of no device", "/device", "/device", "DELETE")
+    run.check("rename the device of no device", DEVICE, DEVICE, "PATCH", {"name": "Conformance"})
+    run.check("remove the device of no device", DEVICE, DEVICE, "DELETE")
     # A code is made and withdrawn again, as a reader is: it is worth nothing to anyone unlinked.
     made = run.check("issue a code", "/link/codes", "/link/codes", "POST")
     if run.last_status == 201 and isinstance(made, dict) and "id" in made:
-        run.check("read it back", f"/link/codes/{made['id']}", "/link/codes/{id}")
-        run.check("withdraw it", f"/link/codes/{made['id']}", "/link/codes/{id}", "DELETE")
+        run.check("read it back", f"/link/codes/{made['id']}", LINK_CODE)
+        run.check("withdraw it", f"/link/codes/{made['id']}", LINK_CODE, "DELETE")
 
 
 def libraries(run):
@@ -473,7 +483,7 @@ def libraries(run):
 
 def importing(run):
     print("— import —")
-    run.check("drop listing", "/drop", "/drop")
+    run.check("drop listing", DROP, DROP)
     run.check("waiting intake", "/intake", "/intake")
     # Reserved, followed, and abandoned. A route nobody walks is a route whose schema
     # nobody checks, and these three were written together.
@@ -495,7 +505,7 @@ def importing(run):
     run.check("cleanup", "/cleanup", "/cleanup", "POST", {"root": "Essai", "files": []})
     # The scan and the cache are the library's own upkeep, and what this run did before is
     # all they would act on: last, so that nothing above reads a library half-scanned.
-    run.check("scan", "/scan", "/scan", "POST")
+    run.check("scan", SCAN, SCAN, "POST")
     run.check("forget the cache", "/cache", "/cache", "DELETE")
 
 
@@ -521,9 +531,9 @@ def coverage(run):
                 for method, template in every if (method, template) not in run.driven
                 and (method, template) not in NOT_DRIVEN]
     problems += [f"{method} {template} — listed in NOT_DRIVEN and driven all the same"
-                 for method, template in NOT_DRIVEN if (method, template) in run.driven]
+                 for (method, template), _reason in NOT_DRIVEN.items() if (method, template) in run.driven]
     problems += [f"{method} {template} — listed in NOT_DRIVEN, and the contract no longer has it"
-                 for method, template in NOT_DRIVEN if (method, template) not in every]
+                 for (method, template), _reason in NOT_DRIVEN.items() if (method, template) not in every]
     return len(every), len(driven), problems
 
 

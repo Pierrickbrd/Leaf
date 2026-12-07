@@ -150,7 +150,7 @@ WATCHED = {
 REQUEST = "a request body: the client writes it, and the server is what reads it"
 SLICE = "an answer the client reads by one key or in part, to tell what happened"
 IGNORED = {
-    **{name: REQUEST for name in (
+    **dict.fromkeys((
         "ArcInput", "ArchiveRewrite", "CleanupRequest", "CodeChange", "CommitRequest",
         "CurrentCode", "DeviceRename", "DropRequest", "EntryPatch", "FileRequest",
         "FoundInFile", "ImportRequest", "ImportTarget", "LinkRequest", "ManifestFile",
@@ -159,11 +159,11 @@ IGNORED = {
         "Placement", "PreflightRequest", "ProfilePatch", "ProgressPatch", "ReadingChoice",
         "Recover", "RecoverPersonalLibrary", "Seat", "SeriesPatch", "SeriesProgressPatch",
         "Splice", "UnlockCommonLibrary",
-    )},
-    **{name: SLICE for name in (
+    ), REQUEST),
+    **dict.fromkeys((
         "DropListing", "Error", "Format", "Moved", "NameTaken", "Open", "ReadingExport",
         "ReadingPreferences", "RecoveryCode",
-    )},
+    ), SLICE),
 }
 
 ROOT = Path(__file__).resolve().parent.parent

@@ -83,7 +83,7 @@ BLOCKS = [
     # `main.rs` is a command-line program: it says its version, its usage, and what a scan
     # found. Nothing else in the server has a terminal to write to.
     Block("server", ROOT / "server" / "src", (".rs",),
-          re.compile(r"\bdbg!|\b(?:e?print(?:ln)?)!|\bio::std(?:out|err)\s*\("),
+          re.compile(r"\bdbg!|\be?print(?:ln)?!|\bio::std(?:out|err)\s*\("),
           # The one prompt of the administration commands, written to stderr so that a pipe on
           # stdout carries only the answer.
           spared=("main.rs", "cli/profile.rs")),

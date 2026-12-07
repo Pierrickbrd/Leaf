@@ -40,7 +40,7 @@ RES = ROOT / "android" / "app" / "src" / "main" / "res"
 # `values-de`, `values-pt-rBR`: a language. `values-night`, `values-v26` and `values-w600dp` are
 # qualifiers of the same language and are not translations.
 LANGUAGE = re.compile(r"values-[a-z]{2,3}(-r[A-Z]{2})?$")
-SPECIFIER = re.compile(r"%(?:(\d+)\$)?[-#+ 0,(]*\d*(?:\.\d+)?[a-zA-Z]")
+SPECIFIER = re.compile(r"%(?:(\d+)\$)?[-#+ 0,(]*(?:[1-9]\d*)?(?:\.\d+)?[a-zA-Z]")
 
 
 def entries_of(file: Path) -> dict[str, ET.Element]:
