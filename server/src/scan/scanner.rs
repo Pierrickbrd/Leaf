@@ -268,7 +268,7 @@ impl ReadEntry {
         self.chapters
             .iter()
             .filter_map(|c| c.number.or(c.after))
-            .min_by(|a, b| a.total_cmp(b))
+            .min_by(f64::total_cmp)
             .or(self.volume_number)
             .unwrap_or(self.file_order as f64)
     }

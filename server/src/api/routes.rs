@@ -2652,61 +2652,7 @@ async fn commit_import(
         // Only what the request named. Moving what nobody asked to move rearranges a
         // library that was fine, and it is the one thing this route must never decide by
         // itself.
-        let mut filed = Vec::new();
-        if !wanted.is_empty() {
-            // Asked before the first folder moves: a commit that is going to be refused for
-            // a name left every series it had been told to file moved already, for an import
-            // that installed nothing.
-            state.bulk.refuse_if_blocked(&id)?;
-            // As `move_work` does it, and for the same reason: the folder and the index told
-            // where it went are one step under the scanners' lock. A sweep between the two saw
-            // a work that had vanished and another that had appeared, and the places of the
-            // first were lost with it. The names of the volumes are not worked out here:
-            // the announcement names a folder, not a universe, so there is nothing to enter
-            // into them.
-            let (moved, sweep, failed) = state.scanner.exclusive(|held| {
-                let relocate = Relocate::new(&state.db, &state.roots);
-                let mut moved = Vec::new();
-                let mut sweep = false;
-                for work_id in &wanted {
-                    let to = match state.bulk.place_for(&id, work_id) {
-                        Ok(Some(to)) => to,
-                        Ok(None) => continue,
-                        Err(why) => return (moved, sweep, Some(why)),
-                    };
-                    match relocate.work(work_id, &to) {
-                        Ok(Some(done)) if done.moved => {
-                            let indexed = crate::store::renaming::follow_moved_folder(
-                                &state.db,
-                                &done.from,
-                                std::path::Path::new(&done.path),
-                            )
-                            .and_then(|()| {
-                                state
-                                    .scanner
-                                    .rescan_work_held(held, std::path::Path::new(&done.path))
-                                    .map(|_| ())
-                            });
-                            if let Err(why) = indexed {
-                                tracing::warn!(?why, work = %work_id, "the index could not follow a moved work");
-                                sweep = true;
-                            }
-                            moved.push(work_id.clone());
-                        }
-                        Ok(_) => {}
-                        Err(why) => return (moved, sweep, Some(why)),
-                    }
-                }
-                (moved, sweep, None)
-            });
-            if sweep || (failed.is_some() && !moved.is_empty()) {
-                background_scan(&state, "Scan after a move");
-            }
-            if let Some(why) = failed {
-                return Err(why);
-            }
-            filed = moved;
-        }
+        let filed = file_the_works_asked_for(&state, &id, &wanted)?;
 
         let mut result =
             super::renames::commit_import(&state.scanner, &state.db, &state.bulk, &id, |first| {
@@ -2716,26 +2662,7 @@ async fn commit_import(
             })?;
         result.moved = filed;
 
-        // Aimed at what has just arrived rather than at the whole library. A full scan here
-        // costs as much as the library is big — fifteen seconds at two hundred series — and
-        // the request held the connection open for all of it, to index one folder.
-        let target = state.bulk.target_of(&result.root);
-        if let Some(aimed) = aimed_after_import(&target, &result) {
-            // The volumes are installed and the session is gone whatever this says: an
-            // error here answered 500 for a commit that had happened, and the client, told
-            // it failed, asked for a session that no longer existed. The sweep behind the
-            // request reads the same folder.
-            match state.scanner.rescan_work(&aimed) {
-                Ok(_) => state.pages.warm_covers(),
-                Err(why) => {
-                    tracing::warn!(?why, "the work could not be read again after an import");
-                    background_scan(&state, "Scan after import");
-                }
-            }
-        } else {
-            // A whole shelf at once is too broad to aim: it goes behind, like any scan.
-            background_scan(&state, "Scan after import");
-        }
+        read_back_after_import(&state, &result);
         // The volumes are installed whatever this says: naming them afterwards is a courtesy,
         // and an error of it must not turn a commit that happened into one that failed.
         if let Err(why) =
@@ -2747,6 +2674,110 @@ async fn commit_import(
     })
     .await?;
     Ok(Json(result).into_response())
+}
+
+/// Files under the folder being installed the works the request ticked, and says which it moved.
+///
+/// **Before the install, not after.** The commit writes the folder's declarations into the
+/// library, so the place a work is being filed under exists by the time it finishes — and a move
+/// onto a folder that is already there is refused, rightly. Moving first is also what the
+/// announcement promised: install this *here*.
+///
+/// Only what the request named. Moving what nobody asked to move rearranges a library that was
+/// fine, and it is the one thing this route must never decide by itself.
+fn file_the_works_asked_for(
+    state: &AppState,
+    id: &str,
+    wanted: &[String],
+) -> anyhow::Result<Vec<String>> {
+    if wanted.is_empty() {
+        return Ok(Vec::new());
+    }
+    // Asked before the first folder moves: a commit that is going to be refused for a name left
+    // every series it had been told to file moved already, for an import that installed nothing.
+    state.bulk.refuse_if_blocked(id)?;
+    // As `move_work` does it, and for the same reason: the folder and the index told where it
+    // went are one step under the scanners' lock. A sweep between the two saw a work that had
+    // vanished and another that had appeared, and the places of the first were lost with it.
+    // The names of the volumes are not worked out here: the announcement names a folder, not a
+    // universe, so there is nothing to enter into them.
+    let (moved, sweep, failed) = state.scanner.exclusive(|held| {
+        let relocate = Relocate::new(&state.db, &state.roots);
+        let mut moved = Vec::new();
+        let mut sweep = false;
+        for work_id in wanted {
+            let to = match state.bulk.place_for(id, work_id) {
+                Ok(Some(to)) => to,
+                Ok(None) => continue,
+                Err(why) => return (moved, sweep, Some(why)),
+            };
+            match relocate.work(work_id, &to) {
+                Ok(Some(done)) if done.moved => {
+                    sweep |= !index_follows(state, held, work_id, &done);
+                    moved.push(work_id.clone());
+                }
+                Ok(_) => {}
+                Err(why) => return (moved, sweep, Some(why)),
+            }
+        }
+        (moved, sweep, None)
+    });
+    if sweep || (failed.is_some() && !moved.is_empty()) {
+        background_scan(state, "Scan after a move");
+    }
+    match failed {
+        Some(why) => Err(why),
+        None => Ok(moved),
+    }
+}
+
+/// Tells the index where a moved work went, under the lock the move was made under. `false` when it
+/// could not follow, which is for a sweep to put right.
+fn index_follows(
+    state: &AppState,
+    held: &crate::scan::scanner::Held,
+    work_id: &str,
+    done: &crate::api::relocate::Moved,
+) -> bool {
+    let indexed = crate::store::renaming::follow_moved_folder(
+        &state.db,
+        &done.from,
+        std::path::Path::new(&done.path),
+    )
+    .and_then(|()| {
+        state
+            .scanner
+            .rescan_work_held(held, std::path::Path::new(&done.path))
+            .map(|_| ())
+    });
+    if let Err(why) = &indexed {
+        tracing::warn!(?why, work = %work_id, "the index could not follow a moved work");
+    }
+    indexed.is_ok()
+}
+
+/// Reads again what a commit has just put in the library.
+///
+/// Aimed at what has just arrived rather than at the whole library. A full scan here costs as
+/// much as the library is big — fifteen seconds at two hundred series — and the request held the
+/// connection open for all of it, to index one folder.
+fn read_back_after_import(state: &AppState, result: &super::bulk_import::ImportResult) {
+    let target = state.bulk.target_of(&result.root);
+    let Some(aimed) = aimed_after_import(&target, result) else {
+        // A whole shelf at once is too broad to aim: it goes behind, like any scan.
+        background_scan(state, "Scan after import");
+        return;
+    };
+    // The volumes are installed and the session is gone whatever this says: an error here answered
+    // 500 for a commit that had happened, and the client, told it failed, asked for a session that
+    // no longer existed. The sweep behind the request reads the same folder.
+    match state.scanner.rescan_work(&aimed) {
+        Ok(_) => state.pages.warm_covers(),
+        Err(why) => {
+            tracing::warn!(?why, "the work could not be read again after an import");
+            background_scan(state, "Scan after import");
+        }
+    }
 }
 
 /// What a commit may be told to do besides installing. Optional: a commit with no body is
